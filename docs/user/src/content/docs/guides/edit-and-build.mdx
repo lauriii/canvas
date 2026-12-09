@@ -43,15 +43,21 @@ from one to another.
 The navigation on the left lists Build's sections, as your permissions allow:
 
 - **Unpublished changes**, while there are some;
-- **Code**: **Code components**;
+- **Code**: **Code components** and **Global CSS**;
 - **Layouts**: **Patterns**, **Content templates** and **Page templates**;
 - **Style**: **Brand kit**;
 - **What editors see**: **Editors' library**;
 - **Connections**: **Headless frontends**;
 - **Extensions**: the extension pages that appear in Build.
 
-With a headless frontend, **Code components** is not listed, and links to it
-lead to **Headless frontends**. Each section shows how many items it has.
+With a headless frontend, **Code components** and **Global CSS** are not
+listed, and links to them lead to **Headless frontends**. Each section shows
+how many items it has.
+
+**Unpublished changes** lists the changes to code components, Global CSS,
+templates, patterns and the Brand Kit that are not published yet: what changed,
+who changed it and when. Click a row to open the item, or use **⋯** to open its
+editor. Publish them with **Review _N_ changes** in the top bar.
 
 **Search Build** (⌘K, or Ctrl+K) finds any code component, pattern, template
 or color. Enter opens its editor, ⌥Enter (Alt+Enter) its page.
@@ -75,6 +81,12 @@ uses.
 
 In the code editor, the component's name in the top bar is a menu with
 **Overview**, **Where it's used** and the same actions.
+
+**Global CSS** holds the styles loaded on every page, before component styles.
+Edit them on the left. On the right, a code component shows them as you type;
+**Preview with** picks another component. Changes are saved as you type, as a
+draft to publish. The code editor's **Global CSS** tab edits the same draft, so
+you can switch between the two at any time.
 
 ## Patterns and templates
 
@@ -192,7 +204,8 @@ to change it.
 
 The Brand Kit is a Build section. It shows its colors and fonts next to a page
 that previews them: the page you came from, or else the page that was changed
-most recently.
+most recently. **Preview on** picks another page. Under each color, **Used in
+_N_ components** opens where each of those components uses it.
 
 In a color field, **Edit brand kit** sits under **Change for all pages**, since
 its colors and fonts are used across the site. It opens the Brand Kit, and
