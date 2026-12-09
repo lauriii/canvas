@@ -1426,6 +1426,66 @@ abstract class ConfigWithComponentTreeTestBase extends CanvasKernelTestBase {
   }
 
   /**
+   * An untouched export and import gives back the active tree, in its order.
+   *
+   * The UI saves a component's slots in their definition order (`the_body`,
+   * `the_footer`, `the_colophon`), not in the order of their names. Sorting the
+   * export or the import by sequence key would list `the_colophon` before
+   * `the_footer`, so `drush config:import` would report the config as changed.
+   * A page variant hits this whenever several of its regions hold components.
+   *
+   * @see \Drupal\canvas\Entity\ComponentTreeConfigEntityBase::positionEncodedSequenceKeysAreInTreeOrder()
+   */
+  public function testUntouchedExportImportKeepsSlotOrder(): void {
+    $parent_uuid = 'a0000000-0000-4000-8000-000000000000';
+    $tree = [
+      $parent_uuid => [
+        'uuid' => $parent_uuid,
+        'component_id' => 'sdc.canvas_test_sdc.props-slots',
+        'component_version' => '0e79e884426a53ae',
+        'inputs' => ['heading' => 'Parent'],
+      ],
+    ];
+    foreach (['the_body', 'the_footer', 'the_colophon'] as $i => $slot) {
+      $uuid = \sprintf('b0000000-0000-4000-8000-0000000000%02d', $i);
+      $tree[$uuid] = [
+        'uuid' => $uuid,
+        'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+        'component_version' => 'd34b93534777207a',
+        'parent_uuid' => $parent_uuid,
+        'slot' => $slot,
+        'inputs' => ['heading' => "In $slot"],
+      ];
+    }
+    $this->entity->set('component_tree', $tree + $this->requiredTreeItems());
+    $this->entity->save();
+    $config_name = $this->entity->getConfigDependencyName();
+    $active_tree = $this->readActiveComponentTree($config_name);
+    self::assertSame(['Parent', 'In the_body', 'In the_footer', 'In the_colophon'], self::componentTreeHeadings($active_tree), 'precondition: stored in the given order');
+
+    // The export lists the component instances in the active storage order.
+    $export_storage = $this->container->get('config.storage.export');
+    self::assertInstanceOf(StorageInterface::class, $export_storage);
+    $exported = $export_storage->read($config_name);
+    \assert(\is_array($exported) && \is_array($exported['component_tree']));
+    self::assertSame([
+      "0:$parent_uuid",
+      "0:the_body:0:b0000000-0000-4000-8000-000000000000",
+      "0:the_footer:0:b0000000-0000-4000-8000-000000000001",
+      "0:the_colophon:0:b0000000-0000-4000-8000-000000000002",
+    ], \array_slice(\array_keys($exported['component_tree']), 0, 4));
+
+    $untampered_export = new MemoryStorage();
+    $this->copyConfig($export_storage, $untampered_export);
+    $import_storage_transformer = $this->container->get(ImportStorageTransformer::class);
+    self::assertInstanceOf(ImportStorageTransformer::class, $import_storage_transformer);
+    $import_storage = $import_storage_transformer->transform($untampered_export);
+
+    // @phpstan-ignore-next-line offsetAccess.nonOffsetAccessible
+    self::assertSame($active_tree, $import_storage->read($config_name)['component_tree']);
+  }
+
+  /**
    * The raw component_tree in active storage, keyed as stored.
    *
    * @return array<string, array<string, mixed>>

@@ -397,9 +397,11 @@ contains exactly one "Page content" marker. The site default variant is stored i
   component instance UUID, as for other component trees.
 - Exported `component_tree` keys encode each component instance's position, then its UUID (for example
   `0:the_body:1:93af433a-8ab0-4dd9-912a-73a99c882347`), as for `PageRegion`, `Pattern` and `ContentTemplate` config
-  entities. Import restores the order from these keys, then strips them back to UUIDs. Variants exported before this key
-  format keep bare UUID keys; import keeps their order, and the next export rewrites their keys. See
-  `\Drupal\canvas\EventSubscriber\ComponentTreeConfigEntityTransformer`.
+  entities. The export lists component instances in their active storage order, for example regions in theme region
+  order, so importing an untouched export does not change the variant. Import keeps any order that lists each component
+  instance after its parent, and siblings in delta order; it re-sorts any other order from these keys. It then strips the keys
+  back to UUIDs. Variants exported before this key format keep bare UUID keys; import keeps their order, and the next
+  export rewrites their keys. See `\Drupal\canvas\EventSubscriber\ComponentTreeConfigEntityTransformer`.
 - The database update that converts legacy `PageRegion config entities` into a variant generates the same UUIDs on every
   environment. It reuses the UUIDs of the variant in the sync directory when present, and otherwise derives them from the
   variant ID, so importing another environment's export does not recreate the variant. See

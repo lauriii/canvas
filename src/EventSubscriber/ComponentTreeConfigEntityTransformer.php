@@ -95,13 +95,19 @@ final readonly class ComponentTreeConfigEntityTransformer implements EventSubscr
       // In other words: simulate `orderby: key` for this `type: sequence`, but
       // that cannot be specified in config schema, since to ensure
       // translatability, the sequence keys must be stable.
+      // Sort only when the order is not a valid tree order: an untampered
+      // export lists the component instances in their active storage order,
+      // so keeping it lets an untouched export and import round trip without
+      // a change. A valid order that differs only in how the slots of a
+      // component instance follow each other renders the same.
       // A sequence keyed by bare UUIDs carries no position information: it was
       // exported before its config entity type's keys were position-encoded,
       // or copied from active storage. Keep its order: sorting would order the
       // component instances by UUID.
       // @see self::computeExportSequenceKeys()
       // @see \Drupal\Core\Config\StorableConfigBase::castValue()
-      if (ComponentTreeConfigEntityBase::componentTreeSequenceIsPositionEncoded($raw['component_tree'])) {
+      if (ComponentTreeConfigEntityBase::componentTreeSequenceIsPositionEncoded($raw['component_tree'])
+        && !ComponentTreeConfigEntityBase::positionEncodedSequenceKeysAreInTreeOrder(\array_keys($raw['component_tree']))) {
         \uksort($raw['component_tree'], ComponentTreeConfigEntityBase::comparePositionEncodedSequenceKeys(...));
       }
       // Second, strip the position encoding, because the position has been
@@ -275,14 +281,24 @@ final readonly class ComponentTreeConfigEntityTransformer implements EventSubscr
     // Finally, append the component instance UUID at the end of each key to:
     // - allow reliable config translations
     // - while avoiding it changing the position within the sequence.
+    $key_by_uuid = [];
     foreach ($keyed_tree as $key => $item) {
-      $keyed_tree[$key . ':' . $item['uuid']] = $item;
-      unset($keyed_tree[$key]);
+      $key_by_uuid[$item['uuid']] = $key . ':' . $item['uuid'];
     }
-
-    // Order the items by position: parents before their children, and `10`
-    // after `9` at a level with 10 or more instances.
-    \uksort($keyed_tree, ComponentTreeConfigEntityBase::comparePositionEncodedSequenceKeys(...));
+    // Keep the active storage order, so that importing an untouched export
+    // gives back the same tree: ::import() keeps a valid tree order.
+    $keyed_tree = [];
+    foreach ($tree as $item) {
+      if (\array_key_exists($item['uuid'], $key_by_uuid)) {
+        $keyed_tree[$key_by_uuid[$item['uuid']]] = $item;
+      }
+    }
+    // Unless that order lists a child before its parent: then order the items
+    // by position. Parents before their children, and `10` after `9` at a
+    // level with 10 or more instances.
+    if (!ComponentTreeConfigEntityBase::positionEncodedSequenceKeysAreInTreeOrder(\array_keys($keyed_tree))) {
+      \uksort($keyed_tree, ComponentTreeConfigEntityBase::comparePositionEncodedSequenceKeys(...));
+    }
     /** @var ComponentTreeItemKeyedSequence */
     return $keyed_tree;
   }

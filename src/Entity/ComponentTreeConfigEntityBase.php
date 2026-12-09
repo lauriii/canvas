@@ -349,16 +349,73 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
    * @see \Drupal\canvas\EventSubscriber\ComponentTreeConfigEntityTransformer
    */
   public static function comparePositionEncodedSequenceKeys(int|string $a, int|string $b): int {
-    $position = static function (int|string $key): string {
-      $segments = \explode(':', (string) $key);
-      // A position has an odd number of segments: a top-level delta, then a
-      // slot name and a delta per level. A trailing UUID makes it even.
-      if (\count($segments) % 2 === 0) {
-        \array_pop($segments);
+    return \strnatcmp(
+      \implode(':', self::positionSegmentsOfSequenceKey($a)),
+      \implode(':', self::positionSegmentsOfSequenceKey($b)),
+    );
+  }
+
+  /**
+   * Whether position-encoded sequence keys are listed in a valid tree order.
+   *
+   * A valid tree order lists each component instance after its parent, and the
+   * component instances at the top level, or in the same slot, in the order of
+   * their deltas, starting at 0. Rendering depends on nothing else: the order
+   * of the component instances in different slots does not matter. Every order
+   * the UI or a database update saves is valid, but it does not necessarily
+   * sort the slots as ::comparePositionEncodedSequenceKeys() does: the UI
+   * lists a component's slots in their definition order, for example.
+   *
+   * @param list<int|string> $keys
+   *   Position-encoded sequence keys, in sequence order.
+   *
+   * @return bool
+   *   TRUE if the keys are in a valid tree order.
+   *
+   * @internal
+   *
+   * @see \Drupal\canvas\EventSubscriber\ComponentTreeConfigEntityTransformer
+   */
+  public static function positionEncodedSequenceKeysAreInTreeOrder(array $keys): bool {
+    $seen_positions = [];
+    $next_delta_per_level = [];
+    foreach ($keys as $key) {
+      $segments = self::positionSegmentsOfSequenceKey($key);
+      $position = \implode(':', $segments);
+      $delta = \array_pop($segments);
+      // The parent's position plus the slot name, or '' at the top level.
+      $level = \implode(':', $segments);
+      if ($segments !== [] && !\array_key_exists(\implode(':', \array_slice($segments, 0, -1)), $seen_positions)) {
+        return FALSE;
       }
-      return \implode(':', $segments);
-    };
-    return \strnatcmp($position($a), $position($b));
+      if ($delta !== (string) ($next_delta_per_level[$level] ?? 0)) {
+        return FALSE;
+      }
+      $next_delta_per_level[$level] = (int) $delta + 1;
+      $seen_positions[$position] = TRUE;
+    }
+    return TRUE;
+  }
+
+  /**
+   * Returns the position segments of a position-encoded sequence key.
+   *
+   * @param int|string $key
+   *   A sequence key: a position (`0:the_body:1`), optionally followed by a
+   *   component instance UUID (`0:the_body:1:93af433a-…`).
+   *
+   * @return non-empty-list<string>
+   *   The position segments: a top-level delta, then a slot name and a delta
+   *   per level (`['0', 'the_body', '1']`).
+   */
+  private static function positionSegmentsOfSequenceKey(int|string $key): array {
+    $segments = \explode(':', (string) $key);
+    // A position has an odd number of segments: a top-level delta, then a slot
+    // name and a delta per level. A trailing UUID makes it even.
+    if (\count($segments) % 2 === 0) {
+      \array_pop($segments);
+    }
+    return $segments;
   }
 
   /**
