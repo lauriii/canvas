@@ -45,6 +45,7 @@ import {
   updatePageDataExternally,
 } from '@/features/pageData/pageDataSlice';
 import { selectSelectedComponentUuid } from '@/features/ui/uiSlice';
+import useComponentSelection from '@/hooks/useComponentSelection';
 import {
   useCreateCodeComponentMutation,
   useGetComponentsQuery,
@@ -267,7 +268,7 @@ const operationsHandler = {
     dispatch,
     availableComponents,
     layoutUtils,
-    componentSelectionUtils,
+    setSelectedComponent,
     onPlaced,
     isStopped,
   }: {
@@ -275,7 +276,9 @@ const operationsHandler = {
     dispatch: any;
     availableComponents: any;
     layoutUtils: any;
-    componentSelectionUtils: any;
+    setSelectedComponent: ReturnType<
+      typeof useComponentSelection
+    >['setSelectedComponent'];
     onPlaced: () => void;
     isStopped: () => boolean;
   }) => {
@@ -312,7 +315,7 @@ const operationsHandler = {
                   // the layout must contain that UUID, not a fresh one.
                   predefinedUUID: component.uuid,
                 },
-                componentSelectionUtils.setSelectedComponent,
+                setSelectedComponent,
               ),
             );
             onPlaced();
@@ -817,10 +820,14 @@ const AiWizard = () => {
       codeComponentRequiredProps,
     };
   }, [codeComponentName, params, codeComponentRequiredProps]);
-  // Access layoutUtils and componentSelectionUtils from drupalSettings.canvas
+  // Access layoutUtils from drupalSettings.canvas
   const layoutUtils = drupalSettings.canvas?.layoutUtils as any;
-  const componentSelectionUtils = drupalSettings.canvas
-    ?.componentSelectionUtils as any;
+  const componentSelection = useComponentSelection();
+  const { setSelectedComponent } = componentSelection;
+  // Mirrors the latest selection functions for the stable connect handler:
+  // they navigate from the route of the render that created them.
+  const componentSelectionRef = useRef(componentSelection);
+  componentSelectionRef.current = componentSelection;
 
   const { data: availableComponents } = useGetComponentsQuery();
   // Mirrors the latest component list, so placements see components created
@@ -898,7 +905,7 @@ const AiWizard = () => {
             navigate,
             availableComponents: componentsRef.current,
             layoutUtils,
-            componentSelectionUtils,
+            setSelectedComponent,
             onPlaced: () => {
               if (turnRef.current) {
                 turnRef.current.placed = true;
@@ -921,7 +928,7 @@ const AiWizard = () => {
     [
       dispatch,
       layoutUtils,
-      componentSelectionUtils,
+      setSelectedComponent,
       navigate,
       createCodeComponent,
     ],
@@ -1328,7 +1335,7 @@ const AiWizard = () => {
         // and the selection state must agree, or the contextual panel shows an
         // empty form.
         if (turn?.placed) {
-          componentSelectionUtils.unsetSelectedComponent();
+          componentSelectionRef.current.unsetSelectedComponent();
         }
         // The turn is over: neither the stop button nor the unmount cleanup
         // has anything left to stop.
@@ -1344,7 +1351,8 @@ const AiWizard = () => {
     // The handler is intentionally stable so MemoDeepChat is not re-rendered
     // (and the typed prompt cleared) when unrelated state such as page metadata
     // changes. It reads every dynamic value via refs (currentValuesRef,
-    // receiveMessageRef, csrfTokenRef) and via the Redux store, both of which
+    // receiveMessageRef, csrfTokenRef, componentSelectionRef) and via the
+    // Redux store, both of which
     // keep a stable identity, so the deps stay empty.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],

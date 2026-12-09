@@ -7,8 +7,8 @@ import { useAppSelector } from '@/app/hooks';
 import { selectLayout } from '@/features/layout/layoutModelSlice';
 import { findComponentByUuid } from '@/features/layout/layoutUtils';
 import { selectSelectedComponentUuid } from '@/features/ui/uiSlice';
+import useComponentSelection from '@/hooks/useComponentSelection';
 import useGetComponentName from '@/hooks/useGetComponentName';
-import { getDrupalSettings } from '@/utils/drupal-globals';
 
 import { CHIP_INSET, CHIP_TOP } from './chatInputLayout';
 
@@ -54,9 +54,9 @@ const SelectedComponentChip = ({
   // selection would show those placements instead.
   const isLocked = turnScope !== null;
   const selectedUuid = useAppSelector(selectSelectedComponentUuid);
+  const { unsetSelectedComponent } = useComponentSelection();
   const uuid = isLocked ? turnScope.componentUuid : selectedUuid;
-  // Selects the node, not the layout, so a layout edit elsewhere (every
-  // placement during a turn) does not re-render the chip.
+  // Selects the node, not the whole layout, for the name lookup.
   const node = useAppSelector((state) =>
     uuid ? findComponentByUuid(selectLayout(state), uuid) : null,
   );
@@ -72,12 +72,6 @@ const SelectedComponentChip = ({
   if (!isShown) {
     return null;
   }
-
-  const deselect = () => {
-    // Read when clicked: useComponentSelection() replaces these utils on every
-    // render, and their handlers navigate from the route of that render.
-    getDrupalSettings().canvas.componentSelectionUtils.unsetSelectedComponent();
-  };
 
   return (
     <div
@@ -97,7 +91,7 @@ const SelectedComponentChip = ({
           type="button"
           aria-label={`Deselect ${name}`}
           className={styles.deselectButton}
-          onClick={deselect}
+          onClick={unsetSelectedComponent}
           disabled={isLocked}
         >
           <Cross2Icon width={10} height={10} />

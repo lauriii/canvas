@@ -5,13 +5,11 @@ import { createSelector, createSlice } from '@reduxjs/toolkit';
 import {
   DEFAULT_REGION,
   selectEditorFrameContext,
+  setSelection,
 } from '@/features/ui/uiSlice';
 import { previewApi } from '@/services/preview';
 import { hasSlotDefinitions, isPropSourceComponent } from '@/types/Component';
-import {
-  getCanvasSettings,
-  setCanvasDrupalSetting,
-} from '@/utils/drupal-globals';
+import { setCanvasDrupalSetting } from '@/utils/drupal-globals';
 
 import { isEmptySlotMarkerNode } from './exposedSlots';
 import {
@@ -36,8 +34,6 @@ import type {
 import type { InputUIData } from '@/types/Form';
 import type { StyleSelection } from '@/types/Styles';
 import type { UUID } from '@/types/UUID';
-
-const canvasSettings = getCanvasSettings();
 
 export enum NodeType {
   Region = 'region',
@@ -1108,7 +1104,6 @@ export const addNewComponentToLayout =
 export const updateExistingComponentValues =
   (payload: any): AppThunk =>
   async (dispatch, getState) => {
-    const { componentSelectionUtils } = canvasSettings;
     const state = getState();
     const components: ComponentsList | undefined = state?.componentAndLayoutApi
       ?.queries?.['getComponents(undefined)']?.data as
@@ -1124,13 +1119,14 @@ export const updateExistingComponentValues =
 
     // If the component being updated is currently selected, it is temporarily
     // deselected, then re-selected after the value update. This ensures the
-    // form re-renders with the updated values.
+    // form re-renders with the updated values. Only the Redux selection
+    // changes: the same component is re-selected, so the URL stays the same.
     if (
       Array.isArray(selectionItems) &&
       selectionItems.includes(componentToUpdateId)
     ) {
       resetSelection = componentToUpdateId;
-      componentSelectionUtils.setSelectedComponent(null);
+      dispatch(setSelection({ items: [] }));
     }
 
     const layout = selectLayout(state);
@@ -1195,7 +1191,7 @@ export const updateExistingComponentValues =
     // before it's values were updated, and should be re-selected now that the
     // update is complete.
     if (resetSelection) {
-      componentSelectionUtils.setSelectedComponent(resetSelection);
+      dispatch(setSelection({ items: [resetSelection] }));
     }
   };
 

@@ -34,6 +34,7 @@ import {
   selectPageData,
   updatePageDataExternally,
 } from '@/features/pageData/pageDataSlice';
+import useComponentSelection from '@/hooks/useComponentSelection';
 import {
   useCreateCodeComponentMutation,
   useGetComponentsQuery,
@@ -255,7 +256,7 @@ const operationsHandler = {
     dispatch,
     availableComponents,
     layoutUtils,
-    componentSelectionUtils,
+    setSelectedComponent,
     navigate,
     params,
   }: {
@@ -263,7 +264,9 @@ const operationsHandler = {
     dispatch: any;
     availableComponents: any;
     layoutUtils: any;
-    componentSelectionUtils: any;
+    setSelectedComponent: ReturnType<
+      typeof useComponentSelection
+    >['setSelectedComponent'];
     navigate: any;
     params: any;
   }) => {
@@ -291,7 +294,7 @@ const operationsHandler = {
                   withValues: componentAfterFilteringImageProps.fieldValues,
                   to: component.nodePath,
                 },
-                componentSelectionUtils.setSelectedComponent,
+                setSelectedComponent,
               ),
             );
             // Wait for a second before placing the next component, for the UI to render the component.
@@ -764,10 +767,9 @@ const AiWizardLegacy = () => {
     theLayoutModel,
     codeComponentRequiredProps,
   ]);
-  // Access layoutUtils and componentSelectionUtils from drupalSettings.canvas
+  // Access layoutUtils from drupalSettings.canvas
   const layoutUtils = drupalSettings.canvas?.layoutUtils as any;
-  const componentSelectionUtils = drupalSettings.canvas
-    ?.componentSelectionUtils as any;
+  const { setSelectedComponent } = useComponentSelection();
 
   const { data: availableComponents } = useGetComponentsQuery();
   const componentsRef = useRef<any>(null);
@@ -893,7 +895,7 @@ const AiWizardLegacy = () => {
                 dispatch,
                 availableComponents: componentsRef.current,
                 layoutUtils,
-                componentSelectionUtils,
+                setSelectedComponent,
                 navigate,
                 params,
               });
@@ -906,7 +908,7 @@ const AiWizardLegacy = () => {
               navigate,
               availableComponents: componentsRef.current,
               layoutUtils,
-              componentSelectionUtils,
+              setSelectedComponent,
               params,
             });
           }
@@ -923,7 +925,7 @@ const AiWizardLegacy = () => {
     [
       dispatch,
       layoutUtils,
-      componentSelectionUtils,
+      setSelectedComponent,
       navigate,
       createCodeComponent,
       params,
