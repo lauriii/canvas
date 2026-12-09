@@ -11,8 +11,8 @@ import styles from '@/components/topbar/Topbar.module.css';
 
 const UndoRedo = () => {
   const { isUndoable, isRedoable, dispatchUndo, dispatchRedo } = useUndoRedo();
-  // While the brand kit is open over the page, the page is read-only: undo
-  // and redo would change it.
+  // The page that previews the brand kit is read-only: undo and redo would
+  // change it.
   const isReadOnly = isBrandKitTask(useLocation().search);
 
   // The useHotKeys hook listens to the parent document.

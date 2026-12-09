@@ -177,8 +177,8 @@ const EditorFrame: React.FC = () => {
     keydown: false,
     keyup: true,
   });
-  // While the brand kit is open over the page, the page is read-only: its
-  // editing shortcuts are off, even with a component still selected.
+  // The page that previews the brand kit is read-only: its editing shortcuts
+  // are off, even with a component still selected.
   const isReadOnly = isBrandKitTask(useLocation().search);
   // The read-only preview can't be panned or zoomed: it opens scaled to fit.
   const viewportWidth = useAppSelector(selectViewportWidth);

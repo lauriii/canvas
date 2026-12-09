@@ -36,9 +36,8 @@ export const PREVIEW_AS_EDITOR_TOOLTIP =
  *
  * In Edit, builders can also preview Edit as an editor. While they do, the
  * switch makes way for a "Previewing as editor" label and a button to stop,
- * as editors have no switch. Both follow the switch's mode: the brand kit
- * opened over a page is Build, so it shows the switch set to Build, without
- * the preview. Turning the preview on or off moves focus to the button that
+ * as editors have no switch. In Build, the switch shows, without the
+ * preview. Turning the preview on or off moves focus to the button that
  * undoes it, and a live region announces the change.
  *
  * @see useWorkspaceMode()
@@ -55,7 +54,7 @@ const ModeSwitch = () => {
   // Set when the user toggles the preview here, so focus only moves then.
   const hasToggledRef = useRef(false);
   const [announcement, setAnnouncement] = useState('');
-  // The brand kit opened over an Edit page is Build: it shows the switch.
+  // Build shows the switch.
   const isPreviewing = isPreviewingAsEditor && mode === 'edit';
 
   // The button that was clicked unmounts, so focus moves to the one that

@@ -80,7 +80,7 @@ describe('EditorFrame', () => {
     expect(selectPageData(store.getState())).toEqual({ title: 'Before' });
   });
 
-  it('keeps the page read-only while the brand kit is open over it', async () => {
+  it('keeps the page that previews the brand kit read-only', async () => {
     const store = renderPage('?task=brand-kit');
 
     await pressEditingShortcuts();

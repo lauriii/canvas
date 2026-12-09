@@ -284,11 +284,8 @@ const PageInfo = () => {
 
   const isHeadlessFrontends = location.pathname.startsWith('/headless');
   // Build's navigator lists templates, code components and patterns instead
-  // of pages. The
-  // brand kit opened over a page keeps the navigator of the mode it was
-  // opened from.
-  // @see getRouteMode()
-  const isBuildRoute = useWorkspaceMode().routeMode === 'build';
+  // of pages.
+  const isBuildRoute = useWorkspaceMode().mode === 'build';
 
   return (
     <Flex gap="2" align="center">

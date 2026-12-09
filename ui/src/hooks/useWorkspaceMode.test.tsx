@@ -4,16 +4,13 @@ import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
 import useWorkspaceMode, {
-  closeTaskLocation,
   getBuildOrigin,
   getExtensionModes,
   getExtensionOrigin,
-  getRouteMode,
-  getTaskOrigin,
   getWorkspaceMode,
   isEditEntityPath,
   useHomePath,
-  withTask,
+  withoutTask,
 } from '@/hooks/useWorkspaceMode';
 
 import type { PropsWithChildren } from 'react';
@@ -54,7 +51,7 @@ describe('getWorkspaceMode', () => {
     ['/headless/', '', 'build'],
     ['/pattern/hero', '', 'build'],
     ['/editor/page_variant/default', '', 'build'],
-    // The brand kit task makes any route Build.
+    // The brand kit task makes any route Build, as it redirects to Build.
     ['/editor/canvas_page/1', '?task=brand-kit', 'build'],
     ['/editor', '?task=brand-kit', 'build'],
     // Edit routes, including the ones that are neither.
@@ -123,19 +120,11 @@ describe('isEditEntityPath', () => {
   });
 });
 
-describe('withTask', () => {
-  it('adds and removes the task, keeping other parameters', () => {
-    expect(withTask('', 'brand-kit')).toBe('?task=brand-kit');
-    expect(withTask('?a=1', 'brand-kit')).toBe('?a=1&task=brand-kit');
-    expect(withTask('?a=1&task=brand-kit', null)).toBe('?a=1');
-    expect(withTask('?task=brand-kit', null)).toBe('');
-  });
-
-  it('records the Build route a task leaves, and removes it with the task', () => {
-    expect(withTask('', 'brand-kit', '/build')).toBe(
-      '?task=brand-kit&from=%2Fbuild',
-    );
-    expect(withTask('?a=1&task=brand-kit&from=%2Fbuild', null)).toBe('?a=1');
+describe('withoutTask', () => {
+  it('removes the task and where it was opened from, keeping other parameters', () => {
+    expect(withoutTask('?a=1&task=brand-kit')).toBe('?a=1');
+    expect(withoutTask('?task=brand-kit')).toBe('');
+    expect(withoutTask('?a=1&task=brand-kit&from=%2Fbuild')).toBe('?a=1');
   });
 });
 
@@ -153,11 +142,11 @@ describe('getExtensionOrigin and getBuildOrigin', () => {
   it('keeps Build for an extension in both modes opened from Build', () => {
     const search = '?from=%2Fbuild';
     expect(getExtensionOrigin('/app/both', search)).toBe('/build');
-    expect(getRouteMode('/app/both', search)).toBe('build');
+    expect(getWorkspaceMode('/app/both', search)).toBe('build');
     expect(getBuildOrigin('/app/both', search)).toBe('/build');
     // Only extensions that appear in Build count.
     expect(getExtensionOrigin('/app/tool', search)).toBeNull();
-    expect(getRouteMode('/app/tool', search)).toBe('edit');
+    expect(getWorkspaceMode('/app/tool', search)).toBe('edit');
   });
 
   it('returns the Build route to come back to', () => {
@@ -165,40 +154,8 @@ describe('getExtensionOrigin and getBuildOrigin', () => {
       '/template/node/article/full',
     );
     expect(getBuildOrigin('/app/tokens', '')).toBe('/app/tokens');
-    expect(
-      getBuildOrigin('/editor/canvas_page/1', '?task=brand-kit&from=%2Fbuild'),
-    ).toBe('/build');
-    expect(getBuildOrigin('/editor/canvas_page/1', '?task=brand-kit')).toBe(
-      null,
-    );
+    expect(getBuildOrigin('/editor/canvas_page/1', '')).toBeNull();
     expect(getBuildOrigin('/app/both', '')).toBeNull();
-  });
-});
-
-describe('getTaskOrigin and getRouteMode', () => {
-  it('keeps Build for the brand kit opened from Build over a page', () => {
-    const search = '?task=brand-kit&from=%2Fbuild';
-    expect(getTaskOrigin(search)).toBe('/build');
-    expect(getRouteMode('/editor/canvas_page/1', search)).toBe('build');
-    expect(closeTaskLocation('/editor/canvas_page/1', search)).toBe('/build');
-  });
-
-  it('keeps Edit for the brand kit opened over a page from Edit', () => {
-    const search = '?task=brand-kit';
-    expect(getTaskOrigin(search)).toBeNull();
-    expect(getRouteMode('/editor/canvas_page/1', search)).toBe('edit');
-    expect(closeTaskLocation('/editor/canvas_page/1', search)).toBe(
-      '/editor/canvas_page/1',
-    );
-  });
-
-  it('ignores an origin that is not a Build route, or has no task', () => {
-    expect(getTaskOrigin('?task=brand-kit&from=%2F%2Fexample.com')).toBeNull();
-    expect(getTaskOrigin('?task=brand-kit&from=%2Feditor')).toBeNull();
-    expect(getTaskOrigin('?from=%2Fbuild')).toBeNull();
-    expect(getRouteMode('/editor/canvas_page/1', '?from=%2Fbuild')).toBe(
-      'edit',
-    );
   });
 });
 
@@ -206,15 +163,6 @@ describe('useWorkspaceMode', () => {
   beforeEach(() => {
     mocks.permissions = ['codeComponents'];
     mocks.settings = {};
-  });
-
-  it('reports the mode of the route, ignoring a task over it', () => {
-    const { result } = renderHook(() => useWorkspaceMode(), {
-      wrapper: wrapper('/editor/canvas_page/1?task=brand-kit'),
-    });
-    expect(result.current.mode).toBe('build');
-    expect(result.current.routeMode).toBe('edit');
-    expect(result.current.isBrandKitTask).toBe(true);
   });
 
   it('lets builders switch, except on the personalization screens', () => {

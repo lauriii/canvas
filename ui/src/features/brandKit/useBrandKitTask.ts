@@ -9,7 +9,7 @@ import {
 } from '@/features/build/shell/workspaceReturn';
 import { selectReturnTo } from '@/features/ui/uiSlice';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
-import { withTask } from '@/hooks/useWorkspaceMode';
+import { withoutTask } from '@/hooks/useWorkspaceMode';
 import { useGetContentListQuery } from '@/services/content';
 import { hasPermission } from '@/utils/permissions';
 
@@ -64,7 +64,7 @@ export const brandKitTaskLocation = (
 ): string =>
   hasPermission('brandKit')
     ? brandKitLocation(pathname, search)
-    : `${pathname}${withTask(search, null)}`;
+    : `${pathname}${withoutTask(search)}`;
 
 /**
  * Returns the page to preview the brand kit on from a route that shows none.

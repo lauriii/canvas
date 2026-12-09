@@ -57,9 +57,9 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
   const activePanel = useAppSelector(selectActivePanel);
   const dispatch = useAppDispatch();
   const offLeftClasses = useHidePanelClasses('left');
-  const { routeMode } = useWorkspaceMode();
+  const { mode } = useWorkspaceMode();
   const { hasModeExtensions, isLoading: isLoadingExtensions } =
-    useHasModeExtensions(routeMode);
+    useHasModeExtensions(mode);
   // A panel can be restored from local storage that no longer exists, such
   // as Build's former Code and Templates panels: their lists are Build's
   // sections now.
@@ -87,7 +87,7 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
     isAllowed,
   ]);
 
-  const showSeeAsEditors = activePanel === 'library' && routeMode === 'build';
+  const showSeeAsEditors = activePanel === 'library' && mode === 'build';
 
   return (
     <Flex
@@ -108,7 +108,7 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
               {PANEL_TITLES[activePanel]}
             </Heading>
             {/* In Build, so an open template does not read as a page. */}
-            {routeMode === 'build' && (
+            {mode === 'build' && (
               <Badge size="1" color="violet" data-testid="canvas-build-label">
                 Build
               </Badge>
@@ -137,7 +137,7 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
               <Box p="4" className="primaryPanelContent">
                 {activePanel === 'library' && (
                   <ErrorBoundary>
-                    <Library insertOnly={routeMode === 'edit'} />
+                    <Library insertOnly={mode === 'edit'} />
                   </ErrorBoundary>
                 )}
                 {activePanel === 'layers' && (

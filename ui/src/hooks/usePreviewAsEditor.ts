@@ -6,7 +6,7 @@ import {
   selectPreviewAsEditor,
   setPreviewAsEditor,
 } from '@/features/ui/uiSlice';
-import { canBuild, getRouteMode } from '@/hooks/useWorkspaceMode';
+import { canBuild, getWorkspaceMode } from '@/hooks/useWorkspaceMode';
 import { hasPermission as userHasPermission } from '@/utils/permissions';
 
 /**
@@ -56,9 +56,7 @@ const usePreviewAsEditor = () => {
   const { pathname, search } = useLocation();
   const isOn = useAppSelector(selectPreviewAsEditor);
   const isScoped = useContext(PreviewAsEditorScope);
-  // The brand kit opened over a page keeps the page's tools, so the preview
-  // follows the route, not a task opened over it.
-  const isEditRoute = getRouteMode(pathname, search) === 'edit';
+  const isEditRoute = getWorkspaceMode(pathname, search) === 'edit';
   const canPreviewAsEditor =
     isEditRoute && canBuild() && !pathname.startsWith('/segments');
   const isPreviewingAsEditor = (isOn && canPreviewAsEditor) || isScoped;

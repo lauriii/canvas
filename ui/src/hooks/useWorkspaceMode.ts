@@ -37,20 +37,20 @@ import type { Extension } from '@/types/Extensions';
 export type WorkspaceMode = 'edit' | 'build';
 
 /**
- * The search parameter of a task opened over the current route.
+ * The search parameter of the brand kit task, which opened the brand kit
+ * over a page before it was a Build section.
  *
- * The only task, the brand kit, is now a Build section: links that still
- * carry it are redirected there.
+ * Links that still carry it are redirected to the brand kit's section.
  *
  * @see brandKitTaskLocation()
  */
 export const TASK_PARAM = 'task';
 
 /**
- * The task that opened the brand kit over the current page.
+ * The brand kit task.
  *
- * Links with it go to the brand kit's Build section. The brand kit's page
- * preview still carries it, to keep that page read-only.
+ * Links with it go to the brand kit's Build section. The page that previews
+ * the brand kit there carries it, to keep that page read-only.
  */
 export const BRAND_KIT_TASK = 'brand-kit';
 
@@ -105,36 +105,19 @@ export const canCreateContent = (): boolean =>
   0;
 
 /**
- * Whether a query string opens the brand kit task.
+ * Whether a query string carries the brand kit task.
  */
 export const isBrandKitTask = (search: string): boolean =>
   new URLSearchParams(search).get(TASK_PARAM) === BRAND_KIT_TASK;
 
 /**
- * Returns the query string with the task parameter added or removed.
- *
- * @param search
- *   The query string.
- * @param task
- *   The task to add, or null to remove the task and where it came from.
- * @param from
- *   (optional) The Build route the task is opened from, when it leaves it.
+ * Returns the query string without the brand kit task and where it was
+ * opened from.
  */
-export const withTask = (
-  search: string,
-  task: string | null,
-  from?: string,
-): string => {
+export const withoutTask = (search: string): string => {
   const params = new URLSearchParams(search);
+  params.delete(TASK_PARAM);
   params.delete(TASK_FROM_PARAM);
-  if (task) {
-    params.set(TASK_PARAM, task);
-    if (from) {
-      params.set(TASK_FROM_PARAM, from);
-    }
-  } else {
-    params.delete(TASK_PARAM);
-  }
   const query = params.toString();
   return query ? `?${query}` : '';
 };
@@ -220,7 +203,7 @@ export const getExtensionOrigin = (
 };
 
 /**
- * Whether a location belongs to a Build tool, ignoring a task opened over it.
+ * Whether a location belongs to a Build tool.
  *
  * That is a Build route, or the page of an extension in both modes opened
  * from one.
@@ -232,26 +215,10 @@ export const isBuildLocation = (pathname: string, search: string): boolean =>
   isBuildPath(pathname) || !!getExtensionOrigin(pathname, search);
 
 /**
- * Returns the Build route a task was opened from, or null.
- *
- * Only a Build route counts, so the parameter can't lead anywhere else.
- *
- * @see TASK_FROM_PARAM
- */
-export const getTaskOrigin = (search: string): string | null => {
-  if (!isBrandKitTask(search)) {
-    return null;
-  }
-  const from = new URLSearchParams(search).get(TASK_FROM_PARAM);
-  return from && isBuildPath(from) ? from : null;
-};
-
-/**
  * Returns the Build route to come back to when leaving a location, or null.
  *
  * That is the route itself when it is a Build route, or else the Build route
- * that a task or a page extension in both modes was opened from. Null outside
- * Build.
+ * that a page extension in both modes was opened from. Null outside Build.
  *
  * @see TASK_FROM_PARAM
  */
@@ -259,18 +226,7 @@ export const getBuildOrigin = (
   pathname: string,
   search: string,
 ): string | null =>
-  isBuildPath(pathname)
-    ? pathname
-    : (getTaskOrigin(search) ?? getExtensionOrigin(pathname, search));
-
-/**
- * Returns the location that closes the task open over a route.
- *
- * That is the Build route the task was opened from, or else the route itself
- * without the task.
- */
-export const closeTaskLocation = (pathname: string, search: string): string =>
-  getTaskOrigin(search) ?? `${pathname}${withTask(search, null)}`;
+  isBuildPath(pathname) ? pathname : getExtensionOrigin(pathname, search);
 
 /**
  * Whether a route edits one content entity (a page, an article…) in Edit.
@@ -289,7 +245,7 @@ export const isEditEntityPath = (pathname: string): boolean =>
  * - pages of extensions that appear in Build only (/app/:extensionId), and of
  *   extensions in both modes when opened from Build (?from=<Build route>);
  * - any route with ?task=brand-kit, which redirects to the brand kit's
- *   section.
+ *   section, so Edit's chrome doesn't show before it does.
  *
  * Everything else is Edit, including /review, /conflict, /preview,
  * /version-preview and the pages of other extensions. /segments sits outside
@@ -307,21 +263,6 @@ export const getWorkspaceMode = (
   isBrandKitTask(search) || isBuildLocation(pathname, search)
     ? 'build'
     : 'edit';
-
-/**
- * Returns the mode whose tools the side menu and side panels show.
- *
- * That is the mode of the route itself, ignoring a task opened over it, so
- * opening the brand kit over a page from Edit does not swap the tools. A task
- * opened from Build over a page keeps Build's tools.
- *
- * @see getTaskOrigin()
- */
-export const getRouteMode = (
-  pathname: string,
-  search: string,
-): WorkspaceMode =>
-  getTaskOrigin(search) || isBuildLocation(pathname, search) ? 'build' : 'edit';
 
 /**
  * Returns whether a mode has extensions for the Extensions panel.
@@ -385,9 +326,6 @@ const useWorkspaceMode = () => {
   const lastBuildPath = useAppSelector(selectLastBuildPath);
 
   const mode = getWorkspaceMode(pathname, search);
-  // The side menu and side panels follow this, so opening the brand kit over
-  // a page does not swap their tools.
-  const routeMode = getRouteMode(pathname, search);
   const canSwitch = canBuild() && !pathname.startsWith('/segments');
 
   const switchMode = useCallback(
@@ -428,8 +366,6 @@ const useWorkspaceMode = () => {
 
   return {
     mode,
-    routeMode,
-    isBrandKitTask: isBrandKitTask(search),
     canSwitch,
     switchMode,
   };

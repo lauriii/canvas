@@ -93,7 +93,6 @@ describe('ModeSwitch', () => {
     ['/code-editor/component/card', 'Build'],
     ['/pattern/hero', 'Build'],
     ['/editor/page_variant/default', 'Build'],
-    ['/editor/canvas_page/1?task=brand-kit', 'Build'],
   ])('shows %s as %s', (location, mode) => {
     renderSwitch(location);
     expect(screen.getByRole('radio', { name: mode })).toBeChecked();
@@ -210,19 +209,6 @@ describe('ModeSwitch', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/editor$/);
   });
 
-  // @todo Remove in phase 6 of the Build workspace: WorkspaceShell redirects ?task=brand-kit before this renders.
-  it('closes the brand kit when switching to Edit over a page', () => {
-    renderSwitch('/editor/canvas_page/7?task=brand-kit', {
-      path: '/editor/canvas_page/7',
-      label: 'Pricing',
-    });
-    fireEvent.click(screen.getByRole('radio', { name: 'Edit' }));
-
-    expect(screen.getByTestId('location')).toHaveTextContent(
-      /^\/editor\/canvas_page\/7$/,
-    );
-  });
-
   describe('Preview as editor', () => {
     it('is offered to builders in Edit', () => {
       renderSwitch('/editor/canvas_page/1');
@@ -233,15 +219,6 @@ describe('ModeSwitch', () => {
 
     it('is not offered in Build', () => {
       renderSwitch('/build');
-      expect(
-        screen.queryByRole('button', { name: 'Preview as editor' }),
-      ).not.toBeInTheDocument();
-    });
-
-    // @todo Remove in phase 6 of the Build workspace: WorkspaceShell redirects ?task=brand-kit before this renders.
-    it('is not offered with the brand kit open over an Edit page', () => {
-      renderSwitch('/editor/canvas_page/1?task=brand-kit');
-      expect(screen.getByRole('radio', { name: 'Build' })).toBeChecked();
       expect(
         screen.queryByRole('button', { name: 'Preview as editor' }),
       ).not.toBeInTheDocument();
@@ -277,16 +254,6 @@ describe('ModeSwitch', () => {
       expect(
         screen.getByRole('button', { name: 'Preview as editor' }),
       ).toHaveFocus();
-    });
-
-    // @todo Remove in phase 6 of the Build workspace: WorkspaceShell redirects ?task=brand-kit before this renders.
-    it('keeps the switch with the brand kit open while the preview is on', () => {
-      const { store } = renderSwitch('/editor/canvas_page/1?task=brand-kit');
-      store.dispatch(setPreviewAsEditor(true));
-      expect(screen.getByRole('radio', { name: 'Build' })).toBeChecked();
-      expect(
-        screen.queryByRole('button', { name: 'Stop previewing' }),
-      ).not.toBeInTheDocument();
     });
 
     it('keeps the switch in Build while the preview is on', () => {

@@ -75,8 +75,8 @@ export const SideMenu: React.FC<SideMenuProps> = ({ panels }) => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   // Each mode lists its own extensions: Build's rail lists Build's.
-  const { routeMode } = useWorkspaceMode();
-  const { hasModeExtensions } = useHasModeExtensions(routeMode);
+  const { mode } = useWorkspaceMode();
+  const { hasModeExtensions } = useHasModeExtensions(mode);
   // Page extensions that appear in Edit. Build's navigation lists Build's.
   const editPageExtensions = pageExtensions.filter((extension) =>
     isExtensionInMode(extension, 'edit'),

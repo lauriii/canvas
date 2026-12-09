@@ -21,17 +21,13 @@ const canvasSettings = getCanvasSettings();
 const ExtensionsList: React.FC<ExtensionsPopoverProps> = () => {
   const { data: extensionsData, isLoading, error } = useGetExtensionsQuery();
   // Edit and Build each list their own extensions.
-  const { routeMode } = useWorkspaceMode();
+  const { mode } = useWorkspaceMode();
 
   // Get legacy extensions from drupalSettings.
   // @todo #3551404: Delete when removing legacy Extensions API
   const legacyExtensions: Extension[] = [];
   // Legacy extensions declare no type: they are Edit.
-  if (
-    routeMode === 'edit' &&
-    drupalSettings &&
-    drupalSettings.canvasExtension
-  ) {
+  if (mode === 'edit' && drupalSettings && drupalSettings.canvasExtension) {
     legacyExtensions.push(
       ...Object.values(
         drupalSettings.canvasExtension as Record<string, LegacyExtension>,
@@ -60,8 +56,7 @@ const ExtensionsList: React.FC<ExtensionsPopoverProps> = () => {
     ? extensionsData
         .filter(
           (extension: Extension) =>
-            extension.type !== 'page' &&
-            isExtensionInMode(extension, routeMode),
+            extension.type !== 'page' && isExtensionInMode(extension, mode),
         )
         .map((extension: Extension) => {
           const { icon } = extension;

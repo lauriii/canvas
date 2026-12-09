@@ -91,7 +91,7 @@ export const ComponentContextMenuContent: React.FC<
   // Edit: content actions, then the shared parts this component uses, set
   // apart under "Change for all pages". Build: the full menu. Previewing Edit
   // as an editor hides what changes shared parts, such as "Create pattern".
-  const isEditMode = useWorkspaceMode().routeMode === 'edit';
+  const isEditMode = useWorkspaceMode().mode === 'edit';
   const { hasPermission: hasEditPermission } = usePreviewAsEditor();
 
   // Check if this is a code component

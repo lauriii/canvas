@@ -102,17 +102,6 @@ describe('usePreviewAsEditor', () => {
     expect(result.current.hasPermission('publish')).toBe(true);
   });
 
-  it('keeps the page as editors see it while the brand kit is open over it', () => {
-    const store = makeStore();
-    store.dispatch(setPreviewAsEditor(true));
-    const { result } = renderPreview(
-      '/editor/canvas_page/1?task=brand-kit',
-      store,
-    );
-
-    expect(result.current.isPreviewingAsEditor).toBe(true);
-  });
-
   it('is not offered to users who may not build', () => {
     mocks.permissions = ['patterns'];
     const store = makeStore();

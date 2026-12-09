@@ -9,8 +9,8 @@ import useReturnableLocation from '@/hooks/useReturnableLocation';
 import type { PropsWithChildren } from 'react';
 import type { AppStore } from '@/app/store';
 
-// URL-encoded slashes, as in ?from=%2Fbuild.
-// @cspell:ignore Fbuild
+// URL-encoded slashes, as in ?from=%2Fbuild%2Fbrand-kit.
+// @cspell:ignore Fbuild Fbrand
 
 vi.mock('@/hooks/useEntityTitle', () => ({
   useEntityTitle: () => 'Pricing',
@@ -36,21 +36,13 @@ describe('useReturnableLocation', () => {
     });
   });
 
-  it('records a page the brand kit is opened over from Edit', () => {
-    const store = renderAt('/editor/canvas_page/3?task=brand-kit');
-    expect(selectReturnTo(store.getState())).toEqual({
-      path: '/editor/canvas_page/3',
-      label: 'Pricing',
-    });
-  });
-
   it.each([
     '/template/node/article/full/7',
     '/pattern/hero',
     '/editor/page_variant/default',
     '/editor',
-    // A page that only previews the brand kit opened from the Build home.
-    '/editor/canvas_page/10?task=brand-kit&from=%2Fbuild',
+    // The page that previews the brand kit in Build's Brand kit section.
+    '/build/brand-kit/preview/canvas_page/10?task=brand-kit&from=%2Fbuild%2Fbrand-kit',
   ])('does not record %s', (location) => {
     const store = renderAt(location);
     expect(selectReturnTo(store.getState())).toBeNull();
