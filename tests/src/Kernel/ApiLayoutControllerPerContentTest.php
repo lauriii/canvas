@@ -397,6 +397,8 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     // The default renders in the preview as inert chrome (no markers).
     self::assertStringContainsString('Default content', (string) $json['html']);
     self::assertStringNotContainsString("canvas-start-$default_uuid", (string) $json['html']);
+    // The default's static prop prints no entity field, so it is not mapped.
+    self::assertSame([self::HOST_UUID], \array_keys($json['templateFieldProps']));
   }
 
   /**
@@ -1439,6 +1441,9 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     self::assertSame([self::SLOT_FIELD], \array_column($json['layout'], 'id'));
     self::assertSame(['overridden' => FALSE, 'empty' => FALSE], $json['slotOverrides']['canvas_slot_restricted']);
     self::assertSame(['overridden' => FALSE, 'empty' => FALSE], $json['slotOverrides']['canvas_slot_readonly']);
+    // The user may not edit the title either, so the template's title prop is
+    // not mapped to it.
+    self::assertSame([], $json['templateFieldProps']);
 
     // Rendering requires only view access: the read-only field's content
     // renders, the view-denied field's does not.
@@ -1493,6 +1498,11 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     self::assertSame([self::SLOT_FIELD, 'canvas_slot_readonly', 'canvas_slot_restricted'], $region_ids);
     self::assertStringContainsString('Hidden content', (string) $json['html']);
     self::assertStringContainsString('Read-only content', (string) $json['html']);
+    self::assertSame([
+      self::HOST_UUID => [
+        'heading' => ['fieldName' => 'title', 'label' => 'Title'],
+      ],
+    ], $json['templateFieldProps']);
   }
 
   /**
