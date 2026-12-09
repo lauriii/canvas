@@ -117,11 +117,12 @@ const HeadlessFrontendsPage = () => {
       className={styles.page}
       data-testid="canvas-headless-frontends-page"
     >
-      <Box maxWidth="760px" mx="auto" px="6" py="6">
+      {/* Laid out as Build's other sections: their header, left-aligned. */}
+      <Box maxWidth="760px" px="5" pt="5" pb="8">
         <Flex direction="column" gap="7">
           <Flex justify="between" align="start" gap="3">
-            <Flex direction="column" gap="2">
-              <Heading as="h1" size="5">
+            <Flex direction="column" gap="1">
+              <Heading as="h1" size="6">
                 Headless frontends
               </Heading>
               <Text size="2" color="gray">
