@@ -835,7 +835,13 @@ describe('Undo/redo with a pending page data edit', () => {
 
   it('waits for Drupal AJAX to stop before it undoes', () => {
     vi.mocked(isAjaxing).mockReturnValue(true);
-    result.current.writePageData(typedPageData);
+    // While AJAX runs, createEnhancedOnChange() holds the edit in its own
+    // drupalAjaxStop listener, added before undo is pressed.
+    document.addEventListener(
+      'drupalAjaxStop',
+      () => result.current.writePageData(typedPageData),
+      { once: true },
+    );
     act(() => result.current.undoRedo.dispatchUndo());
     // Nothing happens while AJAX runs.
     expect(selectPageDataHistory(store.getState()).past).to.have.lengthOf(0);
