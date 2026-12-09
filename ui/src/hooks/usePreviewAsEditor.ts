@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { createContext, useCallback, useContext } from 'react';
 import { useLocation } from 'react-router';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -27,6 +27,16 @@ export const SHARED_PART_PERMISSIONS = [
 ];
 
 /**
+ * Previews what it wraps as an editor, wherever it is rendered.
+ *
+ * Build's Editors' library shows Edit's Add panel in a sheet with it, so the
+ * panel leaves out what editors don't get, though the route is Build's.
+ *
+ * @see SeeAsEditorsSheet
+ */
+export const PreviewAsEditorScope = createContext(false);
+
+/**
  * Returns whether builders preview Edit as an editor, and how to change it.
  *
  * Builders turn it on from the mode switch area, and it lasts for the browser
@@ -34,7 +44,8 @@ export const SHARED_PART_PERMISSIONS = [
  * stays as it is. It changes what the UI shows, not what the server allows.
  *
  * Edit's links to shared parts use hasPermission() from this hook instead of
- * the one in utils/permissions, so they hide while previewing.
+ * the one in utils/permissions, so they hide while previewing. Inside a
+ * PreviewAsEditorScope, it always previews.
  *
  * @see SHARED_PART_PERMISSIONS
  */
@@ -42,12 +53,13 @@ const usePreviewAsEditor = () => {
   const dispatch = useAppDispatch();
   const { pathname, search } = useLocation();
   const isOn = useAppSelector(selectPreviewAsEditor);
+  const isScoped = useContext(PreviewAsEditorScope);
   // The brand kit opened over a page keeps the page's tools, so the preview
   // follows the route, not a task opened over it.
   const isEditRoute = getRouteMode(pathname, search) === 'edit';
   const canPreviewAsEditor =
     isEditRoute && canBuild() && !pathname.startsWith('/segments');
-  const isPreviewingAsEditor = isOn && canPreviewAsEditor;
+  const isPreviewingAsEditor = (isOn && canPreviewAsEditor) || isScoped;
 
   const hasPermission = useCallback(
     (permission: string): boolean =>

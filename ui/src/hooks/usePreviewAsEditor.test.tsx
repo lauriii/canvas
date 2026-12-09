@@ -4,7 +4,9 @@ import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
 import { setPreviewAsEditor } from '@/features/ui/uiSlice';
-import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
+import usePreviewAsEditor, {
+  PreviewAsEditorScope,
+} from '@/hooks/usePreviewAsEditor';
 
 import type { PropsWithChildren } from 'react';
 import type { AppStore } from '@/app/store';
@@ -23,11 +25,17 @@ vi.mock('@/utils/drupal-globals', async (importOriginal) => ({
   getCurrentUserId: () => '1',
 }));
 
-const renderPreview = (location: string, store: AppStore = makeStore()) =>
+const renderPreview = (
+  location: string,
+  store: AppStore = makeStore(),
+  scoped = false,
+) =>
   renderHook(() => usePreviewAsEditor(), {
     wrapper: ({ children }: PropsWithChildren) => (
       <AppWrapper store={store} location={location} path="*">
-        {children}
+        <PreviewAsEditorScope.Provider value={scoped}>
+          {children}
+        </PreviewAsEditorScope.Provider>
       </AppWrapper>
     ),
   });
@@ -84,6 +92,14 @@ describe('usePreviewAsEditor', () => {
     expect(result.current.canPreviewAsEditor).toBe(false);
     expect(result.current.isPreviewingAsEditor).toBe(false);
     expect(result.current.hasPermission('codeComponents')).toBe(true);
+  });
+
+  it("always previews inside a scope, such as Build's See as editors sheet", () => {
+    const { result } = renderPreview('/build/library', makeStore(), true);
+
+    expect(result.current.isPreviewingAsEditor).toBe(true);
+    expect(result.current.hasPermission('patterns')).toBe(false);
+    expect(result.current.hasPermission('publish')).toBe(true);
   });
 
   it('keeps the page as editors see it while the brand kit is open over it', () => {
