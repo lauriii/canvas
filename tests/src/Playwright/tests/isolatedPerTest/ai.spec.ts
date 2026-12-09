@@ -430,8 +430,8 @@ test.describe('AI chat', () => {
     await expect(page).not.toHaveURL(/\/component\//);
 
     // The user selects a heading again and asks for an edit. Hop 1 narrates
-    // and hop 2 returns `component_updates` keyed by the placed headings'
-    // UUIDs; the new text renders in the preview.
+    // and hop 2 returns `component_updates` keyed by the UUIDs of the placed
+    // headings and the hero; the new text renders in the preview.
     // @see modules/canvas_ai/tests/modules/canvas_ai_test/fixtures/update_the_headings.json
     // @see modules/canvas_ai/tests/modules/canvas_ai_test/fixtures/update_the_headings-2.json
     await canvas.clickPreviewComponent('sdc.canvas_test_sdc.heading');
@@ -448,9 +448,39 @@ test.describe('AI chat', () => {
     );
     await expect(chip).toHaveText('Selected component: Heading');
 
+    // The turn also updates the heading of the hero, which is selected now.
+    // The user types in its sub-heading while the turn runs. The heading field
+    // shows the new value without rebuilding the form, so the sub-heading keeps
+    // its focus and the typing, and later typing keeps the new heading.
+    // @see docs/redux-integrated-field-widgets.md
+    const heroForm = page.locator(
+      '[data-testid="canvas-contextual-panel"] [data-drupal-selector="component-instance-form"]',
+    );
+    const heroHeading = heroForm.getByLabel('Heading', { exact: true });
+    const heroSubheading = heroForm.getByLabel('Sub-heading');
+    await heroSubheading.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' Typed.');
     releaseHeadingsUpdateHop();
-    await expect(answer.last()).toHaveText('Both headings are updated.');
+    await expect(answer.last()).toHaveText('The headings are updated.');
     expect(requests).toBe(6);
+    await expect(heroHeading).toHaveValue('Pages in minutes');
+    await expect(heroSubheading).toBeFocused();
+    await expect(heroSubheading).toHaveValue(
+      'Everything you need to launch a page. Typed.',
+    );
+    await page.keyboard.type(' More.');
+    await canvas.testInPreviewFrame(
+      '[data-component-id="canvas_test_sdc:my-hero"]',
+      async (hero) => {
+        await expect(hero.locator('.my-hero__heading')).toHaveText(
+          'Pages in minutes',
+        );
+        await expect(hero.locator('.my-hero__subheading')).toHaveText(
+          'Everything you need to launch a page. Typed. More.',
+        );
+      },
+    );
     // The turn placed nothing, so it kept the selection. Once it ended, the
     // chip follows the selection again and can be cleared. Clearing it also
     // brings back the page data form, which the next turn fills in.
