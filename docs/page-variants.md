@@ -79,6 +79,14 @@ Variants are managed and edited entirely in the editor:
   page must always render something), but cannot be selected anew: they are
   omitted from the page's template options and from the content template
   picker.
+- **Config import checks**: config import runs no validation constraints, so
+  `\Drupal\canvas\EventSubscriber\PageVariantConfigImportValidator` blocks an
+  import that would create or update a variant without exactly one "Page
+  content" marker. It also blocks an import whose site default variant is
+  absent from the imported configuration, or disabled in it. The default is
+  checked only when the import changes `canvas.settings` or that variant. The
+  error names the configuration; fix the variant in the editor and export
+  again.
 
 ## The `canvas_page_template_component` module
 

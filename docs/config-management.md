@@ -380,3 +380,16 @@ between the staged and live representations is trivial.
 in `ComponentTreeItemList::reconcileTranslationsWithUpdatedItems()` stages an in-memory override for each language that had a
 prior translation, pruning keys for deleted props. Those staged overrides are persisted to auto-save when the config entity is
 saved.
+
+### 3.10 `PageVariant` config entity
+
+See:
+- `\Drupal\canvas\Entity\PageVariant`
+- [`page-variants.md`](page-variants.md)
+
+A `PageVariant` config entity holds one component tree that renders the page around the route's main content. The tree
+contains exactly one "Page content" marker. The site default variant is stored in `canvas.settings:default_page_variant`.
+
+- Config import blocks a created or updated variant without exactly one "Page content" marker, and a site default variant
+  that is absent from or disabled in the imported configuration. See
+  `\Drupal\canvas\EventSubscriber\PageVariantConfigImportValidator`.
