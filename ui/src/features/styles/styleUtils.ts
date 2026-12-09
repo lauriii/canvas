@@ -205,13 +205,16 @@ export function degradedAt(
   definition: StyleDefinition,
   limit: StyleLimit | undefined,
 ): [string, string] | undefined {
-  const dead = deadBreakpoint(stored, definition);
+  const values = styleBreakpointValues(stored);
+  // With no value left that renders, the whole style is degraded
+  // (`unavailable`): Replace sets `base`, not the dead breakpoint.
+  const dead = values.length ? deadBreakpoint(stored, definition) : undefined;
   if (dead !== undefined) {
     // From the stored object: styleBreakpointValues() leaves out unknown
     // breakpoints.
     return [dead, (stored as Record<string, string>)[dead] ?? ''];
   }
-  return styleBreakpointValues(stored).find(([, optionId]) =>
+  return values.find(([, optionId]) =>
     degradedValue(definition, limit, optionId),
   );
 }

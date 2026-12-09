@@ -245,6 +245,14 @@ describe('degradedEntries', () => {
     expect(withValueAt({ base: 'large', lg: 'huge' }, 'lg', undefined)).toBe(
       'large',
     );
+    // With only unknown breakpoints, nothing renders: the notice is about
+    // the whole style, so Replace sets `base`.
+    expect(
+      degradedEntries({ spacing: { lg: 'large' } }, definitions, ['spacing']),
+    ).toEqual({ spacing: 'unavailable' });
+    expect(
+      degradedAt({ lg: 'large' }, definitions.spacing, undefined),
+    ).toBeUndefined();
     expect(
       degradedEntries(
         { spacing: { base: 'large', md: 'large' } },
