@@ -53,14 +53,14 @@ const useCompileGlobalCss = (enabled: boolean) => {
     needsAutoSaveRef.current = needsAutoSave;
   }, [needsAutoSave]);
   const hasCompiledOnceRef = useRef(false);
-  // Only the last compilation started may set its result.
-  const runRef = useRef(0);
 
   useEffect(() => {
     if (!enabled) {
       return;
     }
-    const run = ++runRef.current;
+    // A compilation still running when the CSS changes or the section closes
+    // must not set its result: the code editor may already use the state.
+    let isCancelled = false;
     const timeout = setTimeout(
       async () => {
         dispatch(setStatus({ isCompiling: true }));
@@ -69,7 +69,7 @@ const useCompileGlobalCss = (enabled: boolean) => {
             getClassNameCandidatesFromComment(classNameIndex),
             css,
           );
-        if (run !== runRef.current) {
+        if (isCancelled) {
           return;
         }
         dispatch(
@@ -88,7 +88,10 @@ const useCompileGlobalCss = (enabled: boolean) => {
       },
       hasCompiledOnceRef.current ? COMPILE_DELAY : 0,
     );
-    return () => clearTimeout(timeout);
+    return () => {
+      clearTimeout(timeout);
+      isCancelled = true;
+    };
   }, [
     enabled,
     css,

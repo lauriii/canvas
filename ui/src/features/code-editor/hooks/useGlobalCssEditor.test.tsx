@@ -117,4 +117,38 @@ describe('useGlobalCssEditor', () => {
     // The code editor's state is reset when the section closes.
     expect(store.getState().codeEditor).toEqual(codeEditorInitialState);
   });
+
+  it('sets nothing from a compilation that finishes after the section closes', async () => {
+    const { unmount } = renderHook(() => useGlobalCssEditor(), {
+      wrapper: ({ children }: PropsWithChildren) => (
+        <Provider store={store}>{children}</Provider>
+      ),
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    let finishCompiling = () => {};
+    buildTailwindCss.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishCompiling = () => resolve({ css: '/* late */' });
+        }),
+    );
+    act(() => {
+      store.dispatch(
+        setGlobalAssetLibraryProperty(['css', 'original', 'a { color: red; }']),
+      );
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(store.getState().codeEditor.status.isCompiling).toBe(true);
+
+    unmount();
+    await act(async () => {
+      finishCompiling();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(store.getState().codeEditor).toEqual(codeEditorInitialState);
+  });
 });
