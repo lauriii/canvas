@@ -606,6 +606,7 @@ export const CodeComponentsSection = () => {
       getRowLabel={getRowLabel}
       getItemPath={getItemPath}
       getEditorPath={getEditorPath}
+      isSettling={!!onPage?.isSelected && isCounting}
       onRowSeen={markSeen}
       rowMenu={(row) => <CodeComponentRowMenu row={row} />}
       empty="Code components are React components written in Canvas. Make one, then add it to the Library so editors can use it."

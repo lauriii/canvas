@@ -265,6 +265,9 @@ interface BuildSectionPageProps<T> {
   rows: T[];
   total: number;
   isLoading?: boolean;
+  // Whether rows are still being added, e.g. while counting what a page uses.
+  // The scroll position is restored once they are all there.
+  isSettling?: boolean;
   columns: BuildSectionColumn<T>[];
   getRowId: (row: T) => string;
   getRowLabel: (row: T) => string;
@@ -297,6 +300,7 @@ const BuildSectionPage = <T,>({
   rows,
   total,
   isLoading = false,
+  isSettling = false,
   columns,
   getRowId,
   getRowLabel,
@@ -320,26 +324,29 @@ const BuildSectionPage = <T,>({
     listSearches.set(pathname, withoutFrom(search));
   }, [pathname, search]);
 
-  // Restore the list's scroll position, and remember it.
+  // Restore the list's scroll position once its rows are all there, and
+  // remember it from then on.
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
-    if (!scroller || isLoading) {
+    if (!scroller || isLoading || isSettling) {
       return;
     }
     scroller.scrollTop = listScrollTops.get(pathname) ?? 0;
     const remember = () => listScrollTops.set(pathname, scroller.scrollTop);
     scroller.addEventListener('scroll', remember, { passive: true });
     return () => scroller.removeEventListener('scroll', remember);
-  }, [pathname, isLoading]);
+  }, [pathname, isLoading, isSettling]);
 
-  // Tell which rows are in view.
+  // Tell which rows are in view. The rows are often a new array with the
+  // same rows: watch them by id.
+  const rowIds = rows.map(getRowId).join('\n');
   useEffect(() => {
     const body = tableRef.current;
     if (!onRowSeen || !body) {
       return;
     }
     if (typeof IntersectionObserver === 'undefined') {
-      onRowSeen(rows.map(getRowId));
+      onRowSeen(rowIds ? rowIds.split('\n') : []);
       return;
     }
     const observer = new IntersectionObserver(
@@ -358,7 +365,7 @@ const BuildSectionPage = <T,>({
       .querySelectorAll('[data-row-id]')
       .forEach((row) => observer.observe(row));
     return () => observer.disconnect();
-  }, [rows, getRowId, onRowSeen]);
+  }, [rowIds, onRowSeen]);
 
   const open = (row: T, toEditor: boolean) => {
     const editorPath = getEditorPath(row);
