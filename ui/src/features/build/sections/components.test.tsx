@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 
 import { makeStore } from '@/app/store';
 import {
+  CodeComponentCrumb,
   CodeComponentItemPage,
   CodeComponentsSection,
 } from '@/features/build/sections/components';
@@ -148,6 +149,10 @@ const renderAt = (location: string) => {
       {
         path: '/build/components/:itemId',
         element: withLocation(<CodeComponentItemPage />),
+      },
+      {
+        path: '/code-editor/component/:codeComponentId',
+        element: withLocation(<CodeComponentCrumb />),
       },
       { path: '*', element: <Location /> },
     ],
@@ -294,6 +299,16 @@ describe('CodeComponentsSection', () => {
       screen.getByRole('button', { name: 'More for Paragraph' }),
     );
     menu = within(screen.getByRole('menu'));
+    expect(
+      menu.getAllByRole('menuitem').map((item) => item.textContent),
+    ).toEqual([
+      'Edit code',
+      'Overview',
+      'Rename…',
+      'Move to folder…',
+      'Remove from Library…',
+      'Delete…',
+    ]);
     expect(menu.getByRole('menuitem', { name: 'Delete…' })).toHaveAttribute(
       'data-disabled',
     );
@@ -316,6 +331,31 @@ describe('CodeComponentsSection', () => {
     );
     expect(location()).toContain('q=zzz');
     expect(screen.getByText('Nothing matches.')).toBeInTheDocument();
+  });
+});
+
+describe('CodeComponentCrumb', () => {
+  it("offers the component's actions in the code editor, with a folder select and why Delete is disabled", () => {
+    renderAt('/code-editor/component/paragraph');
+
+    fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
+    const menu = within(screen.getByRole('group', { name: 'Paragraph' }));
+    expect(
+      menu.getAllByRole('button').map((button) => button.textContent),
+    ).toEqual([
+      'Overview',
+      "Where it's used2 pages · 1 pattern",
+      'Rename…',
+      'Remove from Library…',
+      'Delete…',
+    ]);
+    expect(menu.getByRole('combobox', { name: 'Folder' })).toHaveTextContent(
+      'Other',
+    );
+    expect(menu.getByRole('button', { name: 'Delete…' })).toBeDisabled();
+    expect(
+      menu.getByText('Used on pages. Remove it from them first.'),
+    ).toBeInTheDocument();
   });
 });
 

@@ -218,9 +218,12 @@ interface CodeComponentAction {
  * Returns a function that lists a code component's actions.
  *
  * The row menu, the item page's "⋯" and the breadcrumb's item menu offer the
- * same actions: Edit code · Overview · Rename… · Add to or Remove from
- * Library… · Delete…. Delete is enabled only when the server says the
- * component may be deleted (links['delete-form']): it isn't used anywhere.
+ * same actions: Edit code · Overview · Rename… · (Move to folder…) · Add to
+ * or Remove from Library… · Delete…. Delete is enabled only when the server
+ * says the component may be deleted (links['delete-form']): it isn't used
+ * anywhere. Menus show why it is disabled under it.
+ *
+ * @see splitActions()
  */
 const useCodeComponentActions = () => {
   const dispatch = useAppDispatch();
@@ -287,6 +290,30 @@ const useCodeComponentActions = () => {
 };
 
 /**
+ * Splits a code component's actions around "Move to folder…", which each menu
+ * renders its own way, and Delete…, which comes after a separator.
+ */
+const splitActions = (actions: CodeComponentAction[]) => {
+  const library = actions.findIndex((action) => action.id === 'library');
+  const others = actions.filter((action) => action.id !== 'delete');
+  return {
+    beforeFolder: others.slice(0, library),
+    afterFolder: others.slice(library),
+    remove: actions.find((action) => action.id === 'delete'),
+  };
+};
+
+/**
+ * Why Delete… is disabled, under it in a menu.
+ */
+const DeleteHint = ({ action }: { action?: CodeComponentAction }) =>
+  action?.disabled && action.hint ? (
+    <Text as="p" size="1" color="gray" mx="3" mb="1">
+      {action.hint}
+    </Text>
+  ) : null;
+
+/**
  * Returns the folders a code component can be moved to, and a function that
  * moves it.
  */
@@ -339,6 +366,7 @@ const CodeComponentRowMenu = ({
   });
   const { foldersFor, move } = useMoveCodeComponent();
   const folders = foldersFor(row);
+  const { beforeFolder, afterFolder, remove } = splitActions(actions);
   const renderItem = (action: CodeComponentAction) => (
     <DropdownMenu.Item
       key={action.id}
@@ -352,7 +380,7 @@ const CodeComponentRowMenu = ({
   );
   return (
     <>
-      {actions.filter((action) => action.id !== 'delete').map(renderItem)}
+      {beforeFolder.map(renderItem)}
       {hasPermission('folders') && folders.length > 0 && (
         <DropdownMenu.Sub>
           <DropdownMenu.SubTrigger>Move to folder…</DropdownMenu.SubTrigger>
@@ -369,13 +397,10 @@ const CodeComponentRowMenu = ({
           </DropdownMenu.SubContent>
         </DropdownMenu.Sub>
       )}
+      {afterFolder.map(renderItem)}
       <DropdownMenu.Separator />
-      {actions.filter((action) => action.id === 'delete').map(renderItem)}
-      {actions.some((action) => action.id === 'delete' && action.disabled) && (
-        <Text as="p" size="1" color="gray" mx="3" mb="1">
-          {DELETE_DISABLED}
-        </Text>
-      )}
+      {remove && renderItem(remove)}
+      <DeleteHint action={remove} />
     </>
   );
 };
@@ -995,6 +1020,7 @@ export const CodeComponentCrumb = () => {
   const items = useCodeComponentItems();
   const { rows } = useCodeComponentRows();
   const actions = useCodeComponentActions();
+  const { foldersFor } = useMoveCodeComponent();
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const row = rows.find((candidate) => candidate.id === id);
   const {
@@ -1015,56 +1041,71 @@ export const CodeComponentCrumb = () => {
     return null;
   }
 
-  const menu = (close: () => void): ReactNode =>
-    row && (
-      <>
-        {isEditor && (
-          <CrumbMenuItem
-            onClick={() => {
-              close();
-              navigate(withFrom(getCodeComponentItemPath(id), from));
-            }}
-          >
-            <ComponentInstanceIcon />
-            Overview
-          </CrumbMenuItem>
-        )}
-        {row.hasUsage && (
-          <CrumbMenuItem
-            onClick={() => {
-              close();
-              setIsSheetOpen(true);
-            }}
-          >
-            <FileTextIcon />
-            Where it&apos;s used
-            <Text size="1" color="gray" ml="auto">
-              {isFetching ? (
-                <Spinner size="1" />
-              ) : isError ? (
-                ''
-              ) : (
-                summarizeComponentUsage(usage)
-              )}
-            </Text>
-          </CrumbMenuItem>
-        )}
-        {actions(row, { edit: !isEditor, overview: false }).map((action) => (
-          <CrumbMenuItem
-            key={action.id}
-            color={action.color}
-            disabled={action.disabled}
-            title={action.hint}
-            onClick={() => {
-              close();
-              action.onSelect();
-            }}
-          >
-            {action.label}
-          </CrumbMenuItem>
-        ))}
-      </>
+  const { beforeFolder, afterFolder, remove } = splitActions(
+    row ? actions(row, { edit: !isEditor, overview: false }) : [],
+  );
+  const menu = (close: () => void): ReactNode => {
+    const renderItem = (action: CodeComponentAction) => (
+      <CrumbMenuItem
+        key={action.id}
+        color={action.color}
+        disabled={action.disabled}
+        onClick={() => {
+          close();
+          action.onSelect();
+        }}
+      >
+        {action.label}
+      </CrumbMenuItem>
     );
+    return (
+      row && (
+        <>
+          {isEditor && (
+            <CrumbMenuItem
+              onClick={() => {
+                close();
+                navigate(withFrom(getCodeComponentItemPath(id), from));
+              }}
+            >
+              <ComponentInstanceIcon />
+              Overview
+            </CrumbMenuItem>
+          )}
+          {row.hasUsage && (
+            <CrumbMenuItem
+              onClick={() => {
+                close();
+                setIsSheetOpen(true);
+              }}
+            >
+              <FileTextIcon />
+              Where it&apos;s used
+              <Text size="1" color="gray" ml="auto">
+                {isFetching ? (
+                  <Spinner size="1" />
+                ) : isError ? (
+                  ''
+                ) : (
+                  summarizeComponentUsage(usage)
+                )}
+              </Text>
+            </CrumbMenuItem>
+          )}
+          {beforeFolder.map(renderItem)}
+          {hasPermission('folders') && foldersFor(row).length > 0 && (
+            <Flex align="center" justify="between" gap="2" px="2" py="1">
+              <Text size="1">Move to folder</Text>
+              <FolderFact row={row} />
+            </Flex>
+          )}
+          {afterFolder.map(renderItem)}
+          {remove && renderItem(remove)}
+          <DeleteHint action={remove} />
+        </>
+      )
+    );
+  };
 
   return (
     <>
