@@ -27,7 +27,7 @@ import type { StyleDefinition, StylesResponse } from '@/types/Styles';
 // The style before the brand kit, as Component data > Styles edits it.
 const definition = {
   options: [
-    { id: 's', kind: 'option', folder: null },
+    { id: 's', kind: 'option', folder: null, description: 'For lists.' },
     { id: 'm', kind: 'option', folder: null },
     { id: 'l', kind: 'option', folder: null },
     { id: 'xl', kind: 'option', folder: null },
@@ -175,6 +175,13 @@ describe('limitChips', () => {
     expect(state('option:m')).toEqual([false, false]);
     expect(state('option:l')).toEqual([true, true]);
     expect(state('custom')).toEqual([false, false]);
+    // An option's description goes with its chip, shown on hover.
+    expect(chips.find(({ id }) => id === 'option:s')?.description).toBe(
+      'For lists.',
+    );
+    expect(chips.find(({ id }) => id === 'option:m')?.description).toBe(
+      undefined,
+    );
     // Without what the site offers, nothing is marked.
     expect(chips.filter(({ note }) => note)).toEqual([]);
   });

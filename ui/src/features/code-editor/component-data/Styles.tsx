@@ -148,7 +148,8 @@ export function withAdvanced(
 /**
  * A style's choices on one element, as chips: fixed options, brand kit color
  * folders, and custom values. The last fixed option or folder stays on:
- * removing the style is how to offer none.
+ * removing the style is how to offer none. A fixed option's chip carries the
+ * option's description.
  *
  * @param definition
  *   The style before the brand kit: a component's limit applies on every site.
@@ -172,6 +173,7 @@ export function limitChips(
     ...fixed.map((option) => ({
       id: `option:${option.id}`,
       label: option.label,
+      description: option.description || undefined,
       on: !limit?.options || limit.options.includes(option.id),
       ...(offered && option.id in offered.notOffered ? hiddenHere : {}),
     })),
