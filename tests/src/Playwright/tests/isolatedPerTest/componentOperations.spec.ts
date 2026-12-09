@@ -275,6 +275,38 @@ test.describe('Perform CRUD operations on components', () => {
     );
   });
 
+  test('Undo right after typing in a prop reverts the typing, and redo restores it', async ({
+    page,
+    drupal,
+    canvas,
+  }) => {
+    await drupal.login({ username: 'editor', password: 'editor' });
+    await canvas.openCanvas(await canvas.createCanvas());
+    await canvas.openLibraryPanel();
+    await canvas.addComponent({ id: 'sdc.canvas_test_sdc.my-hero' });
+    await canvas.editComponentProp('heading', 'First heading');
+    const previewHeading = '[data-component-id="canvas_test_sdc:my-hero"] h1';
+    await canvas.testInPreviewFrame(previewHeading, async (h1) => {
+      await expect(h1).toContainText('First heading');
+    });
+
+    // Undo before the typing is debounced and sent. Undo sends it, waits for
+    // the response, and then reverts it.
+    const heading = page.getByLabel('Heading', { exact: true });
+    await heading.fill('Typed heading');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(heading).toHaveValue('First heading');
+    await canvas.testInPreviewFrame(previewHeading, async (h1) => {
+      await expect(h1).toContainText('First heading');
+    });
+
+    await page.keyboard.press('Control+y');
+    await expect(heading).toHaveValue('Typed heading');
+    await canvas.testInPreviewFrame(previewHeading, async (h1) => {
+      await expect(h1).toContainText('Typed heading');
+    });
+  });
+
   test('Can handle empty required formatted body prop', async ({
     page,
     drupal,
