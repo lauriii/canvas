@@ -44,8 +44,9 @@ const EditorLayout: React.FC<EditorLayoutProps> = ({ context }) => {
   const { entityType } = useParams();
   const dispatch = useAppDispatch();
   useReturnableLocation();
-  // While the brand kit is open over the page, the page stays visible (to
-  // preview the brand kit) but is read-only until "Done".
+  // The brand kit's section previews it on a page, read-only, without the
+  // page's own settings.
+  // @see INTERIM_SECTIONS
   const location = useLocation();
   const isReadOnly = isBrandKitTask(location.search);
   // Read when the entity type changes: the panel is chosen on arrival.
@@ -66,6 +67,7 @@ const EditorLayout: React.FC<EditorLayoutProps> = ({ context }) => {
   const isSettingsOnlyContext =
     isTemplateContext || entityType === PAGE_VARIANT_ENTITY_TYPE;
   const isPanelHidden =
+    isReadOnly ||
     editorFrameMode === EditorFrameMode.INTERACTIVE ||
     (isSettingsOnlyContext && !isMultiSelect && !selectedComponent);
 

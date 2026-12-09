@@ -1,0 +1,140 @@
+import { useCallback } from 'react';
+import BrandKitIcon from '@assets/icons/brand-kit.svg?react';
+import HeadlessIcon from '@assets/icons/headless.svg?react';
+import TemplateIcon from '@assets/icons/template.svg?react';
+import {
+  CodeIcon,
+  Component1Icon,
+  CounterClockwiseClockIcon,
+  LayoutIcon,
+  SectionIcon,
+} from '@radix-ui/react-icons';
+
+import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
+import { canBuild } from '@/hooks/useWorkspaceMode';
+import { getCanvasSettings } from '@/utils/drupal-globals';
+import { hasPermission } from '@/utils/permissions';
+
+import type { ReactNode } from 'react';
+
+/**
+ * The sections of Build, each a route under /build.
+ */
+export type BuildSectionId =
+  | 'changes'
+  | 'components'
+  | 'patterns'
+  | 'content-templates'
+  | 'page-templates'
+  | 'brand-kit'
+  | 'library'
+  | 'headless';
+
+/**
+ * The labeled groups of Build's navigation, in order.
+ *
+ * Unpublished changes has no group label: it leads the list.
+ */
+export type BuildNavGroup =
+  '' | 'Code' | 'Layouts' | 'Style' | 'What editors see' | 'Connections';
+
+export interface BuildSection {
+  id: BuildSectionId;
+  path: string;
+  label: string;
+  group: BuildNavGroup;
+  icon: ReactNode;
+}
+
+/**
+ * The route of the Build workspace. It redirects to a section.
+ *
+ * @see BuildIndexRedirect
+ */
+export const BUILD_PATH = '/build';
+
+const section = (
+  id: BuildSectionId,
+  label: string,
+  group: BuildNavGroup,
+  icon: ReactNode,
+): BuildSection => ({ id, path: `${BUILD_PATH}/${id}`, label, group, icon });
+
+/**
+ * Build's sections, in the order of its navigation.
+ */
+export const BUILD_SECTIONS: BuildSection[] = [
+  section('changes', 'Unpublished changes', '', <CounterClockwiseClockIcon />),
+  section('components', 'Code components', 'Code', <CodeIcon />),
+  section('patterns', 'Patterns', 'Layouts', <SectionIcon />),
+  section(
+    'content-templates',
+    'Content templates',
+    'Layouts',
+    <TemplateIcon />,
+  ),
+  section('page-templates', 'Page templates', 'Layouts', <LayoutIcon />),
+  section('brand-kit', 'Brand kit', 'Style', <BrandKitIcon />),
+  section(
+    'library',
+    "Editors' library",
+    'What editors see',
+    <Component1Icon />,
+  ),
+  section('headless', 'Headless frontends', 'Connections', <HeadlessIcon />),
+];
+
+/**
+ * The sections /build goes to when no section was open before, in order.
+ */
+export const BUILD_FALLBACK_ORDER: BuildSectionId[] = [
+  'components',
+  'patterns',
+  'content-templates',
+  'page-templates',
+  'library',
+  'brand-kit',
+  'headless',
+];
+
+/**
+ * Returns a Build section by its id.
+ */
+export const getBuildSection = (id: string | null | undefined) =>
+  BUILD_SECTIONS.find((buildSection) => buildSection.id === id) ?? null;
+
+/**
+ * Returns whether the current user may use each Build section.
+ *
+ * Each section is gated as the side menu gated its Build tool. Code
+ * components are off while a headless frontend is set: its components come
+ * from the frontend. The server enforces every permission; this only hides
+ * what would fail.
+ */
+export const useBuildSectionAccess = () => {
+  const headlessSettings = useCanvasHeadlessSettings();
+  const externalComponentsOnly = (headlessSettings?.frontends.length ?? 0) > 0;
+  return useCallback(
+    (id: BuildSectionId): boolean => {
+      switch (id) {
+        case 'changes':
+        case 'library':
+          return canBuild();
+        case 'components':
+          return hasPermission('codeComponents') && !externalComponentsOnly;
+        case 'patterns':
+          return hasPermission('patterns');
+        case 'content-templates':
+          return hasPermission('contentTemplates');
+        case 'page-templates':
+          return hasPermission('pageVariants');
+        case 'brand-kit':
+          return hasPermission('brandKit');
+        case 'headless':
+          return !!getCanvasSettings()?.canAdministerHeadlessFrontends;
+      }
+      return false;
+    },
+    [externalComponentsOnly],
+  );
+};

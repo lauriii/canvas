@@ -12,7 +12,6 @@ import useEditorNavigation from '@/hooks/useEditorNavigation';
 import { EDIT_HOME_PATH } from '@/hooks/useReturnTo';
 import {
   BRAND_KIT_TASK,
-  BUILD_HOME_PATH,
   closeTaskLocation,
   getBuildOrigin,
   isBrandKitTask,
@@ -27,9 +26,8 @@ import type { LabeledLocation } from '@/features/ui/uiSlice';
  * Whether a route shows no page to preview the brand kit on.
  */
 export const showsNoPage = (pathname: string): boolean =>
-  pathname === BUILD_HOME_PATH ||
   /^\/editor\/?$/.test(pathname) ||
-  /^\/(app|headless)(\/|$)/.test(pathname);
+  /^\/(build|app|headless)(\/|$)/.test(pathname);
 
 /**
  * Returns the location that opens the brand kit.

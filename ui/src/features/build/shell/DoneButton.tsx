@@ -1,0 +1,102 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { ChevronLeftIcon } from '@radix-ui/react-icons';
+import { Button } from '@radix-ui/themes';
+
+import { useAppSelector } from '@/app/hooks';
+import { useWorkspaceReturn } from '@/features/build/shell/workspaceReturn';
+import { selectStatus } from '@/features/code-editor/codeEditorSlice';
+import useReturnTo from '@/hooks/useReturnTo';
+import {
+  usePostPatternLayoutMutation,
+  usePostTemplateLayoutMutation,
+} from '@/services/componentAndLayout';
+import { useQueuedPostPreviewMutation } from '@/services/preview';
+
+/**
+ * Whether an editor's change is still being saved.
+ *
+ * Code editor changes save after a short delay and compile first. Canvas
+ * editor changes save with the preview request of the page, template or
+ * pattern: those share fixed cache keys with the editor's own hooks.
+ *
+ * @see SavingOverlay
+ * @see Preview
+ */
+export const useIsAutoSaving = (): boolean => {
+  const { isCompiling, isSaving, hasUnsavedChanges } =
+    useAppSelector(selectStatus);
+  const [, { isLoading: isSavingPage }] = useQueuedPostPreviewMutation({
+    fixedCacheKey: 'editorFramePreview',
+  });
+  const [, { isLoading: isSavingTemplate }] = usePostTemplateLayoutMutation({
+    fixedCacheKey: 'editorFrameTemplatePreview',
+  });
+  const [, { isLoading: isSavingPattern }] = usePostPatternLayoutMutation({
+    fixedCacheKey: 'editorFramePatternPreview',
+  });
+  return (
+    isCompiling ||
+    isSaving ||
+    hasUnsavedChanges ||
+    isSavingPage ||
+    isSavingTemplate ||
+    isSavingPattern
+  );
+};
+
+interface DoneButtonProps {
+  // Where "Done" goes without a page to go back to.
+  fallbackPath: string;
+}
+
+/**
+ * Leaves the item open in Build's editor: the last button of the top bar.
+ *
+ * Opened from a page (?from=), it reads "Back to <page>" and returns there,
+ * with the same component selected. Otherwise it reads "Done" and goes to
+ * the fallback path. Every change is auto-saved, so it never asks to
+ * confirm: while a change is still saving, it reads "Saving…", and leaves
+ * once the save is done.
+ *
+ * @see features/build/shell/workspaceReturn.ts
+ */
+const DoneButton = ({ fallbackPath }: DoneButtonProps) => {
+  const navigate = useNavigate();
+  const { from, editReturnLabel } = useWorkspaceReturn();
+  const { returnToPage } = useReturnTo();
+  const isAutoSaving = useIsAutoSaving();
+  const [isLeaving, setIsLeaving] = useState(false);
+
+  const leave = useCallback(() => {
+    if (from) {
+      returnToPage();
+    } else {
+      navigate(fallbackPath);
+    }
+  }, [from, returnToPage, navigate, fallbackPath]);
+
+  // Leave once the save in flight is done.
+  useEffect(() => {
+    if (isLeaving && !isAutoSaving) {
+      setIsLeaving(false);
+      leave();
+    }
+  }, [isLeaving, isAutoSaving, leave]);
+
+  const label = from ? `Back to ${editReturnLabel ?? 'page'}` : 'Done';
+  return (
+    <Button
+      size="2"
+      variant="solid"
+      onClick={() => (isAutoSaving ? setIsLeaving(true) : leave())}
+      disabled={isLeaving}
+      data-testid="canvas-build-done"
+    >
+      {from && !isAutoSaving && <ChevronLeftIcon />}
+      {isAutoSaving ? 'Saving…' : label}
+    </Button>
+  );
+};
+
+export default DoneButton;

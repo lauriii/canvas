@@ -1,0 +1,153 @@
+.expanded {
+  display: flex;
+  overflow-y: auto;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: var(--build-nav-width);
+  height: 100%;
+  padding: var(--space-3) 10px;
+  border-right: 1px solid var(--gray-5);
+  background: var(--gray-2);
+  gap: 1px;
+}
+
+.groupLabel {
+  padding: 14px var(--space-2) var(--space-1);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gray-9);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.entry {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 var(--space-2);
+  text-decoration: none;
+  color: var(--gray-12);
+  border-radius: var(--radius-2);
+  font-size: 13px;
+  gap: 9px;
+}
+
+.entry:hover {
+  background: var(--gray-3);
+}
+
+.entry:focus-visible,
+.railEntry:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: -1px;
+}
+
+.entry .icon {
+  display: flex;
+  color: var(--gray-11);
+}
+
+.entry .icon svg,
+.railEntry svg {
+  width: 16px;
+  height: 16px;
+}
+
+.label {
+  overflow: hidden;
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.count {
+  color: var(--gray-9);
+  font-size: 12px;
+}
+
+.entry.active {
+  color: var(--accent-11);
+  background: var(--accent-3);
+  font-weight: 500;
+}
+
+.entry.active .icon,
+.entry.active .count {
+  color: var(--accent-11);
+}
+
+.rail {
+  position: relative;
+  z-index: 1; /* Above the primary panel, which slides underneath. */
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-items: center;
+  width: var(--side-menu-width);
+  height: 100%;
+  padding: 10px 0;
+  border-right: 1px solid var(--gray-5);
+  background: var(--gray-2);
+  gap: var(--space-1);
+}
+
+.railEntryWrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.railEntry {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--gray-11);
+  border-radius: var(--radius-2);
+}
+
+.railEntry:hover {
+  color: var(--gray-12);
+  background: var(--gray-3);
+}
+
+.railEntry.active {
+  color: var(--accent-11);
+  background: var(--accent-3);
+}
+
+.separator {
+  width: 24px;
+  margin: 6px 0;
+  padding: 0;
+  border: none;
+  border-bottom: 1px solid var(--gray-5);
+}
+
+.expandButton.expandButton {
+  margin: auto 0 0;
+}
+
+.backdrop {
+  position: fixed;
+  z-index: 2;
+  inset: var(--topbar-height) 0 0 0;
+}
+
+.overlay {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  box-shadow: var(--shadow-5);
+}
+
+.maskIcon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  background-color: currentColor;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}

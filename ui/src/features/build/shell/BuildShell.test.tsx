@@ -1,0 +1,320 @@
+import { act } from 'react';
+import { Provider } from 'react-redux';
+import {
+  createMemoryRouter,
+  Outlet,
+  RouterProvider,
+  useLocation,
+} from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Theme } from '@radix-ui/themes';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+
+import { makeStore } from '@/app/store';
+import { PatternCrumb } from '@/features/build/shell/BuildItemCrumbs';
+import { BUILD_SECTIONS } from '@/features/build/shell/buildSections';
+import BuildShell, {
+  BuildIndexRedirect,
+} from '@/features/build/shell/BuildShell';
+import {
+  selectLastBuildPath,
+  selectLastBuildSection,
+  setLastBuildLocation,
+  setReturnTo,
+} from '@/features/ui/uiSlice';
+
+import type { AppStore } from '@/app/store';
+import type { BuildRouteHandle } from '@/features/build/shell/buildRoute';
+
+// URL-encoded slashes, as in ?from=%2Feditor.
+// @cspell:ignore Feditor Fcanvas Fcomponent Fabc
+
+const mocks = vi.hoisted(() => ({
+  permissions: [] as string[],
+  settings: {} as Record<string, unknown>,
+}));
+
+vi.mock('@/utils/permissions', () => ({
+  hasPermission: (permission: string) => mocks.permissions.includes(permission),
+  hasPermissions: (permissions: string[]) =>
+    permissions.every((permission) => mocks.permissions.includes(permission)),
+}));
+
+vi.mock('@/utils/drupal-globals', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getCanvasSettings: () => mocks.settings,
+}));
+
+vi.mock('@/hooks/useCanvasHeadlessSettings', () => ({
+  useCanvasHeadlessSettings: () => undefined,
+}));
+
+// Vite turns these into components; tests get plain icons.
+vi.mock('@assets/icons/brand-kit.svg?react', () => ({
+  default: () => <svg />,
+}));
+vi.mock('@assets/icons/extension-sm.svg?react', () => ({
+  default: () => <svg />,
+}));
+vi.mock('@assets/icons/cms.svg?react', () => ({
+  default: () => <svg />,
+}));
+vi.mock('@assets/icons/template.svg?react', () => ({
+  default: () => <svg />,
+}));
+vi.mock('@assets/icons/headless.svg?react', () => ({
+  default: () => <svg />,
+}));
+vi.mock('@assets/icons/drop.svg?react', () => ({
+  default: () => <svg />,
+}));
+
+// The top bar's and editors' own parts are tested on their own.
+vi.mock('@/components/review/UnpublishedChanges', () => ({
+  default: () => <button type="button">Review changes</button>,
+}));
+vi.mock('@/features/notifications/NotificationBell', () => ({
+  default: () => null,
+}));
+vi.mock('@/components/UndoRedo', () => ({
+  default: () => <div>Undo and redo</div>,
+}));
+vi.mock('@/components/PreviewControls', () => ({ default: () => null }));
+vi.mock('@/app/Dialogs', () => ({ default: () => null }));
+vi.mock('@/components/sidePanel/PrimaryPanel', () => ({
+  default: ({ panels }: { panels?: string[] }) => (
+    <div data-testid="primary-panel">{panels?.join(',')}</div>
+  ),
+}));
+
+vi.mock('@/services/patterns', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useGetPatternsQuery: () => ({
+    data: {
+      hero: { id: 'hero', name: 'Hero' },
+      card: { id: 'card', name: 'Card' },
+    },
+  }),
+}));
+vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useGetCodeComponentsQuery: () => ({ data: undefined }),
+  useGetContentTemplatesQuery: () => ({ data: undefined }),
+}));
+vi.mock('@/services/pageVariants', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useGetPageVariantsQuery: () => ({ data: undefined }),
+}));
+vi.mock('@/services/pendingChangesApi', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useGetAllPendingChangesQuery: () => ({
+    data: {
+      a: { entity_type: 'pattern' },
+      b: { entity_type: 'canvas_page' },
+    },
+  }),
+}));
+
+const Location = () => {
+  const { pathname, search } = useLocation();
+  return <div data-testid="location">{`${pathname}${search}`}</div>;
+};
+
+const handle = (build: BuildRouteHandle['build']): BuildRouteHandle => ({
+  build,
+});
+
+const renderBuild = (location: string, store: AppStore = makeStore()) => {
+  const router = createMemoryRouter(
+    [
+      {
+        element: (
+          <Provider store={store}>
+            <Theme>
+              <Outlet />
+              <Location />
+            </Theme>
+          </Provider>
+        ),
+        children: [
+          {
+            element: <BuildShell />,
+            children: [
+              { path: '/build', element: <BuildIndexRedirect /> },
+              ...BUILD_SECTIONS.map((section) => ({
+                path: section.path,
+                element: <h1>{section.label} section</h1>,
+                handle: handle({ section: section.id }),
+              })),
+              {
+                path: '/pattern/:patternId',
+                element: <div>Pattern editor</div>,
+                handle: handle({
+                  section: 'patterns',
+                  editor: true,
+                  Item: PatternCrumb,
+                }),
+              },
+            ],
+          },
+          { path: '/editor', element: <div>Edit home</div> },
+          { path: '/editor/*', element: <div>Edit page</div> },
+        ],
+      },
+    ],
+    { initialEntries: [location] },
+  );
+  render(<RouterProvider router={router} />);
+  return store;
+};
+
+const location = () => screen.getByTestId('location').textContent;
+const nav = () => screen.getByRole('navigation', { name: 'Build' });
+
+describe('BuildShell', () => {
+  beforeEach(() => {
+    mocks.permissions = ['patterns', 'brandKit', 'contentTemplates'];
+    mocks.settings = {};
+  });
+
+  afterEach(() => {
+    window.sessionStorage.clear();
+  });
+
+  it('sends users who may not build to the Edit home', () => {
+    mocks.permissions = [];
+    renderBuild('/build/patterns');
+    expect(location()).toBe('/editor');
+  });
+
+  it('opens the first section the user may use at /build, keeping ?from=', () => {
+    renderBuild('/build?from=%2Feditor%2Fcanvas_page%2F7');
+    expect(location()).toBe('/build/patterns?from=%2Feditor%2Fcanvas_page%2F7');
+  });
+
+  it('opens the last section at /build while the user may still use it', () => {
+    const store = makeStore();
+    store.dispatch(
+      setLastBuildLocation({ path: '/build/brand-kit', section: 'brand-kit' }),
+    );
+    renderBuild('/build', store);
+    expect(location()).toBe('/build/brand-kit');
+  });
+
+  it('skips a last section the user may no longer use', () => {
+    const store = makeStore();
+    store.dispatch(
+      setLastBuildLocation({
+        path: '/build/page-templates',
+        section: 'page-templates',
+      }),
+    );
+    renderBuild('/build', store);
+    expect(location()).toBe('/build/patterns');
+  });
+
+  it('lists the sections the user may use, in labeled groups, with counts', () => {
+    renderBuild('/build/patterns');
+    const links = within(nav()).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual([
+      // One change to a Build item; page changes are not counted.
+      'Unpublished changes1',
+      'Patterns2',
+      'Content templates',
+      'Brand kit',
+      "Editors' library",
+    ]);
+    expect(within(nav()).getByText('Layouts')).toBeInTheDocument();
+    expect(
+      within(nav()).getByRole('link', { current: 'page' }),
+    ).toHaveTextContent('Patterns');
+  });
+
+  it('records the Build location and section, without ?from=', () => {
+    const store = renderBuild(
+      '/build/patterns?q=hero&from=%2Feditor%2Fcanvas_page%2F7',
+    );
+    expect(selectLastBuildPath(store.getState())).toBe(
+      '/build/patterns?q=hero',
+    );
+    expect(selectLastBuildSection(store.getState())).toBe('patterns');
+  });
+
+  it("says so in a section the user can't use, and keeps the navigation", () => {
+    renderBuild('/build/page-templates');
+    expect(
+      screen.getByText("You don't have access to Page templates."),
+    ).toBeInTheDocument();
+    expect(nav()).toBeInTheDocument();
+  });
+
+  it('shows the breadcrumb with the way back to the page Build was entered from', () => {
+    const store = makeStore();
+    store.dispatch(
+      setReturnTo({ path: '/editor/canvas_page/7', label: 'Pricing' }),
+    );
+    renderBuild('/build/patterns', store);
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(crumbs).toHaveTextContent('PricingBuild/Patterns');
+
+    fireEvent.click(
+      within(crumbs).getByRole('link', { name: 'Back to Pricing' }),
+    );
+    expect(location()).toBe('/editor/canvas_page/7');
+  });
+
+  describe('in an editor', () => {
+    it('narrows the navigation to a rail, with Add and Layers', () => {
+      renderBuild('/pattern/hero');
+      expect(
+        within(nav()).getByRole('link', { name: 'Patterns', current: 'page' }),
+      ).toBeInTheDocument();
+      expect(
+        within(nav()).getByRole('button', { name: 'Add' }),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('primary-panel')).toHaveTextContent(
+        'library,layers',
+      );
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Show Build navigation' }),
+      );
+      expect(
+        screen.getByRole('dialog', { name: 'Build navigation' }),
+      ).toHaveTextContent('Brand kit');
+    });
+
+    it('names the item in the breadcrumb, with a menu of the others', () => {
+      renderBuild('/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7');
+      const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+      expect(crumbs).toHaveTextContent('Build/Patterns/Hero');
+
+      fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
+      fireEvent.click(screen.getByRole('button', { name: 'Card' }));
+      // The page Build was opened from goes along.
+      expect(location()).toBe('/pattern/card?from=%2Feditor%2Fcanvas_page%2F7');
+    });
+
+    it('goes to the section with "Done" when not opened from a page', () => {
+      renderBuild('/pattern/hero');
+      expect(screen.getByText('Undo and redo')).toBeInTheDocument();
+      act(() => screen.getByRole('button', { name: 'Done' }).click());
+      expect(location()).toBe('/build/patterns');
+    });
+
+    it('goes back to the page, with its component, when opened from one', () => {
+      const store = makeStore();
+      store.dispatch(
+        setReturnTo({ path: '/editor/canvas_page/7', label: 'Pricing' }),
+      );
+      renderBuild(
+        '/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7%2Fcomponent%2Fabc',
+        store,
+      );
+      act(() =>
+        screen.getByRole('button', { name: 'Back to Pricing' }).click(),
+      );
+      expect(location()).toBe('/editor/canvas_page/7/component/abc');
+    });
+  });
+});

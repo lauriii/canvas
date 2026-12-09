@@ -1,53 +1,90 @@
-import { createBrowserRouter, Navigate, Outlet, useParams } from 'react-router';
+import {
+  createBrowserRouter,
+  Navigate,
+  Outlet,
+  useLocation,
+  useParams,
+} from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { Flex } from '@radix-ui/themes';
 
 import App from '@/app/App';
 import CodeEditorRouteGuard from '@/app/CodeEditorRouteGuard';
+import Dialogs from '@/app/Dialogs';
 import ComponentInstanceForm from '@/components/ComponentInstanceForm';
 import { RouteErrorBoundary } from '@/components/error/ErrorBoundary';
 import ErrorCard from '@/components/error/ErrorCard';
-import ExtensionDialog from '@/components/extensions/ExtensionDialog';
 import ExtensionPage from '@/components/extensions/ExtensionPage';
 import PermissionCheck from '@/components/PermissionCheck';
 import SideMenu from '@/components/sideMenu/SideMenu';
 import PrimaryPanel from '@/components/sidePanel/PrimaryPanel';
-import DeleteColorDialog from '@/features/brandKit/components/DeleteColorDialog';
-import BuildHome from '@/features/build/BuildHome';
+import {
+  CodeComponentCrumb,
+  ContentTemplateCrumb,
+  ExtensionCrumb,
+  PageTemplateCrumb,
+  PatternCrumb,
+} from '@/features/build/shell/BuildItemCrumbs';
+import {
+  BUILD_PATH,
+  BUILD_SECTIONS,
+} from '@/features/build/shell/buildSections';
+import BuildShell, {
+  BuildIndexRedirect,
+} from '@/features/build/shell/BuildShell';
+import { INTERIM_SECTIONS } from '@/features/build/shell/interimSections';
 import CodeEditorContainer from '@/features/code-editor/CodeEditorContainer';
-import CodeComponentDialogs from '@/features/code-editor/dialogs/CodeComponentDialogs';
 import ConflictResolutionPage from '@/features/conflict/ConflictResolutionPage';
 import EditorLayout from '@/features/editor/EditorLayout';
 import TemplateRoot from '@/features/editor/TemplateRoot';
-import HeadlessFrontendsPage from '@/features/headlessFrontends/HeadlessFrontendsPage';
-import ExposeSlotDialogs from '@/features/layout/exposeSlot/ExposeSlotDialogs';
 import PagePreview from '@/features/pagePreview/PagePreview';
-import PatternDialogs from '@/features/pattern/PatternDialogs';
 import SegmentDashboard from '@/features/personalization/SegmentDashboard';
 import SegmentPanel from '@/features/personalization/SegmentPanel';
 import ReviewChangesPage from '@/features/review/ReviewChangesPage';
 import { EditorFrameContext } from '@/features/ui/uiSlice';
 import VersionPreview from '@/features/versionComparison/VersionPreview';
 import Welcome from '@/features/welcome/Welcome';
-import { BUILD_HOME_PATH, useHomePath } from '@/hooks/useWorkspaceMode';
-import { getCanvasSettings } from '@/utils/drupal-globals';
+import { isBuildLocation, useHomePath } from '@/hooks/useWorkspaceMode';
 
 import type React from 'react';
+import type {
+  BuildRouteHandle,
+  BuildRouteInfo,
+} from '@/features/build/shell/buildRoute';
 
 interface AppRoutesInterface {
   basePath: string;
 }
 
-const UiShell = ({ children }: { children: React.ReactNode }) => (
+/**
+ * Edit's shell: the side menu, the side panel and the content.
+ */
+const EditShell = () => (
   <>
     <SideMenu />
     <PrimaryPanel />
     <Flex flexGrow="1" style={{ overflow: 'hidden', position: 'relative' }}>
-      {children}
+      <Outlet />
     </Flex>
     <Dialogs />
   </>
 );
+
+/**
+ * The layout route of both workspaces: Build's shell on Build routes, Edit's
+ * on the others.
+ *
+ * A page template (/editor/page_variant/:id) shares the content entity
+ * editor's route, and a page extension's route (/app/:id) is Build only for
+ * extensions that appear in Build, so the shell follows the location rather
+ * than the route tree.
+ *
+ * @see isBuildLocation()
+ */
+const WorkspaceShell = () => {
+  const { pathname, search } = useLocation();
+  return isBuildLocation(pathname, search) ? <BuildShell /> : <EditShell />;
+};
 
 const CodeEditorUi = (
   <PermissionCheck
@@ -61,9 +98,7 @@ const CodeEditorUi = (
       </Flex>
     }
   >
-    <UiShell>
-      <CodeEditorContainer />
-    </UiShell>
+    <CodeEditorContainer />
   </PermissionCheck>
 );
 
@@ -71,46 +106,30 @@ const CodeEditorRoute = () => (
   <CodeEditorRouteGuard>{CodeEditorUi}</CodeEditorRouteGuard>
 );
 
-const HeadlessFrontendsUi = () =>
-  getCanvasSettings()?.canAdministerHeadlessFrontends ? (
-    <UiShell>
-      <HeadlessFrontendsPage />
-    </UiShell>
-  ) : (
-    <Flex align="center" justify="center" height="100vh" width="100%">
-      <ErrorCard
-        title="You do not have permission to administer headless frontends."
-        error="Please contact your site administrator if you believe this is an error."
-      />
-    </Flex>
-  );
-
-const Dialogs = () => (
-  <div style={{ position: 'absolute' }}>
-    <PatternDialogs />
-    <CodeComponentDialogs />
-    <ExtensionDialog />
-    <ExposeSlotDialogs />
-    <DeleteColorDialog />
-  </div>
-);
-
 /**
- * The base path: builders who cannot create content start at the Build home.
+ * The base path: builders who cannot create content start in Build.
  */
 const IndexRoute: React.FC<AppRoutesInterface> = ({ basePath }) => {
   const homePath = useHomePath();
   if (basePath !== '/canvas') {
     return <Navigate to="/editor" replace />;
   }
-  return homePath === BUILD_HOME_PATH ? (
-    <Navigate to={BUILD_HOME_PATH} replace />
+  return homePath === BUILD_PATH ? (
+    <Navigate to={BUILD_PATH} replace />
   ) : (
-    <UiShell>
-      <Welcome />
-    </UiShell>
+    <Welcome />
   );
 };
+
+const buildHandle = (build: BuildRouteInfo): BuildRouteHandle => ({ build });
+
+// The routes of the editors of Build's items. The shell narrows the
+// navigation to a rail on them.
+const codeEditorHandle = buildHandle({
+  section: 'components',
+  editor: true,
+  Item: CodeComponentCrumb,
+});
 
 const LegacyCodeEditorRedirect: React.FC = () => {
   const { codeComponentId } = useParams<{ codeComponentId: string }>();
@@ -126,73 +145,129 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
         errorElement: <RouteErrorBoundary />,
         children: [
           {
-            index: true, // base path
-            element: <IndexRoute basePath={basePath} />,
-          },
-          {
-            // The Build home.
-            path: BUILD_HOME_PATH,
-            element: (
-              <UiShell>
-                <BuildHome />
-              </UiShell>
-            ),
-          },
-          {
-            path: '/editor/',
-            element: (
-              <UiShell>
-                <Welcome />
-              </UiShell>
-            ),
-          },
-          {
-            path: '/editor/:entityType/:entityId',
-            element: (
-              <UiShell>
-                <EditorLayout context={EditorFrameContext.ENTITY} />
-              </UiShell>
-            ),
+            element: <WorkspaceShell />,
             children: [
               {
-                path: '/editor/:entityType/:entityId/component/:componentId',
-                element: <ComponentInstanceForm />,
+                index: true, // base path
+                element: <IndexRoute basePath={basePath} />,
               },
-            ],
-          },
-          {
-            path: '/template/:entityType/:bundle/:viewMode',
-            element: (
-              <UiShell>
-                <TemplateRoot />
-              </UiShell>
-            ),
-          },
-          {
-            path: '/template/:entityType/:bundle/:viewMode/:previewEntityId',
-            element: (
-              <UiShell>
-                <EditorLayout context={EditorFrameContext.TEMPLATE} />
-              </UiShell>
-            ),
-            children: [
               {
-                path: '/template/:entityType/:bundle/:viewMode/:previewEntityId/component/:componentId',
-                element: <ComponentInstanceForm />,
+                path: BUILD_PATH,
+                element: <BuildIndexRedirect />,
               },
-            ],
-          },
-          {
-            path: '/pattern/:patternId',
-            element: (
-              <UiShell>
-                <EditorLayout context={EditorFrameContext.PATTERN} />
-              </UiShell>
-            ),
-            children: [
+              ...BUILD_SECTIONS.map((section) => ({
+                // The brand kit previews a page under its own route.
+                path:
+                  section.id === 'brand-kit'
+                    ? `${section.path}/*`
+                    : section.path,
+                element: INTERIM_SECTIONS[section.id],
+                handle: buildHandle({ section: section.id }),
+              })),
               {
-                path: '/pattern/:patternId/component/:componentId',
-                element: <ComponentInstanceForm />,
+                // Unknown Build routes go to a section.
+                path: `${BUILD_PATH}/*`,
+                element: <Navigate to={BUILD_PATH} replace />,
+              },
+              {
+                path: '/editor/',
+                element: <Welcome />,
+              },
+              {
+                // Also page templates (/editor/page_variant/:entityId), which
+                // are Build: the handle only applies in Build's shell.
+                path: '/editor/:entityType/:entityId',
+                element: <EditorLayout context={EditorFrameContext.ENTITY} />,
+                handle: buildHandle({
+                  section: 'page-templates',
+                  editor: true,
+                  Item: PageTemplateCrumb,
+                }),
+                children: [
+                  {
+                    path: '/editor/:entityType/:entityId/component/:componentId',
+                    element: <ComponentInstanceForm />,
+                  },
+                ],
+              },
+              {
+                path: '/template/:entityType/:bundle/:viewMode',
+                element: <TemplateRoot />,
+                handle: buildHandle({
+                  section: 'content-templates',
+                  editor: true,
+                  Item: ContentTemplateCrumb,
+                }),
+              },
+              {
+                path: '/template/:entityType/:bundle/:viewMode/:previewEntityId',
+                element: <EditorLayout context={EditorFrameContext.TEMPLATE} />,
+                handle: buildHandle({
+                  section: 'content-templates',
+                  editor: true,
+                  Item: ContentTemplateCrumb,
+                }),
+                children: [
+                  {
+                    path: '/template/:entityType/:bundle/:viewMode/:previewEntityId/component/:componentId',
+                    element: <ComponentInstanceForm />,
+                  },
+                ],
+              },
+              {
+                path: '/pattern/:patternId',
+                element: <EditorLayout context={EditorFrameContext.PATTERN} />,
+                handle: buildHandle({
+                  section: 'patterns',
+                  editor: true,
+                  Item: PatternCrumb,
+                }),
+                children: [
+                  {
+                    path: '/pattern/:patternId/component/:componentId',
+                    element: <ComponentInstanceForm />,
+                  },
+                ],
+              },
+              {
+                path: '/conflict',
+                element: <ConflictResolutionPage />,
+              },
+              {
+                path: '/conflict/:entityType/:entityId',
+                element: <ConflictResolutionPage />,
+              },
+              {
+                path: '/review',
+                element: <ReviewChangesPage />,
+              },
+              {
+                path: '/review/:entityType/:entityId',
+                element: <ReviewChangesPage />,
+              },
+              {
+                // belt and braces to catch navigation to /code-editor without component id rather than showing a 404
+                path: '/code-editor/',
+                element: <CodeEditorRoute />,
+                handle: codeEditorHandle,
+              },
+              {
+                path: '/code-editor/component',
+                element: <CodeEditorRoute />,
+                handle: codeEditorHandle,
+              },
+              {
+                // Opens the code editor for an item under 'Components'.
+                path: '/code-editor/component/:codeComponentId',
+                element: <CodeEditorRoute />,
+                handle: codeEditorHandle,
+              },
+              {
+                // Page extensions. In Build's shell, those that appear in
+                // Build. @see isBuildPath()
+                path: '/app/:extensionId/*',
+                element: <ExtensionPage />,
+                handle: buildHandle({ Item: ExtensionCrumb }),
               },
             ],
           },
@@ -221,68 +296,14 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
             element: <VersionPreview />,
           },
           {
-            path: '/conflict',
-            element: (
-              <UiShell>
-                <ConflictResolutionPage />
-              </UiShell>
-            ),
-          },
-          {
-            path: '/conflict/:entityType/:entityId',
-            element: (
-              <UiShell>
-                <ConflictResolutionPage />
-              </UiShell>
-            ),
-          },
-          {
-            path: '/review',
-            element: (
-              <UiShell>
-                <ReviewChangesPage />
-              </UiShell>
-            ),
-          },
-          {
-            path: '/review/:entityType/:entityId',
-            element: (
-              <UiShell>
-                <ReviewChangesPage />
-              </UiShell>
-            ),
-          },
-          {
-            // belt and braces to catch navigation to /code-editor without component id rather than showing a 404
-            path: '/code-editor/',
-            element: <CodeEditorRoute />,
-          },
-          {
-            path: '/code-editor/component',
-            element: <CodeEditorRoute />,
-          },
-          {
             // Legacy route for backward compatibility.
             path: '/code-editor/code/:codeComponentId',
             element: <LegacyCodeEditorRedirect />,
           },
           {
-            // Opens the code editor for an item under 'Components'.
-            path: '/code-editor/component/:codeComponentId',
-            element: <CodeEditorRoute />,
-          },
-          {
-            path: '/app/:extensionId/*',
-            element: (
-              <UiShell>
-                <ExtensionPage />
-              </UiShell>
-            ),
-          },
-          {
-            // Headless frontends configuration.
+            // Headless frontends are a Build section.
             path: '/headless/',
-            element: <HeadlessFrontendsUi />,
+            element: <Navigate to={`${BUILD_PATH}/headless`} replace />,
           },
           {
             // Personalization

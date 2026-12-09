@@ -16,7 +16,6 @@ import ErrorBoundary from '@/components/error/ErrorBoundary';
 import MaintenanceModeOverlay from '@/components/MaintenanceModeOverlay';
 import SavingOverlay from '@/components/SavingOverlay';
 import Toast from '@/components/Toast';
-import BuildBar from '@/components/topbar/BuildBar';
 import Topbar from '@/components/topbar/Topbar';
 import useExtensions from '@/features/extensions/useExtensions';
 import DragEventsHandler from '@/features/layout/previewOverlay/DragEventsHandler';
@@ -124,11 +123,12 @@ const App: React.FC = () => {
     },
   });
   const sensors = useSensors(pointerSensor);
-  // Build screens show the Build bar under the top bar; the attribute makes
-  // room for it. @see styles/tokens/layout.css
-  const { hasBuildBar } = useWorkspaceMode();
+  // Build's shell has its own top bar, and Edit's AI panel is not part of it.
+  // @see BuildShell
+  const { mode } = useWorkspaceMode();
+  const isEdit = mode === 'edit';
   return (
-    <div className="canvas-app" data-build-bar={hasBuildBar || undefined}>
+    <div className="canvas-app">
       <div className={styles.canvasCalloutContainer}>
         <Box maxWidth="500px">
           <Callout.Root color="orange" size="2">
@@ -160,12 +160,11 @@ const App: React.FC = () => {
           >
             <Flex className={styles.canvasContainer} gap="0">
               <ErrorBoundary variant="page">
-                <AiPanel />
+                {isEdit && <AiPanel />}
                 <Outlet />
               </ErrorBoundary>
             </Flex>
-            <Topbar />
-            {hasBuildBar && <BuildBar />}
+            {isEdit && <Topbar />}
             <DragEventsHandler />
             {import.meta.env.DEV && <DevTools />}
             <SavingOverlay />
