@@ -13,7 +13,6 @@ import {
   closeAllDialogs,
   selectDialogStates,
 } from '@/features/ui/codeComponentDialogSlice';
-import { setActivePanel } from '@/features/ui/primaryPanelSlice';
 import { validateCodeMachineNameClientSide } from '@/features/validation/validation';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import { useCreateCodeComponentMutation } from '@/services/componentAndLayout';
@@ -50,7 +49,6 @@ const AddCodeComponentDialog = () => {
       dataDependencies: {},
       ...getTranslatableStringsPayload(sourceCodeJs),
     });
-    dispatch(setActivePanel('code'));
   };
 
   const handleOpenChange = (open: boolean) => {

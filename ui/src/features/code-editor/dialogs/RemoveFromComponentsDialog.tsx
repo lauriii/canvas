@@ -13,7 +13,6 @@ import {
   selectDialogStates,
   selectSelectedCodeComponent,
 } from '@/features/ui/codeComponentDialogSlice';
-import { setActivePanel } from '@/features/ui/primaryPanelSlice';
 import { useUpdateCodeComponentMutation } from '@/services/componentAndLayout';
 
 // Helper function to get the machine name from a component.
@@ -83,9 +82,8 @@ const RemoveFromComponentsDialog = () => {
     if (navigateTo) {
       navigate(navigateTo);
       setNavigateTo(null);
-      dispatch(setActivePanel('code'));
     }
-  }, [navigateTo, navigate, dispatch]);
+  }, [navigateTo, navigate]);
 
   useEffect(() => {
     if (isSuccess) {
