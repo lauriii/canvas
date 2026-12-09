@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import BrandKitIcon from '@assets/icons/brand-kit.svg?react';
+import GlobalCssIcon from '@assets/icons/global-css.svg?react';
 import HeadlessIcon from '@assets/icons/headless.svg?react';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
@@ -23,6 +24,7 @@ import type { ReactNode } from 'react';
 export type BuildSectionId =
   | 'changes'
   | 'components'
+  | 'global-css'
   | 'patterns'
   | 'content-templates'
   | 'page-templates'
@@ -72,6 +74,7 @@ const section = (
 export const BUILD_SECTIONS: BuildSection[] = [
   section('changes', 'Unpublished changes', '', <CounterClockwiseClockIcon />),
   section('components', 'Code components', 'Code', <CodeIcon />),
+  section('global-css', 'Global CSS', 'Code', <GlobalCssIcon />),
   section('patterns', 'Patterns', 'Layouts', <SectionIcon />),
   section(
     'content-templates',
@@ -100,6 +103,7 @@ export const BUILD_FALLBACK_ORDER: BuildSectionId[] = [
   'page-templates',
   'library',
   'brand-kit',
+  'global-css',
   'headless',
 ];
 
@@ -112,8 +116,9 @@ export const getBuildSection = (id: string | null | undefined) =>
 /**
  * Returns whether the current user may use each Build section.
  *
- * Each section is gated as the side menu gated its Build tool. Code
- * components are off while a headless frontend is set: its components come
+ * Each section is gated as the side menu gated its Build tool. Global CSS
+ * is the code editor's "Global CSS" tab, so it is gated as code components
+ * are. Both are off while a headless frontend is set: its components come
  * from the frontend. The server enforces every permission; this only hides
  * what would fail.
  */
@@ -127,6 +132,7 @@ export const useBuildSectionAccess = () => {
         case 'library':
           return canBuild();
         case 'components':
+        case 'global-css':
           return hasPermission('codeComponents') && !externalComponentsOnly;
         case 'patterns':
           return hasPermission('patterns');

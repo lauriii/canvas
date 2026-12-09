@@ -923,17 +923,18 @@ export const CodeComponentCrumb = () => {
 };
 
 /**
- * Sends a deep link to Code components to Headless frontends, with a
- * message. Code components are off while a headless frontend is set, as its
+ * Sends a deep link to Code components or Global CSS to Headless frontends,
+ * with a message. Both are off while a headless frontend is set, as its
  * components come from the frontend.
  *
  * @see useBuildSectionAccess()
  */
 export const CodeComponentsOffRedirect = () => {
   useEffect(() => {
-    toast.info('Code components are off while a headless frontend is set.', {
-      id: 'canvas-build-code-components-off',
-    });
+    toast.info(
+      'Code components and Global CSS are off while a headless frontend is set.',
+      { id: 'canvas-build-code-components-off' },
+    );
   }, []);
   return <Navigate to={`${BUILD_PATH}/headless`} replace />;
 };

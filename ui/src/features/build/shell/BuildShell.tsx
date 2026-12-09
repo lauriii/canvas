@@ -137,11 +137,11 @@ const BuildShell = () => {
     panels = ['library', 'layers'];
   }
   const isDenied = !!section && !isEditor && !isPermitted(section);
-  // Code components are off while a headless frontend is set: their deep
-  // links go to Headless frontends.
+  // Code components and Global CSS are off while a headless frontend is set:
+  // their deep links go to Headless frontends.
   const isCodeComponentsOff =
     isDenied &&
-    section === 'components' &&
+    (section === 'components' || section === 'global-css') &&
     (headlessSettings?.frontends.length ?? 0) > 0;
 
   return (

@@ -82,6 +82,9 @@ vi.mock('@assets/icons/template.svg?react', () => ({
 vi.mock('@assets/icons/headless.svg?react', () => ({
   default: () => <svg />,
 }));
+vi.mock('@assets/icons/global-css.svg?react', () => ({
+  default: () => <svg />,
+}));
 vi.mock('@assets/icons/drop.svg?react', () => ({
   default: () => <svg />,
 }));
@@ -423,16 +426,34 @@ describe('BuildShell', () => {
     );
   });
 
-  it('sends a link to Code components to Headless frontends while a headless frontend is set', () => {
-    const info = vi.spyOn(toast, 'info');
+  it.each(['/build/components', '/build/global-css'])(
+    'sends a link to %s to Headless frontends while a headless frontend is set',
+    (path) => {
+      const info = vi.spyOn(toast, 'info');
+      mocks.permissions.push('codeComponents');
+      mocks.settings = { canAdministerHeadlessFrontends: true };
+      mocks.headless = { frontends: [{ id: 'next' }] };
+      renderBuild(path);
+      expect(location()).toBe('/build/headless');
+      expect(info).toHaveBeenCalledWith(
+        'Code components and Global CSS are off while a headless frontend is set.',
+        expect.anything(),
+      );
+      expect(within(nav()).queryByText('Global CSS')).not.toBeInTheDocument();
+    },
+  );
+
+  it('lists Global CSS under Code for users who may change code components', () => {
     mocks.permissions.push('codeComponents');
-    mocks.settings = { canAdministerHeadlessFrontends: true };
-    mocks.headless = { frontends: [{ id: 'next' }] };
-    renderBuild('/build/components');
-    expect(location()).toBe('/build/headless');
-    expect(info).toHaveBeenCalledWith(
-      'Code components are off while a headless frontend is set.',
-      expect.anything(),
+    renderBuild('/build/global-css');
+    expect(
+      within(nav()).getByRole('group', { name: 'Code' }),
+    ).toHaveTextContent('CodeCode componentsGlobal CSS');
+    expect(
+      within(nav()).getByRole('link', { current: 'page' }),
+    ).toHaveTextContent('Global CSS');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Global CSS section',
     );
   });
 

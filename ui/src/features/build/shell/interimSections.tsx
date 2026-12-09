@@ -6,6 +6,7 @@ import BrandKitPanel from '@/features/brandKit/BrandKitPanel';
 import { useBrandKitPreviewPage } from '@/features/brandKit/useBrandKitTask';
 import { CodeComponentsSection } from '@/features/build/sections/components';
 import { ContentTemplatesSection } from '@/features/build/sections/contentTemplates';
+import { GlobalCssSection } from '@/features/build/sections/globalCss';
 import { EditorsLibrarySection } from '@/features/build/sections/library';
 import { PageTemplatesSection } from '@/features/build/sections/pageTemplates';
 import { PatternsSection } from '@/features/build/sections/patterns';
@@ -178,6 +179,7 @@ export const INTERIM_SECTIONS: Record<BuildSectionId, ReactNode> = {
     </BuildSectionFrame>
   ),
   components: <CodeComponentsSection />,
+  'global-css': <GlobalCssSection />,
   patterns: <PatternsSection />,
   'content-templates': <ContentTemplatesSection />,
   'page-templates': <PageTemplatesSection />,

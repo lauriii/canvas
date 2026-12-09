@@ -146,6 +146,32 @@ export const codeEditorSlice = createSlice({
       }),
     ),
 
+    /**
+     * Initializes the global asset library alone, without a code component.
+     *
+     * For Build's Global CSS section. Its compiled CSS is kept until it is
+     * compiled again.
+     *
+     * @see useGlobalCssEditor()
+     */
+    initializeGlobalAssetLibrary: create.reducer(
+      (state, action: PayloadAction<AssetLibrary>) => ({
+        ...initialState,
+        globalAssetLibrary: {
+          ...initialState.globalAssetLibrary,
+          ...action.payload,
+          css: {
+            ...initialState.globalAssetLibrary.css,
+            ...action.payload.css,
+          },
+          js: {
+            ...initialState.globalAssetLibrary.js,
+            ...action.payload.js,
+          },
+        },
+      }),
+    ),
+
     resetCodeEditor: create.reducer(() => initialState),
 
     setStatus: create.reducer(
@@ -588,6 +614,7 @@ export const selectInitialSlotIds = (state: RootState) =>
 
 export const {
   initializeCodeEditor,
+  initializeGlobalAssetLibrary,
   resetCodeEditor,
   setStatus,
   setCodeComponentProperty,
