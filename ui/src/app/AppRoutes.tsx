@@ -4,6 +4,7 @@ import { Flex } from '@radix-ui/themes';
 
 import App from '@/app/App';
 import CodeEditorRouteGuard from '@/app/CodeEditorRouteGuard';
+import ExtensionUtilsFacade from '@/app/ExtensionUtilsFacade';
 import { RouteErrorBoundary } from '@/components/error/ErrorBoundary';
 import ErrorCard from '@/components/error/ErrorCard';
 import ExtensionDialog from '@/components/extensions/ExtensionDialog';
@@ -103,7 +104,12 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
     [
       {
         path: '',
-        element: <App />,
+        element: (
+          <>
+            <App />
+            <ExtensionUtilsFacade />
+          </>
+        ),
         errorElement: <RouteErrorBoundary />,
         children: [
           {

@@ -1,13 +1,10 @@
 import { useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
-import { getCanvasSettings } from '@/utils/drupal-globals';
 import { setPreviewEntityIdInPathname } from '@/utils/route-utils';
 
 import type { NavigateOptions } from 'react-router';
 import type { TemplateViewMode } from '@/services/componentAndLayout';
-
-const canvasSettings = getCanvasSettings();
 
 /**
  * Minimal template view mode properties needed for navigation.
@@ -28,7 +25,8 @@ export type TemplateViewModeNavigation = Pick<
  * - Template editor (for view modes)
  * - Code editor (for custom components)
  *
- * Exposes navigation utilities globally via `canvasSettings.navUtils`.
+ * ExtensionUtilsFacade exposes these utilities to extensions as
+ * `drupalSettings.canvas.navUtils`.
  */
 export function useEditorNavigation() {
   const navigate = useNavigate();
@@ -201,7 +199,6 @@ export function useEditorNavigation() {
 
   /**
    * Collection of all navigation utilities provided by this hook.
-   * Also exposed globally via canvasSettings.navUtils for external access.
    */
   const editorNavUtils = {
     setTemplatePreviewEntityId,
@@ -214,9 +211,6 @@ export function useEditorNavigation() {
     navigateToPatternEditor,
     navigateToCodeEditor,
   };
-
-  // Expose navigation utilities globally so external code can access them
-  canvasSettings.navUtils = editorNavUtils;
 
   return editorNavUtils;
 }

@@ -14,15 +14,12 @@ import {
   selectSelection,
   setSelection,
 } from '@/features/ui/uiSlice';
-import { getCanvasSettings } from '@/utils/drupal-globals';
 import {
   removeComponentFromPathname,
   setComponentInPathname,
 } from '@/utils/route-utils';
 
 import type { RegionNode } from '@/features/layout/layoutModelSlice';
-
-const canvasSettings = getCanvasSettings();
 
 /**
  * Filters out any components that are parents or children of components in the selection
@@ -77,7 +74,8 @@ function filterParentChildRelationships(
  * Hook for component selection functionality.
  * Handles selecting and deselecting components, managing multi-selection and ensuring the page URL is updated to
  * show the selectedComponent (when there is exactly one selected)
- * Also exposes functions to drupalSettings.canvas.componentSelectionUtils for extensions to use.
+ * ExtensionUtilsFacade exposes these functions to extensions as
+ * drupalSettings.canvas.componentSelectionUtils.
  */
 export function useComponentSelection() {
   const layout = useAppSelector(selectLayout);
@@ -277,9 +275,6 @@ export function useComponentSelection() {
     selectedComponent,
     updateSelectionInRedux,
   };
-
-  // Add to Drupal settings for external access by extensions etc
-  canvasSettings.componentSelectionUtils = componentSelectionUtils;
 
   return componentSelectionUtils;
 }
