@@ -93,7 +93,9 @@ import styles from '../BuildSection.module.css';
  * A code component is "In Library" once it is exposed: it then has a
  * component entity ("js.<machine name>") that editors can add, sits in a
  * component folder and has usage. Until then it is "Code only", in a code
- * component folder.
+ * component folder. Removing it from the Library disables the component
+ * entity but keeps it, with its usage: a code only component can still be on
+ * pages.
  *
  * @see build-workspace spec section 3, "Code components"
  */
@@ -119,6 +121,8 @@ export interface CodeComponentRow {
   name: string;
   component: CodeComponentSerialized;
   inLibrary: boolean;
+  // Whether something may use it, so its usage is worth asking for.
+  hasUsage: boolean;
   folder: { id: string; name: string } | null;
   // Whether editors can add it: null while it is code only.
   inEdit: EditModeVisibility | null;
@@ -138,6 +142,17 @@ const getComponentFolder = (
     : getItemFolder('js_component', machineName, folders);
   return folder ? { id: folder.id, name: folder.name ?? '' } : null;
 };
+
+/**
+ * Whether a code component may be used somewhere.
+ *
+ * Components in the Library may be. A code only component may be too, if it
+ * was in the Library before: its disabled component entity keeps its usage.
+ * The server then won't let it be deleted (no links['delete-form']), while a
+ * component that was never in the Library, or nothing uses, may be deleted.
+ */
+const mayBeUsed = (component: CodeComponentSerialized): boolean =>
+  !!component.status || !component.links?.['delete-form'];
 
 /**
  * Returns the code components as Build lists them, sorted by name.
@@ -166,6 +181,7 @@ export const useCodeComponentRows = () => {
             name: component.name,
             component,
             inLibrary,
+            hasUsage: mayBeUsed(component),
             folder: getComponentFolder(id, inLibrary, folders),
             inEdit:
               inLibrary && entity
@@ -395,7 +411,7 @@ const UsageCell = ({
   row: CodeComponentRow;
   result: ComponentUsageResult | undefined;
 }) => {
-  if (!row.inLibrary) {
+  if (!row.hasUsage) {
     return <Text color="gray">—</Text>;
   }
   if (!result || result.status === 'loading') {
@@ -434,7 +450,7 @@ type ShowFilter = 'library' | 'code';
  * when Build was entered from a page, by the components that page uses. "Used
  * on" is fetched for the rows in view, a few at a time, as there is one
  * request per component. Narrowing to a page needs the usage of every
- * component in the Library.
+ * component that may be used.
  */
 export const CodeComponentsSection = () => {
   const { rows, isLoading, isError } = useCodeComponentRows();
@@ -446,11 +462,11 @@ export const CodeComponentsSection = () => {
   const show = searchParams.get('show') as ShowFilter | null;
   const unpublishedOnly = searchParams.get('unpublished') === '1';
 
-  // Narrowing to a page needs the usage of every component in the Library.
+  // Narrowing to a page needs the usage of every component that may be used.
   const usageIds = useMemo(
     () =>
       rows
-        .filter((row) => row.inLibrary && (onPage || seen.has(row.id)))
+        .filter((row) => row.hasUsage && (onPage || seen.has(row.id)))
         .map((row) => `js.${row.id}`),
     [rows, onPage, seen],
   );
@@ -492,7 +508,7 @@ export const CodeComponentsSection = () => {
     !!onPage &&
     rows.some(
       (row) =>
-        row.inLibrary && (!usageOf(row) || usageOf(row)?.status === 'loading'),
+        row.hasUsage && (!usageOf(row) || usageOf(row)?.status === 'loading'),
     );
   const shown = onPage?.isSelected ? filtered.filter(isOnPage) : filtered;
   const notShown = filtered.length - shown.length;
@@ -791,7 +807,7 @@ export const CodeComponentItemPage = () => {
     isFetching: isUsageFetching,
     isError: isUsageError,
   } = useGetComponentUsageDetailsQuery(`js.${itemId}`, {
-    skip: !row?.inLibrary,
+    skip: !row?.hasUsage,
   });
 
   if (!row) {
@@ -882,22 +898,29 @@ export const CodeComponentItemPage = () => {
       <ItemCard
         title="Where it's used"
         aside={
-          row.inLibrary && !isUsageFetching && !isUsageError
+          row.hasUsage && !isUsageFetching && !isUsageError
             ? summarizeComponentUsage(usage)
             : undefined
         }
         testId="canvas-build-item-usage"
       >
-        {row.inLibrary ? (
-          <WhereUsedList
-            usage={usage}
-            isLoading={isUsageFetching}
-            isError={isUsageError}
-          />
+        {row.hasUsage ? (
+          <>
+            {!row.inLibrary && (
+              <Text as="p" size="2" color="gray" mb="2">
+                It is no longer in the Library, so editors can&apos;t add it
+                again, but these still use it.
+              </Text>
+            )}
+            <WhereUsedList
+              usage={usage}
+              isLoading={isUsageFetching}
+              isError={isUsageError}
+            />
+          </>
         ) : (
           <Text as="p" size="2" color="gray">
-            Code only components are not on any page. Add it to the Library so
-            editors can use it.
+            Not used anywhere. Add it to the Library so editors can use it.
           </Text>
         )}
       </ItemCard>
@@ -979,7 +1002,7 @@ export const CodeComponentCrumb = () => {
     isFetching,
     isError,
   } = useGetComponentUsageDetailsQuery(`js.${id}`, {
-    skip: !row?.inLibrary,
+    skip: !row?.hasUsage,
   });
   const siblings = useMemo(
     () =>
@@ -1006,7 +1029,7 @@ export const CodeComponentCrumb = () => {
             Overview
           </CrumbMenuItem>
         )}
-        {row.inLibrary && (
+        {row.hasUsage && (
           <CrumbMenuItem
             onClick={() => {
               close();

@@ -71,6 +71,8 @@ vi.mock(import('@/services/componentAndLayout'), async (importOriginal) => ({
       draft: codeComponent('draft', 'Pricing table', false, {
         links: { 'delete-form': '/delete' },
       }),
+      // Removed from the Library while pages still use it.
+      retired: codeComponent('retired', 'Retired banner', false),
       remote: codeComponent('remote', 'Remote', true, { type: 'external' }),
     },
     isLoading: false,
@@ -182,6 +184,9 @@ describe('CodeComponentsSection', () => {
         pattern: [{ id: 'about', title: 'About layout' }],
       },
       'js.card': { content: [{ id: '5', type: 'canvas_page', title: 'Home' }] },
+      'js.retired': {
+        content: [{ id: '6', type: 'canvas_page', title: 'Services' }],
+      },
     };
   });
 
@@ -197,7 +202,12 @@ describe('CodeComponentsSection', () => {
     renderAt('/build/components');
 
     // Components from a headless frontend are left out.
-    expect(rowNames()).toEqual(['Card', 'Paragraph', 'Pricing table']);
+    expect(rowNames()).toEqual([
+      'Card',
+      'Paragraph',
+      'Pricing table',
+      'Retired banner',
+    ]);
     const paragraph = within(screen.getByRole('row', { name: 'Paragraph' }));
     expect(paragraph.getByText('Other')).toBeInTheDocument();
     expect(paragraph.getByText('In Library')).toBeInTheDocument();
@@ -209,8 +219,17 @@ describe('CodeComponentsSection', () => {
     expect(draft.getByText('Code only')).toBeInTheDocument();
     expect(draft.getByText('Draft')).toBeInTheDocument();
     expect(draft.getByText(/^You · /)).toBeInTheDocument();
-    // Only components in the Library have usage.
-    expect(mocks.usageRequests.at(-1)).toEqual(['js.card', 'js.paragraph']);
+    expect(draft.getAllByText('—')).not.toHaveLength(0);
+    // A component removed from the Library keeps its usage.
+    const retired = within(screen.getByRole('row', { name: 'Retired banner' }));
+    expect(retired.getByText('Code only')).toBeInTheDocument();
+    expect(retired.getByText('1 page')).toBeInTheDocument();
+    // A component nothing may use has no usage to ask for.
+    expect(mocks.usageRequests.at(-1)).toEqual([
+      'js.card',
+      'js.paragraph',
+      'js.retired',
+    ]);
   });
 
   it('opens the item page on a row click', () => {
@@ -240,20 +259,25 @@ describe('CodeComponentsSection', () => {
     renderAt('/build/components?from=/editor/canvas_page/6');
 
     expect(
-      screen.getByRole('button', { name: /On Services · 1/ }),
+      screen.getByRole('button', { name: /On Services · 2/ }),
     ).toHaveAttribute('aria-pressed', 'true');
-    expect(rowNames()).toEqual(['Paragraph']);
+    expect(rowNames()).toEqual(['Paragraph', 'Retired banner']);
     expect(screen.getByText('Not on Services · 2 more ·')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
-    expect(rowNames()).toEqual(['Card', 'Paragraph', 'Pricing table']);
+    expect(rowNames()).toEqual([
+      'Card',
+      'Paragraph',
+      'Pricing table',
+      'Retired banner',
+    ]);
     expect(location()).toContain('on=all');
   });
 
   it('keeps search and filters in the query string', () => {
     renderAt('/build/components?show=code');
 
-    expect(rowNames()).toEqual(['Pricing table']);
+    expect(rowNames()).toEqual(['Pricing table', 'Retired banner']);
     fireEvent.change(
       screen.getByRole('textbox', { name: 'Search components' }),
       {
@@ -302,6 +326,21 @@ describe('CodeComponentItemPage', () => {
     expect(location()).toBe(
       '/code-editor/component/paragraph?from=/editor/canvas_page/6',
     );
+  });
+
+  it('shows where a component removed from the Library is still used', () => {
+    mocks.usages = {
+      'js.retired': {
+        content: [{ id: '6', type: 'canvas_page', title: 'Services' }],
+      },
+    };
+    renderAt('/build/components/retired');
+
+    const usage = within(screen.getByTestId('canvas-build-item-usage'));
+    expect(usage.getByText(/no longer in the Library/)).toBeInTheDocument();
+    expect(
+      within(usage.getByRole('group', { name: 'Pages' })).getByRole('link'),
+    ).toHaveAttribute('href', '/editor/canvas_page/6');
   });
 
   it('says when the component no longer exists', () => {
