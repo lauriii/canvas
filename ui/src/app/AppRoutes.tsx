@@ -44,6 +44,7 @@ import {
   PATTERNS_PATH,
 } from '@/features/build/sections/patterns';
 import { ExtensionCrumb } from '@/features/build/shell/BuildItemCrumbs';
+import { BUILD_SECTION_PAGES } from '@/features/build/shell/buildSectionPages';
 import {
   BUILD_PATH,
   BUILD_SECTIONS,
@@ -51,7 +52,6 @@ import {
 import BuildShell, {
   BuildIndexRedirect,
 } from '@/features/build/shell/BuildShell';
-import { INTERIM_SECTIONS } from '@/features/build/shell/interimSections';
 import CodeEditorContainer from '@/features/code-editor/CodeEditorContainer';
 import ConflictResolutionPage from '@/features/conflict/ConflictResolutionPage';
 import EditorLayout from '@/features/editor/EditorLayout';
@@ -198,7 +198,7 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
                   section.id === 'brand-kit'
                     ? `${section.path}/*`
                     : section.path,
-                element: INTERIM_SECTIONS[section.id],
+                element: BUILD_SECTION_PAGES[section.id],
                 handle: buildHandle({ section: section.id }),
               })),
               {

@@ -17,47 +17,11 @@ import type { BuildSectionId } from '@/features/build/shell/buildSections';
 import styles from './BuildShell.module.css';
 
 /**
- * The first cut of Build's sections, on the way to the section tables.
+ * The page of each Build section, and what shows instead of a section the
+ * user may not use.
  *
- * Each section shows its header (H1 and one sentence) over the list the side
- * panel used to show, so every section works while the section tables,
- * item pages and inline sections are built.
- *
- * Code components, Patterns, Content templates, Page templates and Editors'
- * library already have their section pages.
- *
- * @todo Replace each with its section page, see build-workspace spec section 3.
+ * @see build-workspace spec section 3
  */
-
-interface SectionFrameProps {
-  section: BuildSectionId;
-  description: string;
-  children: ReactNode;
-  // The width of the body. Lists made for the side panel stay narrow.
-  bodyWidth?: string;
-}
-
-/**
- * A Build section's page: the section's name, a sentence, and its body.
- */
-export const BuildSectionFrame = ({
-  section,
-  description,
-  children,
-  bodyWidth = '520px',
-}: SectionFrameProps) => (
-  <Box className={styles.sectionPage}>
-    <Box className={styles.sectionContent}>
-      <Heading as="h1" size="6" mb="1">
-        {getBuildSection(section)?.label}
-      </Heading>
-      <Text as="p" size="2" color="gray" mb="5">
-        {description}
-      </Text>
-      <Box maxWidth={bodyWidth}>{children}</Box>
-    </Box>
-  </Box>
-);
 
 /**
  * Shown in place of a section the current user may not use.
@@ -78,9 +42,11 @@ export const NoSectionAccess = ({ section }: { section: BuildSectionId }) => (
 );
 
 /**
- * The content of each Build section.
+ * The page of each Build section, at its path.
+ *
+ * @see BUILD_SECTIONS
  */
-export const INTERIM_SECTIONS: Record<BuildSectionId, ReactNode> = {
+export const BUILD_SECTION_PAGES: Record<BuildSectionId, ReactNode> = {
   changes: <UnpublishedChangesSection />,
   components: <CodeComponentsSection />,
   'global-css': <GlobalCssSection />,

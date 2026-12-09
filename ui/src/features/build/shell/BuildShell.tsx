@@ -13,13 +13,13 @@ import {
 import { CodeComponentsOffRedirect } from '@/features/build/sections/components';
 import BuildNav from '@/features/build/shell/BuildNav';
 import { useBuildRoute } from '@/features/build/shell/buildRoute';
+import { NoSectionAccess } from '@/features/build/shell/buildSectionPages';
 import {
   BUILD_FALLBACK_ORDER,
   getBuildSection,
   useBuildSectionAccess,
 } from '@/features/build/shell/buildSections';
 import BuildTopbar from '@/features/build/shell/BuildTopbar';
-import { NoSectionAccess } from '@/features/build/shell/interimSections';
 import {
   useRecordBuildLocation,
   useWorkspaceReturn,

@@ -46,7 +46,7 @@ const EditorLayout: React.FC<EditorLayoutProps> = ({ context }) => {
   useReturnableLocation();
   // The brand kit's section previews it on a page, read-only, without the
   // page's own settings.
-  // @see INTERIM_SECTIONS
+  // @see BrandKitSection
   const location = useLocation();
   const isReadOnly = isBrandKitTask(location.search);
   // Read when the entity type changes: the panel is chosen on arrival.
