@@ -129,7 +129,7 @@ describe('Library', () => {
     expect(screen.getByTestId('pattern-list')).toBeVisible();
   });
 
-  it('opens on Components in Build, and keeps that tab in Edit', () => {
+  it('opens on Components in Build, and on its own default in Edit', () => {
     mocks.offeredPatternCount = 1;
     const store = makeStore();
     const { rerender } = renderLibrary(store);
@@ -137,6 +137,27 @@ describe('Library', () => {
     expect(screen.getByTestId('component-list')).toBeVisible();
 
     // Such as after "See as editors", where the Library stays open.
+    rerender(
+      <Provider store={store}>
+        <Theme>
+          <Library insertOnly />
+        </Theme>
+      </Provider>,
+    );
+    expect(screen.getByTestId('pattern-list')).toBeVisible();
+  });
+
+  it('keeps a tab chosen in Build in Edit', () => {
+    mocks.offeredPatternCount = 1;
+    const store = makeStore();
+    const { rerender } = renderLibrary(store);
+
+    fireEvent.mouseDown(
+      screen.getByTestId('canvas-library-patterns-tab-select'),
+    );
+    fireEvent.mouseDown(
+      screen.getByTestId('canvas-library-components-tab-select'),
+    );
     rerender(
       <Provider store={store}>
         <Theme>

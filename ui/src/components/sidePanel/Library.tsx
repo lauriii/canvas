@@ -28,8 +28,9 @@ interface LibraryProps {
    * quicker than assembling components. Hidden patterns listed for users who
    * choose what editors can add don't count. That is decided once the patterns
    * are listed, and kept while the listing changes, so the tab doesn't move.
-   * A tab chosen in Build stays chosen in Edit, and the other way around, while
-   * the Library stays open, for example after "See as editors".
+   * A tab the user chooses in Build stays chosen in Edit, and the other way
+   * around, while the Library stays open, for example after "See as editors".
+   * Build's own default, Components, does not.
    *
    * @see choosesEditModeKitInEdit()
    */
@@ -68,13 +69,14 @@ const Library = ({ insertOnly = false }: LibraryProps) => {
         ? 'patterns'
         : 'components';
   const tab = chosenTab ?? defaultTab;
-  // Keep the default once chosen, so later listing changes don't move it,
-  // and switching between Build and Edit keeps the tab.
+  // Keep Edit's default once chosen, so later listing changes don't move it.
+  // Build's default is not kept: "See as editors" opens Edit's own default,
+  // to show what editors get. A tab the user chooses is kept in both.
   useEffect(() => {
-    if (chosenTab === null && defaultTab !== null) {
+    if (insertOnly && chosenTab === null && defaultTab !== null) {
       dispatch(setLibraryTab(defaultTab));
     }
-  }, [chosenTab, defaultTab, dispatch]);
+  }, [insertOnly, chosenTab, defaultTab, dispatch]);
 
   return (
     <>
