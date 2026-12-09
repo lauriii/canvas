@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -271,6 +272,9 @@ interface BuildSectionPageProps<T> {
   columns: BuildSectionColumn<T>[];
   getRowId: (row: T) => string;
   getRowLabel: (row: T) => string;
+  // The group of a row, e.g. "Content" for content templates. Rows of a group
+  // follow each other, under a row that names the group.
+  getRowGroup?: (row: T) => string;
   // The item page, and the item's editor (null when it has none).
   getItemPath: (row: T) => string;
   getEditorPath: (row: T) => string | null;
@@ -288,7 +292,7 @@ interface BuildSectionPageProps<T> {
 }
 
 // What a click on these leaves to them, instead of opening the row.
-const INTERACTIVE = 'a, button, input, select, [role="menuitem"]';
+const INTERACTIVE = 'a, button, input, label, select, [role="menuitem"]';
 
 /**
  * A Build section's list page.
@@ -306,6 +310,7 @@ const BuildSectionPage = <T,>({
   columns,
   getRowId,
   getRowLabel,
+  getRowGroup,
   getItemPath,
   getEditorPath,
   editorIcon = <Pencil1Icon />,
@@ -430,57 +435,71 @@ const BuildSectionPage = <T,>({
           </Table.Row>
         </Table.Header>
         <Table.Body ref={tableRef}>
-          {rows.map((row) => {
+          {rows.map((row, index) => {
             const id = getRowId(row);
             const label = getRowLabel(row);
             const editorPath = getEditorPath(row);
+            const group = getRowGroup?.(row);
+            const isNewGroup =
+              !!group &&
+              (index === 0 || getRowGroup?.(rows[index - 1]) !== group);
             return (
-              <Table.Row
-                key={id}
-                data-row-id={id}
-                tabIndex={0}
-                align="center"
-                className={styles.row}
-                aria-label={label}
-                onClick={(event) => handleClick(event, row)}
-                onKeyDown={(event) => handleKeyDown(event, row)}
-              >
-                {columns.map((column) => (
-                  <Table.Cell key={column.id}>{column.cell(row)}</Table.Cell>
-                ))}
-                <Table.Cell>
-                  <Flex align="center" justify="end" gap="2">
-                    {editorPath && (
-                      <Button
-                        size="1"
-                        className={styles.rowEdit}
-                        onClick={() => open(row, true)}
-                        aria-label={`Edit ${label}`}
-                      >
-                        {editorIcon}
-                        Edit
-                      </Button>
-                    )}
-                    {rowMenu && (
-                      <DropdownMenu.Root>
-                        <DropdownMenu.Trigger>
-                          <IconButton
-                            size="1"
-                            variant="ghost"
-                            color="gray"
-                            aria-label={`More for ${label}`}
-                          >
-                            <DotsHorizontalIcon />
-                          </IconButton>
-                        </DropdownMenu.Trigger>
-                        <DropdownMenu.Content size="1" align="end">
-                          {rowMenu(row)}
-                        </DropdownMenu.Content>
-                      </DropdownMenu.Root>
-                    )}
-                  </Flex>
-                </Table.Cell>
-              </Table.Row>
+              <Fragment key={id}>
+                {isNewGroup && (
+                  <Table.Row className={styles.groupRow}>
+                    <Table.Cell colSpan={columns.length + 1}>
+                      <Text size="1" weight="medium" color="gray">
+                        {group}
+                      </Text>
+                    </Table.Cell>
+                  </Table.Row>
+                )}
+                <Table.Row
+                  data-row-id={id}
+                  tabIndex={0}
+                  align="center"
+                  className={styles.row}
+                  aria-label={label}
+                  onClick={(event) => handleClick(event, row)}
+                  onKeyDown={(event) => handleKeyDown(event, row)}
+                >
+                  {columns.map((column) => (
+                    <Table.Cell key={column.id}>{column.cell(row)}</Table.Cell>
+                  ))}
+                  <Table.Cell>
+                    <Flex align="center" justify="end" gap="2">
+                      {editorPath && (
+                        <Button
+                          size="1"
+                          className={styles.rowEdit}
+                          onClick={() => open(row, true)}
+                          aria-label={`Edit ${label}`}
+                        >
+                          {editorIcon}
+                          Edit
+                        </Button>
+                      )}
+                      {rowMenu && (
+                        <DropdownMenu.Root>
+                          <DropdownMenu.Trigger>
+                            <IconButton
+                              size="1"
+                              variant="ghost"
+                              color="gray"
+                              aria-label={`More for ${label}`}
+                            >
+                              <DotsHorizontalIcon />
+                            </IconButton>
+                          </DropdownMenu.Trigger>
+                          <DropdownMenu.Content size="1" align="end">
+                            {rowMenu(row)}
+                          </DropdownMenu.Content>
+                        </DropdownMenu.Root>
+                      )}
+                    </Flex>
+                  </Table.Cell>
+                </Table.Row>
+              </Fragment>
             );
           })}
           {rows.length === 0 && (

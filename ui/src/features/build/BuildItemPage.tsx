@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { DotsHorizontalIcon } from '@radix-ui/react-icons';
 import {
+  Badge,
   Box,
   DropdownMenu,
   Flex,
@@ -10,12 +11,17 @@ import {
   Text,
 } from '@radix-ui/themes';
 
-import { getSectionListPath } from '@/features/build/BuildSectionPage';
+import {
+  describeChange,
+  getSectionListPath,
+} from '@/features/build/BuildSectionPage';
 import { getBuildSection } from '@/features/build/shell/buildSections';
 import { useWorkspaceReturn } from '@/features/build/shell/workspaceReturn';
+import { useGetAllPendingChangesQuery } from '@/services/pendingChangesApi';
 
 import type { ReactNode } from 'react';
 import type { BuildSectionId } from '@/features/build/shell/buildSections';
+import type { PendingChange } from '@/services/pendingChangesApi';
 
 import styles from './BuildSection.module.css';
 
@@ -80,6 +86,33 @@ export const Fact = ({
     <dd>{children}</dd>
   </div>
 );
+
+/**
+ * The "Status" fact: "Draft · You · 4m ago", and where to publish it, or
+ * "Published".
+ */
+export const StatusFact = ({ change }: { change: PendingChange | null }) => {
+  const { data: changes } = useGetAllPendingChangesQuery();
+  const changeCount = Object.keys(changes ?? {}).length;
+  return (
+    <Fact label="Status">
+      {change ? (
+        <Flex direction="column" gap="1">
+          <Flex gap="2" align="center">
+            <Badge color="amber">Draft</Badge>
+            <Text size="2">{describeChange(change)}</Text>
+          </Flex>
+          <Text size="1" color="gray">
+            Publish with &quot;Review {changeCount}{' '}
+            {changeCount === 1 ? 'change' : 'changes'}&quot; in the top bar.
+          </Text>
+        </Flex>
+      ) : (
+        'Published'
+      )}
+    </Fact>
+  );
+};
 
 interface BuildItemPageProps {
   section: BuildSectionId;

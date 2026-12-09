@@ -12,16 +12,19 @@ import {
   Flex,
   Select,
   Spinner,
-  Switch,
   Table,
   Text,
 } from '@radix-ui/themes';
 
 import { useAppDispatch } from '@/app/hooks';
-import BuildItemPage, { Fact, ItemCard } from '@/features/build/BuildItemPage';
+import { ShownInEditSwitch } from '@/components/list/EditModeVisibility';
+import BuildItemPage, {
+  Fact,
+  ItemCard,
+  StatusFact,
+} from '@/features/build/BuildItemPage';
 import BuildSectionPage, {
   ChangeCell,
-  describeChange,
   OnPageChip,
   RowName,
   ToolbarToggle,
@@ -31,12 +34,9 @@ import BuildSectionPage, {
   useSeenRows,
 } from '@/features/build/BuildSectionPage';
 import {
-  canChooseEditModeKit,
-  describeItemInEditMode,
   getItemFolder,
   NEVER_IN_EDIT_MODE,
   resolveInEditMode,
-  useSetHiddenInEditMode,
 } from '@/features/build/editModeKit';
 import {
   ActionCrumbItems,
@@ -74,7 +74,6 @@ import {
   useGetComponentUsageDetailsQuery,
   useGetFoldersQuery,
 } from '@/services/componentAndLayout';
-import { useGetAllPendingChangesQuery } from '@/services/pendingChangesApi';
 
 import type { ReactNode } from 'react';
 import type { FolderData } from '@/components/list/FolderList';
@@ -645,9 +644,7 @@ const describeDataFetch = (component: CodeComponentSerialized): string => {
  * Whether editors see the component in Add, with a switch to change it.
  */
 const ShownInEditFact = ({ row }: { row: CodeComponentRow }) => {
-  const { data: folders } = useGetFoldersQuery();
   const { data: components } = useGetComponentsQuery();
-  const setHidden = useSetHiddenInEditMode();
   const entity = components?.[`js.${row.id}`];
   if (!row.inLibrary || !entity) {
     return (
@@ -656,48 +653,16 @@ const ShownInEditFact = ({ row }: { row: CodeComponentRow }) => {
       </Text>
     );
   }
-  const itemId = `js.${row.id}`;
-  const inEditMode = describeItemInEditMode(
-    'component',
-    {
-      id: itemId,
-      hiddenInEditMode: entity.hiddenInEditMode,
-      editModeVisibility: entity.editModeVisibility,
-    },
-    folders,
-  );
-  let provenance: string;
-  if (inEditMode.never) {
-    provenance = NEVER_IN_EDIT_MODE;
-  } else if (inEditMode.overrides) {
-    provenance = `overrides ${inEditMode.overrides}`;
-  } else if (row.inEdit?.from === 'folder' && row.folder) {
-    provenance = `from folder "${row.folder.name}"`;
-  } else {
-    provenance = 'by default';
-  }
   return (
-    <Flex direction="column" gap="1">
-      <Text as="label" size="2">
-        <Flex gap="2" align="center">
-          <Switch
-            size="1"
-            checked={!inEditMode.hidden}
-            disabled={inEditMode.never || !canChooseEditModeKit('component')}
-            onCheckedChange={() =>
-              void setHidden('component', itemId, inEditMode.next)
-            }
-          />
-          {inEditMode.hidden ? 'Hidden' : 'Shown'}
-        </Flex>
-      </Text>
-      <Text size="1" color="gray">
-        {provenance} ·{' '}
-        {inEditMode.hidden
-          ? "editors don't see it in Add"
-          : 'editors find it in Add'}
-      </Text>
-    </Flex>
+    <ShownInEditSwitch
+      kind="component"
+      item={{
+        id: `js.${row.id}`,
+        hiddenInEditMode: entity.hiddenInEditMode,
+        editModeVisibility: entity.editModeVisibility,
+      }}
+      detailed
+    />
   );
 };
 
@@ -713,7 +678,6 @@ export const CodeComponentItemPage = () => {
   const navigate = useNavigate();
   const { from } = useWorkspaceReturn();
   const { rows, isLoading } = useCodeComponentRows();
-  const { data: changes } = useGetAllPendingChangesQuery();
   const row = rows.find((candidate) => candidate.id === itemId);
   const {
     data: usage,
@@ -742,7 +706,6 @@ export const CodeComponentItemPage = () => {
   const props = Object.entries(component.props ?? {});
   const slots = Object.entries(component.slots ?? {});
   const required = new Set<string>(component.required ?? []);
-  const changeCount = Object.keys(changes ?? {}).length;
 
   return (
     <BuildItemPage
@@ -773,23 +736,7 @@ export const CodeComponentItemPage = () => {
       menu={<CodeComponentRowMenu row={row} isItemPage />}
       facts={
         <>
-          <Fact label="Status">
-            {row.change ? (
-              <Flex direction="column" gap="1">
-                <Flex gap="2" align="center">
-                  <Badge color="amber">Draft</Badge>
-                  <Text size="2">{describeChange(row.change)}</Text>
-                </Flex>
-                <Text size="1" color="gray">
-                  Publish with &quot;Review {changeCount}{' '}
-                  {changeCount === 1 ? 'change' : 'changes'}&quot; in the top
-                  bar.
-                </Text>
-              </Flex>
-            ) : (
-              'Published'
-            )}
-          </Fact>
+          <StatusFact change={row.change} />
           <Fact label="Library">
             {row.inLibrary
               ? 'In Library · editors can place it'

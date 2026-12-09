@@ -53,6 +53,10 @@
   visibility: visible;
 }
 
+.groupRow {
+  background: var(--gray-2);
+}
+
 .footerRow {
   background: var(--gray-2);
 }
@@ -237,4 +241,39 @@
   max-height: none;
   margin: 0;
   border-radius: 0;
+}
+
+/* A layout's components, as an outline. */
+
+.outline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.outline .outline {
+  padding-left: var(--space-4);
+}
+
+.outlineRow {
+  min-height: 28px;
+}
+
+.outlineRow svg {
+  flex-shrink: 0;
+  color: var(--gray-10);
+}
+
+.outlineLink {
+  text-decoration: none;
+  color: var(--accent-11);
+  font-size: var(--font-size-2);
+}
+
+.outlineLink:hover {
+  text-decoration: underline;
+}
+
+.outlineSlot {
+  padding-left: var(--space-5);
 }

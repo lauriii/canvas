@@ -1,20 +1,24 @@
 import { EyeNoneIcon, EyeOpenIcon } from '@radix-ui/react-icons';
-import { Flex, IconButton, Text, Tooltip } from '@radix-ui/themes';
+import { Flex, IconButton, Switch, Text, Tooltip } from '@radix-ui/themes';
 
 import UnifiedMenu from '@/components/UnifiedMenu';
 import {
   canChooseEditModeKit,
   canChooseFolderInEditMode,
   describeFolderInEditMode,
+  describeItemInEditMode,
+  getItemFolder,
   HIDDEN_IN_EDIT_MODE,
   HIDE_IN_EDIT_MODE,
   NEVER_IN_EDIT_MODE,
   OVERRIDES_DEFAULT,
   OVERRIDES_FOLDER,
+  resolveInEditMode,
   SHOW_IN_EDIT_MODE,
   useSetFolderHiddenInEditMode,
   useSetHiddenInEditMode,
 } from '@/features/build/editModeKit';
+import { useGetFoldersQuery } from '@/services/componentAndLayout';
 
 import type React from 'react';
 import type {
@@ -175,6 +179,69 @@ export const FolderInEditModeToggle: React.FC<{
           </IconButton>
         </Tooltip>
       )}
+    </Flex>
+  );
+};
+
+/**
+ * Whether Edit offers an item, as a switch, with where that comes from.
+ *
+ * Build's section lists and item pages show it: "Shown" or "Hidden", then
+ * "from folder", "overrides folder", "by default" or "Only in page
+ * templates". The switch flips the item's own setting, as the Library's menu
+ * item does, and is disabled for users who may not manage that kind of item
+ * and for items that are never offered in Edit.
+ *
+ * @param props.detailed
+ *   Whether to name the folder and say what editors get, as an item page
+ *   does.
+ */
+export const ShownInEditSwitch: React.FC<{
+  kind: EditModeKitKind;
+  item: EditModeKitItem;
+  detailed?: boolean;
+}> = ({ kind, item, detailed = false }) => {
+  const { data: folders } = useGetFoldersQuery();
+  const setHiddenInEditMode = useSetHiddenInEditMode();
+  const inEditMode = describeItemInEditMode(kind, item, folders);
+  const folder = getItemFolder(kind, item.id, folders);
+  const { from } = resolveInEditMode(kind, item, folders);
+  let provenance: string;
+  if (inEditMode.never) {
+    provenance = NEVER_IN_EDIT_MODE;
+  } else if (inEditMode.overrides) {
+    provenance = `overrides ${inEditMode.overrides}`;
+  } else if (from === 'folder' && folder) {
+    provenance = detailed ? `from folder "${folder.name}"` : 'from folder';
+  } else {
+    provenance = 'by default';
+  }
+  return (
+    <Flex
+      direction={detailed ? 'column' : 'row'}
+      align={detailed ? 'start' : 'center'}
+      gap={detailed ? '1' : '2'}
+    >
+      <Text as="label" size="2">
+        <Flex gap="2" align="center">
+          <Switch
+            size="1"
+            checked={!inEditMode.hidden}
+            disabled={inEditMode.never || !canChooseEditModeKit(kind)}
+            onCheckedChange={() =>
+              void setHiddenInEditMode(kind, item.id, inEditMode.next)
+            }
+          />
+          {inEditMode.hidden ? 'Hidden' : 'Shown'}
+        </Flex>
+      </Text>
+      <Text size="1" color="gray">
+        {provenance}
+        {detailed &&
+          (inEditMode.hidden
+            ? " · editors don't see it in Add"
+            : ' · editors find it in Add')}
+      </Text>
     </Flex>
   );
 };
