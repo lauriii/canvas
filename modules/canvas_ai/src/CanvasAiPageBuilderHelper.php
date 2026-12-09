@@ -1755,6 +1755,88 @@ class CanvasAiPageBuilderHelper {
   }
 
   /**
+   * Prints the current layout in the shape place_components accepts.
+   *
+   * The read shape equals the write shape, so the agent can copy a printed
+   * subtree into a `components` value. The YAML is keyed by region name, and
+   * each region and slot is a list of `<component_id>: {uuid, props, slots}`
+   * mappings. Slots are keyed by slot name, and an empty slot prints `[]`, so
+   * the agent can see where `inside` placement is valid. A media-backed prop
+   * prints the bare media ID. A prop whose value comes from elsewhere, such as
+   * an entity field, is left out of `props` and named under `linked`.
+   *
+   * The page agent gets this from the per-turn context, not a tool, and
+   * \Drupal\canvas_ai\Plugin\AiFunctionCall\GetCurrentLayout keeps returning
+   * the raw JSON to the legacy agents.
+   *
+   * @param array $current_layout
+   *   The decoded current layout, as returned by
+   *   \Drupal\canvas_ai\CanvasAiTempStore::getCurrentLayout(). Components may
+   *   carry `readonly_props` and `media_ids` next to their resolved `props`.
+   *
+   * @return string
+   *   The layout as YAML, after a comment that explains the read-only keys.
+   *
+   * @see ui/src/components/aiExtension/currentLayout.ts
+   * @see \Drupal\canvas_ai\AiResponseValidator::validateComponentStructure()
+   */
+  public function printLayoutForAgent(array $current_layout): string {
+    $regions = [];
+    foreach ($current_layout['regions'] ?? [] as $region => $region_data) {
+      $components = \is_array($region_data) ? ($region_data['components'] ?? []) : [];
+      $regions[$region] = $this->printComponentsForAgent(\is_array($components) ? $components : []);
+    }
+    $header = "# `uuid` and `linked` are read-only: omit them when you copy a component into place_components, which assigns new UUIDs. `linked` names props whose value comes from elsewhere, such as an entity field.\n";
+    if ($regions === []) {
+      return $header . "{}\n";
+    }
+    return $header . Yaml::dump($regions, \PHP_INT_MAX, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE | Yaml::DUMP_COMPACT_NESTED_MAPPING);
+  }
+
+  /**
+   * Converts components from the current layout to the place_components shape.
+   *
+   * @param array $components
+   *   The components at a given region or slot.
+   *
+   * @return list<array<string, array>>
+   *   A list of single-entry mappings of component ID to its uuid, props,
+   *   linked prop names and slots.
+   */
+  private function printComponentsForAgent(array $components): array {
+    $printed = [];
+    foreach ($components as $component) {
+      if (!\is_array($component) || !isset($component['uuid'], $component['name'])) {
+        continue;
+      }
+      $entry = ['uuid' => $component['uuid']];
+      $linked = \is_array($component['readonly_props'] ?? NULL) ? \array_values($component['readonly_props']) : [];
+      $props = \is_array($component['props'] ?? NULL) ? $component['props'] : [];
+      $props = \array_diff_key($props, \array_flip($linked));
+      // The tools take a media ID, not the image object it resolves to.
+      foreach ($component['media_ids'] ?? [] as $prop_name => $media_id) {
+        if (\array_key_exists($prop_name, $props)) {
+          $props[$prop_name] = $media_id;
+        }
+      }
+      if ($props !== []) {
+        $entry['props'] = $props;
+      }
+      if ($linked !== []) {
+        $entry['linked'] = $linked;
+      }
+      if (\is_array($component['slots'] ?? NULL) && $component['slots'] !== []) {
+        foreach ($component['slots'] as $slot_id => $slot_payload) {
+          $slot_components = \is_array($slot_payload) ? ($slot_payload['components'] ?? []) : [];
+          $entry['slots'][$this->extractSlotNameFromId((string) $slot_id)] = $this->printComponentsForAgent(\is_array($slot_components) ? $slot_components : []);
+        }
+      }
+      $printed[] = [$component['name'] => $entry];
+    }
+    return $printed;
+  }
+
+  /**
    * Recursively collects components keyed by UUID.
    *
    * @param array $components

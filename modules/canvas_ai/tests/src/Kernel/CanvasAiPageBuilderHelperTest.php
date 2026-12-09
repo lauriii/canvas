@@ -686,6 +686,127 @@ XML;
   }
 
   /**
+   * Tests that printLayoutForAgent() prints the place_components shape.
+   */
+  public function testPrintLayoutForAgent(): void {
+    $input = [
+      'regions' => [
+        'header' => [
+          'nodePathPrefix' => [0],
+          'components' => [],
+        ],
+        'content' => [
+          'nodePathPrefix' => [1],
+          'components' => [
+            [
+              'name' => 'sdc.canvas_test_sdc.two_column',
+              'uuid' => 'e9e4308d-86f3-4253-ba12-abb8c037e5be',
+              'props' => ['width' => 50],
+              'slots' => [
+                'e9e4308d-86f3-4253-ba12-abb8c037e5be/column_one' => [
+                  'components' => [],
+                ],
+                'e9e4308d-86f3-4253-ba12-abb8c037e5be/column_two' => [
+                  'components' => [
+                    [
+                      'name' => 'sdc.canvas_test_sdc.two_column',
+                      'uuid' => '3af8363b-143c-4136-9e7c-47374cb56679',
+                      'props' => ['width' => 33],
+                      'slots' => [
+                        '3af8363b-143c-4136-9e7c-47374cb56679/column_one' => [
+                          'components' => [
+                            [
+                              'name' => 'sdc.canvas_test_sdc.heading',
+                              'uuid' => '29d9f67e-38e9-4a76-b20d-bbe11fc9a609',
+                              'props' => [
+                                'text' => 'Linked to the title',
+                                'element' => 'h2',
+                                'style' => 'primary',
+                              ],
+                              'readonly_props' => ['text'],
+                            ],
+                          ],
+                        ],
+                      ],
+                    ],
+                    [
+                      'name' => 'sdc.canvas_test_sdc.image',
+                      'uuid' => 'd280666e-b608-46e0-81e0-1919542195ad',
+                      'props' => [
+                        'image' => [
+                          'src' => 'public://2024-07/framer.png',
+                          'alt' => 'A frame',
+                          'width' => 518,
+                          'height' => 1118,
+                        ],
+                      ],
+                      'media_ids' => ['image' => 3],
+                    ],
+                  ],
+                ],
+              ],
+            ],
+            [
+              'name' => 'sdc.canvas_test_sdc.my-cta',
+              'uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96',
+              'props' => [
+                'text' => '2233-03-03',
+                'href' => 'https://example.com',
+              ],
+            ],
+          ],
+        ],
+      ],
+    ];
+
+    // Regions and slots are lists of component ID mappings; slot names drop
+    // the parent UUID; an empty region or slot prints `[]`; a linked prop is
+    // left out of `props` and named under `linked`; a media image prints its
+    // media ID; a date-like string is quoted, so it parses back as a string.
+    $expected = <<<YAML
+      # `uuid` and `linked` are read-only: omit them when you copy a component into place_components, which assigns new UUIDs. `linked` names props whose value comes from elsewhere, such as an entity field.
+      header: []
+      content:
+        - sdc.canvas_test_sdc.two_column:
+            uuid: e9e4308d-86f3-4253-ba12-abb8c037e5be
+            props:
+              width: 50
+            slots:
+              column_one: []
+              column_two:
+                - sdc.canvas_test_sdc.two_column:
+                    uuid: 3af8363b-143c-4136-9e7c-47374cb56679
+                    props:
+                      width: 33
+                    slots:
+                      column_one:
+                        - sdc.canvas_test_sdc.heading:
+                            uuid: 29d9f67e-38e9-4a76-b20d-bbe11fc9a609
+                            props:
+                              element: h2
+                              style: primary
+                            linked:
+                              - text
+                - sdc.canvas_test_sdc.image:
+                    uuid: d280666e-b608-46e0-81e0-1919542195ad
+                    props:
+                      image: 3
+        - sdc.canvas_test_sdc.my-cta:
+            uuid: 72384115-a8ee-44bc-9a13-de1c7a4d9b96
+            props:
+              text: '2233-03-03'
+              href: 'https://example.com'
+
+      YAML;
+    $printed = $this->canvasAiPageBuilderHelper->printLayoutForAgent($input);
+    $this->assertSame($expected, $printed);
+    $this->assertSame('2233-03-03', Yaml::parse($printed)['content'][1]['sdc.canvas_test_sdc.my-cta']['props']['text']);
+
+    // A layout without regions prints an empty mapping.
+    $this->assertStringEndsWith("\n{}\n", $this->canvasAiPageBuilderHelper->printLayoutForAgent([]));
+  }
+
+  /**
    * Tests the validateRegionExists method.
    */
   public function testValidateRegionExists(): void {
