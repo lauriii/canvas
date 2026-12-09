@@ -52,6 +52,7 @@ import {
   isMarkerComponentType,
   PAGE_CONTENT_MARKER_ID,
   PAGE_VARIANT_ENTITY_TYPE,
+  useGetPageVariantsQuery,
 } from '@/services/pageVariants';
 import { hasPermission } from '@/utils/permissions';
 
@@ -133,6 +134,7 @@ const usePageTemplateRows = (
   const { rows: templates } = useContentTemplateRows({
     skip: !hasPermission('contentTemplates'),
   });
+  const { refetch } = useGetPageVariantsQuery();
   const changes = usePendingChanges(PAGE_VARIANT_ENTITY_TYPE);
   const rows = useMemo(
     () =>
@@ -166,6 +168,7 @@ const usePageTemplateRows = (
     rows,
     isLoading: !variants && !variantsError,
     isError: !!variantsError,
+    refetch,
     actions,
   };
 };
@@ -514,7 +517,7 @@ export const PageTemplateItemPage = () => {
   const { itemId = '' } = useParams();
   const navigate = useNavigate();
   const { from } = useWorkspaceReturn();
-  const { rows, isLoading, actions } = usePageTemplateRows({
+  const { rows, isLoading, isError, refetch, actions } = usePageTemplateRows({
     onDeleted: useLeaveDeletedItem('page-templates', false),
   });
   const rowActions = usePageTemplateRowActions(actions);
@@ -528,6 +531,8 @@ export const PageTemplateItemPage = () => {
         icon={<LayoutIcon />}
         name={itemId}
         isLoading={isLoading}
+        isError={isError}
+        onRetry={refetch}
         isMissing={!isLoading}
         facts={null}
       >

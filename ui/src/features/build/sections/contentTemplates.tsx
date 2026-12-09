@@ -124,9 +124,10 @@ export interface ContentTemplateRow {
  *   Whether to leave them unloaded, e.g. for users who may not see them.
  */
 export const useContentTemplateRows = ({ skip = false } = {}) => {
-  const { data, isLoading, isError } = useGetContentTemplatesQuery(undefined, {
-    skip,
-  });
+  const { data, isLoading, isError, refetch } = useGetContentTemplatesQuery(
+    undefined,
+    { skip },
+  );
   const changes = usePendingChanges('content_template');
   const rows = useMemo(
     () =>
@@ -152,7 +153,7 @@ export const useContentTemplateRows = ({ skip = false } = {}) => {
       ),
     [data, changes],
   );
-  return { rows, isLoading, isError };
+  return { rows, isLoading, isError, refetch };
 };
 
 /**
@@ -571,7 +572,7 @@ export const ContentTemplateItemPage = () => {
   const { itemId = '' } = useParams();
   const navigate = useNavigate();
   const { from } = useWorkspaceReturn();
-  const { rows, isLoading } = useContentTemplateRows();
+  const { rows, isLoading, isError, refetch } = useContentTemplateRows();
   const actions = useContentTemplateActions({
     onDeleted: useLeaveDeletedItem('content-templates', false),
   });
@@ -601,6 +602,8 @@ export const ContentTemplateItemPage = () => {
         icon={<TemplateIcon />}
         name={itemId}
         isLoading={isLoading}
+        isError={isError}
+        onRetry={refetch}
         isMissing={!isLoading}
         facts={null}
       >

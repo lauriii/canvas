@@ -1,5 +1,16 @@
-import { Link } from 'react-router';
-import { Badge, Box, Flex, Heading, Spinner, Text } from '@radix-ui/themes';
+import { Link as RouterLink } from 'react-router';
+import { ExclamationTriangleIcon } from '@radix-ui/react-icons';
+import {
+  Badge,
+  Box,
+  Button,
+  Callout,
+  Flex,
+  Heading,
+  Link,
+  Spinner,
+  Text,
+} from '@radix-ui/themes';
 
 import {
   describeChange,
@@ -133,6 +144,10 @@ interface BuildItemPageProps {
   // no Edit, which is the primary action.
   actions?: BuildItemAction[];
   isLoading?: boolean;
+  // Set when the section's items couldn't be loaded.
+  isError?: boolean;
+  // Loads the section's items again, after an error.
+  onRetry?: () => void;
   // Set when the item doesn't exist, e.g. it was deleted.
   isMissing?: boolean;
   // The left column.
@@ -143,6 +158,10 @@ interface BuildItemPageProps {
 
 /**
  * A Build item's page, /build/<section>/<id>.
+ *
+ * While the section's items load, a spinner. When they can't be loaded, an
+ * error with "Try again". When the item isn't among them, a link back to the
+ * section.
  */
 const BuildItemPage = ({
   section,
@@ -153,6 +172,8 @@ const BuildItemPage = ({
   action,
   actions = [],
   isLoading = false,
+  isError = false,
+  onRetry,
   isMissing = false,
   children,
   facts,
@@ -167,13 +188,33 @@ const BuildItemPage = ({
         <Spinner />
       </Flex>
     );
+  } else if (isError) {
+    body = (
+      <Callout.Root color="red" variant="surface" size="1">
+        <Callout.Icon>
+          <ExclamationTriangleIcon />
+        </Callout.Icon>
+        <Flex align="center" justify="between" gap="4">
+          <Callout.Text>
+            {`Couldn't load ${buildSection?.label.toLowerCase() ?? 'it'}.`}
+          </Callout.Text>
+          {onRetry && (
+            <Button size="1" variant="soft" color="red" onClick={onRetry}>
+              Try again
+            </Button>
+          )}
+        </Flex>
+      </Callout.Root>
+    );
   } else if (isMissing) {
     body = (
       <Text as="p" size="2" color="gray">
         It no longer exists.{' '}
         {buildSection && (
-          <Link to={getSectionListPath(buildSection.path, from)}>
-            Back to {buildSection.label}
+          <Link asChild size="2">
+            <RouterLink to={getSectionListPath(buildSection.path, from)}>
+              Back to {buildSection.label}
+            </RouterLink>
           </Link>
         )}
       </Text>

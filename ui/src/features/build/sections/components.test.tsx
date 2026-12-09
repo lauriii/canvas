@@ -23,6 +23,9 @@ const mocks = vi.hoisted(() => ({
   usages: {} as Record<string, unknown>,
   usageRequests: [] as string[][],
   changes: {} as Record<string, unknown>,
+  // Whether the code components fail to load.
+  codeComponentsFail: false,
+  refetch: vi.fn(),
 }));
 
 vi.mock('@assets/icons/folder.svg?react', () => ({
@@ -58,32 +61,35 @@ const codeComponent = (
 vi.mock(import('@/services/componentAndLayout'), async (importOriginal) => ({
   ...(await importOriginal()),
   useGetCodeComponentsQuery: (() => ({
-    data: {
-      paragraph: codeComponent('paragraph', 'Paragraph', true, {
-        props: {
-          text: {
-            title: 'Text',
-            type: 'string',
-            examples: ['Hello'],
-          },
-          variant: {
-            title: 'Variant',
-            type: 'string',
-            enum: ['body', 'eyebrow'],
-          },
+    refetch: mocks.refetch,
+    data: mocks.codeComponentsFail
+      ? undefined
+      : {
+          paragraph: codeComponent('paragraph', 'Paragraph', true, {
+            props: {
+              text: {
+                title: 'Text',
+                type: 'string',
+                examples: ['Hello'],
+              },
+              variant: {
+                title: 'Variant',
+                type: 'string',
+                enum: ['body', 'eyebrow'],
+              },
+            },
+            required: ['text'],
+          }),
+          card: codeComponent('card', 'Card', true),
+          draft: codeComponent('draft', 'Pricing table', false, {
+            links: { 'delete-form': '/delete' },
+          }),
+          // Removed from the Library while pages still use it.
+          retired: codeComponent('retired', 'Retired banner', false),
+          remote: codeComponent('remote', 'Remote', true, { type: 'external' }),
         },
-        required: ['text'],
-      }),
-      card: codeComponent('card', 'Card', true),
-      draft: codeComponent('draft', 'Pricing table', false, {
-        links: { 'delete-form': '/delete' },
-      }),
-      // Removed from the Library while pages still use it.
-      retired: codeComponent('retired', 'Retired banner', false),
-      remote: codeComponent('remote', 'Remote', true, { type: 'external' }),
-    },
     isLoading: false,
-    isError: false,
+    isError: mocks.codeComponentsFail,
   })) as never,
   useGetComponentsQuery: (() => ({
     data: {
@@ -454,5 +460,20 @@ describe('CodeComponentItemPage', () => {
   it('says when the component no longer exists', () => {
     renderAt('/build/components/gone');
     expect(screen.getByText(/It no longer exists/)).toBeInTheDocument();
+  });
+
+  it('tells a load error from a missing component, and tries again', () => {
+    mocks.codeComponentsFail = true;
+    try {
+      renderAt('/build/components/card');
+      expect(screen.queryByText(/no longer exists/)).not.toBeInTheDocument();
+      expect(
+        screen.getByText("Couldn't load code components."),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(mocks.refetch).toHaveBeenCalled();
+    } finally {
+      mocks.codeComponentsFail = false;
+    }
   });
 });

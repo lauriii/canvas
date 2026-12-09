@@ -47,6 +47,7 @@ import { count } from '@/features/build/usage';
 import usePatternActions from '@/features/pattern/usePatternActions';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
+import { useGetPatternsQuery } from '@/services/patterns';
 
 import type { ReactNode } from 'react';
 import type { FolderData } from '@/components/list/FolderList';
@@ -120,6 +121,7 @@ export const usePatternRows = () => {
     frontendComponentsOnly: (headlessSettings?.frontends.length ?? 0) > 0,
     includeHidden: true,
   });
+  const { refetch } = useGetPatternsQuery();
   const changes = usePendingChanges('pattern');
   const rows = useMemo(
     () =>
@@ -135,7 +137,12 @@ export const usePatternRows = () => {
         .sort((a, b) => a.name.localeCompare(b.name)),
     [patterns, folders, changes],
   );
-  return { rows, isLoading: isLoading && !patterns, isError: !!error };
+  return {
+    rows,
+    isLoading: isLoading && !patterns,
+    isError: !!error,
+    refetch,
+  };
 };
 
 const asMovable = (row: PatternRow): MovableItem => ({
@@ -418,7 +425,7 @@ const ComponentOutline = ({ nodes }: { nodes: ComponentNode[] }) => {
  */
 export const PatternItemPage = () => {
   const { itemId = '' } = useParams();
-  const { rows, isLoading } = usePatternRows();
+  const { rows, isLoading, isError, refetch } = usePatternRows();
   const actions = usePatternActions();
   const rowActions = usePatternRowActions();
   const row = rows.find((candidate) => candidate.id === itemId);
@@ -430,6 +437,8 @@ export const PatternItemPage = () => {
         icon={<SectionIcon />}
         name={itemId}
         isLoading={isLoading}
+        isError={isError}
+        onRetry={refetch}
         isMissing={!isLoading}
         facts={null}
       >

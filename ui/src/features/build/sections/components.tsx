@@ -163,6 +163,7 @@ export const useCodeComponentRows = () => {
     data: codeComponents,
     isLoading,
     isError,
+    refetch,
   } = useGetCodeComponentsQuery();
   const { data: components } = useGetComponentsQuery();
   const { data: folders } = useGetFoldersQuery();
@@ -202,7 +203,7 @@ export const useCodeComponentRows = () => {
         .sort((a, b) => a.name.localeCompare(b.name)),
     [codeComponents, components, folders, changes],
   );
-  return { rows, isLoading, isError };
+  return { rows, isLoading, isError, refetch };
 };
 
 /**
@@ -764,7 +765,7 @@ export const CodeComponentItemPage = () => {
   const { itemId = '' } = useParams();
   const navigate = useNavigate();
   const { from } = useWorkspaceReturn();
-  const { rows, isLoading } = useCodeComponentRows();
+  const { rows, isLoading, isError, refetch } = useCodeComponentRows();
   const actions = useCodeComponentActions();
   const row = rows.find((candidate) => candidate.id === itemId);
   const {
@@ -782,6 +783,8 @@ export const CodeComponentItemPage = () => {
         icon={<CodeIcon />}
         name={itemId}
         isLoading={isLoading}
+        isError={isError}
+        onRetry={refetch}
         isMissing={!isLoading}
         facts={null}
       >
