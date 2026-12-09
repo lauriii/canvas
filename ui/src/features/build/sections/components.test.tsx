@@ -1,0 +1,311 @@
+import { Provider } from 'react-redux';
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Theme } from '@radix-ui/themes';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+
+import { makeStore } from '@/app/store';
+import {
+  CodeComponentItemPage,
+  CodeComponentsSection,
+} from '@/features/build/sections/components';
+import { setReturnTo } from '@/features/ui/uiSlice';
+
+import type { ComponentUsageResult } from '@/features/build/useComponentUsages';
+
+// URL-encoded slashes, as in ?from=%2Feditor.
+// @cspell:ignore Feditor Fcanvas
+
+const mocks = vi.hoisted(() => ({
+  usages: {} as Record<string, unknown>,
+  usageRequests: [] as string[][],
+  changes: {} as Record<string, unknown>,
+}));
+
+vi.mock('@/utils/permissions', () => ({
+  hasPermission: () => true,
+  hasPermissions: () => true,
+}));
+
+vi.mock('@/utils/drupal-globals', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getCurrentUserId: () => '1',
+}));
+
+const codeComponent = (
+  machineName: string,
+  name: string,
+  status: boolean,
+  extra: Record<string, unknown> = {},
+) => ({
+  machineName,
+  name,
+  status,
+  props: {},
+  slots: {},
+  required: [],
+  dataDependencies: {},
+  ...extra,
+});
+
+vi.mock(import('@/services/componentAndLayout'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useGetCodeComponentsQuery: (() => ({
+    data: {
+      paragraph: codeComponent('paragraph', 'Paragraph', true, {
+        props: {
+          text: {
+            title: 'Text',
+            type: 'string',
+            examples: ['Hello'],
+          },
+          variant: {
+            title: 'Variant',
+            type: 'string',
+            enum: ['body', 'eyebrow'],
+          },
+        },
+        required: ['text'],
+      }),
+      card: codeComponent('card', 'Card', true),
+      draft: codeComponent('draft', 'Pricing table', false, {
+        links: { 'delete-form': '/delete' },
+      }),
+      remote: codeComponent('remote', 'Remote', true, { type: 'external' }),
+    },
+    isLoading: false,
+    isError: false,
+  })) as never,
+  useGetComponentsQuery: (() => ({
+    data: {
+      'js.paragraph': { id: 'js.paragraph', hiddenInEditMode: null },
+      'js.card': { id: 'js.card', hiddenInEditMode: true },
+    },
+  })) as never,
+  useGetFoldersQuery: (() => ({
+    data: {
+      folders: {
+        other: {
+          id: 'other',
+          name: 'Other',
+          type: 'component',
+          items: ['js.paragraph', 'js.card'],
+          hiddenInEditMode: null,
+        },
+      },
+      componentIndexedFolders: {},
+    },
+  })) as never,
+  useGetComponentUsageDetailsQuery: ((id: string) => ({
+    data: mocks.usages[id],
+    isFetching: false,
+    isError: false,
+  })) as never,
+}));
+
+vi.mock('@/services/pendingChangesApi', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useGetAllPendingChangesQuery: () => ({ data: mocks.changes }),
+}));
+
+vi.mock('@/features/build/useComponentUsages', () => ({
+  useComponentUsages: (ids: string[]) => {
+    mocks.usageRequests.push(ids);
+    return Object.fromEntries(
+      ids.map((id): [string, ComponentUsageResult] => [
+        id,
+        { status: 'done', usage: (mocks.usages[id] ?? null) as never },
+      ]),
+    );
+  },
+}));
+
+const Location = () => {
+  const { pathname, search } = useLocation();
+  return <div data-testid="location">{`${pathname}${search}`}</div>;
+};
+
+const renderAt = (location: string) => {
+  const store = makeStore();
+  store.dispatch(
+    setReturnTo({ path: '/editor/canvas_page/6', label: 'Services' }),
+  );
+  const withLocation = (element: React.ReactNode) => (
+    <>
+      {element}
+      <Location />
+    </>
+  );
+  const router = createMemoryRouter(
+    [
+      {
+        path: '/build/components',
+        element: withLocation(<CodeComponentsSection />),
+      },
+      {
+        path: '/build/components/:itemId',
+        element: withLocation(<CodeComponentItemPage />),
+      },
+      { path: '*', element: <Location /> },
+    ],
+    { initialEntries: [location] },
+  );
+  render(
+    <Provider store={store}>
+      <Theme>
+        <RouterProvider router={router} />
+      </Theme>
+    </Provider>,
+  );
+  return store;
+};
+
+const location = () =>
+  decodeURIComponent(screen.getByTestId('location').textContent ?? '');
+
+const rowNames = () =>
+  screen
+    .getAllByRole('row')
+    .map((row) => row.getAttribute('aria-label'))
+    .filter(Boolean);
+
+describe('CodeComponentsSection', () => {
+  beforeEach(() => {
+    mocks.usageRequests = [];
+    mocks.changes = {};
+    mocks.usages = {
+      'js.paragraph': {
+        content: [
+          { id: '6', type: 'canvas_page', title: 'Services' },
+          { id: '5', type: 'canvas_page', title: 'Home' },
+        ],
+        pattern: [{ id: 'about', title: 'About layout' }],
+      },
+      'js.card': { content: [{ id: '5', type: 'canvas_page', title: 'Home' }] },
+    };
+  });
+
+  it('lists code components with their folder, Library, usage, Edit visibility and changes', () => {
+    mocks.changes = {
+      a: {
+        entity_type: 'js_component',
+        entity_id: 'draft',
+        owner: { id: 1, name: 'Lauri' },
+        updated: Date.now() / 1000,
+      },
+    };
+    renderAt('/build/components');
+
+    // Components from a headless frontend are left out.
+    expect(rowNames()).toEqual(['Card', 'Paragraph', 'Pricing table']);
+    const paragraph = within(screen.getByRole('row', { name: 'Paragraph' }));
+    expect(paragraph.getByText('Other')).toBeInTheDocument();
+    expect(paragraph.getByText('In Library')).toBeInTheDocument();
+    expect(paragraph.getByText('2 pages · 1 pattern')).toBeInTheDocument();
+    expect(paragraph.getByText('Published')).toBeInTheDocument();
+    const card = within(screen.getByRole('row', { name: 'Card' }));
+    expect(card.getByText('Hidden')).toBeInTheDocument();
+    const draft = within(screen.getByRole('row', { name: 'Pricing table' }));
+    expect(draft.getByText('Code only')).toBeInTheDocument();
+    expect(draft.getByText('Draft')).toBeInTheDocument();
+    expect(draft.getByText(/^You · /)).toBeInTheDocument();
+    // Only components in the Library have usage.
+    expect(mocks.usageRequests.at(-1)).toEqual(['js.card', 'js.paragraph']);
+  });
+
+  it('opens the item page on a row click', () => {
+    renderAt('/build/components');
+
+    fireEvent.click(screen.getByText('Paragraph'));
+    expect(location()).toBe('/build/components/paragraph');
+  });
+
+  it('opens the editor with ⌘-click', () => {
+    renderAt('/build/components');
+
+    fireEvent.click(screen.getByText('Card'), { metaKey: true });
+    expect(location()).toBe('/code-editor/component/card');
+  });
+
+  it('opens the editor with the row\'s "Edit" button, keeping the page Build was entered from', () => {
+    renderAt('/build/components?from=/editor/canvas_page/6&on=all');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Card' }));
+    expect(location()).toBe(
+      '/code-editor/component/card?from=/editor/canvas_page/6',
+    );
+  });
+
+  it('narrows to the components the page uses, until "Show all"', () => {
+    renderAt('/build/components?from=/editor/canvas_page/6');
+
+    expect(
+      screen.getByRole('button', { name: /On Services · 1/ }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(rowNames()).toEqual(['Paragraph']);
+    expect(screen.getByText('Not on Services · 2 more ·')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(rowNames()).toEqual(['Card', 'Paragraph', 'Pricing table']);
+    expect(location()).toContain('on=all');
+  });
+
+  it('keeps search and filters in the query string', () => {
+    renderAt('/build/components?show=code');
+
+    expect(rowNames()).toEqual(['Pricing table']);
+    fireEvent.change(
+      screen.getByRole('textbox', { name: 'Search components' }),
+      {
+        target: { value: 'zzz' },
+      },
+    );
+    expect(location()).toContain('q=zzz');
+    expect(screen.getByText('Nothing matches.')).toBeInTheDocument();
+  });
+});
+
+describe('CodeComponentItemPage', () => {
+  it('shows where it is used, grouped, its props and its facts', () => {
+    mocks.usages = {
+      'js.paragraph': {
+        content: [{ id: '6', type: 'canvas_page', title: 'Services' }],
+        pattern: [{ id: 'about', title: 'About layout' }],
+      },
+    };
+    renderAt('/build/components/paragraph?from=/editor/canvas_page/6');
+
+    expect(
+      screen.getByRole('heading', { name: 'Paragraph', level: 1 }),
+    ).toBeInTheDocument();
+    const usage = within(screen.getByTestId('canvas-build-item-usage'));
+    expect(usage.getByText('1 page · 1 pattern')).toBeInTheDocument();
+    // Pages open in Edit; Build's items keep the page Build was entered from.
+    expect(
+      within(usage.getByRole('group', { name: 'Pages' })).getByRole('link'),
+    ).toHaveAttribute('href', '/editor/canvas_page/6');
+    expect(
+      within(usage.getByRole('group', { name: 'Patterns' })).getByRole('link'),
+    ).toHaveAttribute(
+      'href',
+      '/pattern/about?from=%2Feditor%2Fcanvas_page%2F6',
+    );
+    const props = within(screen.getByRole('region', { name: 'Props' }));
+    expect(props.getByText('List: body, eyebrow')).toBeInTheDocument();
+    expect(props.getByText('Hello')).toBeInTheDocument();
+    expect(
+      screen.getByText('In Library · editors can place it'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('switch')).toBeChecked();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit code' }));
+    expect(location()).toBe(
+      '/code-editor/component/paragraph?from=/editor/canvas_page/6',
+    );
+  });
+
+  it('says when the component no longer exists', () => {
+    renderAt('/build/components/gone');
+    expect(screen.getByText(/It no longer exists/)).toBeInTheDocument();
+  });
+});

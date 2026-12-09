@@ -21,6 +21,11 @@ import PrimaryPanel from '@/components/sidePanel/PrimaryPanel';
 import { brandKitTaskLocation } from '@/features/brandKit/useBrandKitTask';
 import {
   CodeComponentCrumb,
+  CodeComponentItemPage,
+  COMPONENTS_PATH,
+  getCodeComponentItemPath,
+} from '@/features/build/sections/components';
+import {
   ContentTemplateCrumb,
   ExtensionCrumb,
   PageTemplateCrumb,
@@ -139,6 +144,8 @@ const codeEditorHandle = buildHandle({
   section: 'components',
   editor: true,
   Item: CodeComponentCrumb,
+  overview: ({ codeComponentId }) =>
+    codeComponentId ? getCodeComponentItemPath(codeComponentId) : null,
 });
 
 const LegacyCodeEditorRedirect: React.FC = () => {
@@ -174,6 +181,15 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
                 element: INTERIM_SECTIONS[section.id],
                 handle: buildHandle({ section: section.id }),
               })),
+              {
+                // Item pages.
+                path: `${COMPONENTS_PATH}/:itemId`,
+                element: <CodeComponentItemPage />,
+                handle: buildHandle({
+                  section: 'components',
+                  Item: CodeComponentCrumb,
+                }),
+              },
               {
                 // Unknown Build routes go to a section.
                 path: `${BUILD_PATH}/*`,

@@ -33,15 +33,17 @@ const RemoveFromComponentsDialog = () => {
   const navigate = useNavigate();
   const [navigateTo, setNavigateTo] = useState(null as string | null);
   const selectedComponent = useAppSelector(selectSelectedCodeComponent);
-  const isCodeEditorOpen = !!useAppSelector(
-    selectCodeComponentProperty('machineName'),
-  );
+  const { codeComponentId: codeComponentBeingEditedId } = useParams();
+  // The code editor's state outlives the editor: only its route says it is
+  // open. Build's list and item pages remove components too.
+  const isCodeEditorOpen =
+    !!useAppSelector(selectCodeComponentProperty('machineName')) &&
+    !!codeComponentBeingEditedId;
   const [updateCodeComponent, { isLoading, isSuccess, isError, error, reset }] =
     useUpdateCodeComponentMutation();
   const dispatch = useAppDispatch();
   const { isRemoveFromComponentsDialogOpen } =
     useAppSelector(selectDialogStates);
-  const { codeComponentId: codeComponentBeingEditedId } = useParams();
   const handleSave = async () => {
     if (!selectedComponent) return;
 

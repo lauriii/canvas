@@ -182,7 +182,7 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
           this.page.getByRole('heading', { name: 'Code components' }),
         ).toBeVisible();
         await expect(
-          this.page.locator('[data-testid="canvas-code-panel-content"]'),
+          this.page.getByTestId('canvas-build-section-components'),
         ).toBeVisible();
       } catch (error) {
         throw new Error(

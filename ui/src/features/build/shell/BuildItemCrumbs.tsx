@@ -1,7 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { ChevronDownIcon, MagnifyingGlassIcon } from '@radix-ui/react-icons';
-import { Box, Button, Flex, Popover, Text, TextField } from '@radix-ui/themes';
+import {
+  Box,
+  Button,
+  Flex,
+  Popover,
+  Separator,
+  Text,
+  TextField,
+} from '@radix-ui/themes';
 
 import { getBuildSection } from '@/features/build/shell/buildSections';
 import {
@@ -16,6 +24,7 @@ import {
 import { useGetPageVariantsQuery } from '@/services/pageVariants';
 import { useGetPatternsQuery } from '@/services/patterns';
 
+import type { ReactNode } from 'react';
 import type { BuildSectionId } from '@/features/build/shell/buildSections';
 
 import styles from './BuildShell.module.css';
@@ -23,11 +32,16 @@ import styles from './BuildShell.module.css';
 // How many other items the menu lists before "Type to find N more".
 const MAX_SIBLINGS = 8;
 
-interface CrumbItem {
+/**
+ * An item of a Build section, as the breadcrumb and Build's search list it.
+ */
+export interface BuildItem {
   id: string;
   label: string;
   // The item's editor.
   path: string;
+  // The item's page, for sections that have item pages.
+  itemPath?: string;
 }
 
 interface ItemCrumbProps {
@@ -36,8 +50,42 @@ interface ItemCrumbProps {
   currentId: string;
   // The open item's name, until the items load.
   fallbackLabel: string;
-  items: CrumbItem[];
+  items: BuildItem[];
+  // The item's own entries, above the other items: e.g. "Overview" and the
+  // item's actions. Given a function that closes the menu.
+  menu?: (close: () => void) => ReactNode;
 }
+
+/**
+ * An entry of the breadcrumb's item menu.
+ */
+export const CrumbMenuItem = ({
+  children,
+  onClick,
+  disabled = false,
+  title,
+  color,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  // Why it is disabled.
+  title?: string;
+  color?: 'red';
+}) => (
+  <Button
+    size="1"
+    variant="ghost"
+    color={color ?? 'gray'}
+    highContrast={!color}
+    className={styles.crumbMenuItem}
+    onClick={onClick}
+    disabled={disabled}
+    title={title}
+  >
+    {children}
+  </Button>
+);
 
 /**
  * The open item in Build's breadcrumb: its name, and a menu to switch items.
@@ -47,11 +95,12 @@ interface ItemCrumbProps {
  * the search field opens the first match. A link keeps the page Build was
  * opened from (?from=).
  */
-const ItemCrumb = ({
+export const ItemCrumb = ({
   section,
   currentId,
   fallbackLabel,
   items,
+  menu,
 }: ItemCrumbProps) => {
   const navigate = useNavigate();
   const { search } = useLocation();
@@ -68,7 +117,8 @@ const ItemCrumb = ({
       .filter((item) => !term || item.label.toLowerCase().includes(term))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [items, currentId, query]);
-  const openItem = (item: CrumbItem) => {
+  const close = () => setIsOpen(false);
+  const openItem = (item: BuildItem) => {
     setIsOpen(false);
     navigate(withFrom(item.path, from));
   };
@@ -96,10 +146,18 @@ const ItemCrumb = ({
       </Popover.Trigger>
       <Popover.Content
         size="1"
-        width="260px"
+        width={menu ? '300px' : '260px'}
         align="start"
-        aria-label={`Other ${sectionLabel.toLowerCase()}`}
+        aria-label={menu ? label : `Other ${sectionLabel.toLowerCase()}`}
       >
+        {menu && (
+          <>
+            <Flex direction="column" role="group" aria-label={label}>
+              {menu(close)}
+            </Flex>
+            <Separator size="4" my="2" />
+          </>
+        )}
         <Text as="p" size="1" color="gray" weight="medium" mb="2">
           {sectionLabel}
         </Text>
@@ -154,33 +212,85 @@ const ItemCrumb = ({
   );
 };
 
+interface ItemsOptions {
+  // Whether to leave the list unloaded.
+  skip?: boolean;
+}
+
 /**
- * The code component open in the code editor.
+ * Returns the code components, with their editors and item pages.
+ *
+ * Components from a headless frontend are left out: Build can't change them.
  */
-export const CodeComponentCrumb = () => {
-  const { codeComponentId = '' } = useParams();
-  const { data } = useGetCodeComponentsQuery();
-  const items = useMemo(
+export const useCodeComponentItems = ({ skip }: ItemsOptions = {}) => {
+  const { data } = useGetCodeComponentsQuery(undefined, { skip });
+  return useMemo(
     () =>
       Object.values(data ?? {})
         .filter((component) => component.type !== 'external')
-        .map((component) => ({
+        .map((component): BuildItem => ({
           id: component.machineName,
           label: component.name,
           path: `/code-editor/component/${component.machineName}`,
+          itemPath: `/build/components/${component.machineName}`,
         })),
     [data],
   );
-  if (!codeComponentId) {
-    return null;
-  }
-  return (
-    <ItemCrumb
-      section="components"
-      currentId={codeComponentId}
-      fallbackLabel={codeComponentId}
-      items={items}
-    />
+};
+
+/**
+ * Returns the patterns, with their editors.
+ */
+export const usePatternItems = ({ skip }: ItemsOptions = {}) => {
+  const { data } = useGetPatternsQuery(undefined, { skip });
+  return useMemo(
+    () =>
+      Object.values(data ?? {}).map((pattern): BuildItem => ({
+        id: pattern.id,
+        label: pattern.name,
+        path: `/pattern/${pattern.id}`,
+      })),
+    [data],
+  );
+};
+
+/**
+ * Returns the content templates, e.g. "Article · Full content", with their
+ * editors.
+ */
+export const useContentTemplateItems = ({ skip }: ItemsOptions = {}) => {
+  const { data } = useGetContentTemplatesQuery(undefined, { skip });
+  return useMemo(
+    () =>
+      Object.entries(data ?? {}).flatMap(([entityTypeId, entityTypeData]) =>
+        Object.entries(entityTypeData.bundles).flatMap(
+          ([bundleId, bundleData]) =>
+            Object.entries(bundleData.viewModes).map(
+              ([viewModeId, tpl]): BuildItem => ({
+                id: `${entityTypeId}.${bundleId}.${viewModeId}`,
+                label: `${bundleData.label} · ${tpl.viewModeLabel}`,
+                path: `/template/${entityTypeId}/${bundleId}/${viewModeId}`,
+              }),
+            ),
+        ),
+      ),
+    [data],
+  );
+};
+
+/**
+ * Returns the page templates, with their editors.
+ */
+export const usePageTemplateItems = ({ skip }: ItemsOptions = {}) => {
+  const { data } = useGetPageVariantsQuery(undefined, { skip });
+  return useMemo(
+    () =>
+      Object.values(data ?? {}).map((variant): BuildItem => ({
+        id: variant.id,
+        label: variant.label || variant.id,
+        path: `/editor/page_variant/${variant.id}`,
+      })),
+    [data],
   );
 };
 
@@ -189,16 +299,7 @@ export const CodeComponentCrumb = () => {
  */
 export const PatternCrumb = () => {
   const { patternId = '' } = useParams();
-  const { data } = useGetPatternsQuery();
-  const items = useMemo(
-    () =>
-      Object.values(data ?? {}).map((pattern) => ({
-        id: pattern.id,
-        label: pattern.name,
-        path: `/pattern/${pattern.id}`,
-      })),
-    [data],
-  );
+  const items = usePatternItems();
   return (
     <ItemCrumb
       section="patterns"
@@ -215,21 +316,7 @@ export const PatternCrumb = () => {
  */
 export const ContentTemplateCrumb = () => {
   const { entityType = '', bundle = '', viewMode = '' } = useParams();
-  const { data } = useGetContentTemplatesQuery();
-  const items = useMemo(
-    () =>
-      Object.entries(data ?? {}).flatMap(([entityTypeId, entityTypeData]) =>
-        Object.entries(entityTypeData.bundles).flatMap(
-          ([bundleId, bundleData]) =>
-            Object.entries(bundleData.viewModes).map(([viewModeId, tpl]) => ({
-              id: `${entityTypeId}.${bundleId}.${viewModeId}`,
-              label: `${bundleData.label} · ${tpl.viewModeLabel}`,
-              path: `/template/${entityTypeId}/${bundleId}/${viewModeId}`,
-            })),
-        ),
-      ),
-    [data],
-  );
+  const items = useContentTemplateItems();
   return (
     <ItemCrumb
       section="content-templates"
@@ -245,16 +332,7 @@ export const ContentTemplateCrumb = () => {
  */
 export const PageTemplateCrumb = () => {
   const { entityId = '' } = useParams();
-  const { data } = useGetPageVariantsQuery();
-  const items = useMemo(
-    () =>
-      Object.values(data ?? {}).map((variant) => ({
-        id: variant.id,
-        label: variant.label || variant.id,
-        path: `/editor/page_variant/${variant.id}`,
-      })),
-    [data],
-  );
+  const items = usePageTemplateItems();
   return (
     <ItemCrumb
       section="page-templates"

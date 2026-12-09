@@ -50,8 +50,28 @@ The navigation on the left lists Build's sections, as your permissions allow:
 - **Connections**: **Headless frontends**;
 - **Extensions**: the extension pages that appear in Build.
 
-With a headless frontend, **Code components** is not listed. Each section shows
-how many items it has.
+With a headless frontend, **Code components** is not listed, and links to it
+lead to **Headless frontends**. Each section shows how many items it has.
+
+## Code components
+
+**Code components** lists each code component with its folder, whether it is
+in the Library, where it is used, whether editors see it in **Add**, and
+whether it has unpublished changes. Search, **Folder**, **Show** and
+**Unpublished only** narrow the list. When you came from a page, **On _page_**
+shows only the components that page uses, counted from saved pages. **Show
+all** lists the others again.
+
+Click a row to open the component's page: where it is used, grouped into pages,
+templates and patterns, its props and slots, and its details, such as its
+folder and whether editors see it in **Add**. **Edit** on the row, ⌘-click
+(Ctrl-click) or **Edit code** opens the code editor. The **⋯** menu renames the
+component, moves it to another folder, adds it to or removes it from the
+Library, and deletes it. **Delete** works only for components that nothing
+uses.
+
+In the code editor, the component's name in the top bar is a menu with
+**Overview**, **Where it's used** and the same actions.
 
 While you edit an item, the navigation narrows to a row of icons. **»** at the
 bottom shows it in full. A template or pattern also gets **Add** and **Layers**

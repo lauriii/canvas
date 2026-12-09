@@ -4,7 +4,6 @@ import { Box, Flex, Heading, Spinner, Text, Theme } from '@radix-ui/themes';
 
 import ErrorBoundary from '@/components/error/ErrorBoundary';
 import PatternList from '@/components/list/PatternList';
-import Code from '@/components/sidePanel/Code';
 import Library from '@/components/sidePanel/Library';
 import { SeeAsEditorsButton } from '@/components/sidePanel/LibraryPreviewAsEditor';
 import LibraryToolbar from '@/components/sidePanel/LibraryToolbar';
@@ -12,6 +11,7 @@ import PageVariants from '@/components/sidePanel/PageVariants';
 import Templates from '@/components/sidePanel/Templates';
 import BrandKitPanel from '@/features/brandKit/BrandKitPanel';
 import { useBrandKitPreviewPage } from '@/features/brandKit/useBrandKitTask';
+import { CodeComponentsSection } from '@/features/build/sections/components';
 import { getBuildSection } from '@/features/build/shell/buildSections';
 import { getEditPagePath } from '@/features/build/shell/workspaceReturn';
 import EditorLayout from '@/features/editor/EditorLayout';
@@ -35,6 +35,8 @@ import styles from './BuildShell.module.css';
  * Each section shows its header (H1 and one sentence) over the list the side
  * panel used to show, so every section works while the section tables,
  * item pages and inline sections are built.
+ *
+ * Code components already has its section page.
  *
  * @todo Replace each with its section page, see build-workspace spec section 3.
  */
@@ -200,14 +202,7 @@ export const INTERIM_SECTIONS: Record<BuildSectionId, ReactNode> = {
       </Text>
     </BuildSectionFrame>
   ),
-  components: (
-    <BuildSectionFrame
-      section="components"
-      description="React components written in Canvas. Add one to the Library so editors can use it."
-    >
-      <Code />
-    </BuildSectionFrame>
-  ),
+  components: <CodeComponentsSection />,
   patterns: (
     <BuildSectionFrame
       section="patterns"

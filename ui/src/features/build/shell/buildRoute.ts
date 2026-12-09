@@ -1,6 +1,7 @@
 import { useMatches } from 'react-router';
 
 import type { ComponentType } from 'react';
+import type { Params } from 'react-router';
 import type { BuildSectionId } from '@/features/build/shell/buildSections';
 
 /**
@@ -19,6 +20,9 @@ export interface BuildRouteInfo {
   editor?: boolean;
   // Renders the item's name in the breadcrumb, e.g. "Paragraph ▾".
   Item?: ComponentType;
+  // An editor's item page, where "Done" goes without a page to return to.
+  // Sections without item pages leave it out: "Done" goes to the section.
+  overview?: (params: Params) => string | null;
 }
 
 export interface BuildRouteHandle {

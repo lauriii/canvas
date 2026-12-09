@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useParams } from 'react-router';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog from '@/components/Dialog';
@@ -21,6 +22,7 @@ const AddToComponentsDialog = () => {
   const dispatch = useAppDispatch();
   const { isAddToComponentsDialogOpen } = useAppSelector(selectDialogStates);
   const { returnToPage } = useReturnTo();
+  const { codeComponentId } = useParams();
 
   const handleSave = async () => {
     if (!selectedComponent) return;
@@ -53,10 +55,13 @@ const AddToComponentsDialog = () => {
     if (isSuccess) {
       dispatch(closeAllDialogs());
       reset();
-      // The component is now available to add: go back to the page.
-      returnToPage();
+      // From its editor, the component is now available to add: go back to
+      // the page. Build's list and item pages stay.
+      if (codeComponentId) {
+        returnToPage();
+      }
     }
-  }, [isSuccess, dispatch, returnToPage, reset]);
+  }, [isSuccess, dispatch, returnToPage, reset, codeComponentId]);
 
   useEffect(() => {
     if (isError) {

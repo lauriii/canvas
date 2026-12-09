@@ -12,16 +12,14 @@ import TemplatePreviewEntitySelector from '@/components/templates/TemplatePrevie
 import ExitButton from '@/components/topbar/ExitButton';
 import ModeSwitch from '@/components/topbar/ModeSwitch';
 import UndoRedo from '@/components/UndoRedo';
+import { getSectionListPath } from '@/features/build/BuildSectionPage';
 import { useBuildRoute } from '@/features/build/shell/buildRoute';
 import {
   BUILD_PATH,
   getBuildSection,
 } from '@/features/build/shell/buildSections';
 import DoneButton from '@/features/build/shell/DoneButton';
-import {
-  useWorkspaceReturn,
-  withFrom,
-} from '@/features/build/shell/workspaceReturn';
+import { useWorkspaceReturn } from '@/features/build/shell/workspaceReturn';
 import NotificationBell from '@/features/notifications/NotificationBell';
 import {
   EditorFrameContext,
@@ -102,7 +100,7 @@ export const BuildBreadcrumb = () => {
             </Text>
           ) : (
             <Link
-              to={withFrom(section.path, from)}
+              to={getSectionListPath(section.path, from)}
               className={styles.sectionCrumb}
             >
               {section.label}
@@ -126,7 +124,9 @@ export const BuildBreadcrumb = () => {
  * On list and item pages: the Drupal logo, the Edit | Build switch, the
  * breadcrumb, notifications and the review button. While an item's editor is
  * open, it adds undo/redo, the preview eye (canvas editors), the content
- * template's preview entity, and "Done" last.
+ * template's preview entity, and "Done" last. "Done" goes to the item's page,
+ * or to its section for sections without item pages, unless the editor was
+ * opened from a page.
  *
  * Edit's tools (AI, Personalize, page info, languages) are not part of
  * Build.
@@ -134,8 +134,10 @@ export const BuildBreadcrumb = () => {
  * @see Topbar
  */
 const BuildTopbar = () => {
-  const { section: sectionId, editor: isEditor } = useBuildRoute();
-  const { entityType } = useParams();
+  const { section: sectionId, editor: isEditor, overview } = useBuildRoute();
+  const params = useParams();
+  const { entityType } = params;
+  const { from } = useWorkspaceReturn();
   const editorFrameContext = useAppSelector(selectEditorFrameContext);
   const headlessSettings = useCanvasHeadlessSettings();
   const isCanvasEditor = !!isEditor && sectionId !== 'components';
@@ -183,7 +185,12 @@ const BuildTopbar = () => {
               {isCanvasEditor && <PreviewControls isPreview={false} />}
               <UnpublishedChanges />
               {isEditor && (
-                <DoneButton fallbackPath={section?.path ?? BUILD_PATH} />
+                <DoneButton
+                  fallbackPath={
+                    overview?.(params) ??
+                    getSectionListPath(section?.path ?? BUILD_PATH, from)
+                  }
+                />
               )}
             </Flex>
           </Grid>

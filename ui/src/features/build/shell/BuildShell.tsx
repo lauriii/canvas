@@ -10,6 +10,7 @@ import {
   canChooseEditModeKit,
   canChooseFolderInEditMode,
 } from '@/features/build/editModeKit';
+import { CodeComponentsOffRedirect } from '@/features/build/sections/components';
 import BuildNav from '@/features/build/shell/BuildNav';
 import { useBuildRoute } from '@/features/build/shell/buildRoute';
 import {
@@ -23,6 +24,7 @@ import {
   useRecordBuildLocation,
   useWorkspaceReturn,
 } from '@/features/build/shell/workspaceReturn';
+import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import { EDIT_HOME_PATH } from '@/hooks/useReturnTo';
 import { canBuild, useHasModeExtensions } from '@/hooks/useWorkspaceMode';
 import { hasPermission } from '@/utils/permissions';
@@ -104,7 +106,9 @@ export const BuildIndexRedirect = () => {
  * outlines and the code editor look as in Edit.
  *
  * Section routes the user may not use show a message, with the navigation
- * still usable. The server enforces every permission.
+ * still usable. Code components, which are off while a headless frontend is
+ * set, go to Headless frontends instead. The server enforces every
+ * permission.
  *
  * @see useBuildRoute()
  * @see features/build/shell/workspaceReturn.ts
@@ -114,6 +118,7 @@ const BuildShell = () => {
   const isPermitted = useBuildSectionAccess();
   const { hasModeExtensions } = useHasModeExtensions('build');
   const { from } = useWorkspaceReturn();
+  const headlessSettings = useCanvasHeadlessSettings();
   const mayOpenBuild = canOpenBuild();
   useRecordBuildLocation(section ?? null, mayOpenBuild);
 
@@ -132,6 +137,12 @@ const BuildShell = () => {
     panels = ['library', 'layers'];
   }
   const isDenied = !!section && !isEditor && !isPermitted(section);
+  // Code components are off while a headless frontend is set: their deep
+  // links go to Headless frontends.
+  const isCodeComponentsOff =
+    isDenied &&
+    section === 'components' &&
+    (headlessSettings?.frontends.length ?? 0) > 0;
 
   return (
     <div
@@ -157,7 +168,11 @@ const BuildShell = () => {
         ) : (
           <Theme asChild accentColor="violet">
             <div className={styles.content}>
-              {isDenied ? <NoSectionAccess section={section} /> : <Outlet />}
+              {isCodeComponentsOff && <CodeComponentsOffRedirect />}
+              {isDenied && !isCodeComponentsOff && (
+                <NoSectionAccess section={section} />
+              )}
+              {!isDenied && <Outlet />}
             </div>
           </Theme>
         )}
