@@ -1128,6 +1128,52 @@ abstract class ConfigWithComponentTreeTestBase extends CanvasKernelTestBase {
         '10:c0000000-0000-4000-8000-000000000010',
       ],
   ], 'Numeric sequence keys must sort numerically, not lexicographically: a level with 10 or more instances (deltas 10, 11, …) must keep 10 after 9, both at the top level and within a slot')]
+  #[TestWith([
+    [
+      [
+        'uuid' => 'f0a23758-8ecb-44f8-b7c1-2120c5545aec',
+        'component_id' => 'sdc.canvas_test_sdc.one_column',
+        'component_version' => '::ACTIVE_VERSION_IN_SUT::',
+        'inputs' => [
+          'width' => 'normal',
+        ],
+      ],
+      [
+        'uuid' => '62317924-935a-4280-b739-e4042dc4d4db',
+        'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+        'component_version' => 'd34b93534777207a',
+        'parent_uuid' => 'f0a23758-8ecb-44f8-b7c1-2120c5545aec',
+        'slot' => 'content',
+        'inputs' => [
+          'heading' => 'In the content slot',
+        ],
+      ],
+    ],
+    [
+      'f0a23758-8ecb-44f8-b7c1-2120c5545aec' => [
+        'uuid' => 'f0a23758-8ecb-44f8-b7c1-2120c5545aec',
+        'component_id' => 'sdc.canvas_test_sdc.one_column',
+        'component_version' => '::ACTIVE_VERSION_IN_SUT::',
+        'inputs' => [
+          'width' => 'normal',
+        ],
+      ],
+      '62317924-935a-4280-b739-e4042dc4d4db' => [
+        'parent_uuid' => 'f0a23758-8ecb-44f8-b7c1-2120c5545aec',
+        'slot' => 'content',
+        'uuid' => '62317924-935a-4280-b739-e4042dc4d4db',
+        'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+        'component_version' => 'd34b93534777207a',
+        'inputs' => [
+          'heading' => 'In the content slot',
+        ],
+      ],
+    ],
+    [
+      '0:f0a23758-8ecb-44f8-b7c1-2120c5545aec',
+      '0:content:0:62317924-935a-4280-b739-e4042dc4d4db',
+    ],
+  ], 'A parent sorts before its children, even when its UUID starts with a later character than the slot name (`f0a2…` after `content`)')]
   public function testTreeKeyOrderingDx(array $tree_input, array $expected_sorted_output, array $expected_component_tree_keys_in_export_storage): void {
     // Append the component instances the config entity type requires, as the
     // last top-level ones.

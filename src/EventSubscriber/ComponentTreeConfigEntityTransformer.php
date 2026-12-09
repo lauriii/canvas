@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\EventSubscriber;
 
+use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\PageRegion;
 use Drupal\canvas\Entity\Pattern;
@@ -87,12 +88,10 @@ final readonly class ComponentTreeConfigEntityTransformer implements EventSubscr
       // builder was resolving a merge conflict between exported config).
       // In other words: simulate `orderby: key` for this `type: sequence`, but
       // that cannot be specified in config schema, since to ensure
-      // translatability, the sequence keys must be stable. A natural-order sort
-      // keeps whole-number segments in numeric order (`10` after `9`, not
-      // before `2`), including the ':'-separated position deltas within a slot.
+      // translatability, the sequence keys must be stable.
       // @see self::computeExportSequenceKeys()
       // @see \Drupal\Core\Config\StorableConfigBase::castValue()
-      \uksort($raw['component_tree'], \strnatcmp(...));
+      \uksort($raw['component_tree'], ComponentTreeConfigEntityBase::comparePositionEncodedSequenceKeys(...));
       // Second, strip the position encoding, because the position has been
       // recovered. This leaves just UUIDs as keys, which is how translation
       // configuration can reliably target component instances, even if they are
@@ -265,10 +264,9 @@ final readonly class ComponentTreeConfigEntityTransformer implements EventSubscr
       unset($keyed_tree[$key]);
     }
 
-    // Order the items by the key using a natural-order sort so that a tree
-    // with 10 or more instances at a level keeps its order (e.g. `10` must sort
-    // after `9`, not before `2`).
-    \uksort($keyed_tree, \strnatcmp(...));
+    // Order the items by position: parents before their children, and `10`
+    // after `9` at a level with 10 or more instances.
+    \uksort($keyed_tree, ComponentTreeConfigEntityBase::comparePositionEncodedSequenceKeys(...));
     /** @var ComponentTreeItemKeyedSequence */
     return $keyed_tree;
   }

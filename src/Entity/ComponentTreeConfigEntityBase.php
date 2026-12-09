@@ -320,12 +320,45 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
     // they are re-keyed by UUID.
     // @see \Drupal\canvas\EventSubscriber\ComponentTreeConfigEntityTransformer::import()
     if (self::componentTreeSequenceIsPositionEncoded($component_tree)) {
-      // Natural-order sort so whole-number segments compare numerically (`10`
-      // sorts after `9`, not before `2`) and a parent's bare-delta key (`0`)
-      // precedes its children (`0:the_body:0`).
-      \uksort($component_tree, \strnatcmp(...));
+      \uksort($component_tree, self::comparePositionEncodedSequenceKeys(...));
     }
     $this->set('component_tree', self::asDeterministicallyAndTranslatableKeyedComponentTreeSequence(\array_values($component_tree)));
+  }
+
+  /**
+   * Compares two position-encoded component tree sequence keys.
+   *
+   * Only the position is compared: a trailing component instance UUID is
+   * ignored. Otherwise a parent whose UUID starts with a later character than
+   * its slot name would sort after its children: `0:content:0:…` before
+   * `0:f0a23758-…`. A natural-order comparison keeps whole-number segments in
+   * numeric order (`10` sorts after `9`, not before `2`) and sorts a parent's
+   * position (`0`) before its children's (`0:the_body:0`).
+   *
+   * @param int|string $a
+   *   A sequence key: a position (`0:the_body:1`), optionally followed by a
+   *   component instance UUID (`0:the_body:1:93af433a-…`).
+   * @param int|string $b
+   *   Another sequence key.
+   *
+   * @return int
+   *   Less than, equal to or greater than zero, as for strnatcmp().
+   *
+   * @internal
+   *
+   * @see \Drupal\canvas\EventSubscriber\ComponentTreeConfigEntityTransformer
+   */
+  public static function comparePositionEncodedSequenceKeys(int|string $a, int|string $b): int {
+    $position = static function (int|string $key): string {
+      $segments = \explode(':', (string) $key);
+      // A position has an odd number of segments: a top-level delta, then a
+      // slot name and a delta per level. A trailing UUID makes it even.
+      if (\count($segments) % 2 === 0) {
+        \array_pop($segments);
+      }
+      return \implode(':', $segments);
+    };
+    return \strnatcmp($position($a), $position($b));
   }
 
   /**
