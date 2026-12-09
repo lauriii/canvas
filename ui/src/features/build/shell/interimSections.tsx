@@ -1,6 +1,7 @@
 import { Box, Flex, Heading, Text } from '@radix-ui/themes';
 
 import { BrandKitSection } from '@/features/build/sections/brandKit';
+import { UnpublishedChangesSection } from '@/features/build/sections/changes';
 import { CodeComponentsSection } from '@/features/build/sections/components';
 import { ContentTemplatesSection } from '@/features/build/sections/contentTemplates';
 import { GlobalCssSection } from '@/features/build/sections/globalCss';
@@ -80,16 +81,7 @@ export const NoSectionAccess = ({ section }: { section: BuildSectionId }) => (
  * The content of each Build section.
  */
 export const INTERIM_SECTIONS: Record<BuildSectionId, ReactNode> = {
-  changes: (
-    <BuildSectionFrame
-      section="changes"
-      description="Changes to templates, code components, patterns and the brand kit that are not published yet."
-    >
-      <Text as="p" size="2">
-        Review and publish them with the review button in the top bar.
-      </Text>
-    </BuildSectionFrame>
-  ),
+  changes: <UnpublishedChangesSection />,
   components: <CodeComponentsSection />,
   'global-css': <GlobalCssSection />,
   patterns: <PatternsSection />,

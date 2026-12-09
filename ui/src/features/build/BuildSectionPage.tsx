@@ -306,12 +306,13 @@ interface BuildSectionPageProps<T> {
   // The group of a row, e.g. "Content" for content templates. Rows of a group
   // follow each other, under a row that names the group.
   getRowGroup?: (row: T) => string;
-  // The item page, and the item's editor (null when it has none).
-  getItemPath: (row: T) => string;
+  // The item page, and the item's editor (null when it has none). A row with
+  // neither opens nothing.
+  getItemPath: (row: T) => string | null;
   getEditorPath: (row: T) => string | null;
   // The icon of the row's "Edit" button, e.g. code for code components.
   editorIcon?: ReactNode;
-  // The items of the row's "⋯" menu.
+  // The items of the row's "⋯" menu. Rows without any have no menu.
   rowMenu?: (row: T) => ReactNode;
   // Called with the ids of rows as they scroll into view.
   onRowSeen?: (ids: string[]) => void;
@@ -409,9 +410,11 @@ const BuildSectionPage = <T,>({
 
   const open = (row: T, toEditor: boolean) => {
     const editorPath = getEditorPath(row);
-    navigate(
-      withFrom(toEditor && editorPath ? editorPath : getItemPath(row), from),
-    );
+    const path =
+      toEditor && editorPath ? editorPath : (getItemPath(row) ?? editorPath);
+    if (path) {
+      navigate(withFrom(path, from));
+    }
   };
   const handleClick = (event: MouseEvent, row: T) => {
     const target = event.target as HTMLElement;
@@ -471,6 +474,7 @@ const BuildSectionPage = <T,>({
             const id = getRowId(row);
             const label = getRowLabel(row);
             const editorPath = getEditorPath(row);
+            const menu = rowMenu?.(row);
             const group = getRowGroup?.(row);
             const isNewGroup =
               !!group &&
@@ -512,7 +516,7 @@ const BuildSectionPage = <T,>({
                           Edit
                         </Button>
                       )}
-                      {rowMenu && (
+                      {menu && (
                         <DropdownMenu.Root>
                           <DropdownMenu.Trigger>
                             <IconButton
@@ -525,7 +529,7 @@ const BuildSectionPage = <T,>({
                             </IconButton>
                           </DropdownMenu.Trigger>
                           <DropdownMenu.Content size="1" align="end">
-                            {rowMenu(row)}
+                            {menu}
                           </DropdownMenu.Content>
                         </DropdownMenu.Root>
                       )}
