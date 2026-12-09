@@ -40,16 +40,19 @@ import StylesPageNotice from '@/features/styles/StylesPageNotice';
 import { useStyleClipboardShortcuts } from '@/features/styles/useStyleClipboard';
 import {
   EditorFrameContext,
+  selectContextualPanelTab,
   selectEditorFrameContext,
   selectIsMultiSelect,
   selectSelectedComponentUuid,
   selectSelection,
+  setContextualPanelTab,
 } from '@/features/ui/uiSlice';
 import useGetComponentName from '@/hooks/useGetComponentName';
 import useHidePanelClasses from '@/hooks/useHidePanelClasses';
 import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 
 import type React from 'react';
+import type { ContextualPanelTab } from '@/features/ui/uiSlice';
 
 import styles from './ContextualPanel.module.css';
 
@@ -146,7 +149,7 @@ const ContextualPanel: React.FC = () => {
     templateSlotHost,
   );
 
-  const [activePanel, setActivePanel] = useState('pageData');
+  const activePanel = useAppSelector(selectContextualPanelTab);
   const offRightClasses = useHidePanelClasses('right');
   const [hidePanel, setHidePanel] = useState(false);
 
@@ -154,15 +157,15 @@ const ContextualPanel: React.FC = () => {
     if (selectedComponent) {
       // One component is selected
       dispatch(setCurrentComponent(selectedComponent));
-      setActivePanel('settings');
+      dispatch(setContextualPanelTab('settings'));
     } else if (isMultiSelect) {
       // Multiple components are selected
       dispatch(setCurrentComponent(''));
-      setActivePanel('settings');
+      dispatch(setContextualPanelTab('settings'));
     } else {
       // No component is selected
       dispatch(setCurrentComponent(''));
-      setActivePanel('pageData');
+      dispatch(setContextualPanelTab('pageData'));
     }
   }, [dispatch, selectedComponent, isMultiSelect]);
 
@@ -177,12 +180,10 @@ const ContextualPanel: React.FC = () => {
   // Leaving per-content mode removes the Content tab; if it was the active
   // one, fall back to the default tab so the panel body is not left empty.
   useEffect(() => {
-    if (!isPerContentMode) {
-      setActivePanel((current) =>
-        current === 'content' ? 'pageData' : current,
-      );
+    if (!isPerContentMode && activePanel === 'content') {
+      dispatch(setContextualPanelTab('pageData'));
     }
-  }, [isPerContentMode]);
+  }, [dispatch, isPerContentMode, activePanel]);
 
   return (
     <Box
@@ -204,7 +205,9 @@ const ContextualPanel: React.FC = () => {
           <StylesPageNotice />
           <Tabs.Root
             defaultValue={'pageData'}
-            onValueChange={setActivePanel}
+            onValueChange={(value) =>
+              dispatch(setContextualPanelTab(value as ContextualPanelTab))
+            }
             value={activePanel}
             className={clsx(styles.tabRoot)}
           >

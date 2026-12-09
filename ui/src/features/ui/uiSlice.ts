@@ -44,6 +44,9 @@ export enum EditorFrameContext {
 
 export type UndoRedoType = 'layoutModel' | 'pageData';
 
+/** The tabs of the contextual panel. */
+export type ContextualPanelTab = 'pageData' | 'content' | 'settings';
+
 export interface RouteSnapshot {
   pathname: string;
   search: string;
@@ -70,6 +73,8 @@ export interface uiSliceState {
   updatingComponent: string | undefined; //uuid of component
   selection: Selection;
   collapsedLayers: string[];
+  // The active tab of the contextual panel.
+  contextualPanelTab: ContextualPanelTab;
   targetSlot: string | undefined; //uuid of slot being hovered when dragging
   viewportWidth: number;
   viewportMinHeight: number;
@@ -134,6 +139,7 @@ export const initialState: uiSliceState = {
     items: [],
   },
   collapsedLayers: [],
+  contextualPanelTab: 'pageData',
   PreviouslyEdited: { name: '', path: '' },
 };
 
@@ -402,6 +408,11 @@ export const uiSlice = createAppSlice({
         state.currentRoute = action.payload;
       },
     ),
+    setContextualPanelTab: create.reducer(
+      (state, action: PayloadAction<ContextualPanelTab>) => {
+        state.contextualPanelTab = action.payload;
+      },
+    ),
   }),
   // You can define your selectors here. These selectors receive the slice
   // state as their first argument.
@@ -488,6 +499,9 @@ export const uiSlice = createAppSlice({
     selectCurrentRoute: (ui): RouteSnapshot => {
       return ui.currentRoute;
     },
+    selectContextualPanelTab: (ui): ContextualPanelTab => {
+      return ui.contextualPanelTab;
+    },
   },
 });
 
@@ -529,6 +543,7 @@ export const {
   toggleCollapsedLayer,
   removeCollapsedLayers,
   setCurrentRoute,
+  setContextualPanelTab,
 } = uiSlice.actions;
 
 export const {
@@ -555,6 +570,7 @@ export const {
   selectCollapsedLayers,
   selectPreviouslyEdited,
   selectCurrentRoute,
+  selectContextualPanelTab,
 } = uiSlice.selectors;
 
 // Memoized selectors using createSelector for better performance
