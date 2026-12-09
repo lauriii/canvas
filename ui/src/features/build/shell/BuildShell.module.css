@@ -231,6 +231,6 @@
   gap: var(--space-3);
 }
 
-.searchResult[aria-selected='true'] {
+.searchResult[aria-selected="true"] {
   background: var(--accent-3);
 }
