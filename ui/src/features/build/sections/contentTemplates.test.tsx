@@ -240,7 +240,7 @@ describe('ContentTemplatesSection', () => {
       screen.getByRole('row', { name: 'Article · Full content' }),
     );
     expect(full.getByText('Enabled')).toBeInTheDocument();
-    expect(full.getByText('Default (Stark theme)')).toBeInTheDocument();
+    expect(full.getByText('Site default (Stark theme)')).toBeInTheDocument();
     expect(full.getByText('12 Article content items')).toBeInTheDocument();
 
     const teaser = within(
@@ -307,7 +307,7 @@ describe('ContentTemplatesSection', () => {
     );
     expect(
       screen.getByRole('menuitemradio', {
-        name: 'Site default',
+        name: 'Site default (Stark theme)',
         checked: true,
       }),
     ).toBeInTheDocument();
@@ -361,11 +361,11 @@ describe('ContentTemplateItemPage', () => {
       screen.getByTestId('canvas-build-item-page-template'),
     );
     expect(
-      pageTemplate.getByRole('link', { name: 'Default (Stark theme)' }),
+      pageTemplate.getByRole('link', { name: 'Site default (Stark theme)' }),
     ).toHaveAttribute('href', '/build/page-templates/theme_stark');
     expect(
       pageTemplate.getByRole('combobox', { name: 'Page template' }),
-    ).toHaveTextContent('Site default');
+    ).toHaveTextContent('Site default (Stark theme)');
     expect(
       within(screen.getByTestId('canvas-build-item-slots')).getByText('Body'),
     ).toBeInTheDocument();

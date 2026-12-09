@@ -57,6 +57,7 @@ export interface BuildItemChoice {
   label: string;
   // The current value, or null when there is none.
   value: string | null;
+  // The values, in the order the submenu lists them.
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
 }
@@ -177,10 +178,9 @@ export const useMoveToFolderAction = () => {
               choice: {
                 label: item.folder?.name || 'None',
                 value: item.folder?.id ?? null,
-                options: folders.map((folder) => ({
-                  value: folder.id,
-                  label: folder.name,
-                })),
+                options: [...folders]
+                  .sort((a, b) => a.name.localeCompare(b.name))
+                  .map((folder) => ({ value: folder.id, label: folder.name })),
                 onChange: (folderId) => void move(item, folderId),
               },
             },

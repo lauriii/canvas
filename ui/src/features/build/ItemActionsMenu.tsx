@@ -63,9 +63,6 @@ const UnavailableItem = ({
  */
 const ChoiceSub = ({ action }: { action: BuildItemAction }) => {
   const choice = action.choice!;
-  const options = [...choice.options].sort((a, b) =>
-    a.label.localeCompare(b.label),
-  );
   return (
     <DropdownMenu.Sub>
       <DropdownMenu.SubTrigger className={clsx(styles.item, styles.sub)}>
@@ -78,7 +75,7 @@ const ChoiceSub = ({ action }: { action: BuildItemAction }) => {
           value={choice.value ?? ''}
           onValueChange={choice.onChange}
         >
-          {options.map((option) => (
+          {choice.options.map((option) => (
             <DropdownMenu.RadioItem key={option.value} value={option.value}>
               {option.label}
             </DropdownMenu.RadioItem>

@@ -60,6 +60,7 @@ import type { Params } from 'react-router';
 import type { BuildItemAction } from '@/features/build/itemActions';
 import type { TemplateViewMode } from '@/services/componentAndLayout';
 import type { PendingChange } from '@/services/pendingChangesApi';
+import type { PageVariant } from '@/types/PageVariant';
 
 import styles from '../BuildSection.module.css';
 
@@ -157,12 +158,10 @@ export const useContentTemplateRows = ({ skip = false } = {}) => {
 };
 
 /**
- * Returns the name of the page template around a content template, e.g.
- * "Stark theme", or "Default (Stark theme)" when it has the site default.
- *
- * Only full content is shown as a page: other templates have none (null).
+ * Returns the names of page templates: `labelOf(id)`, and `siteDefault`,
+ * "Site default (Stark theme)", which says which one the site default is.
  */
-const usePageTemplateName = () => {
+const usePageTemplateLabels = () => {
   const canSeePageTemplates = hasPermission('pageVariants');
   const { data: variants } = useGetPageVariantsQuery(undefined, {
     skip: !canSeePageTemplates,
@@ -175,19 +174,39 @@ const usePageTemplateName = () => {
     (id: string) => variants?.[id]?.label || id,
     [variants],
   );
+  const siteDefault = defaultId
+    ? `Site default (${labelOf(defaultId)})`
+    : 'Site default';
+  return { labelOf, siteDefault };
+};
+
+/**
+ * Returns the name of the page template around a content template, e.g.
+ * "Stark theme", or "Site default (Stark theme)" when it has the site
+ * default: the same names as the page template select and submenu.
+ *
+ * Only full content is shown as a page: other templates have none (null).
+ */
+const usePageTemplateName = () => {
+  const { labelOf, siteDefault } = usePageTemplateLabels();
   return useCallback(
     (template: TemplateViewMode): string | null => {
       if (template.viewMode !== 'full') {
         return null;
       }
-      if (template.pageVariant) {
-        return labelOf(template.pageVariant);
-      }
-      return defaultId ? `Default (${labelOf(defaultId)})` : 'Default';
+      return template.pageVariant ? labelOf(template.pageVariant) : siteDefault;
     },
-    [labelOf, defaultId],
+    [labelOf, siteDefault],
   );
 };
+
+/**
+ * Returns the page templates a content template may choose, by name.
+ */
+const sortedPageTemplateOptions = (variants: PageVariant[]) =>
+  [...variants].sort((a, b) =>
+    (a.label || a.id).localeCompare(b.label || b.id),
+  );
 
 /**
  * The page template select of a full content template: the site default or
@@ -201,6 +220,7 @@ const PageTemplateSelect = ({
   size?: '1' | '2';
 }) => {
   const { pageTemplateOptions, setPageTemplate } = useContentTemplateActions();
+  const { siteDefault } = usePageTemplateLabels();
   return (
     <Select.Root
       size={size}
@@ -211,12 +231,14 @@ const PageTemplateSelect = ({
     >
       <Select.Trigger aria-label="Page template" />
       <Select.Content>
-        <Select.Item value={SITE_DEFAULT}>Site default</Select.Item>
-        {pageTemplateOptions(template).map((variant) => (
-          <Select.Item key={variant.id} value={variant.id}>
-            {variant.label || variant.id}
-          </Select.Item>
-        ))}
+        <Select.Item value={SITE_DEFAULT}>{siteDefault}</Select.Item>
+        {sortedPageTemplateOptions(pageTemplateOptions(template)).map(
+          (variant) => (
+            <Select.Item key={variant.id} value={variant.id}>
+              {variant.label || variant.id}
+            </Select.Item>
+          ),
+        )}
       </Select.Content>
     </Select.Root>
   );
@@ -238,6 +260,7 @@ const useTemplateRowActions = (
   const { from } = useWorkspaceReturn();
   const { urlForTemplateEditor } = useEditorNavigation();
   const pageTemplateName = usePageTemplateName();
+  const { siteDefault } = usePageTemplateLabels();
   const { canChoosePageTemplate, pageTemplateOptions, setPageTemplate } =
     actions;
   return useCallback(
@@ -284,8 +307,10 @@ const useTemplateRowActions = (
                     : 'Site default',
                   value: template.pageVariant || SITE_DEFAULT,
                   options: [
-                    { value: SITE_DEFAULT, label: 'Site default' },
-                    ...pageTemplateOptions(template).map((variant) => ({
+                    { value: SITE_DEFAULT, label: siteDefault },
+                    ...sortedPageTemplateOptions(
+                      pageTemplateOptions(template),
+                    ).map((variant) => ({
                       value: variant.id,
                       label: variant.label || variant.id,
                     })),
@@ -342,6 +367,7 @@ const useTemplateRowActions = (
       pageTemplateOptions,
       setPageTemplate,
       pageTemplateName,
+      siteDefault,
       navigate,
       urlForTemplateEditor,
       from,
