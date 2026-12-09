@@ -6,7 +6,7 @@ type Constructor<T = {}> = new (...args: any[]) => T;
 
 interface HasNavigation {
   openLibraryPanel(): Promise<void>;
-  openBuildLibraryPanel(): Promise<void>;
+  openCodePanel(): Promise<void>;
   waitForEditorUi(): Promise<void>;
 }
 
@@ -25,12 +25,10 @@ export function CanvasCodeComponentsMixin<
     }
 
     async createCodeComponent(componentName: string, code: string) {
-      // New code components are made in Build's Library.
-      await this.openBuildLibraryPanel();
-      await this.page.getByTestId('canvas-page-list-new-button').click();
-
+      // New code components are made in Build's Code components section.
+      await this.openCodePanel();
       await this.page
-        .getByTestId('canvas-library-new-code-component-button')
+        .getByTestId('canvas-build-new-code-component-button')
         .click();
 
       await this.page.locator('#componentName').fill(componentName);

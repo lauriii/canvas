@@ -117,20 +117,23 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
     }
 
     /**
-     * Opens Build's Editors' library section, which manages items: New,
-     * Rename, Delete and folders. Edit's Library ("Add") only inserts.
+     * Opens Build's Editors' library section on its Components tab.
+     *
+     * It chooses what Edit's Library ("Add") offers, folder by folder, and
+     * manages folders. Code components are made in the Code components
+     * section, patterns are renamed in the Patterns section.
      */
     async openBuildLibraryPanel() {
       await (await this.revealBuildTool("Editors' library")).click();
+      const section = this.page.getByTestId('canvas-build-section-library');
+      await expect(section).toBeVisible();
       await expect(
-        this.page.getByRole('heading', { name: "Editors' library" }),
+        section.getByRole('heading', { name: "Editors' library" }),
       ).toBeVisible();
+      await section.getByRole('tab', { name: 'Components' }).click();
       await expect(
-        this.page.getByTestId('canvas-components-library-loading'),
-      ).toBeHidden();
-      await this.page
-        .getByTestId('canvas-library-components-tab-select')
-        .click();
+        section.getByRole('tab', { name: 'Components', selected: true }),
+      ).toBeVisible();
     }
 
     async openLayersPanel() {

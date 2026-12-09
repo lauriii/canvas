@@ -72,23 +72,16 @@ test.describe('Canvas UI Permissions', () => {
     ).not.toBeAttached();
 
     await canvas.closeContentNavigation();
-    // Edit's Library only inserts: "New" is in Build's Library.
+    // Edit's Library only inserts: it has no "New".
     await canvas.openLibraryPanel();
     await expect(
       page.getByTestId('canvas-page-list-new-button'),
     ).not.toBeAttached();
-    await canvas.openBuildLibraryPanel();
-    // Open the "New" dropdown
-    await page.getByTestId('canvas-page-list-new-button').click();
-
-    // The add new code component button should be visible
+    // Code components are made in Build's Code components section.
+    await canvas.openCodePanel();
     await expect(
-      page.getByTestId('canvas-library-new-code-component-button'),
+      page.getByTestId('canvas-build-new-code-component-button'),
     ).toBeVisible();
-
-    // Close the dropdown
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('menu', { name: 'New' })).not.toBeAttached();
 
     // Back on the page, make a change to it.
     await page.getByRole('radio', { name: 'Edit' }).click();

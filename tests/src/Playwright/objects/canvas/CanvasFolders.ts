@@ -69,19 +69,19 @@ export function CanvasFoldersMixin<TBase extends Constructor<CanvasBase>>(
     }
 
     /**
-     * Shows a Library folder's items in Edit, from Build's Library.
+     * Shows a Library folder's items in Edit, from Build's Editors' library.
      *
      * Drupal's "System" blocks, for example, are hidden in Edit by default.
      * Returns to Edit afterwards, on the page opened last.
      */
     async showFolderInEdit(name: string) {
       await this.openBuildLibraryPanel();
-      await this.page
-        .getByRole('button', { name: `Show ${name} folder in Edit` })
-        .click();
-      await expect(
-        this.page.getByRole('button', { name: `Hide ${name} folder in Edit` }),
-      ).toBeVisible();
+      const folderSwitch = this.page.getByRole('switch', {
+        name: `Show ${name} folder in Edit`,
+      });
+      await expect(folderSwitch).not.toBeChecked();
+      await folderSwitch.click();
+      await expect(folderSwitch).toBeChecked();
       await this.page.getByRole('radio', { name: 'Edit' }).click();
       await expect(
         this.page.getByRole('radio', { name: 'Edit', checked: true }),
