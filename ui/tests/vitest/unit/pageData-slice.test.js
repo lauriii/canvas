@@ -1,9 +1,21 @@
+import { createElement } from 'react';
+import { Provider } from 'react-redux';
+import { afterEach, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+
+import { useAppSelector } from '@/app/hooks';
 import { makeStore } from '@/app/store';
-import { createPageDataFormStateHandler } from '@/components/form/react-hook-form/fields/pageDataFormHandlers';
+import { DEBOUNCE_TIMEOUT } from '@/components/form/react-hook-form/fields/componentFormData';
+import {
+  createPageDataFormStateHandler,
+  useRespondToPageDataStoreUpdates,
+} from '@/components/form/react-hook-form/fields/pageDataFormHandlers';
+import { useDebouncedFormState } from '@/components/form/react-hook-form/hooks/useDebouncedFormState';
 import {
   pageDataOwnerSlice,
   pageDataSlice,
   resetPageData,
+  selectPageData,
   selectPageDataHistory,
   setInitialPageData,
   setPageData,
@@ -91,6 +103,76 @@ describe('Page data form writes', () => {
       'title[0][value]': 'AI',
       'body[0][value]': 'Typed',
     });
+  });
+
+  it('Should cancel only the pending write of an externally updated field', () => {
+    vi.useFakeTimers();
+    const store = makeStore({
+      pageData: {
+        present: { 'title[0][value]': 'Old', 'body[0][value]': 'Body' },
+        past: [],
+        future: [],
+      },
+      ui: initialState,
+    });
+    const rhfContext = { setValue: vi.fn() };
+    // Two page data fields, as in PageDataFormField.
+    const { result } = renderHook(
+      () => {
+        const pageData = useAppSelector(selectPageData);
+        const writeTitle = useDebouncedFormState(
+          createPageDataFormStateHandler(store.dispatch),
+        );
+        const writeBody = useDebouncedFormState(
+          createPageDataFormStateHandler(store.dispatch),
+        );
+        useRespondToPageDataStoreUpdates(
+          'title[0][value]',
+          pageData,
+          rhfContext,
+          store.dispatch,
+          writeTitle.cancel,
+        );
+        useRespondToPageDataStoreUpdates(
+          'body[0][value]',
+          pageData,
+          rhfContext,
+          store.dispatch,
+          writeBody.cancel,
+        );
+        return { writeTitle, writeBody };
+      },
+      {
+        wrapper: ({ children }) => createElement(Provider, { store }, children),
+      },
+    );
+
+    // The user types in both fields, then the AI assistant sets the title
+    // before the writes' debounce timeout.
+    result.current.writeTitle(
+      { 'title[0][value]': 'Typed', 'body[0][value]': 'Body' },
+      'title[0][value]',
+    );
+    result.current.writeBody(
+      { 'title[0][value]': 'Typed', 'body[0][value]': 'Typed body' },
+      'body[0][value]',
+    );
+    act(() =>
+      store.dispatch(updatePageDataExternally({ 'title[0][value]': 'AI' })),
+    );
+    act(() => vi.advanceTimersByTime(DEBOUNCE_TIMEOUT * 2));
+    vi.useRealTimers();
+
+    expect(pageDataPresent(store)).to.deep.include({
+      'title[0][value]': 'AI',
+      'body[0][value]': 'Typed body',
+      externalUpdates: [],
+    });
+    expect(rhfContext.setValue).toHaveBeenCalledOnce();
+    expect(rhfContext.setValue.mock.calls[0].slice(0, 2)).to.deep.equal([
+      'title[0][value]',
+      'AI',
+    ]);
   });
 
   it('Should remove the indexes of deselected multi-select values', () => {

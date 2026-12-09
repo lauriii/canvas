@@ -57,7 +57,8 @@ export const flushPendingFormEdits = (): void => {
  * pending call on unmount.
  *
  * flushPendingFormEdits() writes a pending call at once while the field is
- * mounted.
+ * mounted. The returned function's cancel() drops a pending call, such as
+ * when an external update replaces the field's value.
  *
  * @param formStateToStore - The function to debounce for form state updates
  * @returns The debounced version of the formStateToStore function
@@ -78,18 +79,23 @@ export const useDebouncedFormState = (
     ),
   ).current;
 
-  const trackedFn = useRef((...args: any[]) => {
-    trackPendingFormEdit(debouncedFn);
-    debouncedFn(...args);
-  }).current;
+  const trackedFn = useRef(
+    Object.assign(
+      (...args: any[]) => {
+        trackPendingFormEdit(debouncedFn);
+        debouncedFn(...args);
+      },
+      {
+        cancel: () => {
+          forgetPendingFormEdit(debouncedFn);
+          debouncedFn.cancel();
+        },
+      },
+    ),
+  ).current;
 
-  useEffect(() => {
-    return () => {
-      forgetPendingFormEdit(debouncedFn);
-      // Cancel any pending debounced calls on unmount.
-      debouncedFn.cancel();
-    };
-  }, [debouncedFn]);
+  // Cancel any pending debounced calls on unmount.
+  useEffect(() => trackedFn.cancel, [trackedFn]);
 
   return trackedFn;
 };

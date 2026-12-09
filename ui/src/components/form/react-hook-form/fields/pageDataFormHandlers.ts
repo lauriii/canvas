@@ -89,12 +89,18 @@ export const createPageDataFormStateHandler = (dispatch: Dispatch) => {
 /**
  * Watches for external updates to pageData and syncs them to react-hook-form.
  * When a field is marked for external update, this hook updates RHF and clears the flag.
+ *
+ * The external value wins over the field's own pending write: pass
+ * cancelPendingWrite to drop a write that waits for its debounce timeout, so
+ * it does not overwrite the external value. Pending writes of other fields
+ * are kept.
  */
 export const useRespondToPageDataStoreUpdates = (
   fieldName: string,
   pageData: PropsValues | null,
   rhfContext: UseFormReturn | null,
   dispatch: Dispatch,
+  cancelPendingWrite?: () => void,
 ) => {
   useEffect(() => {
     if (!rhfContext || !pageData) return;
@@ -104,6 +110,7 @@ export const useRespondToPageDataStoreUpdates = (
       pageData.externalUpdates?.includes(fieldName) &&
       fieldName in pageData
     ) {
+      cancelPendingWrite?.();
       rhfContext.setValue(fieldName, pageData[fieldName], {
         shouldValidate: false,
         shouldDirty: true,
@@ -113,5 +120,12 @@ export const useRespondToPageDataStoreUpdates = (
       // Clear the external update flag for this field
       dispatch(externalUpdateComplete(fieldName));
     }
-  }, [pageData, pageData?.externalUpdates, fieldName, rhfContext, dispatch]);
+  }, [
+    pageData,
+    pageData?.externalUpdates,
+    fieldName,
+    rhfContext,
+    dispatch,
+    cancelPendingWrite,
+  ]);
 };

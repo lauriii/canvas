@@ -63,21 +63,22 @@ export const PageDataFormField = <P extends Record<string, any>>({
       ? pageData[fieldName]
       : getCurrentValueFromProps(props);
 
-  const updatePageDataStore = (() => {
-    const formStateToPageDataStore = createPageDataFormStateHandler(dispatch);
-    const debounceFormStateToPageDataStore = useDebouncedFormState(
-      formStateToPageDataStore,
-    );
-    return (newFormState: PropsValues, changedFieldName?: string) => {
-      const elementType =
-        props.attributes?.type || props.attributes?.['data-canvas-type'];
-      if (['checkbox', 'radio'].includes(elementType as string)) {
-        formStateToPageDataStore(newFormState, changedFieldName);
-      } else {
-        debounceFormStateToPageDataStore(newFormState, changedFieldName);
-      }
-    };
-  })();
+  const formStateToPageDataStore = createPageDataFormStateHandler(dispatch);
+  const debounceFormStateToPageDataStore = useDebouncedFormState(
+    formStateToPageDataStore,
+  );
+  const updatePageDataStore = (
+    newFormState: PropsValues,
+    changedFieldName?: string,
+  ) => {
+    const elementType =
+      props.attributes?.type || props.attributes?.['data-canvas-type'];
+    if (['checkbox', 'radio'].includes(elementType as string)) {
+      formStateToPageDataStore(newFormState, changedFieldName);
+    } else {
+      debounceFormStateToPageDataStore(newFormState, changedFieldName);
+    }
+  };
 
   // Create event handlers.
   const { stableOnChange, stableOnBlur, fieldContextValue, latestPropsRef } =
@@ -103,8 +104,15 @@ export const PageDataFormField = <P extends Record<string, any>>({
   );
 
   // Special handling to update the form values if the store is updated
-  // programmatically.
-  useRespondToPageDataStoreUpdates(fieldName, pageData, rhfContext, dispatch);
+  // programmatically. The external value replaces a pending write of this
+  // field.
+  useRespondToPageDataStoreUpdates(
+    fieldName,
+    pageData,
+    rhfContext,
+    dispatch,
+    debounceFormStateToPageDataStore.cancel,
+  );
 
   if (!rhfContext) {
     return <MemoizedWrappedComponent {...(props as any)} />;
