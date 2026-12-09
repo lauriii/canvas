@@ -192,13 +192,15 @@ describe('buildCurrentLayout', () => {
           },
         },
       },
-      // Right after a media library pick, the source value is the bare ID.
+      // After a media library pick, the server stores the ID as a string.
       'picked-image': {
-        resolved: { image: 7 },
+        resolved: {
+          image: { src: '/picked.jpg', alt: 'Picked', width: 640, height: 480 },
+        },
         source: {
           image: {
             sourceType: 'static:field_item:entity_reference',
-            value: 7,
+            value: { target_id: '7' },
             expression: 'ℹ︎entity_reference␟…',
             sourceTypeSettings: { storage: { target_type: 'media' } },
           },
@@ -227,7 +229,12 @@ describe('buildCurrentLayout', () => {
             },
             "name": "sdc.canvas_test_sdc.image",
             "props": {
-              "image": 7,
+              "image": {
+                "alt": "Picked",
+                "height": 480,
+                "src": "/picked.jpg",
+                "width": 640,
+              },
             },
             "uuid": "picked-image",
           },

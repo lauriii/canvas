@@ -4,6 +4,7 @@
  * @see \Drupal\canvas_ai\Controller\CanvasBuilder::render()
  */
 
+import { isMediaId } from '@/components/aiExtension/placementUtils';
 import { isEvaluatedComponentModel } from '@/features/layout/layoutModelSlice';
 
 import type {
@@ -37,6 +38,17 @@ interface CurrentLayout {
 // @see \Drupal\canvas\PropSource\StaticPropSource
 const STATIC_SOURCE_TYPE_PREFIX = 'static:';
 
+// Reads the media ID from a stored reference: a `{target_id}` record or the
+// bare ID. The ID is a numeric string after a media library pick, because the
+// form reads it from an input's value attribute.
+const toMediaId = (reference: unknown): number | undefined => {
+  const id =
+    reference !== null && typeof reference === 'object'
+      ? (reference as { target_id?: unknown }).target_id
+      : reference;
+  return isMediaId(id) ? Number(id) : undefined;
+};
+
 // Lists the props that are not stored as a static value, and the media ID of
 // each static prop that references a media item. Components without prop
 // sources, such as blocks, get neither.
@@ -45,7 +57,7 @@ const describePropSources = (
 ): Pick<CurrentLayoutComponent, 'readonly_props' | 'media_ids'> => {
   if (!model || !isEvaluatedComponentModel(model)) return {};
   const readonlyProps: string[] = [];
-  const mediaIds: Record<string, number> = {};
+  const mediaIds: NonNullable<CurrentLayoutComponent['media_ids']> = {};
   Object.entries(model.source).forEach(([propName, source]) => {
     if (!source.sourceType.startsWith(STATIC_SOURCE_TYPE_PREFIX)) {
       readonlyProps.push(propName);
@@ -57,13 +69,9 @@ const describePropSources = (
         ?.target_type === 'media'
     ) {
       // The source holds the reference, while `resolved` holds the evaluated
-      // image object. Right after a client-side update, it is the bare ID.
-      const { value } = source;
-      const mediaId =
-        typeof value === 'number'
-          ? value
-          : (value as { target_id?: unknown } | null | undefined)?.target_id;
-      if (typeof mediaId === 'number') {
+      // image object.
+      const mediaId = toMediaId(source.value);
+      if (mediaId !== undefined) {
         mediaIds[propName] = mediaId;
       }
     }
