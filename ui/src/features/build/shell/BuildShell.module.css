@@ -154,3 +154,51 @@
 .brandKitPreview {
   background: var(--gray-3);
 }
+
+/* Search Build ⌘K */
+.searchButton.searchButton {
+  justify-content: flex-start;
+  width: 220px;
+  color: var(--gray-11);
+  font-weight: 400;
+}
+
+.searchButton kbd {
+  margin-left: auto;
+}
+
+@media (max-width: 1100px) {
+  .searchButton.searchButton {
+    width: auto;
+  }
+
+  .searchLabel {
+    display: none;
+  }
+}
+
+.searchDialog {
+  align-self: flex-start;
+  margin-top: 10vh;
+}
+
+.searchResults {
+  overflow-y: auto;
+  max-height: 50vh;
+  margin-top: var(--space-2);
+}
+
+.searchResult {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  padding: 0 var(--space-2);
+  cursor: pointer;
+  border-radius: var(--radius-2);
+  gap: var(--space-3);
+}
+
+.searchResult[aria-selected='true'] {
+  background: var(--accent-3);
+}

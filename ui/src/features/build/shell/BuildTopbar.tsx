@@ -14,6 +14,7 @@ import ModeSwitch from '@/components/topbar/ModeSwitch';
 import UndoRedo from '@/components/UndoRedo';
 import { getSectionListPath } from '@/features/build/BuildSectionPage';
 import { useBuildRoute } from '@/features/build/shell/buildRoute';
+import BuildSearch from '@/features/build/shell/BuildSearch';
 import {
   BUILD_PATH,
   getBuildSection,
@@ -122,7 +123,7 @@ export const BuildBreadcrumb = () => {
  * Build's top bar.
  *
  * On list and item pages: the Drupal logo, the Edit | Build switch, the
- * breadcrumb, notifications and the review button. While an item's editor is
+ * breadcrumb, "Search Build ⌘K", notifications and the review button. While an item's editor is
  * open, it adds undo/redo, the preview eye (canvas editors), the content
  * template's preview entity, and "Done" last. "Done" goes to the item's page,
  * or to its section for sections without item pages, unless the editor was
@@ -181,6 +182,7 @@ const BuildTopbar = () => {
               {isTemplateEditor && <TemplatePreviewEntitySelector />}
             </Flex>
             <Flex align="center" justify="end" gap="2">
+              <BuildSearch showButton={!isEditor} />
               <NotificationBell />
               {isCanvasEditor && <PreviewControls isPreview={false} />}
               <UnpublishedChanges />

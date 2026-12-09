@@ -316,6 +316,21 @@ describe('BuildShell', () => {
     expect(location()).toBe('/editor/canvas_page/7');
   });
 
+  it('finds items of every kind with "Search Build", and opens the editor with Enter', async () => {
+    renderBuild('/build/patterns?from=/editor/canvas_page/7');
+    fireEvent.click(screen.getByTestId('canvas-build-search'));
+    const search = await screen.findByRole('combobox', {
+      name: 'Search Build',
+    });
+    fireEvent.change(search, { target: { value: 'her' } });
+    expect(
+      screen.getAllByRole('option').map((option) => option.textContent),
+    ).toEqual(['HeroPattern']);
+
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(location()).toBe('/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7');
+  });
+
   describe('in an editor', () => {
     it('narrows the navigation to a rail, with Add and Layers', async () => {
       renderBuild('/pattern/hero');
