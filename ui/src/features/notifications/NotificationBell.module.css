@@ -7,14 +7,24 @@
   height: var(--space-6);
   padding: 0;
   cursor: pointer;
-  color: var(--blue-11);
+  color: var(--accent-11);
   border: none;
   border-radius: var(--radius-2);
   background: none;
 
+  /* The accent follows the workspace: blue in Edit, violet in Build. */
   &:hover {
-    color: var(--blue-12);
-    background: var(--blue-3);
+    color: var(--accent-12);
+    background: var(--accent-3);
+  }
+
+  &[data-state='open'] {
+    background: var(--accent-4);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+    outline-offset: 0;
   }
 }
 

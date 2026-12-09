@@ -79,7 +79,7 @@ const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
   if (itemsCount === 0) {
     return (
       <Tooltip content="Preview content" side="bottom">
-        <Button variant="soft" size="1" disabled color="blue">
+        <Button variant="soft" size="1" disabled>
           {triggerContent}
         </Button>
       </Tooltip>
