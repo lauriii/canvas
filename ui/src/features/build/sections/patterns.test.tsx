@@ -395,6 +395,10 @@ describe('PatternCrumb', () => {
     expect(
       screen.getAllByRole('button', { name: 'More for About layout' }),
     ).toHaveLength(1);
+    // The crumb says what it does.
+    expect(
+      screen.getByRole('button', { name: 'About layout, switch pattern' }),
+    ).toBe(screen.getByTestId('canvas-build-item-crumb'));
 
     fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
     const list = within(screen.getByRole('listbox', { name: 'Patterns' }));
@@ -432,6 +436,13 @@ describe('PatternCrumb', () => {
       { target: { value: 'zzz' } },
     );
     expect(screen.getByText('No matches for “zzz”.')).toBeInTheDocument();
+
+    // Tab leaves the switcher.
+    fireEvent.keyDown(
+      screen.getByRole('combobox', { name: 'Search patterns' }),
+      { key: 'Tab' },
+    );
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 });
 

@@ -8,7 +8,14 @@ import {
   LayoutIcon,
   SectionIcon,
 } from '@radix-ui/react-icons';
-import { Button, Popover, Text, Tooltip } from '@radix-ui/themes';
+import {
+  Button,
+  Kbd,
+  Popover,
+  Skeleton,
+  Text,
+  Tooltip,
+} from '@radix-ui/themes';
 
 import { getItemFolder } from '@/features/build/editModeKit';
 import BuildItemPicker from '@/features/build/shell/BuildItemPicker';
@@ -72,7 +79,8 @@ interface ItemCrumbProps {
   section: BuildSectionId;
   // The open item's id, among the items.
   currentId: string;
-  // The open item's name, until the items load.
+  // The open item's name, when it isn't among the items, e.g. it was
+  // deleted.
   fallbackLabel: string;
   list: BuildItems;
   // Whether items open on their item pages rather than in their editors,
@@ -91,7 +99,11 @@ interface ItemCrumbProps {
  * It is keyboard driven (see BuildItemPicker). Enter or a click opens an
  * item where the user is: in its editor from an editor, on its item page
  * from an item page. ⌥Enter or ⌥click opens the other one, as in "Search
- * Build". A link keeps the page Build was opened from (?from=).
+ * Build". Tab closes it. A link keeps the page Build was opened from
+ * (?from=).
+ *
+ * Until the items load, the crumb holds a placeholder of a name's size, not
+ * a stand-in name that would then change.
  *
  * The item's actions are in its "⋯" menu: next to the crumb in an editor,
  * in the header on an item page.
@@ -115,8 +127,10 @@ export const ItemCrumb = ({
   const from = getEditReturnFrom(search);
   const current = list.items.find((item) => item.id === currentId);
   const label = current?.label || fallbackLabel;
+  const isPending = !current && list.isLoading;
   const buildSection = getBuildSection(section);
   const sectionLabel = (buildSection?.label ?? '').toLowerCase();
+  const noun = ITEM_NOUNS[section] ?? 'item';
   const items = useMemo(
     () => [...list.items].sort((a, b) => a.label.localeCompare(b.label)),
     [list.items],
@@ -137,7 +151,7 @@ export const ItemCrumb = ({
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [label]);
+  }, [label, isPending]);
 
   const openItem = (item: BuildItem, alt: boolean) => {
     setIsOpen(false);
@@ -168,13 +182,30 @@ export const ItemCrumb = ({
             highContrast
             className={styles.itemCrumb}
             data-testid="canvas-build-item-crumb"
+            aria-label={
+              isPending ? `Switch ${noun}` : `${label}, switch ${noun}`
+            }
+            aria-busy={isPending || undefined}
           >
-            <span className={styles.itemCrumbIcon} aria-hidden>
-              {current?.icon ?? buildSection?.icon}
-            </span>
-            <span ref={labelRef} className={styles.crumbLabel}>
-              {label}
-            </span>
+            {isPending ? (
+              <>
+                <Skeleton width="15px" height="15px" />
+                <Skeleton width="80px" height="10px" />
+              </>
+            ) : (
+              <>
+                <span className={styles.itemCrumbIcon} aria-hidden>
+                  {current?.icon ?? buildSection?.icon}
+                </span>
+                <span
+                  ref={labelRef}
+                  className={styles.crumbLabel}
+                  data-crumb-label
+                >
+                  {label}
+                </span>
+              </>
+            )}
             <ChevronDownIcon className={styles.itemCrumbChevron} />
           </Button>
         </Popover.Trigger>
@@ -185,7 +216,12 @@ export const ItemCrumb = ({
         align="start"
         sideOffset={4}
         className={styles.switcher}
-        aria-label={`Switch ${ITEM_NOUNS[section] ?? 'item'}`}
+        aria-label={`Switch ${noun}`}
+        onKeyDown={(event) => {
+          if (event.key === 'Tab') {
+            setIsOpen(false);
+          }
+        }}
       >
         <BuildItemPicker
           items={items}
@@ -201,6 +237,12 @@ export const ItemCrumb = ({
           emptyText={`No ${sectionLabel} yet.`}
           grouped={grouped}
           maxHeight="320px"
+          hints={
+            <Text size="1" color="gray">
+              <Kbd>⌥ Enter</Kbd>{' '}
+              {toItemPages ? 'opens the editor' : 'opens its page'}
+            </Text>
+          }
           onOpen={openItem}
         />
       </Popover.Content>
