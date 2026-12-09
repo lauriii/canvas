@@ -240,14 +240,23 @@ const BuildSearchResults = ({ onClose }: { onClose: () => void }) => {
  */
 const BuildSearch = ({ showButton = true }: { showButton?: boolean }) => {
   const [isOpen, setIsOpen] = useState(false);
-  useHotkeys('mod+k', () => setIsOpen(true), {
+  // Where focus was, to give it back on close: e.g. the code editor, which
+  // has no button to give it to.
+  const previousFocus = useRef<HTMLElement | null>(null);
+  const handleOpenChange = (open: boolean) => {
+    if (open && !isOpen) {
+      previousFocus.current = document.activeElement as HTMLElement | null;
+    }
+    setIsOpen(open);
+  };
+  useHotkeys('mod+k', () => handleOpenChange(true), {
     enableOnFormTags: true,
     enableOnContentEditable: true,
     preventDefault: true,
   });
 
   return (
-    <Dialog.Root open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog.Root open={isOpen} onOpenChange={handleOpenChange}>
       {showButton && (
         <Dialog.Trigger>
           <Button
@@ -255,6 +264,8 @@ const BuildSearch = ({ showButton = true }: { showButton?: boolean }) => {
             variant="surface"
             color="gray"
             className={styles.searchButton}
+            // Narrow top bars hide the label.
+            aria-label="Search Build"
             data-testid="canvas-build-search"
           >
             <MagnifyingGlassIcon />
@@ -268,6 +279,14 @@ const BuildSearch = ({ showButton = true }: { showButton?: boolean }) => {
         maxWidth="560px"
         className={styles.searchDialog}
         aria-describedby={undefined}
+        onCloseAutoFocus={(event) => {
+          const previous = previousFocus.current;
+          previousFocus.current = null;
+          if (previous?.isConnected && previous !== document.body) {
+            event.preventDefault();
+            previous.focus();
+          }
+        }}
       >
         <VisuallyHidden>
           <Dialog.Title>Search Build</Dialog.Title>

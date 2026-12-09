@@ -17,6 +17,7 @@ import {
 } from '@testing-library/react';
 
 import { makeStore } from '@/app/store';
+import { getCodeComponentItemPath } from '@/features/build/sections/components';
 import { PatternCrumb } from '@/features/build/shell/BuildItemCrumbs';
 import { BUILD_SECTIONS } from '@/features/build/shell/buildSections';
 import BuildShell, {
@@ -40,6 +41,8 @@ import type { BuildRouteHandle } from '@/features/build/shell/buildRoute';
 const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
   settings: {} as Record<string, unknown>,
+  headless: undefined as unknown,
+  codeComponents: undefined as unknown,
 }));
 
 vi.mock('@/utils/permissions', () => ({
@@ -54,7 +57,7 @@ vi.mock('@/utils/drupal-globals', async (importOriginal) => ({
 }));
 
 vi.mock('@/hooks/useCanvasHeadlessSettings', () => ({
-  useCanvasHeadlessSettings: () => undefined,
+  useCanvasHeadlessSettings: () => mocks.headless,
 }));
 
 // Vite turns these into components; tests get plain icons.
@@ -106,7 +109,7 @@ vi.mock('@/services/patterns', async (importOriginal) => ({
 }));
 vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useGetCodeComponentsQuery: () => ({ data: undefined }),
+  useGetCodeComponentsQuery: () => ({ data: mocks.codeComponents }),
   useGetContentTemplatesQuery: () => ({ data: undefined }),
 }));
 vi.mock('@/services/pageVariants', async (importOriginal) => ({
@@ -155,6 +158,23 @@ const renderBuild = (location: string, store: AppStore = makeStore()) => {
                 handle: handle({ section: section.id }),
               })),
               {
+                path: '/build/components/:itemId',
+                element: <div>Code component</div>,
+                handle: handle({ section: 'components' }),
+              },
+              {
+                path: '/code-editor/component/:codeComponentId',
+                element: <div>Code editor</div>,
+                handle: handle({
+                  section: 'components',
+                  editor: true,
+                  overview: ({ codeComponentId }) =>
+                    codeComponentId
+                      ? getCodeComponentItemPath(codeComponentId)
+                      : null,
+                }),
+              },
+              {
                 path: '/app/:extensionId',
                 element: <div>Extension page</div>,
               },
@@ -187,6 +207,8 @@ describe('BuildShell', () => {
   beforeEach(() => {
     mocks.permissions = ['patterns', 'brandKit', 'contentTemplates'];
     mocks.settings = {};
+    mocks.headless = undefined;
+    mocks.codeComponents = undefined;
   });
 
   afterEach(() => {
@@ -330,6 +352,41 @@ describe('BuildShell', () => {
 
     fireEvent.keyDown(search, { key: 'Enter' });
     expect(location()).toBe('/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7');
+  });
+
+  it('opens the item page with ⌥Enter in "Search Build"', async () => {
+    mocks.permissions.push('codeComponents');
+    mocks.codeComponents = {
+      card: { machineName: 'card', name: 'Card', status: true },
+    };
+    renderBuild('/build/patterns?from=%2Feditor%2Fcanvas_page%2F7');
+    fireEvent.click(screen.getByRole('button', { name: 'Search Build' }));
+    const search = await screen.findByRole('combobox', {
+      name: 'Search Build',
+    });
+    fireEvent.change(search, { target: { value: 'card' } });
+    expect(
+      screen.getAllByRole('option').map((option) => option.textContent),
+    ).toEqual(['CardCode component', 'CardPattern']);
+    fireEvent.keyDown(search, { key: 'Enter', altKey: true });
+    expect(location()).toBe(
+      '/build/components/card?from=%2Feditor%2Fcanvas_page%2F7',
+    );
+  });
+
+  it('gives focus back to where it was when "Search Build" closes', async () => {
+    renderBuild('/pattern/hero');
+    const field = document.createElement('textarea');
+    document.body.append(field);
+    field.focus();
+
+    fireEvent.keyDown(field, { key: 'k', code: 'KeyK', metaKey: true });
+    const search = await screen.findByRole('combobox', {
+      name: 'Search Build',
+    });
+    fireEvent.keyDown(search, { key: 'Escape' });
+    await waitFor(() => expect(field).toHaveFocus());
+    field.remove();
   });
 
   describe('in an editor', () => {
