@@ -132,6 +132,9 @@ final class ComponentStyles {
    * what an editor viewport previews: Tablet (1024px wide by default) shows
    * `md`, Desktop and wider show `xl`.
    *
+   * The IDs are stored and published data, and each `minWidth` must match
+   * Tailwind's `md` and `xl`: see the 2026-12-09 amendment to ADR 0034.
+   *
    * @see docs/adr/0034-responsive-style-values.md
    */
   public const array BREAKPOINTS = [

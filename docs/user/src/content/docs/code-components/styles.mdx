@@ -181,6 +181,10 @@ value is set.
 | `md`       | Tablet  | 768px        |
 | `xl`       | Desktop | 1280px       |
 
+Canvas stores the IDs `base`, `md` and `xl`, so an ID changes only with an
+update path. The `md` and `xl` widths match the CSS Canvas builds, so a width
+changes only with a matching CSS change.
+
 Canvas stores a single value as before, and several as a map:
 `{"layout": {"base": "stack", "md": "row"}}`.
 

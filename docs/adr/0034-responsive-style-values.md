@@ -32,6 +32,11 @@ The hard part is rendering, not storage. Core's options are fixed strings: `ts-d
 - Style library styles are built with Tailwind, so they default to `{breakpoint}:{value}`; `responsive: false` opts out.
 - One transform moves a value to a breakpoint: `ComponentStyles::atBreakpoint()` on the server and `styleClassesAtBreakpoint()` in drupal-canvas, which the editor's preview, `resolveStyles()`, and every Tailwind build (code editor, brand kit, CLI) share.
 - `useStyleOptions()` still returns `base` values.
+- **Breakpoints are a stored and published contract (2026-12-09).** Adding a breakpoint is safe. Renaming or removing one silently drops values unless an update path comes with it:
+  - Canvas stores breakpoint IDs as keys in selections: in the `styles` column of component tree field tables, in config entity component trees, and in auto-save entries. The update path rewrites all of them.
+  - Published CSS carries the IDs too: compiled class names (`md:p-8`), breakpoint-suffixed custom properties in custom values (`md:p-(--space-md)`), and the class patterns themes map with `{breakpoint}`. So the change also needs a global CSS rebuild, and themes must update their patterns.
+  - `minWidth` is not resolved at render. Only the editor reads it, from `GET /canvas/api/v0/styles`, to map the previewed viewport width to a breakpoint (`useEditingBreakpoint()`). It must equal the widths of the CSS breakpoints Canvas builds (Tailwind's `md` 768px and `xl` 1280px) and the ones themes map. Otherwise the editor previews a breakpoint at widths where its CSS does not apply. Changing it needs a matching CSS change.
+  - Only `label` may change freely.
 
 ## Consequences
 

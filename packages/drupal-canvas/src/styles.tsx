@@ -40,7 +40,9 @@ export const STYLE_BASE = 'base';
 
 /**
  * Breakpoints a responsive style's value can differ at, smallest first.
- * Values cascade up from `base`, mobile first.
+ * Values cascade up from `base`, mobile first. The IDs are stored and
+ * published data, and their server-side `minWidth` must match Tailwind's `md`
+ * and `xl`: see the 2026-12-09 amendment to ADR 0034.
  *
  * @see \Drupal\canvas\Style\ComponentStyles::BREAKPOINTS
  */
