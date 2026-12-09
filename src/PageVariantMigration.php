@@ -10,6 +10,7 @@ use Drupal\canvas\Entity\PageRegion;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant;
+use Drupal\Component\Uuid\Uuid;
 use Drupal\Core\Config\StorageCacheInterface;
 use Drupal\Core\Config\StorageInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
@@ -156,9 +157,15 @@ final class PageVariantMigration {
       $stale_region->delete();
     }
 
+    // Reuse the identifiers of the variant staged in the sync directory, if
+    // any, so importing that export afterwards does not recreate the variant.
+    // @see ::getSyncDirectoryUuids()
     $uuid = \Drupal::service('uuid');
-    $template_uuid = $uuid->generate();
-    $marker_uuid = $uuid->generate();
+    [$variant_uuid, $template_uuid, $marker_uuid] = self::getSyncDirectoryUuids($variant_id, $template) ?? [
+      $uuid->generate(),
+      $uuid->generate(),
+      $uuid->generate(),
+    ];
     // Assembles the variant's full-page tree: the theme page template component
     // wrapping the "Page content" marker, with each region's components
     // re-parented into the matching slot.
@@ -209,6 +216,7 @@ final class PageVariantMigration {
     }
 
     $variant = PageVariant::create([
+      'uuid' => $variant_uuid,
       'id' => $variant_id,
       'label' => \ucfirst($theme) . ' theme',
       'component_tree' => $build_tree($published_trees),
@@ -254,6 +262,62 @@ final class PageVariantMigration {
     }
 
     return $variant;
+  }
+
+  /**
+   * Returns the identifiers of a page variant staged in the sync directory.
+   *
+   * On a second environment, `drush deploy` runs this migration and then
+   * imports the first environment's export. If the variant's UUID differs from
+   * the staged one, the import recreates the variant: that discards the
+   * auto-saved draft built from pending region drafts, and clears the page
+   * selections of the variant. Reusing the staged UUIDs makes the import a
+   * no-op, or an in-place update when the environments' regions differ. Only
+   * UUIDs are reused, never tree content, so a stale sync directory cannot
+   * change what the variant contains.
+   *
+   * @param string $variant_id
+   *   The page variant ID.
+   * @param \Drupal\canvas\Entity\Component $template
+   *   The theme page template component the variant is built around.
+   *
+   * @return array{string, string, string}|null
+   *   The UUIDs of the variant, its root theme page template instance and its
+   *   "Page content" marker instance, or NULL when the sync directory has no
+   *   readable copy of the variant built around the same template.
+   */
+  private static function getSyncDirectoryUuids(string $variant_id, Component $template): ?array {
+    try {
+      $staged = \Drupal::service('config.storage.sync')->read('canvas.page_variant.' . $variant_id);
+    }
+    catch (\Throwable) {
+      // A site without a (readable) sync directory has nothing to reuse.
+      return NULL;
+    }
+    if (!\is_array($staged) || !\is_array($staged['component_tree'] ?? NULL)) {
+      return NULL;
+    }
+    $template_uuid = NULL;
+    $marker_uuid = NULL;
+    foreach ($staged['component_tree'] as $item) {
+      if (!\is_array($item)) {
+        continue;
+      }
+      $component_id = $item['component_id'] ?? NULL;
+      if ($component_id === $template->id() && empty($item['parent_uuid'])) {
+        $template_uuid = $item['uuid'] ?? NULL;
+      }
+      elseif ($component_id === Marker::PAGE_CONTENT_COMPONENT_ID) {
+        $marker_uuid = $item['uuid'] ?? NULL;
+      }
+    }
+    $uuids = [$staged['uuid'] ?? NULL, $template_uuid, $marker_uuid];
+    foreach ($uuids as $candidate) {
+      if (!\is_string($candidate) || !Uuid::isValid($candidate)) {
+        return NULL;
+      }
+    }
+    return \count(\array_unique($uuids)) === 3 ? $uuids : NULL;
   }
 
 }

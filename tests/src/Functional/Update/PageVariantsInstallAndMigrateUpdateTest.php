@@ -10,6 +10,7 @@ use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\Core\Config\StorageCacheInterface;
 use Drupal\Core\Config\StorageInterface;
+use Drupal\Tests\ConfigTestTrait;
 use PHPUnit\Framework\Attributes\CoversFunction;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -23,6 +24,8 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[RunTestsInSeparateProcesses]
 #[Group('canvas')]
 final class PageVariantsInstallAndMigrateUpdateTest extends CanvasUpdatePathTestBase {
+
+  use ConfigTestTrait;
 
   protected $defaultTheme = 'stark';
 
@@ -148,6 +151,79 @@ final class PageVariantsInstallAndMigrateUpdateTest extends CanvasUpdatePathTest
         ],
       ],
     ], $config_storage->createCollection('language.fr')->read('canvas.page_variant.theme_stark'));
+  }
+
+  /**
+   * Tests that the migration reuses the UUIDs of a variant in the sync folder.
+   *
+   * This is a second environment's `drush deploy`: the updates run while the
+   * sync directory holds the first environment's export, which is imported
+   * next.
+   */
+  public function testAdoptsSyncDirectoryUuids(): void {
+    // The first environment ran the migration with random UUIDs. Only its
+    // identifiers matter here, so its tree is reduced to the template and the
+    // marker.
+    $first_environment = [
+      'uuid' => 'a3c9d7e2-4f1b-4c8a-9e6d-2b7f0c1a5d34',
+      'template' => 'b1e8f4a6-3c2d-4e7f-8a9b-0c1d2e3f4a5b',
+      'marker' => 'c7d6e5f4-a3b2-4c1d-9e0f-1a2b3c4d5e6f',
+    ];
+    $sync_storage = \Drupal::service('config.storage.sync');
+    \assert($sync_storage instanceof StorageInterface);
+    $sync_storage->write('canvas.page_variant.theme_stark', [
+      'uuid' => $first_environment['uuid'],
+      'langcode' => 'en',
+      'status' => TRUE,
+      'dependencies' => [],
+      'id' => 'theme_stark',
+      'label' => 'Stark theme',
+      'description' => '',
+      'component_tree' => [
+        $first_environment['template'] => [
+          'uuid' => $first_environment['template'],
+          'component_id' => 'theme_page_template.stark',
+          'component_version' => 'ffffffffffffffff',
+          'inputs' => [],
+        ],
+        $first_environment['marker'] => [
+          'uuid' => $first_environment['marker'],
+          'component_id' => Marker::PAGE_CONTENT_COMPONENT_ID,
+          'component_version' => 'ffffffffffffffff',
+          'parent_uuid' => $first_environment['template'],
+          'slot' => 'content',
+          'inputs' => [],
+        ],
+      ],
+    ]);
+
+    $this->runUpdates();
+
+    $variant = PageVariant::load('theme_stark');
+    $this->assertInstanceOf(PageVariant::class, $variant);
+    $this->assertSame($first_environment['uuid'], $variant->uuid());
+    $by_component = \array_column($variant->getComponentTree()->getValue(), NULL, 'component_id');
+    $this->assertSame($first_environment['template'], $by_component['theme_page_template.stark']['uuid']);
+    $this->assertSame($first_environment['marker'], $by_component[Marker::PAGE_CONTENT_COMPONENT_ID]['uuid']);
+    $this->assertSame($first_environment['template'], $by_component[Marker::PAGE_CONTENT_COMPONENT_ID]['parent_uuid']);
+    $this->assertSame($first_environment['template'], $by_component['block.system_powered_by_block']['parent_uuid']);
+
+    // The deploy then imports the export. With matching UUIDs the variant is
+    // not recreated, so the draft built from the pending `stark.sidebar_first`
+    // region draft survives, and the variant stays the site default.
+    $this->copyConfig(\Drupal::service(StorageCacheInterface::class), $sync_storage);
+    $this->configImporter()->import();
+    $auto_save_manager = \Drupal::service(AutoSaveManager::class);
+    \assert($auto_save_manager instanceof AutoSaveManager);
+    $variant = PageVariant::load('theme_stark');
+    $this->assertInstanceOf(PageVariant::class, $variant);
+    $this->assertSame($first_environment['uuid'], $variant->uuid());
+    $draft_variant = $auto_save_manager->getAutoSaveEntity($variant)->entity;
+    $this->assertInstanceOf(PageVariant::class, $draft_variant);
+    $draft_by_component = \array_column($draft_variant->getComponentTree()->getValue(), NULL, 'component_id');
+    $this->assertSame('Powered by Drupal (draft)', $draft_by_component['block.system_powered_by_block']['inputs']['label']);
+    $this->assertSame($first_environment['marker'], $draft_by_component[Marker::PAGE_CONTENT_COMPONENT_ID]['uuid']);
+    $this->assertSame('theme_stark', \Drupal::config('canvas.settings')->get(PageVariant::DEFAULT_SETTING));
   }
 
 }
