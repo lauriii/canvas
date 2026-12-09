@@ -1,11 +1,12 @@
-# 💡This is default config with an enforced dependency because unlike most ComponentSource plugins, the
-# Personalization one does NOT have nor need discovery: it provides only 2 known Components.
+# 💡This is default config because unlike most ComponentSource plugins, the Personalization one does NOT have nor
+# need discovery: it provides only 2 known Components. It ships the dependencies that saving a Component calculates from
+# its source plugin, so a recipe that imports this config with `strict: true` finds it identical to the active config.
+# @see \Drupal\canvas\Entity\VersionedConfigEntityBase::calculateDependencies()
 langcode: en
 status: true
 dependencies:
-  enforced:
-    module:
-      - canvas_personalization
+  module:
+    - canvas_personalization
 # 💡The active version can only change due to changes to the logic in the ComponentSource plugin, because it has no
 # settings, only logic-defined explicit inputs.
 # @see ::getExplicitInputDefinitions()

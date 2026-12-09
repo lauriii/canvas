@@ -207,6 +207,20 @@ final class RecipeSubscriberTest extends KernelTestBase {
     $this->assertInstanceOf(Segment::class, Segment::load(Segment::DEFAULT_ID));
     $this->assertInstanceOf(Component::class, Component::load('p13n.case'));
     $this->assertInstanceOf(Component::class, Component::load('p13n.switch'));
+
+    // A later recipe that imports the same config with `strict: true` finds it
+    // identical to the active config, so it does not throw.
+    // @see \Drupal\Core\Recipe\RecipePreExistingConfigException
+    new ConfigConfigurator([
+      'strict' => TRUE,
+      'import' => [
+        'canvas_personalization' => [
+          'canvas_personalization.segment.default',
+          'canvas.component.p13n.case',
+          'canvas.component.p13n.switch',
+        ],
+      ],
+    ], self::FIXTURES_DIR . '/personalization_without_import', $this->container->get(StorageCacheInterface::class));
   }
 
   public function testSiteTemplateMigratesPageRegions(): void {
