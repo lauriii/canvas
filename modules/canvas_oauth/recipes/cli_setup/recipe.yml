@@ -7,5 +7,7 @@ config:
   import:
     canvas_oauth: '*'
   actions:
+    # Media scopes created here are added dynamically to CLI consumers during import.
+    # @see \Drupal\canvas_oauth\Plugin\ConfigAction\CreateOAuthScope::apply()
     media.type.*:
       createOAuthScope: ~
