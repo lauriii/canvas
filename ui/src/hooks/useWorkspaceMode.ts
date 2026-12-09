@@ -389,9 +389,6 @@ const useWorkspaceMode = () => {
   // a page does not swap their tools.
   const routeMode = getRouteMode(pathname, search);
   const canSwitch = canBuild() && !pathname.startsWith('/segments');
-  // @todo Remove with the Build bar in phase 6 of the Build workspace: Build's shell has its own top bar.
-  const hasBuildBar =
-    mode === 'build' && (pathname !== BUILD_HOME_PATH || canBuild());
 
   const switchMode = useCallback(
     (newMode: WorkspaceMode) => {
@@ -434,7 +431,6 @@ const useWorkspaceMode = () => {
     routeMode,
     isBrandKitTask: isBrandKitTask(search),
     canSwitch,
-    hasBuildBar,
     switchMode,
   };
 };

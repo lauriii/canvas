@@ -217,18 +217,6 @@ describe('useWorkspaceMode', () => {
     expect(result.current.isBrandKitTask).toBe(true);
   });
 
-  it('shows the Build bar on Build routes, but not on the Build home for non-builders', () => {
-    const render = (location: string) =>
-      renderHook(() => useWorkspaceMode(), { wrapper: wrapper(location) })
-        .result.current.hasBuildBar;
-    expect(render('/build')).toBe(true);
-    expect(render('/editor/canvas_page/1')).toBe(false);
-    expect(render('/editor/canvas_page/1?task=brand-kit')).toBe(true);
-    mocks.permissions = ['patterns'];
-    expect(render('/build')).toBe(false);
-    expect(render('/pattern/hero')).toBe(true);
-  });
-
   it('lets builders switch, except on the personalization screens', () => {
     expect(
       renderHook(() => useWorkspaceMode(), { wrapper: wrapper('/editor') })
