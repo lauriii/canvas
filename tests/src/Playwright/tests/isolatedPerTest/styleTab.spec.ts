@@ -78,9 +78,17 @@ test.describe('Style tab', () => {
     // Spacing takes custom values, so its options are in the field's menu;
     // the title's does not, so it gets a segmented control.
     const rootSpacing = tab.getByTestId('canvas-style-spacing');
-    await rootSpacing
-      .getByRole('button', { name: 'Unit and options for Spacing' })
-      .click();
+    const rootSpacingMenu = rootSpacing.getByRole('button', {
+      name: 'Unit and options for Spacing',
+    });
+    // A menu item shows the option's description under its label; the
+    // field then shows the label only.
+    await rootSpacingMenu.click();
+    const smallItem = page.getByRole('menuitemcheckbox', { name: 'Small' });
+    await expect(smallItem).toContainText('For dense content, such as lists.');
+    await smallItem.click();
+    await expect(rootSpacing.getByRole('textbox')).toHaveValue('Small');
+    await rootSpacingMenu.click();
     await page.getByRole('menuitemcheckbox', { name: 'Large' }).click();
     await expect(rootSpacing).toHaveAttribute('data-style-set', 'true');
     await canvas.testInPreviewFrame(ARTICLE, async (article) => {
