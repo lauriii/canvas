@@ -297,7 +297,8 @@ const useTemplateRowActions = (
                 id: 'fields',
                 label: 'Edit fields',
                 external: true,
-                onSelect: () => window.open(row.editFieldsUrl ?? '', '_blank'),
+                onSelect: () =>
+                  window.open(row.editFieldsUrl!, '_blank', 'noopener'),
               },
             ]
           : []),
@@ -401,7 +402,10 @@ export const ContentTemplatesSection = () => {
   const { urlForTemplateEditor } = useEditorNavigation();
   const query = (searchParams.get('q') ?? '').trim().toLowerCase();
   const type = searchParams.get('type');
-  const status = searchParams.get('status') as StatusFilter | null;
+  // An unknown ?status= filters nothing.
+  const rawStatus = searchParams.get('status');
+  const status: StatusFilter | null =
+    rawStatus === 'enabled' || rawStatus === 'disabled' ? rawStatus : null;
   const unpublishedOnly = searchParams.get('unpublished') === '1';
 
   const types = useMemo(

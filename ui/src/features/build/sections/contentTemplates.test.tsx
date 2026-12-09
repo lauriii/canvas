@@ -264,6 +264,16 @@ describe('ContentTemplatesSection', () => {
     ).toBeInTheDocument();
   });
 
+  it('ignores an unknown status in the query string', () => {
+    renderAt('/build/content-templates?status=foo');
+    expect(
+      screen.getByRole('row', { name: 'Article · Full content' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('row', { name: 'Article · Teaser' }),
+    ).toBeInTheDocument();
+  });
+
   it("offers the template's actions in its row menu", async () => {
     renderAt('/build/content-templates');
     await userEvent.click(
