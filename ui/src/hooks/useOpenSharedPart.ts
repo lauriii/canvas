@@ -39,6 +39,11 @@ export const CHANGE_FOR_NEW_USES = 'Change for new uses';
  * useReturnableLocation() records the page as it opens. This makes sure the
  * link leads back to the page it was clicked on even before that has happened.
  *
+ * The returned function takes the part's path and, optionally, the uuid of
+ * the component the link was opened from, e.g. by right-clicking it: that
+ * component is selected when the user comes back, rather than the one
+ * selected before.
+ *
  * @see useReturnTo()
  */
 const useOpenSharedPart = () => {
@@ -49,7 +54,7 @@ const useOpenSharedPart = () => {
   const returnTo = useAppSelector(selectReturnTo);
 
   return useCallback(
-    (path: string) => {
+    (path: string, componentUuid?: string) => {
       if (isEditEntityPath(pathname)) {
         const [, , entityType, entityId] = pathname.split('/');
         const pagePath = `/editor/${entityType}/${entityId}`;
@@ -58,7 +63,12 @@ const useOpenSharedPart = () => {
             setReturnTo({ path: pagePath, label: title || 'Untitled page' }),
           );
         }
-        navigate(withFrom(path, pathname));
+        navigate(
+          withFrom(
+            path,
+            componentUuid ? `${pagePath}/component/${componentUuid}` : pathname,
+          ),
+        );
         return;
       }
       navigate(withFrom(path, getEditReturnFrom(search)));

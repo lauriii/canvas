@@ -43,8 +43,13 @@ const node = (type: string): ComponentNode =>
   }) as unknown as ComponentNode;
 
 const Location = () => {
-  const { pathname } = useLocation();
-  return <div data-testid="location">{pathname}</div>;
+  const { pathname, search } = useLocation();
+  return (
+    <>
+      <div data-testid="location">{pathname}</div>
+      <div data-testid="from">{new URLSearchParams(search).get('from')}</div>
+    </>
+  );
 };
 
 const renderMenu = (
@@ -79,18 +84,25 @@ describe('ComponentContextMenuContent', () => {
     permissions.clear();
   });
 
-  it('ends with "Edit Card code" under "Change for all pages" in Edit', () => {
+  it('ends with "Edit code component" under "Change for all pages" in Edit', () => {
     permissions.add('codeComponents');
-    const store = renderMenu('/editor/canvas_page/7');
+    // Another component is selected: the one right-clicked is selected on
+    // the way back.
+    const store = renderMenu('/editor/canvas_page/7/component/other');
 
     expect(screen.getByText('Change for all pages')).toBeInTheDocument();
     const items = menuItemNames();
-    expect(items.at(-1)).toBe('Edit Card code');
+    expect(items.at(-1)).toBe('Edit code component');
     expect(items).not.toContain('Edit code');
 
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit Card code' }));
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Edit code component' }),
+    );
     expect(screen.getByTestId('location')).toHaveTextContent(
       '/code-editor/component/card',
+    );
+    expect(screen.getByTestId('from')).toHaveTextContent(
+      '/editor/canvas_page/7/component/a1b2',
     );
     expect(store.getState().ui.returnTo?.path).toBe('/editor/canvas_page/7');
   });
@@ -99,7 +111,7 @@ describe('ComponentContextMenuContent', () => {
     renderMenu('/editor/canvas_page/7');
 
     expect(screen.queryByText('Change for all pages')).not.toBeInTheDocument();
-    expect(menuItemNames()).not.toContain('Edit Card code');
+    expect(menuItemNames()).not.toContain('Edit code component');
   });
 
   it('has no "Change for all pages" group for components without code', () => {
@@ -117,7 +129,7 @@ describe('ComponentContextMenuContent', () => {
     });
 
     expect(screen.queryByText('Change for all pages')).not.toBeInTheDocument();
-    expect(menuItemNames()).not.toContain('Edit Card code');
+    expect(menuItemNames()).not.toContain('Edit code component');
     expect(menuItemNames()).not.toContain('Create pattern');
     expect(menuItemNames()).toContain('Duplicate⌘ D');
   });
