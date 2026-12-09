@@ -14,7 +14,7 @@ versioned_properties:
   active:
     settings: {  }
     fallback_metadata:
-      slot_definitions: {  }
+      slot_definitions: null
 label: 'Empty slot'
 id: marker.empty_slot
 provider: canvas
