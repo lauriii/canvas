@@ -415,15 +415,16 @@ It first writes the user's pending form edits and waits for their PATCH response
 builds on those edits, and a late edit cannot overwrite it.
 
 If the component is selected, its form must show the new values:
-- For a scalar prop whose widget has one `HTML form control element` that holds the prop value as is (for example a
-  text, number or checkbox element), the value is written to the [formState slice](../ui/src/features/form/formStateSlice.ts)
+- For a string or number prop whose widget has one `HTML form control element` that holds the prop value as is (for
+  example a text or number element), the value is written to the [formState slice](../ui/src/features/form/formStateSlice.ts)
   with `updateFieldValuesExternally()` before the PATCH is sent. `useRespondToComponentFormUpdates()` then sets it in
   react-hook-form and cancels that field's pending write. The form stays mounted, so other fields keep their focus and
   unsent typing, and their later edits carry the new value. If the server rejects the update, the previous values are
   written back the same way.
 - For any other prop, the form is rebuilt: the component is deselected and selected again. This covers enums and values
   with a `format`, such as links and dates, whose `field widget`s use other values or several elements, and widgets that
-  keep state outside react-hook-form, such as CKEditor 5 (see [3.5.1](#351-ckeditor-5-and-perhaps-anything-with-existing-support-for-use-in-react))
+  keep state outside react-hook-form, such as the toggle of a boolean, the color picker of a prop with a `$ref` to the
+  color type, CKEditor 5 (see [3.5.1](#351-ckeditor-5-and-perhaps-anything-with-existing-support-for-use-in-react))
   and the media library. Every field then loses its focus.
 
 `propValuesToFormValues()` in `ui/src/components/form/react-hook-form/fields/componentFormData.ts` decides which case

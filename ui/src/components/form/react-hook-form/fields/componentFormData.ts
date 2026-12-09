@@ -42,12 +42,13 @@ export function toPropName(inputName: string, selectedComponent: string) {
  * react-hook-form. The form stays mounted, so other fields keep their focus
  * and unsent typing.
  *
- * This works for a scalar prop whose widget has one element that holds the
- * prop value as is, such as a text, number or checkbox element. For any other
+ * This works for a string or number prop whose widget has one element that
+ * holds the prop value as is, such as a text or number element. For any other
  * prop it returns null, and the form must be rebuilt instead. Examples are an
  * enum or a value with a format, such as a link or a date, whose widget
- * elements hold other values. Formatted text and media widgets also keep state
- * outside react-hook-form.
+ * elements hold other values. Some widgets also keep state outside
+ * react-hook-form: the toggle of a boolean, the color picker of a prop with a
+ * `$ref` to a named type such as color, formatted text and media.
  *
  * @param {object} values
  *   Prop values, keyed by prop name.
@@ -80,7 +81,8 @@ export function propValuesToFormValues(
       transformConfig?.[propName] ?? {};
     if (
       !jsonSchema ||
-      !['string', 'number', 'integer', 'boolean'].includes(jsonSchema.type) ||
+      !['string', 'number', 'integer'].includes(jsonSchema.type) ||
+      '$ref' in jsonSchema ||
       jsonSchema.enum ||
       jsonSchema.format ||
       'contentMediaType' in jsonSchema ||

@@ -111,6 +111,12 @@ describe('componentFormData - propValuesToFormValues', () => {
       heading: { jsonSchema: { type: 'string' } },
       count: { jsonSchema: { type: 'integer' } },
       featured: { jsonSchema: { type: 'boolean' } },
+      color: {
+        jsonSchema: {
+          type: 'string',
+          $ref: 'json-schema-definitions://canvas.module/color',
+        },
+      },
       body: {
         jsonSchema: { type: 'string', contentMediaType: 'text/html' },
       },
@@ -127,6 +133,7 @@ describe('componentFormData - propValuesToFormValues', () => {
     heading: { mainProperty: { multiple: false } },
     count: { mainProperty: {} },
     featured: { mainProperty: {} },
+    color: { mainProperty: {} },
     body: { mainProperty: { name: 'value' } },
     style: {},
     href: { link: {} },
@@ -139,7 +146,7 @@ describe('componentFormData - propValuesToFormValues', () => {
   it('maps scalar props with a one-element widget to their element', () => {
     expect(
       propValuesToFormValues(
-        { heading: 'Hello', count: 3, featured: true, empty: null },
+        { heading: 'Hello', count: 3, empty: null },
         uuid,
         component,
         transforms,
@@ -147,24 +154,30 @@ describe('componentFormData - propValuesToFormValues', () => {
     ).toEqual({
       [`canvas_component_props[${uuid}][heading][0][value]`]: 'Hello',
       [`canvas_component_props[${uuid}][count][0][value]`]: 3,
-      [`canvas_component_props[${uuid}][featured][0][value]`]: true,
       [`canvas_component_props[${uuid}][empty][0][value]`]: '',
     });
   });
 
-  it.each(['body', 'style', 'href', 'date', 'image', 'tags', 'missing'])(
-    'returns null when the %s prop is among the values',
-    (propName) => {
-      expect(
-        propValuesToFormValues(
-          { heading: 'Hello', [propName]: 'x' },
-          uuid,
-          component,
-          transforms,
-        ),
-      ).toBe(null);
-    },
-  );
+  it.each([
+    'featured',
+    'color',
+    'body',
+    'style',
+    'href',
+    'date',
+    'image',
+    'tags',
+    'missing',
+  ])('returns null when the %s prop is among the values', (propName) => {
+    expect(
+      propValuesToFormValues(
+        { heading: 'Hello', [propName]: 'x' },
+        uuid,
+        component,
+        transforms,
+      ),
+    ).toBe(null);
+  });
 
   it('returns null for a component without prop sources', () => {
     expect(
