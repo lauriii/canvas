@@ -1,12 +1,16 @@
 import { act } from 'react';
 import { useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
 import BuildHome from '@/features/build/BuildHome';
-import { setLastBuildPart, setReturnTo } from '@/features/ui/uiSlice';
+import {
+  selectPreviewAsEditor,
+  setLastBuildPart,
+  setReturnTo,
+} from '@/features/ui/uiSlice';
 
 import type { ReturnTo } from '@/features/ui/uiSlice';
 
@@ -20,8 +24,6 @@ const mocks = vi.hoisted(() => ({
   pagesLoading: false,
   components: {} as Record<string, unknown>,
   patterns: {} as Record<string, unknown>,
-  setComponentHidden: vi.fn(),
-  setPatternHidden: vi.fn(),
 }));
 
 vi.mock('@assets/icons/brand-kit.svg?react', () => ({
@@ -66,8 +68,6 @@ vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
     data: { folders: {}, componentIndexedFolders: {} },
     isLoading: false,
   }),
-  useSetComponentHiddenInEditModeMutation: () => [mocks.setComponentHidden],
-  useSetFolderHiddenInEditModeMutation: () => [vi.fn()],
 }));
 
 vi.mock('@/services/patterns', async (importOriginal) => ({
@@ -76,7 +76,6 @@ vi.mock('@/services/patterns', async (importOriginal) => ({
     data: skip ? undefined : mocks.patterns,
     isLoading: false,
   }),
-  useSetPatternHiddenInEditModeMutation: () => [mocks.setPatternHidden],
 }));
 
 vi.mock('@/services/pageVariants', async (importOriginal) => ({
@@ -144,10 +143,6 @@ describe('BuildHome', () => {
     mocks.pagesLoading = false;
     mocks.components = {};
     mocks.patterns = {};
-    for (const mutation of [mocks.setComponentHidden, mocks.setPatternHidden]) {
-      mutation.mockReset();
-      mutation.mockReturnValue({ unwrap: () => Promise.resolve() });
-    }
   });
 
   it('explains itself to users who may not build', () => {
@@ -329,170 +324,99 @@ describe('BuildHome', () => {
     click('Open headless frontends');
     expect(screen.getByTestId('location')).toHaveTextContent('/headless');
   });
-  describe('What editors can add', () => {
-    const component = (id: string, name: string, hidden = false) => ({
-      id,
-      name,
-      library: 'elements',
-      hiddenInEditMode: hidden,
-    });
+  describe('What editors see in Add', () => {
+    const component = (
+      id: string,
+      name: string,
+      extra: Record<string, unknown> = {},
+    ) => ({ id, name, library: 'elements', ...extra });
     beforeEach(() => {
       mocks.permissions.push('components');
       mocks.components = {
         'sdc.theme.heading': component('sdc.theme.heading', 'Heading'),
-        'sdc.theme.teaser': component('sdc.theme.teaser', 'Teaser', true),
-        // Markers are never offered.
-        'marker.page_content': component('marker.page_content', 'Page'),
+        'sdc.theme.teaser': component('sdc.theme.teaser', 'Teaser', {
+          hiddenInEditMode: true,
+        }),
+        // Never offered on a page: not counted.
+        'marker.page_content': component('marker.page_content', 'Page', {
+          editModeVisibility: {
+            hidden: true,
+            from: 'default',
+            default: 'never',
+          },
+        }),
       };
       mocks.patterns = {
         hero: { id: 'hero', name: 'Hero', layoutModel: { layout: [] } },
-        promo: {
-          id: 'promo',
-          name: 'Promo',
-          layoutModel: { layout: [] },
-          hiddenInEditMode: true,
-        },
       };
     });
 
-    it('summarizes what Edit mode offers', () => {
+    const summary = () => screen.getByTestId('canvas-editors-add-summary');
+
+    it('sums up what Edit offers', () => {
       renderHome();
 
       expect(
-        screen.getByRole('heading', { name: 'What editors can add' }),
+        screen.getByRole('heading', { name: 'What editors see in Add' }),
       ).toBeInTheDocument();
-      expect(
-        screen.getByTestId('canvas-edit-mode-kit-summary'),
-      ).toHaveTextContent(
-        'Editors can add: 1 of 2 components, 1 of 2 patterns.',
+      expect(summary()).toHaveTextContent(
+        /^Editors can add 1 of 2 components and 1 pattern\.$/,
       );
-      expect(
-        screen.getByText('Hidden in Edit mode: Teaser, Promo'),
-      ).toBeInTheDocument();
     });
 
-    it('hides and shows components and patterns', () => {
-      renderHome();
-
-      click('Choose what editors can add');
-      expect(screen.getAllByTestId('canvas-edit-mode-kit-item')).toHaveLength(
-        4,
-      );
-      click('Hide in Edit mode: Heading');
-      expect(mocks.setComponentHidden).toHaveBeenCalledWith({
-        id: 'sdc.theme.heading',
-        hidden: true,
-      });
-      // Shown by default: showing it again clears its own setting.
-      click('Show in Edit mode: Promo');
-      expect(mocks.setPatternHidden).toHaveBeenCalledWith({
-        id: 'promo',
-        hidden: null,
-      });
-
-      // Search narrows the list.
-      act(() => {
-        fireEvent.change(
-          screen.getByRole('textbox', {
-            name: 'Search components and patterns',
-          }),
-          { target: { value: 'her' } },
-        );
-      });
-      expect(screen.getAllByTestId('canvas-edit-mode-kit-item')).toHaveLength(
-        1,
-      );
-      expect(screen.getByText('No components match.')).toBeInTheDocument();
-    });
-
-    it('tells apart components that share a name', () => {
+    it('says when Drupal system blocks are hidden by default', () => {
       mocks.components = {
-        'sdc.theme.footer': {
-          ...component('sdc.theme.footer', 'Footer'),
-          source: 'Theme component',
-        },
-        'block.footer': {
-          ...component('block.footer', 'Footer'),
-          source: 'Blocks',
-        },
+        ...mocks.components,
+        'block.system_messages_block': component(
+          'block.system_messages_block',
+          'Messages',
+          {
+            editModeVisibility: {
+              hidden: true,
+              from: 'default',
+              default: 'hidden',
+            },
+          },
+        ),
       };
       renderHome();
 
-      click('Choose what editors can add');
-      click('Hide in Edit mode: Footer (Blocks)');
-      expect(mocks.setComponentHidden).toHaveBeenCalledWith({
-        id: 'block.footer',
-        hidden: true,
-      });
-      expect(
-        screen.getByRole('button', {
-          name: 'Hide in Edit mode: Footer (Theme component)',
-        }),
-      ).toBeInTheDocument();
-    });
-
-    it('tells apart hidden components that share a name', () => {
-      mocks.components = {
-        'sdc.theme.footer': {
-          ...component('sdc.theme.footer', 'Footer', true),
-          source: 'Theme component',
-        },
-        'block.footer': {
-          ...component('block.footer', 'Footer'),
-          source: 'Blocks',
-        },
-      };
-      mocks.patterns = {};
-      renderHome();
-
-      expect(
-        screen.getByText('Hidden in Edit mode: Footer (Theme component)'),
-      ).toBeInTheDocument();
-    });
-
-    it('names the first few hidden items', () => {
-      mocks.components = Object.fromEntries(
-        ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((name) => [
-          `sdc.theme.${name}`,
-          component(`sdc.theme.${name}`, name, true),
-        ]),
-      );
-      mocks.patterns = {};
-      renderHome();
-
-      expect(
-        screen.getByText('Hidden in Edit mode: A, B, C, D, E and 2 more'),
-      ).toBeInTheDocument();
-    });
-
-    it('counts a single item in the singular', () => {
-      mocks.patterns = {
-        promo: {
-          id: 'promo',
-          name: 'Promo',
-          layoutModel: { layout: [] },
-          hiddenInEditMode: true,
-        },
-      };
-      mocks.components = {
-        'sdc.theme.heading': component('sdc.theme.heading', 'Heading'),
-      };
-      renderHome();
-
-      expect(
-        screen.getByTestId('canvas-edit-mode-kit-summary'),
-      ).toHaveTextContent(
-        'Editors can add: the only component, 0 of 1 pattern.',
+      expect(summary()).toHaveTextContent(
+        'Editors can add 1 of 3 components and 1 pattern. Drupal system blocks are hidden by default.',
       );
     });
 
-    it('lists only the kinds of items the user manages', () => {
+    it('opens the Library to choose', () => {
+      const store = renderHome();
+
+      click('Choose in Library');
+      expect(store.getState().primaryPanel.activePanel).toBe('library');
+    });
+
+    it('shows the page as editors see it', () => {
+      const store = renderHome(news);
+
+      click('See as editors');
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        /^\/editor\/node\/7$/,
+      );
+      expect(selectPreviewAsEditor(store.getState())).toBe(true);
+      expect(store.getState().primaryPanel.activePanel).toBe('library');
+    });
+
+    it('offers "See as editors" only when there is a page to return to', () => {
+      renderHome();
+
+      expect(
+        screen.queryByRole('button', { name: 'See as editors' }),
+      ).toBeNull();
+    });
+
+    it('sums up only the kinds of items the user manages', () => {
       mocks.permissions = ['codeComponents', 'patterns'];
       renderHome();
 
-      expect(
-        screen.getByTestId('canvas-edit-mode-kit-summary'),
-      ).toHaveTextContent('Editors can add: 1 of 2 patterns.');
+      expect(summary()).toHaveTextContent(/^Editors can add 1 pattern\.$/);
     });
 
     it('is not reachable with only the "components" permission, which chooses in Edit\'s Add instead', () => {
@@ -504,7 +428,7 @@ describe('BuildHome', () => {
         screen.queryByRole('heading', { name: 'Build your site' }),
       ).toBeNull();
       expect(
-        screen.queryByTestId('canvas-edit-mode-kit-summary'),
+        screen.queryByTestId('canvas-editors-add-summary'),
       ).not.toBeInTheDocument();
     });
 
@@ -513,7 +437,7 @@ describe('BuildHome', () => {
       renderHome();
 
       expect(
-        screen.queryByRole('heading', { name: 'What editors can add' }),
+        screen.queryByRole('heading', { name: 'What editors see in Add' }),
       ).toBeNull();
     });
   });

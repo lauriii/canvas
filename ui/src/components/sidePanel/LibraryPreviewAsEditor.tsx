@@ -2,6 +2,8 @@ import { useLocation, useNavigate } from 'react-router';
 import { EyeOpenIcon } from '@radix-ui/react-icons';
 import { Button, Flex, Text, Tooltip } from '@radix-ui/themes';
 
+import { useAppDispatch } from '@/app/hooks';
+import { setActivePanel } from '@/features/ui/primaryPanelSlice';
 import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import useReturnTo from '@/hooks/useReturnTo';
 import { canBuild } from '@/hooks/useWorkspaceMode';
@@ -25,22 +27,43 @@ const getSeeAsEditorsFrom = (state: unknown): string | null =>
     : null;
 
 /**
- * "See as editors" in Build's Library header.
+ * Returns the "See as editors" action, or null where it is not offered.
  *
- * Turns on "Preview as editor" and returns to the page, where the Library
- * that stays open is Edit's: exactly what editors can add there. The
- * Library then offers the way back (see ViewingAsEditorNotice).
+ * The action turns on "Preview as editor", opens the Library and returns to
+ * the page, where the Library that is open is Edit's: exactly what editors can
+ * add there. The Library then offers the way back to where it was pressed
+ * (see ViewingAsEditorNotice).
  *
- * Renders nothing for users who can't reach Build, who can't preview Edit as
- * an editor, and while no page is known to return to.
+ * Null for users who can't reach Build, who can't preview Edit as an editor,
+ * and while no page is known to return to.
  *
  * @see usePreviewAsEditor()
  */
-export const SeeAsEditorsButton: React.FC = () => {
+export const useSeeAsEditors = (): (() => void) | null => {
+  const dispatch = useAppDispatch();
   const { setPreviewAsEditor } = usePreviewAsEditor();
   const { returnTo, returnToPageWithState } = useReturnTo();
   const { pathname, search } = useLocation();
   if (!canBuild() || !returnTo) {
+    return null;
+  }
+  return () => {
+    setPreviewAsEditor(true);
+    dispatch(setActivePanel('library'));
+    returnToPageWithState({
+      canvasSeeAsEditorsFrom: `${pathname}${search}`,
+    } satisfies SeeAsEditorsState);
+  };
+};
+
+/**
+ * "See as editors" in Build's Library header.
+ *
+ * @see useSeeAsEditors()
+ */
+export const SeeAsEditorsButton: React.FC = () => {
+  const seeAsEditors = useSeeAsEditors();
+  if (!seeAsEditors) {
     return null;
   }
   return (
@@ -50,12 +73,7 @@ export const SeeAsEditorsButton: React.FC = () => {
         variant="ghost"
         color="gray"
         highContrast
-        onClick={() => {
-          setPreviewAsEditor(true);
-          returnToPageWithState({
-            canvasSeeAsEditorsFrom: `${pathname}${search}`,
-          } satisfies SeeAsEditorsState);
-        }}
+        onClick={seeAsEditors}
       >
         <EyeOpenIcon aria-hidden="true" />
         See as editors

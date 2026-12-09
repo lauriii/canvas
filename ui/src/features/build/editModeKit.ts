@@ -23,9 +23,9 @@ import type { EditModeVisibility, FolderInList } from '@/types/Component';
  * "Page content" marker are never offered on pages. So a site that was never
  * set up already offers a sensible kit.
  *
- * The Build home's "What editors can add" card names the hidden ones. Edit's
- * Library ("Add") and the Edit home's "Start from a pattern" leave hidden items
- * out for everyone, builders included, so Edit shows exactly what editors get.
+ * The Build home's "What editors see in Add" card sums it up. Edit's Library
+ * ("Add") and the Edit home's "Start from a pattern" leave hidden items out
+ * for everyone, builders included, so Edit shows exactly what editors get.
  * Users who may administer components but can't reach Build choose the kit in
  * Edit's Library instead, where hidden items then stay listed and marked.
  *

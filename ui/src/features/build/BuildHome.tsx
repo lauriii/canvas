@@ -24,7 +24,7 @@ import {
   brandKitLocation,
   useBrandKitPreviewPage,
 } from '@/features/brandKit/useBrandKitTask';
-import EditModeKitCard from '@/features/build/EditModeKitCard';
+import EditorsAddCard from '@/features/build/EditorsAddCard';
 import { setActivePanel, setLibraryTab } from '@/features/ui/primaryPanelSlice';
 import {
   forgetPath,
@@ -166,7 +166,8 @@ const NotABuilder = () => {
  * It leads with the shortest ways back to work: "Continue" (the part last
  * opened in Build) and "From <page>" (the shared parts the page to return to
  * uses). Below are cards that open each Build tool the user may use, and
- * "What editors can add": the components and patterns Edit mode offers.
+ * "What editors see in Add": a summary of the components and patterns Edit
+ * offers, with the ways to choose and check them.
  */
 const BuildHome: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -411,9 +412,8 @@ const BuildHome: React.FC = () => {
               </Flex>
             </Card>
           ))}
+          <EditorsAddCard />
         </Grid>
-
-        <EditModeKitCard />
       </Flex>
     </Flex>
   );
