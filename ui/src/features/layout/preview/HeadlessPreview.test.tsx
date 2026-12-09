@@ -135,6 +135,23 @@ describe('HeadlessPreview', () => {
     );
   });
 
+  it('shows a notice instead of activating the unsaved sample preview entity', () => {
+    activate.mockClear();
+    const store = renderPreview(
+      500,
+      '/template/node/article/full/sample',
+      '/template/:entityType/:bundle/:viewMode/:previewEntityId',
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'The frontend cannot preview sample content.',
+    );
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(activate).not.toHaveBeenCalled();
+    // The editor frame stays hidden until the first load completes.
+    expect(store.getState().ui.firstLoadComplete).toBe(true);
+  });
+
   it('ignores viewportMinHeight for non-full view modes so the frame is content-sized', async () => {
     renderPreview(
       500,

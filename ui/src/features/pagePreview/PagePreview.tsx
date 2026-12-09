@@ -10,6 +10,7 @@ import {
   selectModel,
   selectUpdatePreview,
 } from '@/features/layout/layoutModelSlice';
+import { SampleContentHeadlessNotice } from '@/features/layout/preview/HeadlessPreview';
 import { useHeadlessDraftSession } from '@/features/layout/preview/useHeadlessDraftSession';
 import { selectPageData } from '@/features/pageData/pageDataSlice';
 import {
@@ -18,7 +19,10 @@ import {
   setSnapshotTitle,
 } from '@/features/pagePreview/previewSlice';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
-import { useGetPageLayoutQuery } from '@/services/componentAndLayout';
+import {
+  SAMPLE_PREVIEW_ENTITY_ID,
+  useGetPageLayoutQuery,
+} from '@/services/componentAndLayout';
 import {
   useGetSnapshotPreviewQuery,
   useQueuedPostPreviewMutation,
@@ -229,6 +233,9 @@ const PagePreview = () => {
   // When the canvas_headless module embeds a frontend app, the app owns
   // the rendering, exactly as in the editor frame.
   if (headlessSettings) {
+    if (isContentTemplate && entityId === SAMPLE_PREVIEW_ENTITY_ID) {
+      return <SampleContentHeadlessNotice />;
+    }
     return (
       <HeadlessPagePreview
         settings={headlessSettings}

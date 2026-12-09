@@ -23,11 +23,30 @@ import {
   setFirstLoadComplete,
   unsetUpdatingComponent,
 } from '@/features/ui/uiSlice';
+import { SAMPLE_PREVIEW_ENTITY_ID } from '@/services/componentAndLayout';
 
 import type { HeadlessSettings } from '@drupal-canvas/types';
 import type { AutoSavesHashRecord } from '@/types/AutoSaves';
 
 import styles from './Preview.module.css';
+
+/**
+ * Replaces the headless preview of a content template's sample entity.
+ *
+ * The front end loads the previewed entity by ID, and the sample entity is not
+ * saved, so it cannot preview it.
+ */
+export const SampleContentHeadlessNotice: React.FC = () => (
+  <Callout.Root color="amber" role="status" m="4">
+    <Callout.Icon>
+      <ExclamationTriangleIcon />
+    </Callout.Icon>
+    <Callout.Text>
+      The frontend cannot preview sample content. Add content of this type to
+      preview the template.
+    </Callout.Text>
+  </Callout.Root>
+);
 
 interface HeadlessPreviewProps {
   settings: HeadlessSettings;
@@ -268,10 +287,20 @@ const HeadlessPreview: React.FC<HeadlessPreviewProps> = ({
   // The pattern editor routes by pattern ID alone.
   const entityType = routeEntityType ?? (patternId ? 'pattern' : undefined);
   const contentEntityId = entityId ?? previewEntityId ?? patternId;
+  // The front end loads the previewed entity by ID, and the sample entity of
+  // a content template is not saved.
+  const isSample = !entityId && previewEntityId === SAMPLE_PREVIEW_ENTITY_ID;
+  const dispatch = useAppDispatch();
+  useEffect(() => {
+    // No frame loads, so reveal the editor frame for the notice.
+    if (isSample) {
+      dispatch(setFirstLoadComplete(true));
+    }
+  }, [dispatch, isSample]);
   const autoSavesHashRef = useRef(autoSavesHash);
   autoSavesHashRef.current = autoSavesHash;
   const currentFrame = useMemo<PreviewFrameDescriptor | null>(() => {
-    if (!entityType || !contentEntityId) {
+    if (!entityType || !contentEntityId || isSample) {
       return null;
     }
     return {
@@ -281,7 +310,7 @@ const HeadlessPreview: React.FC<HeadlessPreviewProps> = ({
       viewMode,
       autoSavesHash: autoSavesHashRef.current,
     };
-  }, [contentEntityId, entityType, viewMode]);
+  }, [contentEntityId, entityType, viewMode, isSample]);
   const [frames, setFrames] = useState<PreviewFrameState>(() => ({
     active: currentFrame,
     pending: null,
@@ -321,6 +350,17 @@ const HeadlessPreview: React.FC<HeadlessPreviewProps> = ({
       });
     });
   }, []);
+
+  if (isSample) {
+    return (
+      <div
+        className={styles.previewContainer}
+        style={{ width: `${viewportWidth}px` }}
+      >
+        <SampleContentHeadlessNotice />
+      </div>
+    );
+  }
 
   const visibleFrames = [frames.active, frames.pending].filter(
     (frame): frame is PreviewFrameDescriptor => frame !== null,

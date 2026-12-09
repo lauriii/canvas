@@ -338,7 +338,8 @@ value `sample`. It selects an unsaved _sample entity_, so a template can be buil
   of view access to an entity.
 - It has no URL: a `host-entity-url` prop source links to the front page instead.
 - The `/canvas/api/v0/layout-content-template-draft/{entity type}/{entity}` route does not accept it.
-- A headless front end cannot preview it: it loads the preview entity by ID, and the sample entity is not stored.
+- A headless front end cannot preview it: it loads the preview entity by ID, and the sample entity is not stored. The
+  template editor shows a notice instead of the preview.
 
 The template editor names it _Sample content_ in its preview content selector, which also offers to add content of the
 bundle. After that content is saved, the editor opens the template with it.
