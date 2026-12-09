@@ -12,8 +12,9 @@ describe('buildCurrentLayout', () => {
   // The shape \Drupal\canvas_ai\CanvasAiPageBuilderHelper reads: regions carry
   // nodePathPrefix for getRegionIndex(), components carry name, uuid and props
   // for getComponentsByUuid(), and slot children nest under their slot id. The
-  // version hash is stripped from the component type. This snapshot is the
-  // payload the AI receives.
+  // version hash is stripped from the component type. A prop with an adapter
+  // source is listed as read-only, and a media reference gets its media ID.
+  // This snapshot is the payload the AI receives.
   it('returns the layout with every resolved prop value attached', () => {
     expect(
       buildCurrentLayout(
@@ -42,6 +43,9 @@ describe('buildCurrentLayout', () => {
                         "uuid": "static-static-card1ab",
                       },
                       {
+                        "media_ids": {
+                          "image": 3,
+                        },
                         "name": "sdc.canvas_test_sdc.image",
                         "props": {
                           "image": {
@@ -84,6 +88,9 @@ describe('buildCurrentLayout', () => {
                     "width": 46,
                   },
                 },
+                "readonly_props": [
+                  "image",
+                ],
                 "uuid": "static-image-static-imageStyle-something7d",
               },
               {
@@ -138,5 +145,100 @@ describe('buildCurrentLayout', () => {
         },
       }
     `);
+  });
+
+  // \Drupal\canvas_ai\CanvasAiPageBuilderHelper::printLayoutForAgent() leaves
+  // read-only props out and prints the media ID instead of the image object.
+  it('lists linked props and the media ID behind a media image', () => {
+    const layout = [
+      {
+        nodeType: 'region',
+        id: 'content',
+        name: 'Content',
+        components: [
+          {
+            nodeType: 'component',
+            uuid: 'linked-heading',
+            type: 'sdc.canvas_test_sdc.heading@abc',
+            slots: [],
+          },
+          {
+            nodeType: 'component',
+            uuid: 'picked-image',
+            type: 'sdc.canvas_test_sdc.image@def',
+            slots: [],
+          },
+          {
+            nodeType: 'component',
+            uuid: 'block',
+            type: 'block.system_branding_block@ghi',
+            slots: [],
+          },
+        ],
+      },
+    ] as RegionNode[];
+    const model = {
+      'linked-heading': {
+        resolved: { text: 'The node title', element: 'h2' },
+        source: {
+          text: {
+            sourceType: 'entity-field',
+            expression: 'ℹ︎␜entity:node:article␝title␞␟value',
+          },
+          element: {
+            sourceType: 'static:field_item:list_string',
+            expression: 'ℹ︎list_string␟value',
+            sourceTypeSettings: {},
+          },
+        },
+      },
+      // Right after a media library pick, the source value is the bare ID.
+      'picked-image': {
+        resolved: { image: 7 },
+        source: {
+          image: {
+            sourceType: 'static:field_item:entity_reference',
+            value: 7,
+            expression: 'ℹ︎entity_reference␟…',
+            sourceTypeSettings: { storage: { target_type: 'media' } },
+          },
+        },
+      },
+      // Block settings have no prop sources.
+      block: { resolved: { label: 'Site branding' } },
+    } as ComponentModels;
+    expect(buildCurrentLayout(layout, model).regions.content.components)
+      .toMatchInlineSnapshot(`
+        [
+          {
+            "name": "sdc.canvas_test_sdc.heading",
+            "props": {
+              "element": "h2",
+              "text": "The node title",
+            },
+            "readonly_props": [
+              "text",
+            ],
+            "uuid": "linked-heading",
+          },
+          {
+            "media_ids": {
+              "image": 7,
+            },
+            "name": "sdc.canvas_test_sdc.image",
+            "props": {
+              "image": 7,
+            },
+            "uuid": "picked-image",
+          },
+          {
+            "name": "block.system_branding_block",
+            "props": {
+              "label": "Site branding",
+            },
+            "uuid": "block",
+          },
+        ]
+      `);
   });
 });
