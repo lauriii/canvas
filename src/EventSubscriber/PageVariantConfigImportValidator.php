@@ -14,9 +14,9 @@ use Drupal\Core\Config\ConfigImportValidateEventSubscriberBase;
  *
  * Config imports do not run validation constraints, so without this
  * subscriber an import could:
- * - stage a page variant without exactly one "Page content" marker, which
- *   drops or duplicates the main content on every route the variant serves
- *   (the PageVariantHasContentMarker constraint);
+ * - create, update or rename a page variant without exactly one "Page
+ *   content" marker, which drops or duplicates the main content on every
+ *   route the variant serves (the PageVariantHasContentMarker constraint);
  * - make the site default page variant point at a variant that the import
  *   does not contain, so pages lose their page variant (the ConfigExists
  *   constraint on `canvas.settings:default_page_variant`);
@@ -48,6 +48,14 @@ final class PageVariantConfigImportValidator extends ConfigImportValidateEventSu
       ...$storage_comparer->getChangelist('create'),
       ...$storage_comparer->getChangelist('update'),
     ];
+    // A config entity that keeps its UUID under a new name is listed only as
+    // a rename: check the new name's data, and treat the old name as removed.
+    $renamed_from = [];
+    foreach ($storage_comparer->getChangelist('rename') as $rename) {
+      $names = $storage_comparer->extractRenameNames($rename);
+      $written[] = $names['new_name'];
+      $renamed_from[] = $names['old_name'];
+    }
 
     foreach ($written as $name) {
       if (!\str_starts_with($name, self::CONFIG_PREFIX)) {
@@ -76,7 +84,7 @@ final class PageVariantConfigImportValidator extends ConfigImportValidateEventSu
       return;
     }
     $variant_name = self::CONFIG_PREFIX . $default;
-    $touched = [...$written, ...$storage_comparer->getChangelist('delete')];
+    $touched = [...$written, ...$renamed_from, ...$storage_comparer->getChangelist('delete')];
     if (!\in_array(self::SETTINGS, $touched, TRUE) && !\in_array($variant_name, $touched, TRUE)) {
       return;
     }

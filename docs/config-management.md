@@ -390,6 +390,6 @@ See:
 A `PageVariant` config entity holds one component tree that renders the page around the route's main content. The tree
 contains exactly one "Page content" marker. The site default variant is stored in `canvas.settings:default_page_variant`.
 
-- Config import blocks a created or updated variant without exactly one "Page content" marker, and a site default variant
-  that is absent from or disabled in the imported configuration. See
+- Config import blocks a created, updated or renamed variant without exactly one "Page content" marker, and a site
+  default variant that is absent from or disabled in the imported configuration. See
   `\Drupal\canvas\EventSubscriber\PageVariantConfigImportValidator`.

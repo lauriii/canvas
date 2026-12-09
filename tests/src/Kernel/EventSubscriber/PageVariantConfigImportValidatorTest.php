@@ -69,6 +69,17 @@ final class PageVariantConfigImportValidatorTest extends CanvasKernelTestBase {
     });
     self::assertImportBlocked('but found 2.');
 
+    // A rename keeps the UUID, so core lists it only as a rename.
+    $this->stage(static function (StorageInterface $sync): void {
+      $data = $sync->read(self::VARIANT);
+      \assert(\is_array($data));
+      $data['id'] = 'renamed';
+      $data['component_tree'] = [];
+      $sync->delete(self::VARIANT);
+      $sync->write('canvas.page_variant.renamed', $data);
+    });
+    self::assertImportBlocked('Unable to import <em class="placeholder">canvas.page_variant.renamed</em>: a page variant must contain exactly one "Page content" placement, but found 0.');
+
     // A new variant with one marker, keyed by UUID as config stores it, is
     // imported.
     $this->stage(static function (StorageInterface $sync): void {
@@ -103,6 +114,17 @@ final class PageVariantConfigImportValidatorTest extends CanvasKernelTestBase {
     $this->config('canvas.settings')->set(PageVariant::DEFAULT_SETTING, 'main')->save();
     $this->stage(static function (StorageInterface $sync): void {
       $sync->delete(self::VARIANT);
+    });
+    self::assertImportBlocked('the site default page variant <em class="placeholder">main</em> is not part of the imported configuration');
+
+    // An import that leaves canvas.settings unchanged, but renames the active
+    // default variant.
+    $this->stage(static function (StorageInterface $sync): void {
+      $data = $sync->read(self::VARIANT);
+      \assert(\is_array($data));
+      $data['id'] = 'renamed';
+      $sync->delete(self::VARIANT);
+      $sync->write('canvas.page_variant.renamed', $data);
     });
     self::assertImportBlocked('the site default page variant <em class="placeholder">main</em> is not part of the imported configuration');
 
