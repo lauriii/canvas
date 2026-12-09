@@ -325,7 +325,7 @@ When the user can view no entity of the bundle, for example in a bundle without 
 value `sample`. It selects an unsaved _sample entity_, so a template can be built before its bundle has content:
 - `\Drupal\canvas\SampleEntityGenerator` creates it with sample values from the Field API (`generateSampleItems()`), as
   core's Layout Builder does. Exposed slot fields (and other `component_tree` fields) stay empty, so each exposed slot
-  shows the template's default content.
+  shows the template's default content. Its language is the default one, and it is published.
 - It is stored in the shared tempstore, once per bundle, so every preview shows the same values. Generating sample values
   can have side effects: an image field creates an image file, and an entity reference picks an existing entity. Adding
   or removing a field of the bundle, or deleting the bundle, discards it.

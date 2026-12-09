@@ -6,6 +6,7 @@ namespace Drupal\canvas;
 
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\Core\Entity\ContentEntityInterface;
+use Drupal\Core\Entity\EntityPublishedInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\TempStore\SharedTempStoreFactory;
 use Drupal\Core\Utility\Error;
@@ -73,12 +74,15 @@ final class SampleEntityGenerator {
     $entity = $this->entityTypeManager->getStorage($entity_type_id)->create($values);
     \assert($entity instanceof ContentEntityInterface);
 
-    // Identity, bundle and language keep the values that creating the entity
-    // gave them: a random language would preview a translation.
+    // Bundle, language and published status keep the values that creating the
+    // entity gave them: a random language would preview a translation, and an
+    // unpublished entity hides its field values from users who may not view
+    // unpublished content.
     $skipped_keys = \array_filter([
       $entity_type->getKey('bundle'),
       $entity_type->getKey('langcode'),
       $entity_type->getKey('default_langcode'),
+      $entity_type->getKey('published'),
     ]);
     foreach ($entity->getFieldDefinitions() as $field_name => $field_definition) {
       if ($field_definition->isComputed()
@@ -98,6 +102,10 @@ final class SampleEntityGenerator {
         $entity->get($field_name)->setValue(NULL);
         Error::logException($this->logger, $e);
       }
+    }
+
+    if ($entity instanceof EntityPublishedInterface) {
+      $entity->setPublished();
     }
 
     $tempstore->set($key, $entity);

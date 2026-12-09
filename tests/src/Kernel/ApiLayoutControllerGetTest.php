@@ -808,6 +808,9 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
     $json = static::decodeResponse($this->request(Request::create($url)));
     $sample = $this->container->get(SampleEntityGenerator::class)->get('node', 'article');
     self::assertTrue($sample->isNew());
+    // Field values of an unpublished entity would be hidden from this user.
+    self::assertInstanceOf(NodeInterface::class, $sample);
+    self::assertTrue($sample->isPublished());
     $sample_title = $sample->label();
     self::assertIsString($sample_title);
     self::assertNotSame('', $sample_title);
