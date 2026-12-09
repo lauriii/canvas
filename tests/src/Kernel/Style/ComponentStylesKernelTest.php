@@ -402,6 +402,18 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
       'description' => 'declares part footer but its template never prints `footer_attributes`',
     ];
     self::assertSame([$footer_problem], $teaser_problems());
+    // A part's variable must be a whole word: the printed `title_attributes`
+    // does not count as `le_attributes`.
+    $with_le = $settings;
+    $with_le['style_parts']['le'] = ['label' => 'Le', 'styles' => ['spacing']];
+    $save_version($teaser, $with_le);
+    self::assertSame([
+      $footer_problem,
+      [
+        'label' => 'SDC canvas_test_styles:teaser',
+        'description' => 'declares part le but its template never prints `le_attributes`',
+      ],
+    ], $teaser_problems());
     // Also when only parts accept styles.
     unset($settings['styles']);
     $save_version($teaser, $settings);

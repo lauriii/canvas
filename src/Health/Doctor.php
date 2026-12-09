@@ -385,7 +385,8 @@ final class Doctor {
     // 5. SDCs that accept styles but never print `attributes`, or that
     // declare a part whose `{part}_attributes` their template never prints. A
     // plain text search: attributes passed on under another name, such as
-    // through `include`, are reported too.
+    // through `include`, are reported too. A part's variable must be a whole
+    // word, so a printed `subtitle_attributes` does not hide a `title` part.
     foreach (Component::loadMultiple() as $component) {
       if ($component->get('source') !== 'sdc' || $styles->acceptedKeys($component) === []) {
         continue;
@@ -409,7 +410,7 @@ final class Doctor {
         ];
       }
       foreach ($styles->partsFor($component) as $part => ['styles' => $part_styles]) {
-        if ($part_styles !== [] && !str_contains($contents, "{$part}_attributes")) {
+        if ($part_styles !== [] && !preg_match('/(?<![A-Za-z0-9_])' . preg_quote($part, '/') . '_attributes(?![A-Za-z0-9_])/', $contents)) {
           $problems[] = [
             'label' => $label,
             'description' => \sprintf('declares part %1$s but its template never prints `%1$s_attributes`', $part),
