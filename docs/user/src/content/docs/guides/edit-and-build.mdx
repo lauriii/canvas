@@ -17,48 +17,51 @@ the editor shows.
 
 ## Moving between modes
 
-- **Build** opens the Build home. It offers **Continue: _name_** (the
-  template, component, pattern or Brand Kit you opened last, unless it has
-  been deleted since) and what the page you came from uses, such as its
-  template and its code components. Below are cards for each Build tool.
-- **Edit** goes back to the last page you opened, or to the list of pages. On
-  a site without pages, the list offers **Create your first page**.
-- On the list of pages, site builders also see a quiet **Setting up the site?**
-  link to the Build home. Its **Dismiss** button hides it in that browser. Site
-  builders who have no pages to edit get **Set up the site** instead.
-- A bar under the top bar names what you are changing and what a change
-  reaches. On the Build home it says **Build · Templates, code components,
-  patterns and the brand kit**. For a code component it counts the saved
-  pages, templates and patterns that use it, such as "Used on 3 saved pages
-  and in 1 template". A template shows the component on every page or item it
-  lays out, and a pattern adds it wherever the pattern is added next. For a
-  content template it says how many items it applies to, such as "Applies to
-  34 Article content items shown as Full content". Its **Back to _page_**
-  button returns to your page.
-- In Build, the navigator in the middle of the top bar lists templates,
-  components and patterns instead of pages: code components, content
-  templates, page templates and patterns, grouped by kind, with a search. On
-  the Build home it is labeled **Build home**. Moving from one to another keeps
-  the way back to your page.
+Each mode remembers where you were.
 
-Users who may only edit patterns get the bar on a pattern, with a way back, but
+- **Build** goes back to where you last were in Build, or else to its first
+  section you may use. Opened from a page, Build keeps that page as the way
+  back: the top bar starts with **‹ _page_**, which returns to it.
+- **Edit** goes back to the last page you opened, with the same component
+  selected, or to the list of pages. On a site without pages, the list offers
+  **Create your first page**.
+- On the list of pages, site builders also see a quiet **Setting up the site?**
+  link to Build. Its **Dismiss** button hides it in that browser. Site builders
+  who have no pages to edit get **Set up the site** instead, and start in
+  Build.
+
+Users who may only edit patterns get Build on a pattern, with a way back, but
 no switch.
 
-## The side menu
+## Build's navigation
 
-Each mode has its own side menu.
+Build has its own top bar and navigation. The top bar shows where you are, such
+as **Build / Code components / _Paragraph_**. The name of the open item is a
+menu that lists the other items of its section, with a search, so you can move
+from one to another.
 
-- **Edit**: **Add**, **Layers**, **Pages** and **Content**, plus the extensions
-  that appear in Edit.
-- **Build**: **Overview** (the Build home), **Layers**, **Library**,
-  **Templates**, **Code**, **Brand Kit** and **Headless frontends**, as your
-  permissions allow, plus the extensions that appear in Build. The menu stays
-  the same whichever template, component or pattern is open, so you can move
-  from one to another without going back to the Build home.
+The navigation on the left lists Build's sections, as your permissions allow:
+
+- **Unpublished changes**, while there are some;
+- **Code**: **Code components**;
+- **Layouts**: **Patterns**, **Content templates** and **Page templates**;
+- **Style**: **Brand kit**;
+- **What editors see**: **Editors' library**;
+- **Connections**: **Headless frontends**;
+- **Extensions**: the extension pages that appear in Build.
+
+With a headless frontend, **Code components** is not listed. Each section shows
+how many items it has.
+
+While you edit an item, the navigation narrows to a row of icons. **»** at the
+bottom shows it in full. A template or pattern also gets **Add** and **Layers**
+at the top, and their panels say **Build**. The top bar then adds undo and redo
+and, last, **Back to _page_** when you opened the item from a page, or else
+**Done**. Both wait for your last change to be saved.
 
 Each extension says which modes it appears in. Unless it says otherwise, an
-extension for the code editor appears in Build, and other extensions appear in
-Edit. An extension page that appears in Build only opens with the Build bar.
+extension for the code editor appears in Build, in the code editor, and other
+extensions appear in Edit.
 
 ## Adding to a page, and changing for all pages
 
@@ -69,11 +72,11 @@ them. If you may change a code component, its menu has a **Change for
 all pages** group with **Edit _Card_ code**. If you may change a pattern, its
 menu has a **Change for new uses** group with **Edit pattern**: adding a pattern
 copies it into the page, so pages that already use it keep their copy. These
-links open the component or pattern in Build, and its bar leads back to your
-page.
+links open the component or pattern in Build, and **Back to _page_** leads back
+to your page, with the component still selected.
 
-To create, rename or delete components, patterns and folders, use **Library** in
-Build.
+To create, rename or delete components, patterns and folders, use **Editors'
+library** in Build.
 
 ## Choosing what editors can add
 
@@ -92,7 +95,7 @@ A site that was never set up already offers a sensible choice:
   while you edit a page template.
 - Everything else is shown.
 
-Choose by folder in Build's **Library**. Each folder says how many of its items
+Choose by folder in Build's **Editors' library**. Each folder says how many of its items
 Edit offers, for example **3 of 4 in Edit**, and has an eye button that hides or
 shows the whole folder. Items that are never offered on a page are not counted.
 New items you put in a folder follow it.
@@ -104,18 +107,11 @@ differs from its folder says **Overrides folder**. Outside a folder, it says
 its folder. Rows that are never offered on a page say **Only in page
 templates** and have no option to show them.
 
-To check the result, click **See as editors** at the top of Build's
-**Library**. It turns on **Preview as editor** and returns to your page, where
+To check the result, click **See as editors** in Build's **Editors'
+library**. It turns on **Preview as editor** and returns to your page, where
 **Add** shows what editors can add there. **Back to Build** at the top of
 **Add** stops the preview and returns to choosing. **See as editors** shows
 once you have opened a page to return to.
-
-On the Build home, the **What editors see in Add** card sums up how many
-components and patterns Edit offers, for example "Editors can add 18 of 19
-components and 1 pattern. Drupal system blocks are hidden by default." Its
-**Choose in Library** button opens Build's **Library**. Its **See as editors**
-button works like the one in the **Library**, and **Back to Build** then
-returns to the Build home.
 
 Choosing components requires the **Administer components** permission. Choosing
 patterns requires **Administer patterns**. Hiding or showing a folder requires
@@ -136,17 +132,15 @@ that template, the row offers **Edit _Article_ template**. A content template
 opened this way previews the page you came from. Otherwise, ask a site builder
 to change it.
 
-## The Brand Kit over a page
+## The Brand Kit
+
+The Brand Kit is a Build section. It shows its colors and fonts next to a page
+that previews them: the page you came from, or else the page that was changed
+most recently.
 
 In a color field, **Edit brand kit** sits under **Change for all pages**, since
-its colors and fonts are used across the site. It opens the Brand Kit over the
-current page.
-The page stays visible, so you can preview your changes on it, but you can't
-edit it until you click **Done**.
-
-Opened from the Build home, it opens over the page you came from. If there is
-none, it opens over the page that was changed most recently. The Build side
-menu stays while it is open, and **Done** returns to the Build home.
+its colors and fonts are used across the site. It opens the Brand Kit, and
+**‹ _page_** in the top bar returns to your page.
 
 ## Reviewing and publishing
 
