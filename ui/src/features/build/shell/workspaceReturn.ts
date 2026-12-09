@@ -10,7 +10,10 @@ import {
 } from '@/features/ui/uiSlice';
 import { isEditEntityPath, TASK_FROM_PARAM } from '@/hooks/useWorkspaceMode';
 
+import type { RootState } from '@/app/store';
 import type { ReturnTo } from '@/features/ui/uiSlice';
+import type { ComponentUsageDetailsResponse } from '@/services/componentAndLayout';
+import type { ContentListResult } from '@/services/content';
 
 /**
  * Where each workspace goes back to.
@@ -105,10 +108,76 @@ export const resolveEditReturnPath = (
 ): string | null => getEditReturnFrom(search) ?? returnTo?.path ?? null;
 
 /**
+ * Returns the title of an Edit page from what the query cache already holds,
+ * or null.
+ *
+ * A ?from= page that isn't the stored page to return to (a new tab, a shared
+ * link) has no stored label. Build has often loaded its title anyway: in the
+ * usage of a component it uses (newest revision first), or in a content
+ * list. Nothing is fetched for it.
+ *
+ * @param state
+ *   The store's state.
+ * @param path
+ *   The Edit page, e.g. "/editor/canvas_page/6/component/<uuid>".
+ */
+export const selectCachedPageTitle = (
+  state: RootState,
+  path: string | null,
+): string | null => {
+  if (!path) {
+    return null;
+  }
+  const [, , entityType, entityId] = getEditPagePath(path).split('/');
+  if (!entityType || !entityId) {
+    return null;
+  }
+  let title: string | null = null;
+  let revision = -Infinity;
+  Object.values(state.componentAndLayoutApi.queries).forEach((query) => {
+    if (
+      query?.endpointName !== 'getComponentUsageDetails' ||
+      query.status !== 'fulfilled'
+    ) {
+      return;
+    }
+    const usage = query.data as ComponentUsageDetailsResponse | null;
+    (usage?.content ?? []).forEach((item) => {
+      const itemRevision = Number(item.revision_id ?? 0);
+      if (
+        item.type === entityType &&
+        String(item.id) === entityId &&
+        itemRevision > revision
+      ) {
+        title = item.title;
+        revision = itemRevision;
+      }
+    });
+  });
+  if (title) {
+    return title;
+  }
+  Object.values(state.contentApi.queries).forEach((query) => {
+    if (
+      !title &&
+      query?.endpointName === 'getContentList' &&
+      (query.originalArgs as { entityType?: string } | undefined)
+        ?.entityType === entityType
+    ) {
+      const items = (query.data as ContentListResult | undefined)?.items;
+      title =
+        items?.find((item) => String(item.id) === entityId)?.title || null;
+    }
+  });
+  return title;
+};
+
+/**
  * Returns the label of an Edit page to go back to, or null if unknown.
  *
- * Labels are known for the stored page to return to: a ?from= page that is
- * another one has no label, and callers name it generically.
+ * Labels are known for the stored page to return to. Callers look a ?from=
+ * page that is another one up with selectCachedPageTitle(), and name it
+ * generically while it is unknown.
  */
 export const getEditReturnLabel = (
   path: string | null,
@@ -132,11 +201,16 @@ export const useWorkspaceReturn = () => {
   const lastBuildSection = useAppSelector(selectLastBuildSection);
   const from = getEditReturnFrom(search);
   const editReturnPath = resolveEditReturnPath(search, returnTo);
+  const storedLabel = getEditReturnLabel(editReturnPath, returnTo);
+  const cachedTitle = useAppSelector((state) =>
+    storedLabel ? null : selectCachedPageTitle(state, editReturnPath),
+  );
   return {
     // The Edit page this Build location was opened from, if any.
     from,
     editReturnPath,
-    editReturnLabel: getEditReturnLabel(editReturnPath, returnTo),
+    // The page's title, or null while it is unknown.
+    editReturnLabel: storedLabel ?? cachedTitle,
     lastBuildPath,
     lastBuildSection,
   };

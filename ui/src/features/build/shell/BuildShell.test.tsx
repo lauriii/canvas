@@ -29,6 +29,7 @@ import {
   setLastBuildLocation,
   setReturnTo,
 } from '@/features/ui/uiSlice';
+import { componentAndLayoutApi } from '@/services/componentAndLayout';
 
 import type { AppStore } from '@/app/store';
 import type { BuildRouteHandle } from '@/features/build/shell/buildRoute';
@@ -403,6 +404,21 @@ describe('BuildShell', () => {
         store.dispatch(setStatus({ isSaving: false }));
       });
       expect(location()).toBe('/build/patterns');
+    });
+
+    it('names a page it was opened from in a new tab, from usage already loaded', async () => {
+      const store = makeStore();
+      await store.dispatch(
+        componentAndLayoutApi.util.upsertQueryData(
+          'getComponentUsageDetails',
+          'js.card',
+          { content: [{ id: '7', type: 'canvas_page', title: 'Pricing' }] },
+        ),
+      );
+      renderBuild('/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7', store);
+      expect(
+        screen.getByRole('button', { name: 'Back to Pricing' }),
+      ).toBeInTheDocument();
     });
 
     it('goes back to the page, with its component, when opened from one', () => {

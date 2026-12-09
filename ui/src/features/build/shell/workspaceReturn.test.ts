@@ -1,14 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { makeStore } from '@/app/store';
 import {
   getEditPagePath,
   getEditReturnFrom,
   getEditReturnLabel,
   isEditReturnPath,
   resolveEditReturnPath,
+  selectCachedPageTitle,
   withFrom,
   withoutFrom,
 } from '@/features/build/shell/workspaceReturn';
+import { componentAndLayoutApi } from '@/services/componentAndLayout';
+import { contentApi } from '@/services/content';
 
 // URL-encoded slashes, as in ?from=%2Feditor.
 // @cspell:ignore Feditor Fnode Fcomponent Fexample Fbuild
@@ -70,5 +74,46 @@ describe('workspaceReturn', () => {
     // Another page has no known label.
     expect(getEditReturnLabel('/editor/node/3', pricing)).toBeNull();
     expect(getEditReturnLabel(null, pricing)).toBeNull();
+  });
+
+  it('finds the title of another page in usage and content lists the cache holds', async () => {
+    const store = makeStore();
+    const title = (path: string) =>
+      selectCachedPageTitle(store.getState(), path);
+    expect(title('/editor/canvas_page/7')).toBeNull();
+
+    await store.dispatch(
+      componentAndLayoutApi.util.upsertQueryData(
+        'getComponentUsageDetails',
+        'js.card',
+        {
+          content: [
+            { id: '7', type: 'canvas_page', title: 'Prices', revision_id: '2' },
+            {
+              id: '7',
+              type: 'canvas_page',
+              title: 'Pricing',
+              revision_id: '9',
+            },
+            { id: '7', type: 'node', title: 'Article', revision_id: '12' },
+          ],
+        },
+      ),
+    );
+    // The newest revision's title, of the same entity type.
+    expect(title('/editor/canvas_page/7/component/abc')).toBe('Pricing');
+
+    await store.dispatch(
+      contentApi.util.upsertQueryData(
+        'getContentList',
+        { entityType: 'node' },
+        {
+          items: [{ id: 3, title: 'About us' } as never],
+          totalCount: 1,
+        },
+      ),
+    );
+    expect(title('/editor/node/3')).toBe('About us');
+    expect(title('/editor/node/4')).toBeNull();
   });
 });
