@@ -909,8 +909,8 @@ final class ComponentStyles {
    * - `not_allowed_here`: this component limits the style to other choices.
    * - `invalid`: a custom value outside the style's units or range.
    * - `breakpoint`: a value is set for a breakpoint the style does not vary
-   *   by: the style is not responsive, or Canvas has no such breakpoint. The
-   *   other values still render.
+   *   by: the style is not responsive, the option is not a class, or Canvas
+   *   has no such breakpoint. The other values still render.
    *
    * @return array<string, 'fallback'|'not_offered'|'unavailable'|'not_accepted'|'not_allowed_here'|'invalid'|'breakpoint'>
    *   Keyed by selection key: a style ID, or `part.style_id`.
@@ -968,7 +968,20 @@ final class ComponentStyles {
     if (\array_diff(\array_map('strval', \array_keys($value)), $known) !== []) {
       return TRUE;
     }
-    return $definition['responsive'] === NULL && \array_keys(self::breakpointValues($value)) !== [self::BASE];
+    $values = self::breakpointValues($value);
+    unset($values[self::BASE]);
+    foreach ($values as $option_id) {
+      if ($definition['responsive'] === NULL) {
+        return TRUE;
+      }
+      // Only classes vary by breakpoint: an inline style or another attribute
+      // renders at `base` only. See ::resolveWithDefinitions().
+      $resolved = self::resolveValue($definition, $option_id);
+      if ($resolved !== NULL && $resolved[0] !== 'class') {
+        return TRUE;
+      }
+    }
+    return FALSE;
   }
 
   /**

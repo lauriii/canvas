@@ -658,6 +658,19 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     // so is one for a breakpoint Canvas does not have.
     self::assertSame(['spacing' => 'breakpoint'], $this->styles->degraded(['spacing' => ['base' => 'large', 'md' => 'small'], 'surface' => ['base' => 'dark', 'xl' => 'dark']], $section));
     self::assertSame(['surface' => 'breakpoint'], $this->styles->degraded(['spacing' => 'large', 'surface' => ['base' => 'dark', 'lg' => 'dark']], $section));
+    // Only classes vary by breakpoint: an option that sets another attribute,
+    // or an inline style, renders at `base` only.
+    $with_attributes = $styles;
+    $with_attributes['surface']['options'] += [
+      'muted' => ['label' => 'Muted', 'attribute' => 'data-theme', 'value' => 'muted'],
+      'tight' => ['label' => 'Tight', 'attribute' => 'style', 'value' => 'gap: 0'],
+    ];
+    $library->set('styles', $with_attributes)->save();
+    foreach (['muted', 'tight'] as $option_id) {
+      self::assertSame(['surface' => 'breakpoint'], $this->styles->degraded(['surface' => ['base' => 'dark', 'md' => $option_id]], $section));
+      self::assertSame([], $this->styles->degraded(['surface' => ['base' => $option_id, 'md' => 'dark']], $section));
+    }
+    $library->set('styles', $styles)->save();
     self::assertSame([], $messages($create(['surface' => ['label' => 'Surface', 'responsive' => FALSE, 'options' => ['dark' => ['label' => 'Dark']]]])));
 
     // A draft (from the brand kit) shows in previews only, until published.

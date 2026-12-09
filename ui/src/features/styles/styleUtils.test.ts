@@ -260,6 +260,34 @@ describe('degradedEntries', () => {
         ['spacing'],
       ),
     ).toEqual({});
+    // Only classes vary by breakpoint: an inline style or another attribute
+    // renders at `base` only.
+    const attributes = {
+      surface: style(
+        'surface',
+        [
+          option('dark'),
+          option('muted', 'Muted', { attribute: 'data-theme' }),
+          option('tight', 'Tight', { attribute: 'style', value: 'gap: 0' }),
+        ],
+        { responsive: '{breakpoint}:{value}' },
+      ),
+    };
+    for (const id of ['muted', 'tight']) {
+      expect(
+        degradedEntries({ surface: { base: 'dark', md: id } }, attributes, [
+          'surface',
+        ]),
+      ).toEqual({ surface: 'breakpoint' });
+      expect(
+        degradedEntries({ surface: { base: id, md: 'dark' } }, attributes, [
+          'surface',
+        ]),
+      ).toEqual({});
+    }
+    expect(
+      degradedAt({ base: 'dark', xl: 'muted' }, attributes.surface, undefined),
+    ).toEqual(['xl', 'muted']);
   });
 });
 

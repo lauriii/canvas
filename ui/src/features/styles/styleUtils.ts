@@ -9,6 +9,7 @@ import {
   STYLE_BASE,
   STYLE_BREAKPOINTS,
   styleBreakpointValues,
+  styleContribution,
 } from 'drupal-canvas';
 
 import type {
@@ -102,8 +103,8 @@ export type DegradedReason =
  * - `not_allowed_here`: the component limits the style to other choices.
  * - `invalid`: a custom value outside the style's units or range.
  * - `breakpoint`: a value is set for a breakpoint the style does not vary
- *   by: the style is not responsive, or there is no such breakpoint. The
- *   other values still render.
+ *   by: the style is not responsive, the option is not a class, or there is
+ *   no such breakpoint. The other values still render.
  *
  * @see \Drupal\canvas\Style\ComponentStyles::degraded()
  */
@@ -179,7 +180,8 @@ const BREAKPOINT_ORDER: readonly string[] = [STYLE_BASE, ...STYLE_BREAKPOINTS];
 
 /**
  * The first breakpoint a stored value is set for that never renders: one
- * that doesn't exist, or any but `base` on a style that isn't responsive.
+ * that doesn't exist, or any but `base` on a style that isn't responsive or
+ * for an option that is not a class (only classes vary by breakpoint).
  *
  * @see \Drupal\canvas\Style\ComponentStyles::hasDeadBreakpoint()
  */
@@ -188,11 +190,24 @@ function deadBreakpoint(
   definition: StyleDefinition,
 ): string | undefined {
   if (!stored || typeof stored !== 'object') return undefined;
-  return Object.keys(stored).find(
-    (at) =>
+  return Object.entries(stored).find(
+    ([at, id]) =>
       !BREAKPOINT_ORDER.includes(at) ||
-      (at !== STYLE_BASE && !definition.responsive),
-  );
+      (at !== STYLE_BASE &&
+        (!definition.responsive ||
+          (typeof id === 'string' && !variesByBreakpoint(definition, id)))),
+  )?.[0];
+}
+
+/**
+ * Whether an option can vary by breakpoint: only classes do. An option that
+ * does not resolve is reported for another reason.
+ *
+ * @see \Drupal\canvas\Style\ComponentStyles::resolveWithDefinitions()
+ */
+function variesByBreakpoint(definition: StyleDefinition, id: string): boolean {
+  const contribution = styleContribution(definition, id);
+  return contribution === null || contribution.attribute === 'class';
 }
 
 /**
