@@ -543,6 +543,16 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
     // content region is annotated.
     self::assertSame(1, \substr_count($json['html'], '<!-- canvas-region-start-content -->'));
 
+    // POSTing the unchanged GET response back, including the marker, renders a
+    // preview without creating an auto-save entry.
+    $original_content = $response->getContent();
+    self::assertIsString($original_content);
+    $response = $this->request(Request::create($url, method: 'POST', content: $this->filterLayoutForPost($original_content)));
+    $this->assertResponseAutoSaves($response, [$entity]);
+    $autoSave = $this->container->get(AutoSaveManager::class);
+    \assert($autoSave instanceof AutoSaveManager);
+    self::assertTrue($autoSave->getAutoSaveEntity($entity)->isEmpty());
+
     // Add a heading component next to the marker and POST the updated layout.
     $uuid = '173c4899-a5f7-442a-b008-ea8c925735be';
     $json['model'][$uuid] = self::getNewHeadingComponentModel();
@@ -560,8 +570,6 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
     self::assertSame('This is a random heading.', (string) $this->cssSelect('h1[data-component-id="canvas_test_sdc:heading"]')[0]);
 
     // The change is auto-saved, not written to the stored variant.
-    $autoSave = $this->container->get(AutoSaveManager::class);
-    \assert($autoSave instanceof AutoSaveManager);
     $autoSaved = $autoSave->getAutoSaveEntity($entity)->entity;
     self::assertInstanceOf(PageVariant::class, $autoSaved);
     self::assertCount(2, $autoSaved->getComponentTree());
