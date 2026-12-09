@@ -196,3 +196,34 @@ export const describeTemplateUsage = (
  */
 export const pageTemplateName = (label: string): string =>
   /template$/i.test(label) ? label : `${label} page template`;
+
+/**
+ * Returns where an entry of a usage group leads, or null.
+ *
+ * Pages open in Edit. Templates and patterns open in Build. Page regions,
+ * which page templates replaced, lead nowhere.
+ *
+ * @param groupKey
+ *   The usage response's key, e.g. "content".
+ * @param item
+ *   The entry.
+ */
+export const getUsageItemPath = (
+  groupKey: string,
+  item: UsageGroup['items'][number],
+): string | null => {
+  switch (groupKey) {
+    case 'content':
+      return item.type ? `/editor/${item.type}/${item.id}` : null;
+    case PAGE_VARIANT_ENTITY_TYPE:
+      return `/editor/${PAGE_VARIANT_ENTITY_TYPE}/${item.id}`;
+    case 'content_template': {
+      // E.g. "node.article.full".
+      const [entityType, bundle, viewMode] = item.id.split('.');
+      return viewMode ? `/template/${entityType}/${bundle}/${viewMode}` : null;
+    }
+    case 'pattern':
+      return `/pattern/${item.id}`;
+  }
+  return null;
+};

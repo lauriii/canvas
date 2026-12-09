@@ -1,0 +1,204 @@
+import { Link } from 'react-router';
+import { DotsHorizontalIcon } from '@radix-ui/react-icons';
+import {
+  Box,
+  DropdownMenu,
+  Flex,
+  Heading,
+  IconButton,
+  Spinner,
+  Text,
+} from '@radix-ui/themes';
+
+import { getSectionListPath } from '@/features/build/BuildSectionPage';
+import { getBuildSection } from '@/features/build/shell/buildSections';
+import { useWorkspaceReturn } from '@/features/build/shell/workspaceReturn';
+
+import type { ReactNode } from 'react';
+import type { BuildSectionId } from '@/features/build/shell/buildSections';
+
+import styles from './BuildSection.module.css';
+
+/**
+ * Build's item pages: what an item is, where it is used, and whether editors
+ * can see it, on one page.
+ *
+ * A header (icon, name, machine name, badges, "⋯" and the primary action,
+ * e.g. "Edit code"), then two columns: the item's own sections on the left
+ * ("Where it's used" first), a facts list on the right. There is no preview:
+ * the editor shows the item live.
+ *
+ * @see features/build/sections/components.tsx
+ */
+
+/**
+ * A titled card on an item page, e.g. "Where it's used" or "Props".
+ */
+export const ItemCard = ({
+  title,
+  aside,
+  children,
+  flush = false,
+  testId,
+}: {
+  title: string;
+  // Shown on the right of the title, e.g. "11 pages · 1 pattern".
+  aside?: ReactNode;
+  children?: ReactNode;
+  // Whether the content fills the card, e.g. a table.
+  flush?: boolean;
+  testId?: string;
+}) => (
+  <section className={styles.card} aria-label={title} data-testid={testId}>
+    <div className={styles.cardHeader}>
+      <Heading as="h2" size="2">
+        {title}
+      </Heading>
+      {aside && (
+        <Text size="2" color="gray">
+          {aside}
+        </Text>
+      )}
+    </div>
+    {children &&
+      (flush ? children : <div className={styles.cardBody}>{children}</div>)}
+  </section>
+);
+
+/**
+ * A fact in an item page's facts list.
+ */
+export const Fact = ({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) => (
+  <div>
+    <dt>{label}</dt>
+    <dd>{children}</dd>
+  </div>
+);
+
+interface BuildItemPageProps {
+  section: BuildSectionId;
+  icon: ReactNode;
+  name: string;
+  machineName?: string;
+  // E.g. "In Library", "Draft".
+  badges?: ReactNode;
+  // E.g. "Edit code".
+  action?: ReactNode;
+  // The items of the "⋯" menu.
+  menu?: ReactNode;
+  isLoading?: boolean;
+  // Set when the item doesn't exist, e.g. it was deleted.
+  isMissing?: boolean;
+  // The left column.
+  children: ReactNode;
+  // The facts list on the right: Fact elements.
+  facts: ReactNode;
+}
+
+/**
+ * A Build item's page, /build/<section>/<id>.
+ */
+const BuildItemPage = ({
+  section,
+  icon,
+  name,
+  machineName,
+  badges,
+  action,
+  menu,
+  isLoading = false,
+  isMissing = false,
+  children,
+  facts,
+}: BuildItemPageProps) => {
+  const { from } = useWorkspaceReturn();
+  const buildSection = getBuildSection(section);
+
+  let body: ReactNode;
+  if (isLoading) {
+    body = (
+      <Flex justify="center" py="8">
+        <Spinner />
+      </Flex>
+    );
+  } else if (isMissing) {
+    body = (
+      <Text as="p" size="2" color="gray">
+        It no longer exists.{' '}
+        {buildSection && (
+          <Link to={getSectionListPath(buildSection.path, from)}>
+            Back to {buildSection.label}
+          </Link>
+        )}
+      </Text>
+    );
+  } else {
+    body = (
+      <>
+        <Flex
+          justify="between"
+          align="start"
+          gap="4"
+          className={styles.itemHeader}
+        >
+          <Box minWidth="0">
+            <Flex align="center" gap="2" wrap="wrap">
+              <span className={styles.itemIcon}>{icon}</span>
+              <Heading as="h1" className={styles.itemName}>
+                {name}
+              </Heading>
+              {badges}
+            </Flex>
+            {machineName && (
+              <Text as="p" size="2" color="gray" mt="1" className={styles.mono}>
+                {machineName}
+              </Text>
+            )}
+          </Box>
+          <Flex gap="2" flexShrink="0">
+            {menu && (
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger>
+                  <IconButton
+                    size="2"
+                    variant="surface"
+                    color="gray"
+                    aria-label={`More for ${name}`}
+                  >
+                    <DotsHorizontalIcon />
+                  </IconButton>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Content size="1" align="end">
+                  {menu}
+                </DropdownMenu.Content>
+              </DropdownMenu.Root>
+            )}
+            {action}
+          </Flex>
+        </Flex>
+        <div className={styles.itemColumns}>
+          <div className={styles.itemMain}>{children}</div>
+          <aside className={styles.itemFacts}>
+            <ItemCard title="Details">
+              <dl className={styles.facts}>{facts}</dl>
+            </ItemCard>
+          </aside>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <Box className={styles.page} data-testid={`canvas-build-item-${section}`}>
+      <Box className={styles.content}>{body}</Box>
+    </Box>
+  );
+};
+
+export default BuildItemPage;

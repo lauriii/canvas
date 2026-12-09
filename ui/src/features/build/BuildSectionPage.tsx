@@ -1,0 +1,604 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import clsx from 'clsx';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import {
+  DotsHorizontalIcon,
+  FileTextIcon,
+  MagnifyingGlassIcon,
+  Pencil1Icon,
+} from '@radix-ui/react-icons';
+import {
+  Badge,
+  Box,
+  Button,
+  DropdownMenu,
+  Flex,
+  Heading,
+  IconButton,
+  Spinner,
+  Table,
+  Text,
+  TextField,
+  VisuallyHidden,
+} from '@radix-ui/themes';
+
+import { getTimeAgo } from '@/components/review/utils';
+import { getBuildSection } from '@/features/build/shell/buildSections';
+import {
+  useWorkspaceReturn,
+  withFrom,
+  withoutFrom,
+} from '@/features/build/shell/workspaceReturn';
+import { useGetAllPendingChangesQuery } from '@/services/pendingChangesApi';
+import { getCurrentUserId } from '@/utils/drupal-globals';
+
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { BuildSectionId } from '@/features/build/shell/buildSections';
+import type { PendingChange } from '@/services/pendingChangesApi';
+
+import styles from './BuildSection.module.css';
+
+/**
+ * Build's section lists: one layout for every section that lists items.
+ *
+ * A header (the section's name, one sentence, the primary action), a toolbar
+ * (search, the section's filters, and "On <page>" when Build was entered from
+ * a page) and a table. The whole row opens the item page. Its "Edit" button,
+ * ⌘-click and ⌘+Enter open the item's editor instead. "⋯" opens the row's
+ * menu.
+ *
+ * Search, filters and the "On <page>" chip live in the query string (?q=,
+ * ?folder=, ?on= …), so a list is a URL: the breadcrumb's section link
+ * restores it, and so does the browser's Back button, with its scroll
+ * position.
+ *
+ * @see features/build/sections/components.tsx
+ */
+
+// The query string of each section's list, and its scroll position, for the
+// breadcrumb's section link and for coming back to the list.
+const listSearches = new Map<string, string>();
+const listScrollTops = new Map<string, number>();
+
+/**
+ * Returns a section's list with the search and filters it last had.
+ *
+ * @param path
+ *   The section's path, e.g. "/build/components".
+ * @param from
+ *   The Edit page Build was entered from, or null.
+ */
+export const getSectionListPath = (path: string, from: string | null) =>
+  withFrom(`${path}${listSearches.get(path) ?? ''}`, from);
+
+// The query parameter of the "On <page>" chip: "page" when turned on, "all"
+// when turned off. Without it, the chip is on when the list was opened from
+// the page (?from=).
+const ON_PARAM = 'on';
+const ON_PAGE = 'page';
+const ON_ALL = 'all';
+
+/**
+ * Returns the list's query string parameters, and a function to set one.
+ *
+ * Changes replace the current history entry, so typing a search does not add
+ * one entry per key. An empty value removes the parameter.
+ */
+export const useBuildListParams = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const setParam = useCallback(
+    (name: string, value: string | null) => {
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          if (value) {
+            next.set(name, value);
+          } else {
+            next.delete(name);
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+  return { searchParams, setParam };
+};
+
+/**
+ * The page Build was entered from, as the "On <page>" chip filters by it.
+ */
+export interface OnPageFilter {
+  entityType: string;
+  entityId: string;
+  label: string;
+  isSelected: boolean;
+  setSelected: (selected: boolean) => void;
+}
+
+/**
+ * Returns the "On <page>" filter, or null when Build has no page to return to.
+ *
+ * The chip is selected when the list is opened from the page (?from=), and
+ * stays as the user sets it (?on=page or ?on=all).
+ */
+export const useOnPageFilter = (): OnPageFilter | null => {
+  const { from, editReturnPath, editReturnLabel } = useWorkspaceReturn();
+  const { searchParams, setParam } = useBuildListParams();
+  const setSelected = useCallback(
+    (selected: boolean) => setParam(ON_PARAM, selected ? ON_PAGE : ON_ALL),
+    [setParam],
+  );
+  const on = searchParams.get(ON_PARAM);
+  if (!editReturnPath) {
+    return null;
+  }
+  const [, , entityType, entityId] = editReturnPath.split('?')[0].split('/');
+  if (!entityType || !entityId) {
+    return null;
+  }
+  return {
+    entityType,
+    entityId,
+    label: editReturnLabel ?? 'this page',
+    isSelected: on === ON_PAGE || (on !== ON_ALL && !!from),
+    setSelected,
+  };
+};
+
+/**
+ * Returns the ids of the rows that have been scrolled into view, and a
+ * function to give to BuildSectionPage's onRowSeen.
+ *
+ * Rows stay seen once seen, so what was fetched for them is kept.
+ */
+export const useSeenRows = () => {
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+  const markSeen = useCallback((ids: string[]) => {
+    setSeen((current) => {
+      const added = ids.filter((id) => !current.has(id));
+      return added.length ? new Set([...current, ...added]) : current;
+    });
+  }, []);
+  return [seen, markSeen] as const;
+};
+
+/**
+ * A section's header: its name, one sentence, and its primary action.
+ */
+export const BuildSectionHeader = ({
+  section,
+  description,
+  action,
+}: {
+  section: BuildSectionId;
+  description: ReactNode;
+  action?: ReactNode;
+}) => (
+  <Flex justify="between" align="start" gap="4" mb="5">
+    <Box>
+      <Heading as="h1" size="6" mb="1">
+        {getBuildSection(section)?.label}
+      </Heading>
+      <Text as="p" size="2" color="gray">
+        {description}
+      </Text>
+    </Box>
+    {action && <Flex flexShrink="0">{action}</Flex>}
+  </Flex>
+);
+
+/**
+ * The "On <page>" chip: narrows the list to the items the page uses.
+ */
+export const OnPageChip = ({
+  filter,
+  count,
+  isCounting,
+}: {
+  filter: OnPageFilter;
+  count: number;
+  isCounting: boolean;
+}) => (
+  <Button
+    size="2"
+    radius="full"
+    variant={filter.isSelected ? 'soft' : 'outline'}
+    color={filter.isSelected ? undefined : 'gray'}
+    aria-pressed={filter.isSelected}
+    onClick={() => filter.setSelected(!filter.isSelected)}
+    data-testid="canvas-build-on-page"
+  >
+    <FileTextIcon />
+    On {filter.label} · {isCounting ? <Spinner size="1" /> : count}
+  </Button>
+);
+
+/**
+ * A toggle button for the toolbar, e.g. "Unpublished only".
+ */
+export const ToolbarToggle = ({
+  label,
+  isOn,
+  onChange,
+}: {
+  label: string;
+  isOn: boolean;
+  onChange: (isOn: boolean) => void;
+}) => (
+  <Button
+    size="2"
+    radius="full"
+    variant={isOn ? 'soft' : 'outline'}
+    color={isOn ? undefined : 'gray'}
+    aria-pressed={isOn}
+    onClick={() => onChange(!isOn)}
+  >
+    {label}
+  </Button>
+);
+
+export interface BuildSectionColumn<T> {
+  id: string;
+  header: string;
+  cell: (row: T) => ReactNode;
+  width?: string;
+}
+
+interface BuildSectionPageProps<T> {
+  section: BuildSectionId;
+  description: ReactNode;
+  // The primary action, e.g. "New code component".
+  action?: ReactNode;
+  searchLabel: string;
+  // The section's filters, after the search field.
+  filters?: ReactNode;
+  // The rows to show, filtered, and how many there are in all.
+  rows: T[];
+  total: number;
+  isLoading?: boolean;
+  columns: BuildSectionColumn<T>[];
+  getRowId: (row: T) => string;
+  getRowLabel: (row: T) => string;
+  // The item page, and the item's editor (null when it has none).
+  getItemPath: (row: T) => string;
+  getEditorPath: (row: T) => string | null;
+  // The items of the row's "⋯" menu.
+  rowMenu?: (row: T) => ReactNode;
+  // Called with the ids of rows as they scroll into view.
+  onRowSeen?: (ids: string[]) => void;
+  // Shown when the section has no items: one sentence that says what they
+  // are.
+  empty: ReactNode;
+  // A last row, e.g. "Not on Services · 8 more · Show all".
+  footer?: ReactNode;
+}
+
+// What a click on these leaves to them, instead of opening the row.
+const INTERACTIVE = 'a, button, input, select, [role="menuitem"]';
+
+/**
+ * A Build section's list page.
+ */
+const BuildSectionPage = <T,>({
+  section,
+  description,
+  action,
+  searchLabel,
+  filters,
+  rows,
+  total,
+  isLoading = false,
+  columns,
+  getRowId,
+  getRowLabel,
+  getItemPath,
+  getEditorPath,
+  rowMenu,
+  onRowSeen,
+  empty,
+  footer,
+}: BuildSectionPageProps<T>) => {
+  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  const { from } = useWorkspaceReturn();
+  const { searchParams, setParam } = useBuildListParams();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLTableSectionElement>(null);
+  const query = searchParams.get('q') ?? '';
+
+  // Remember the list's query string for the breadcrumb.
+  useEffect(() => {
+    listSearches.set(pathname, withoutFrom(search));
+  }, [pathname, search]);
+
+  // Restore the list's scroll position, and remember it.
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller || isLoading) {
+      return;
+    }
+    scroller.scrollTop = listScrollTops.get(pathname) ?? 0;
+    const remember = () => listScrollTops.set(pathname, scroller.scrollTop);
+    scroller.addEventListener('scroll', remember, { passive: true });
+    return () => scroller.removeEventListener('scroll', remember);
+  }, [pathname, isLoading]);
+
+  // Tell which rows are in view.
+  useEffect(() => {
+    const body = tableRef.current;
+    if (!onRowSeen || !body) {
+      return;
+    }
+    if (typeof IntersectionObserver === 'undefined') {
+      onRowSeen(rows.map(getRowId));
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const ids = entries
+          .filter((entry) => entry.isIntersecting)
+          .map((entry) => (entry.target as HTMLElement).dataset.rowId ?? '')
+          .filter(Boolean);
+        if (ids.length) {
+          onRowSeen(ids);
+        }
+      },
+      { root: scrollRef.current },
+    );
+    body
+      .querySelectorAll('[data-row-id]')
+      .forEach((row) => observer.observe(row));
+    return () => observer.disconnect();
+  }, [rows, getRowId, onRowSeen]);
+
+  const open = (row: T, toEditor: boolean) => {
+    const editorPath = getEditorPath(row);
+    navigate(
+      withFrom(toEditor && editorPath ? editorPath : getItemPath(row), from),
+    );
+  };
+  const handleClick = (event: MouseEvent, row: T) => {
+    if ((event.target as HTMLElement).closest(INTERACTIVE)) {
+      return;
+    }
+    open(row, event.metaKey || event.ctrlKey);
+  };
+  const handleKeyDown = (event: KeyboardEvent, row: T) => {
+    if (event.key === 'Enter' && event.target === event.currentTarget) {
+      event.preventDefault();
+      open(row, event.metaKey || event.ctrlKey);
+    }
+  };
+
+  let body: ReactNode;
+  if (isLoading) {
+    body = (
+      <Flex justify="center" py="8">
+        <Spinner />
+      </Flex>
+    );
+  } else if (total === 0) {
+    body = (
+      <Flex
+        direction="column"
+        align="center"
+        gap="3"
+        py="8"
+        className={styles.empty}
+      >
+        <Text size="2" color="gray">
+          {empty}
+        </Text>
+        {action}
+      </Flex>
+    );
+  } else {
+    body = (
+      <Table.Root size="1" variant="surface" className={styles.table}>
+        <Table.Header>
+          <Table.Row>
+            {columns.map((column) => (
+              <Table.ColumnHeaderCell key={column.id} width={column.width}>
+                {column.header}
+              </Table.ColumnHeaderCell>
+            ))}
+            <Table.ColumnHeaderCell width="1%">
+              <VisuallyHidden>Actions</VisuallyHidden>
+            </Table.ColumnHeaderCell>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body ref={tableRef}>
+          {rows.map((row) => {
+            const id = getRowId(row);
+            const label = getRowLabel(row);
+            const editorPath = getEditorPath(row);
+            return (
+              <Table.Row
+                key={id}
+                data-row-id={id}
+                tabIndex={0}
+                align="center"
+                className={styles.row}
+                aria-label={label}
+                onClick={(event) => handleClick(event, row)}
+                onKeyDown={(event) => handleKeyDown(event, row)}
+              >
+                {columns.map((column) => (
+                  <Table.Cell key={column.id}>{column.cell(row)}</Table.Cell>
+                ))}
+                <Table.Cell>
+                  <Flex align="center" justify="end" gap="2">
+                    {editorPath && (
+                      <Button
+                        size="1"
+                        className={styles.rowEdit}
+                        onClick={() => open(row, true)}
+                        aria-label={`Edit ${label}`}
+                      >
+                        <Pencil1Icon />
+                        Edit
+                      </Button>
+                    )}
+                    {rowMenu && (
+                      <DropdownMenu.Root>
+                        <DropdownMenu.Trigger>
+                          <IconButton
+                            size="1"
+                            variant="ghost"
+                            color="gray"
+                            aria-label={`More for ${label}`}
+                          >
+                            <DotsHorizontalIcon />
+                          </IconButton>
+                        </DropdownMenu.Trigger>
+                        <DropdownMenu.Content size="1" align="end">
+                          {rowMenu(row)}
+                        </DropdownMenu.Content>
+                      </DropdownMenu.Root>
+                    )}
+                  </Flex>
+                </Table.Cell>
+              </Table.Row>
+            );
+          })}
+          {rows.length === 0 && (
+            <Table.Row>
+              <Table.Cell colSpan={columns.length + 1}>
+                <Text size="2" color="gray">
+                  Nothing matches.
+                </Text>
+              </Table.Cell>
+            </Table.Row>
+          )}
+          {footer && (
+            <Table.Row className={styles.footerRow}>
+              <Table.Cell colSpan={columns.length + 1}>{footer}</Table.Cell>
+            </Table.Row>
+          )}
+        </Table.Body>
+      </Table.Root>
+    );
+  }
+
+  return (
+    <Box
+      ref={scrollRef}
+      className={styles.page}
+      data-testid={`canvas-build-section-${section}`}
+    >
+      <Box className={styles.content}>
+        <BuildSectionHeader
+          section={section}
+          description={description}
+          action={total > 0 ? action : undefined}
+        />
+        {total > 0 && (
+          <Flex align="center" gap="2" wrap="wrap" mb="3">
+            <TextField.Root
+              size="2"
+              placeholder={`${searchLabel}…`}
+              aria-label={searchLabel}
+              value={query}
+              onChange={(event) => setParam('q', event.target.value)}
+              className={styles.search}
+            >
+              <TextField.Slot>
+                <MagnifyingGlassIcon />
+              </TextField.Slot>
+            </TextField.Root>
+            {filters}
+            <Text size="2" color="gray" className={styles.shown}>
+              {rows.length} of {total} shown
+            </Text>
+          </Flex>
+        )}
+        {body}
+      </Box>
+    </Box>
+  );
+};
+
+/**
+ * A row's name: the item's name, with its machine name in gray monospace.
+ */
+export const RowName = ({
+  icon,
+  name,
+  machineName,
+}: {
+  icon?: ReactNode;
+  name: string;
+  machineName?: string;
+}) => (
+  <Flex align="center" gap="2" className={styles.rowName}>
+    {icon && <span className={styles.rowIcon}>{icon}</span>}
+    <Flex direction="column" minWidth="0">
+      <Text size="2" weight="medium" truncate>
+        {name}
+      </Text>
+      {machineName && (
+        <Text size="1" color="gray" className={clsx(styles.mono)} truncate>
+          {machineName}
+        </Text>
+      )}
+    </Flex>
+  </Flex>
+);
+
+/**
+ * Returns the unpublished changes to items of an entity type, by item id.
+ *
+ * From the list the top bar's review button polls.
+ */
+export const usePendingChanges = (
+  entityType: string,
+): Record<string, PendingChange> => {
+  const { data: changes } = useGetAllPendingChangesQuery();
+  return useMemo(
+    () =>
+      Object.fromEntries(
+        Object.values(changes ?? {})
+          .filter((change) => change.entity_type === entityType)
+          .map((change) => [String(change.entity_id), change]),
+      ),
+    [changes, entityType],
+  );
+};
+
+/**
+ * Describes who changed an item and when, e.g. "You · 4m ago".
+ */
+export const describeChange = (change: PendingChange): string => {
+  const isOwn = String(change.owner.id) === String(getCurrentUserId());
+  return `${isOwn ? 'You' : change.owner.name} · ${getTimeAgo(change.updated)}`;
+};
+
+/**
+ * The state of an item's changes: "Draft · You · 4m ago", or "Published".
+ */
+export const ChangeCell = ({ change }: { change?: PendingChange | null }) =>
+  change ? (
+    <Flex align="center" gap="2">
+      <Badge color="amber" size="1">
+        Draft
+      </Badge>
+      <Text size="2" color="gray" truncate>
+        {describeChange(change)}
+      </Text>
+    </Flex>
+  ) : (
+    <Text size="2" color="gray">
+      Published
+    </Text>
+  );
+
+export default BuildSectionPage;

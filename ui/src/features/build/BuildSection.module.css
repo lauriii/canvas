@@ -1,0 +1,240 @@
+/* Build's section lists and item pages. */
+
+.page {
+  overflow-y: auto;
+  height: 100%;
+}
+
+.content {
+  max-width: 1120px;
+  padding: var(--space-5) var(--space-5) var(--space-8);
+}
+
+.search {
+  width: 220px;
+}
+
+.shown {
+  margin-left: auto;
+}
+
+.empty {
+  border: 1px dashed var(--gray-6);
+  border-radius: var(--radius-3);
+  background: var(--color-background);
+}
+
+.table {
+  background: var(--color-background);
+}
+
+.row {
+  cursor: pointer;
+}
+
+.row:hover,
+.row:focus-visible {
+  background: var(--gray-2);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: -2px;
+}
+
+/* "Edit" shows on the row the pointer or focus is on. Doubled to win over
+   Radix's button reset. */
+.rowEdit.rowEdit {
+  visibility: hidden;
+}
+
+.row:hover .rowEdit.rowEdit,
+.row:focus-within .rowEdit.rowEdit {
+  visibility: visible;
+}
+
+.footerRow {
+  background: var(--gray-2);
+}
+
+.rowName {
+  min-width: 0;
+}
+
+.rowIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--accent-9);
+}
+
+.mono {
+  font-family: var(--code-font-family);
+}
+
+.provenance {
+  margin-left: var(--space-1);
+  color: var(--gray-10);
+}
+
+.linkButton.linkButton {
+  height: auto;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: none;
+  color: var(--accent-11);
+  border: 0;
+  background: none;
+  font: inherit;
+}
+
+.linkButton:hover {
+  text-decoration: underline;
+}
+
+/* Item page */
+
+.itemHeader {
+  margin-bottom: var(--space-5);
+}
+
+.itemIcon {
+  display: inline-flex;
+  color: var(--accent-9);
+}
+
+.itemIcon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.itemName {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.itemColumns {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+
+.itemMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--space-4);
+}
+
+.itemFacts {
+  flex-shrink: 0;
+  width: 320px;
+}
+
+@media (max-width: 900px) {
+  .itemColumns {
+    flex-direction: column;
+  }
+
+  .itemFacts {
+    width: 100%;
+  }
+}
+
+.card {
+  overflow: hidden;
+  border: 1px solid var(--gray-5);
+  border-radius: var(--radius-3);
+  background: var(--color-background);
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--gray-5);
+  gap: var(--space-3);
+}
+
+.cardHeader:last-child {
+  border-bottom: 0;
+}
+
+.cardBody {
+  padding: var(--space-3) var(--space-4);
+}
+
+.cardTable {
+  border-radius: 0;
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  gap: var(--space-3);
+}
+
+.facts dt {
+  margin-bottom: var(--space-1);
+  color: var(--gray-11);
+  font-size: var(--font-size-1);
+}
+
+.facts dd {
+  margin: 0;
+  font-size: var(--font-size-2);
+}
+
+/* Where it's used */
+
+.usageGroupLabel {
+  padding-top: var(--space-2);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gray-10);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.usageRow {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  gap: var(--space-2);
+}
+
+.usageRow svg {
+  flex-shrink: 0;
+  color: var(--gray-10);
+}
+
+.usageGo {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  white-space: nowrap;
+  text-decoration: none;
+  color: var(--accent-11);
+  font-size: var(--font-size-1);
+  gap: 2px;
+}
+
+.usageGo:hover {
+  text-decoration: underline;
+}
+
+/* A sheet: a dialog that slides in from the right. */
+.sheet.sheet {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  overflow-y: auto;
+  width: min(440px, 100vw);
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+}
