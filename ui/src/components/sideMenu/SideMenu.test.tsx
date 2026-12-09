@@ -180,6 +180,7 @@ describe('SideMenu', () => {
     }
   });
 
+  // @todo Remove in phase 6 of the Build workspace: WorkspaceShell redirects ?task=brand-kit before this renders.
   it('keeps the Edit items while the brand kit is open over a page', () => {
     renderSideMenu({ location: '/editor/canvas_page/1?task=brand-kit' });
 

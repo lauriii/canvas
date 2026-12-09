@@ -210,6 +210,7 @@ describe('ModeSwitch', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/editor$/);
   });
 
+  // @todo Remove in phase 6 of the Build workspace: WorkspaceShell redirects ?task=brand-kit before this renders.
   it('closes the brand kit when switching to Edit over a page', () => {
     renderSwitch('/editor/canvas_page/7?task=brand-kit', {
       path: '/editor/canvas_page/7',
@@ -237,6 +238,7 @@ describe('ModeSwitch', () => {
       ).not.toBeInTheDocument();
     });
 
+    // @todo Remove in phase 6 of the Build workspace: WorkspaceShell redirects ?task=brand-kit before this renders.
     it('is not offered with the brand kit open over an Edit page', () => {
       renderSwitch('/editor/canvas_page/1?task=brand-kit');
       expect(screen.getByRole('radio', { name: 'Build' })).toBeChecked();
@@ -277,6 +279,7 @@ describe('ModeSwitch', () => {
       ).toHaveFocus();
     });
 
+    // @todo Remove in phase 6 of the Build workspace: WorkspaceShell redirects ?task=brand-kit before this renders.
     it('keeps the switch with the brand kit open while the preview is on', () => {
       const { store } = renderSwitch('/editor/canvas_page/1?task=brand-kit');
       store.dispatch(setPreviewAsEditor(true));

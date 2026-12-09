@@ -129,6 +129,7 @@ const renderHome = (returnTo: ReturnTo | null = null) => {
 const click = (name: string) =>
   act(() => screen.getByRole('button', { name }).click());
 
+// @todo Remove with BuildHome in phase 6 of the Build workspace: /build no longer renders it.
 describe('BuildHome', () => {
   beforeEach(() => {
     mocks.permissions = [

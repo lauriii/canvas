@@ -37,12 +37,20 @@ import type { Extension } from '@/types/Extensions';
 export type WorkspaceMode = 'edit' | 'build';
 
 /**
- * The search parameter that opens a task over the current route.
+ * The search parameter of a task opened over the current route.
+ *
+ * The only task, the brand kit, is now a Build section: links that still
+ * carry it are redirected there.
+ *
+ * @see brandKitTaskLocation()
  */
 export const TASK_PARAM = 'task';
 
 /**
- * The task that opens the brand kit over the current page.
+ * The task that opened the brand kit over the current page.
+ *
+ * Links with it go to the brand kit's Build section. The brand kit's page
+ * preview still carries it, to keep that page read-only.
  */
 export const BRAND_KIT_TASK = 'brand-kit';
 
@@ -65,7 +73,9 @@ export const BRAND_KIT_TASK = 'brand-kit';
 export const TASK_FROM_PARAM = 'from';
 
 /**
- * The Build home.
+ * The Build route, which goes to a Build section.
+ *
+ * @see BuildIndexRedirect
  */
 export const BUILD_HOME_PATH = '/build';
 
@@ -76,7 +86,7 @@ export const BUILD_HOME_PATH = '/build';
  * or headless frontends.
  *
  * The "patterns" permission is not included: users who may only edit patterns
- * get the Build bar on a pattern, but not the Edit/Build switch. Nor is
+ * open Build on a pattern, but get no Edit/Build switch. Nor is
  * "components" ("administer components"), which opens nothing: users who have
  * it but can't build choose what editors can add in Edit's Library.
  *
@@ -274,11 +284,12 @@ export const isEditEntityPath = (pathname: string): boolean =>
  * Derives the workspace mode from a location.
  *
  * Build:
- * - /build, /template, /code-editor, /headless, /pattern and page templates
- *   (/editor/page_variant/*);
+ * - /build, /template, /code-editor, /pattern and page templates
+ *   (/editor/page_variant/*), and /headless, which redirects to Build;
  * - pages of extensions that appear in Build only (/app/:extensionId), and of
  *   extensions in both modes when opened from Build (?from=<Build route>);
- * - any route with ?task=brand-kit, which opens the brand kit over it.
+ * - any route with ?task=brand-kit, which redirects to the brand kit's
+ *   section.
  *
  * Everything else is Edit, including /review, /conflict, /preview,
  * /version-preview and the pages of other extensions. /segments sits outside
@@ -345,8 +356,8 @@ export const useHasModeExtensions = (
 /**
  * Returns where the current user starts.
  *
- * Builders who cannot create content start at the Build home. Everyone else
- * starts at the Edit home.
+ * Builders who cannot create content start in Build. Everyone else starts at
+ * the Edit home.
  */
 export const useHomePath = (): string =>
   canBuild() && !canCreateContent() ? BUILD_HOME_PATH : EDIT_HOME_PATH;
@@ -378,8 +389,7 @@ const useWorkspaceMode = () => {
   // a page does not swap their tools.
   const routeMode = getRouteMode(pathname, search);
   const canSwitch = canBuild() && !pathname.startsWith('/segments');
-  // Build screens show the Build bar. Users who may not build only get the
-  // Build home's fallback card there, without the bar.
+  // @todo Remove with the Build bar in phase 6 of the Build workspace: Build's shell has its own top bar.
   const hasBuildBar =
     mode === 'build' && (pathname !== BUILD_HOME_PATH || canBuild());
 
