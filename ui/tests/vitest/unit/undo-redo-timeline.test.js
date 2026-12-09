@@ -5,6 +5,11 @@ import { act, renderHook } from '@testing-library/react';
 
 import { makeStore } from '@/app/store';
 import { DEBOUNCE_TIMEOUT } from '@/components/form/react-hook-form/fields/componentFormData';
+import {
+  createComponentFormStateHandler,
+  POLLED_BACKGROUND_TIMEOUT,
+} from '@/components/form/react-hook-form/fields/componentFormHandlers';
+import { COMPONENT_PREVIEW_UPDATE_EVENT } from '@/components/form/react-hook-form/fields/componentPreviewEvents';
 import { createPageDataFormStateHandler } from '@/components/form/react-hook-form/fields/pageDataFormHandlers';
 import { useDebouncedFormState } from '@/components/form/react-hook-form/hooks/useDebouncedFormState';
 import {
@@ -785,11 +790,9 @@ describe('Undo/redo with a pending edit', () => {
       () => ({
         writePageData: useDebouncedFormState(
           createPageDataFormStateHandler(store.dispatch),
-          { flushBeforeUndoRedo: true },
         ),
         writeOtherPageData: useDebouncedFormState(
           createPageDataFormStateHandler(store.dispatch),
-          { flushBeforeUndoRedo: true },
         ),
         undoRedo: useUndoRedo(),
       }),
@@ -923,5 +926,62 @@ describe('Undo/redo with a pending edit', () => {
     expect(layoutState.future[0].model).to.deep.equal(typedLayout.model);
     expect(store.getState().ui.undoStack).to.have.lengthOf(1);
     expect(store.getState().ui.redoStack).to.have.lengthOf(1);
+  });
+
+  it('sends a pending background preview update before it undoes', async () => {
+    const uuid = 'static-static-card1ab';
+    // A listener updates the preview in real time, so the PATCH waits for
+    // POLLED_BACKGROUND_TIMEOUT.
+    const realTimePreview = (event) => event.setPreviewBackgroundUpdate(true);
+    document.addEventListener(COMPONENT_PREVIEW_UPDATE_EVENT, realTimePreview);
+    // The PATCH starts a layout request, as in updateComponent's
+    // onQueryStarted().
+    const patchComponent = vi.fn(() => pushCanvasLayoutRequest());
+    const writeProp = createComponentFormStateHandler({
+      dispatch: store.dispatch,
+      transforms: { href: {} },
+      selectedComponentType: 'sdc_test:my-cta',
+      selectedComponent: uuid,
+      propName: 'text',
+      isScalarProp: true,
+      polledBackgroundUpdate: { current: null },
+      component: {},
+      patchComponent,
+      editorFrameContext: 'entity',
+      version: '1',
+    });
+    writeProp(
+      {},
+      {
+        selectedComponent: uuid,
+        selectedComponentType: 'sdc_test:my-cta',
+        model: {
+          [uuid]: { source: {}, resolved: typedLayout.model[uuid] },
+        },
+      },
+      {},
+    );
+    document.removeEventListener(
+      COMPONENT_PREVIEW_UPDATE_EVENT,
+      realTimePreview,
+    );
+    expect(patchComponent).not.toHaveBeenCalled();
+
+    // Undo sends the PATCH at once and waits for its response.
+    act(() => result.current.undoRedo.dispatchUndo());
+    expect(patchComponent).toHaveBeenCalledTimes(1);
+    expect(selectLayoutHistory(store.getState()).past).to.have.lengthOf(0);
+    act(() => {
+      popCanvasLayoutRequest();
+      store.dispatch(setLayoutModel(typedLayout));
+    });
+    await act(async () => {});
+
+    const layoutState = selectLayoutHistory(store.getState());
+    expect(layoutState.present.model).to.deep.equal(layout.model);
+    expect(layoutState.future[0].model).to.deep.equal(typedLayout.model);
+    // The timer does not send the PATCH again.
+    act(() => vi.advanceTimersByTime(POLLED_BACKGROUND_TIMEOUT * 2));
+    expect(patchComponent).toHaveBeenCalledTimes(1);
   });
 });

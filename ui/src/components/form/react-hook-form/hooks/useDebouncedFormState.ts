@@ -3,46 +3,67 @@ import { debounce } from 'lodash';
 
 import { DEBOUNCE_TIMEOUT } from '@/components/form/react-hook-form/fields/componentFormData';
 
-import type { DebouncedFunc } from 'lodash';
-
 /**
- * The debounced form state functions that undo and redo flush, in the order
- * they were last called.
+ * A form edit that is waiting to be written, such as a debounced store write.
  */
-const activeDebouncedFormStates = new Set<
-  DebouncedFunc<(...args: any[]) => any>
->();
+export interface PendingFormEdit {
+  // Writes the edit at once. It does nothing if nothing is pending.
+  flush: () => void;
+}
 
 /**
- * Writes form edits that are still waiting for their debounce timeout.
+ * The pending form edits that undo and redo flush, in the order they were
+ * last tracked.
+ */
+const pendingFormEdits = new Set<PendingFormEdit>();
+
+/**
+ * Adds a form edit for flushPendingFormEdits() to write.
+ *
+ * Call this each time the edit changes. It moves the edit to the end of the
+ * flush order, which keeps the order in which edits were made.
+ */
+export const trackPendingFormEdit = (edit: PendingFormEdit): void => {
+  pendingFormEdits.delete(edit);
+  pendingFormEdits.add(edit);
+};
+
+/**
+ * Removes a form edit that was written or cancelled.
+ */
+export const forgetPendingFormEdit = (edit: PendingFormEdit): void => {
+  pendingFormEdits.delete(edit);
+};
+
+/**
+ * Writes form edits that are still waiting, such as for a debounce timeout.
  *
  * Call this before reading state that the edits change, such as the undo and
  * redo stacks. Otherwise undo pressed right after typing reverts an earlier
- * step, and the late write then lands after the undo.
+ * step, and the late write then lands after the undo. A component prop write
+ * sends a PATCH, so undo and redo also wait for its response.
+ *
+ * @see useUndoRedo
  */
 export const flushPendingFormEdits = (): void => {
-  // Each pending write holds a snapshot of the whole form, so the most recent
-  // call must be written last.
-  activeDebouncedFormStates.forEach((debouncedFn) => debouncedFn.flush());
+  // Each pending page data write holds a snapshot of the whole form, so the
+  // most recent call must be written last. An edit tracked while flushing,
+  // such as a component's background preview update, is flushed too.
+  pendingFormEdits.forEach((edit) => edit.flush());
 };
 
 /**
  * Returns a stable debounced version of formStateToStore and cancels any
  * pending call on unmount.
  *
- * With flushBeforeUndoRedo, flushPendingFormEdits() writes a pending call at
- * once while the field is mounted. Only use it when the store write is
- * synchronous, such as for page data. Component prop writes send a PATCH, and
- * flushing one before undo would make its response land after the undo.
+ * flushPendingFormEdits() writes a pending call at once while the field is
+ * mounted.
  *
  * @param formStateToStore - The function to debounce for form state updates
- * @param options - Options for the debounced function.
- * @param options.flushBeforeUndoRedo - Whether undo and redo write a pending call first.
  * @returns The debounced version of the formStateToStore function
  */
 export const useDebouncedFormState = (
   formStateToStore: (...args: any[]) => any,
-  { flushBeforeUndoRedo = false }: { flushBeforeUndoRedo?: boolean } = {},
 ) => {
   // Always call the latest version of the callback.
   const callbackRef = useRef(formStateToStore);
@@ -58,18 +79,13 @@ export const useDebouncedFormState = (
   ).current;
 
   const trackedFn = useRef((...args: any[]) => {
-    if (flushBeforeUndoRedo) {
-      // Move this function to the end of the set, which keeps the set in call
-      // order for flushPendingFormEdits().
-      activeDebouncedFormStates.delete(debouncedFn);
-      activeDebouncedFormStates.add(debouncedFn);
-    }
+    trackPendingFormEdit(debouncedFn);
     debouncedFn(...args);
   }).current;
 
   useEffect(() => {
     return () => {
-      activeDebouncedFormStates.delete(debouncedFn);
+      forgetPendingFormEdit(debouncedFn);
       // Cancel any pending debounced calls on unmount.
       debouncedFn.cancel();
     };

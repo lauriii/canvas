@@ -8,6 +8,7 @@ import useInputUIData from '@/hooks/useInputUIData';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import { usePatchComponent } from '@/services/preview';
 
+import type { PolledBackgroundUpdate } from '@/components/form/react-hook-form/fields/componentFormHandlers';
 import type { PropSourceComponent } from '@/types/Component';
 
 /**
@@ -20,7 +21,7 @@ import type { PropSourceComponent } from '@/types/Component';
 export const useComponentFormInputInfo = (fieldName: string) => {
   const editorFrameContext = useAppSelector(selectEditorFrameContext);
   const dispatch = useAppDispatch();
-  const polledBackgroundUpdate = useRef<number | null>(null);
+  const polledBackgroundUpdate = useRef<PolledBackgroundUpdate | null>(null);
   const { data: components } = useGetComponentsQuery();
   const transforms = useComponentTransforms();
   const inputAndUiData = useInputUIData();

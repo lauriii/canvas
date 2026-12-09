@@ -1,4 +1,8 @@
 import {
+  forgetPendingFormEdit,
+  trackPendingFormEdit,
+} from '@/components/form/react-hook-form/hooks/useDebouncedFormState';
+import {
   isEvaluatedComponentModel,
   syncPropSourcesToResolvedValues,
 } from '@/features/layout/layoutModelSlice';
@@ -10,9 +14,18 @@ import { ComponentPreviewUpdateEvent } from './componentPreviewEvents';
 
 import type { PropsValues } from '@drupal-canvas/types';
 import type { Dispatch } from '@reduxjs/toolkit';
+import type { PendingFormEdit } from '@/components/form/react-hook-form/hooks/useDebouncedFormState';
 import type { InputUIData } from '@/types/Form';
 
 export const POLLED_BACKGROUND_TIMEOUT = 1000;
+
+/**
+ * A backend update that waits for POLLED_BACKGROUND_TIMEOUT after a real-time
+ * preview update. Undo and redo flush it with flushPendingFormEdits().
+ */
+export interface PolledBackgroundUpdate extends PendingFormEdit {
+  timer: number;
+}
 
 /**
  * Dependencies needed for component form state handling.
@@ -25,7 +38,7 @@ interface ComponentFormHandlerDependencies {
   selectedComponent: string;
   propName: string;
   isScalarProp: boolean;
-  polledBackgroundUpdate: React.MutableRefObject<number | null>;
+  polledBackgroundUpdate: React.MutableRefObject<PolledBackgroundUpdate | null>;
   component: any;
   patchComponent: (inputUiData: InputUIData, params: any) => void;
   editorFrameContext: string;
@@ -101,18 +114,29 @@ export const createComponentFormStateHandler = (
         });
       };
       if (backgroundPreviewUpdate) {
-        if (deps.polledBackgroundUpdate.current !== null) {
-          clearTimeout(deps.polledBackgroundUpdate.current);
+        const previousUpdate = deps.polledBackgroundUpdate.current;
+        if (previousUpdate) {
+          clearTimeout(previousUpdate.timer);
+          forgetPendingFormEdit(previousUpdate);
         }
         // If we're doing a background update, debounce that so we don't make
         // multiple requests for a single update. If we're not doing a
         // background preview update, we should schedule this immediately -
         // debouncing in withRHF will handle preventing this firing too
         // many times in succession.
-        deps.polledBackgroundUpdate.current = setTimeout(
-          updateBackend,
-          POLLED_BACKGROUND_TIMEOUT,
-        ) as any as number;
+        const polledUpdate: PolledBackgroundUpdate = {
+          timer: setTimeout(
+            () => polledUpdate.flush(),
+            POLLED_BACKGROUND_TIMEOUT,
+          ) as any as number,
+          flush: () => {
+            clearTimeout(polledUpdate.timer);
+            forgetPendingFormEdit(polledUpdate);
+            updateBackend();
+          },
+        };
+        deps.polledBackgroundUpdate.current = polledUpdate;
+        trackPendingFormEdit(polledUpdate);
         return;
       }
       updateBackend();
