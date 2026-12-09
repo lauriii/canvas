@@ -1,9 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import parse from 'html-react-parser';
+import { useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import { PlusIcon } from '@radix-ui/react-icons';
 import {
-  AlertDialog,
   Badge,
   Box,
   Button,
@@ -12,31 +10,17 @@ import {
   HoverCard,
   Skeleton,
   Text,
-  TextArea,
-  TextField,
 } from '@radix-ui/themes';
 
-import Dialog, { DialogFieldLabel } from '@/components/Dialog';
 import EmptyStateCallout from '@/components/EmptyStateCallout';
 import ErrorCard from '@/components/error/ErrorCard';
 import SidebarNode from '@/components/sidePanel/SidebarNode';
 import UnifiedMenu from '@/components/UnifiedMenu';
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
+import usePageTemplateActions from '@/hooks/usePageTemplateActions';
 import { useSmartRedirect } from '@/hooks/useSmartRedirect';
-import { useGetComponentsQuery } from '@/services/componentAndLayout';
-import {
-  buildCreateVariantPayload,
-  buildDuplicateVariantPayload,
-  getPageContentMarkerVersion,
-  PAGE_VARIANT_ENTITY_TYPE,
-  useCreatePageVariantMutation,
-  useDeletePageVariantMutation,
-  useGetDefaultPageVariantQuery,
-  useGetPageVariantsQuery,
-  useSetDefaultPageVariantMutation,
-  useUpdatePageVariantMutation,
-} from '@/services/pageVariants';
+import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 
 import type { PageVariant } from '@/types/PageVariant';
 
@@ -139,42 +123,13 @@ const VariantMenuContent = ({
         </HoverCard.Root>
       </UnifiedMenu.Item>
     ) : (
-      <AlertDialog.Root>
-        <AlertDialog.Trigger>
-          <UnifiedMenu.Item
-            color="red"
-            onClick={(event) => event.stopPropagation()}
-            onSelect={(event) => event.preventDefault()}
-          >
-            Delete
-          </UnifiedMenu.Item>
-        </AlertDialog.Trigger>
-        <AlertDialog.Content>
-          <AlertDialog.Title>
-            Delete {variant.label || variant.id}
-          </AlertDialog.Title>
-          <AlertDialog.Description size="2">
-            This action will permanently delete the page template. This action
-            cannot be undone.
-          </AlertDialog.Description>
-          <Flex gap="3" mt="4" justify="end">
-            <AlertDialog.Cancel>
-              <Button variant="soft" color="gray">
-                Cancel
-              </Button>
-            </AlertDialog.Cancel>
-            <AlertDialog.Action>
-              <Button
-                variant="solid"
-                color="red"
-                onClick={() => onDelete(variant)}
-              >
-                Delete template
-              </Button>
-            </AlertDialog.Action>
-          </Flex>
-        </AlertDialog.Content>
-      </AlertDialog.Root>
+      <UnifiedMenu.Item
+        color="red"
+        onClick={(event) => event.stopPropagation()}
+        onSelect={() => onDelete(variant)}
+      >
+        Delete
+      </UnifiedMenu.Item>
     )}
   </>
 );
@@ -259,191 +214,42 @@ const VariantListItem = ({
   );
 };
 
-interface VariantFormValues {
-  label: string;
-  description: string;
-}
-
-// Shared create / rename dialog. `onSubmit` receives the trimmed field values.
-const VariantFormDialog = ({
-  open,
-  title,
-  confirmText,
-  initialValues,
-  isSubmitting,
-  isConfirmDisabled = false,
-  error,
-  onSubmit,
-  onOpenChange,
-}: {
-  open: boolean;
-  title: string;
-  confirmText: string;
-  initialValues: VariantFormValues;
-  isSubmitting: boolean;
-  isConfirmDisabled?: boolean;
-  error?: string;
-  onSubmit: (values: VariantFormValues) => void;
-  onOpenChange: (open: boolean) => void;
-}) => {
-  const [label, setLabel] = useState(initialValues.label);
-  const [description, setDescription] = useState(initialValues.description);
-
-  // Reset the fields whenever the dialog is (re)opened for a new target.
-  useEffect(() => {
-    if (open) {
-      setLabel(initialValues.label);
-      setDescription(initialValues.description);
-    }
-  }, [open, initialValues.label, initialValues.description]);
-
-  return (
-    <Dialog
-      open={open}
-      title={title}
-      onOpenChange={onOpenChange}
-      error={
-        error
-          ? {
-              title: 'Something went wrong',
-              message: parse(error),
-            }
-          : undefined
-      }
-      footer={{
-        cancelText: 'Cancel',
-        confirmText,
-        isConfirmDisabled: isConfirmDisabled || !label.trim(),
-        isConfirmLoading: isSubmitting,
-        onConfirm: () =>
-          onSubmit({ label: label.trim(), description: description.trim() }),
-      }}
-    >
-      <Flex direction="column" gap="2" mb="2">
-        <Box>
-          <DialogFieldLabel htmlFor="page-variant-label">Name</DialogFieldLabel>
-        </Box>
-        <TextField.Root
-          id="page-variant-label"
-          data-testid="canvas-page-variant-label-input"
-          value={label}
-          placeholder="Template name"
-          size="1"
-          onChange={(event) => setLabel(event.target.value)}
-        />
-        <Box mt="2">
-          <DialogFieldLabel htmlFor="page-variant-description">
-            Description
-          </DialogFieldLabel>
-        </Box>
-        <TextArea
-          id="page-variant-description"
-          data-testid="canvas-page-variant-description-input"
-          value={description}
-          placeholder="Optional description"
-          size="1"
-          onChange={(event) => setDescription(event.target.value)}
-        />
-      </Flex>
-    </Dialog>
-  );
-};
-
-const emptyFormValues: VariantFormValues = { label: '', description: '' };
-
 const PageVariants = () => {
   const { navigateToEditor } = useEditorNavigation();
   const { entityType, entityId } = useParams();
   const { redirectToNextBestPage } = useSmartRedirect();
-  const { data: variants, error: variantsError } = useGetPageVariantsQuery();
-  const { data: defaultVariant } = useGetDefaultPageVariantQuery();
-  const { data: components } = useGetComponentsQuery();
-
-  const [
-    createVariant,
-    { isLoading: isCreating, error: createError, reset: resetCreate },
-  ] = useCreatePageVariantMutation();
-  const [
-    updateVariant,
-    { isLoading: isUpdating, error: updateError, reset: resetUpdate },
-  ] = useUpdatePageVariantMutation();
-  const [deleteVariant] = useDeletePageVariantMutation();
-  const [setDefault] = useSetDefaultPageVariantMutation();
-
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [duplicateError, setDuplicateError] = useState<string | null>(null);
-  const [renameTarget, setRenameTarget] = useState<PageVariant | null>(null);
+  const {
+    variants,
+    variantsError,
+    defaultId,
+    canCreate,
+    openCreate,
+    openRename,
+    duplicate,
+    setDefault,
+    setEnabled,
+    confirmDelete,
+    dialogs,
+  } = usePageTemplateActions({
+    // Deleting the variant that is open in the editor leaves the editor on a
+    // dead route; move to the next best page, as template deletion does.
+    onDeleted: (variant) => {
+      if (entityType === PAGE_VARIANT_ENTITY_TYPE && entityId === variant.id) {
+        redirectToNextBestPage();
+      }
+    },
+  });
 
   const variantList = useMemo(
     () => (variants ? Object.values(variants) : []),
     [variants],
   );
-  const existingIds = useMemo(
-    () => (variants ? Object.keys(variants) : []),
-    [variants],
-  );
-  const markerVersion = getPageContentMarkerVersion(components);
-  const defaultId = defaultVariant?.default_page_variant ?? null;
-
-  const handleCreate = async ({ label, description }: VariantFormValues) => {
-    if (!markerVersion) {
-      return;
-    }
-    try {
-      await createVariant(
-        buildCreateVariantPayload({
-          label,
-          description,
-          existingIds,
-          markerVersion,
-        }),
-      ).unwrap();
-      setIsCreateOpen(false);
-    } catch {
-      // The dialog surfaces `createError`; keep it open so the user can retry.
-    }
-  };
 
   const handleDuplicate = async (variant: PageVariant) => {
     setDuplicateError(null);
-    try {
-      await createVariant(
-        buildDuplicateVariantPayload({ source: variant, existingIds }),
-      ).unwrap();
-    } catch (error) {
-      // Duplicate fires from a menu with no dialog, so report in the panel.
-      setDuplicateError(String(extractErrorMessageFromApiResponse(error)));
-    }
-  };
-
-  const handleDelete = async (variant: PageVariant) => {
-    const result = await deleteVariant(variant.id);
-    // Deleting the variant that is open in the editor leaves the editor on a
-    // dead route; move to the next best page, as template deletion does.
-    if (
-      result &&
-      !result.error &&
-      entityType === PAGE_VARIANT_ENTITY_TYPE &&
-      entityId === variant.id
-    ) {
-      redirectToNextBestPage();
-    }
-  };
-
-  const handleRename = async ({ label, description }: VariantFormValues) => {
-    if (!renameTarget) {
-      return;
-    }
-    try {
-      await updateVariant({
-        id: renameTarget.id,
-        label,
-        description,
-      }).unwrap();
-      setRenameTarget(null);
-    } catch {
-      // The dialog surfaces `updateError`; keep it open so the user can retry.
-    }
+    // Duplicate fires from a menu with no dialog, so report in the panel.
+    setDuplicateError(await duplicate(variant));
   };
 
   return (
@@ -453,11 +259,8 @@ const PageVariants = () => {
           data-testid="canvas-page-variant-new-button"
           variant="soft"
           size="1"
-          disabled={!markerVersion}
-          onClick={() => {
-            resetCreate();
-            setIsCreateOpen(true);
-          }}
+          disabled={!canCreate}
+          onClick={openCreate}
         >
           <PlusIcon />
           New page template
@@ -510,13 +313,11 @@ const PageVariants = () => {
                   onEdit={(item) =>
                     navigateToEditor(PAGE_VARIANT_ENTITY_TYPE, item.id)
                   }
-                  onRename={setRenameTarget}
+                  onRename={openRename}
                   onDuplicate={handleDuplicate}
-                  onSetDefault={(item) => setDefault(item.id)}
-                  onToggleStatus={(item) =>
-                    updateVariant({ id: item.id, status: !item.status })
-                  }
-                  onDelete={handleDelete}
+                  onSetDefault={setDefault}
+                  onToggleStatus={(item) => setEnabled(item, !item.status)}
+                  onDelete={confirmDelete}
                 />
               ))}
             </Flex>
@@ -524,47 +325,7 @@ const PageVariants = () => {
         </Box>
       </Skeleton>
 
-      {isCreateOpen && (
-        <VariantFormDialog
-          open={isCreateOpen}
-          title="New page template"
-          confirmText="Create template"
-          initialValues={emptyFormValues}
-          isSubmitting={isCreating}
-          error={
-            createError
-              ? extractErrorMessageFromApiResponse(createError)
-              : undefined
-          }
-          onSubmit={handleCreate}
-          onOpenChange={setIsCreateOpen}
-        />
-      )}
-
-      {renameTarget && (
-        <VariantFormDialog
-          open={!!renameTarget}
-          title="Rename page template"
-          confirmText="Save changes"
-          initialValues={{
-            label: renameTarget.label ?? '',
-            description: renameTarget.description ?? '',
-          }}
-          isSubmitting={isUpdating}
-          error={
-            updateError
-              ? extractErrorMessageFromApiResponse(updateError)
-              : undefined
-          }
-          onSubmit={handleRename}
-          onOpenChange={(open) => {
-            if (!open) {
-              resetUpdate();
-              setRenameTarget(null);
-            }
-          }}
-        />
-      )}
+      {dialogs}
     </div>
   );
 };
