@@ -23,9 +23,13 @@ import type { PageVariantComponentTreeItemResponse } from '@/types/PageVariant';
 
 const mocks = vi.hoisted(() => ({
   update: vi.fn(),
+  updateFails: false,
+  toastError: vi.fn(),
   setDefault: vi.fn(),
   create: vi.fn(),
 }));
+
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }));
 
 vi.mock('@/utils/permissions', () => ({
   hasPermission: () => true,
@@ -103,7 +107,10 @@ vi.mock('@/services/pageVariants', async (importOriginal) => ({
   useUpdatePageVariantMutation: () => [
     (args: unknown) => {
       mocks.update(args);
-      return { unwrap: () => Promise.resolve() };
+      return {
+        unwrap: () =>
+          mocks.updateFails ? Promise.reject(new Error()) : Promise.resolve(),
+      };
     },
     { isLoading: false, reset: () => {} },
   ],
@@ -111,7 +118,7 @@ vi.mock('@/services/pageVariants', async (importOriginal) => ({
   useSetDefaultPageVariantMutation: () => [
     (id: string) => {
       mocks.setDefault(id);
-      return Promise.resolve({});
+      return { unwrap: () => Promise.resolve({}) };
     },
   ],
 }));
@@ -311,6 +318,21 @@ describe('PageTemplatesSection', () => {
     expect(menu.getByText('Enable it first.')).toBeInTheDocument();
     await userEvent.click(menu.getByRole('menuitem', { name: 'Enable' }));
     expect(mocks.update).toHaveBeenCalledWith({ id: 'landing', status: true });
+  });
+
+  it('says so when a page template could not be enabled', async () => {
+    mocks.updateFails = true;
+    renderAt('/build/page-templates');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'More for Landing' }),
+    );
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Enable' }));
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith(
+        'Could not enable the page template. Try again.',
+      ),
+    );
+    mocks.updateFails = false;
   });
 
   it('opens a new page template in its editor', async () => {

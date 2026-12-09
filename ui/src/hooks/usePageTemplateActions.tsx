@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import parse from 'html-react-parser';
+import { toast } from 'sonner';
 import {
   AlertDialog,
   Box,
@@ -309,6 +310,30 @@ const usePageTemplateActions = ({
     </>
   );
 
+  /**
+   * Makes a page template the site default.
+   */
+  const setDefault = async (variant: PageVariant) => {
+    try {
+      await setDefaultVariant(variant.id).unwrap();
+    } catch {
+      toast.error('Could not set the default page template. Try again.');
+    }
+  };
+
+  /**
+   * Enables or disables a page template.
+   */
+  const setEnabled = async (variant: PageVariant, status: boolean) => {
+    try {
+      await updateVariant({ id: variant.id, status }).unwrap();
+    } catch {
+      toast.error(
+        `Could not ${status ? 'enable' : 'disable'} the page template. Try again.`,
+      );
+    }
+  };
+
   return {
     variants,
     variantsError,
@@ -322,9 +347,8 @@ const usePageTemplateActions = ({
     },
     openRename: setRenameTarget,
     duplicate,
-    setDefault: (variant: PageVariant) => setDefaultVariant(variant.id),
-    setEnabled: (variant: PageVariant, status: boolean) =>
-      updateVariant({ id: variant.id, status }),
+    setDefault,
+    setEnabled,
     // Asks to confirm, then deletes.
     confirmDelete: setDeleteTarget,
     dialogs,
