@@ -119,6 +119,20 @@ class AiResponseValidator {
         $componentPath = \sprintf('%s.%d.[%s]', $pathPrefix, $groupIndex, $componentId);
         $pathMapping[$componentUuid] = $componentPath;
 
+        // The printed layout shows each component's UUID, so a copied subtree
+        // may carry one. Placement would keep it and duplicate a component
+        // already on the page.
+        // @see \Drupal\canvas_ai\CanvasAiPageBuilderHelper::printLayoutForAgent()
+        // @see \Drupal\canvas_ai\CanvasAiPageBuilderHelper::addUuidToAllComponents()
+        if (\is_array($componentData) && \array_key_exists('uuid', $componentData)) {
+          $this->addGarbageInputViolation(
+            $outOfBandViolations,
+            \sprintf('Component `%s`: `uuid` is read-only in the layout; omit it — placed components get new UUIDs.', $componentId),
+            \sprintf('%s.uuid', $componentPath),
+            $componentData['uuid'],
+          );
+        }
+
         // Create a temp version if the component does not exist to allow
         // validation to proceed. The constraints will flag invalid components
         // later.

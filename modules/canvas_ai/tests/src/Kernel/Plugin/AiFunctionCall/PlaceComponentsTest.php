@@ -408,6 +408,79 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
   }
 
   /**
+   * Tests that a subtree of the printed layout places once its UUIDs are gone.
+   *
+   * The printed layout has the shape place_components accepts, so string,
+   * enum, link and media image props and an empty slot place as printed.
+   *
+   * @see \Drupal\canvas_ai\CanvasAiPageBuilderHelper::printLayoutForAgent()
+   */
+  public function testPrintedLayoutSubtreeRoundTrip(): void {
+    $media = $this->createImageMedia();
+    $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
+    $this->container->get(CanvasAiTempStore::class)->setCurrentLayout($this->getCurrentLayout('multi_region_empty'));
+
+    $printed = $this->container->get('canvas_ai.page_builder_helper')->printLayoutForAgent([
+      'regions' => [
+        'content' => [
+          'nodePathPrefix' => [0],
+          'components' => [
+            [
+              'name' => 'sdc.canvas_test_sdc.two_column',
+              'uuid' => '2f957795-e30a-46a0-acfe-868adc0685bf',
+              'props' => ['width' => 50],
+              'slots' => [
+                '2f957795-e30a-46a0-acfe-868adc0685bf/column_one' => ['components' => []],
+                '2f957795-e30a-46a0-acfe-868adc0685bf/column_two' => [
+                  'components' => [
+                    [
+                      'name' => 'sdc.canvas_test_sdc.heading',
+                      'uuid' => '3b709ed2-99d3-4db2-869d-ca426f69fbb9',
+                      'props' => ['text' => 'Hello: 2233-03-03', 'element' => 'h1'],
+                    ],
+                    [
+                      'name' => 'sdc.canvas_test_sdc.my-cta',
+                      'uuid' => 'eaa37ee1-7d50-4041-b04c-c80bdbac3412',
+                      'props' => ['text' => 'Read more', 'href' => 'https://example.com/a?b=c'],
+                    ],
+                    [
+                      'name' => 'sdc.canvas_test_sdc.image',
+                      'uuid' => '6f3224e2-cb61-46e4-a9e4-35b4d18f0a82',
+                      'props' => [
+                        'image' => [
+                          'src' => 'public://image-test.png',
+                          'alt' => 'Resolved, not writable',
+                          'width' => 40,
+                          'height' => 20,
+                        ],
+                      ],
+                      'media_ids' => ['image' => (int) $media->id()],
+                    ],
+                  ],
+                ],
+              ],
+            ],
+          ],
+        ],
+      ],
+    ]);
+    // Copy the content region's list as printed, as the agent would.
+    [, $content] = explode("\ncontent:\n", $printed, 2);
+    $components_yaml = (string) preg_replace('/^  /m', '', $content);
+    $this->assertStringContainsString("image: {$media->id()}\n", $components_yaml);
+    $this->assertStringContainsString("column_one: []\n", $components_yaml);
+
+    // Copied as printed, the UUIDs are refused, at every depth.
+    $this->assertSame('Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.two_column].uuid: Component `sdc.canvas_test_sdc.two_column`: `uuid` is read-only in the layout; omit it — placed components get new UUIDs. (code garbage) components.0.[sdc.canvas_test_sdc.two_column].slots.column_two.0.[sdc.canvas_test_sdc.heading].uuid: Component `sdc.canvas_test_sdc.heading`: `uuid` is read-only in the layout; omit it — placed components get new UUIDs. (code garbage) components.0.[sdc.canvas_test_sdc.two_column].slots.column_two.1.[sdc.canvas_test_sdc.my-cta].uuid: Component `sdc.canvas_test_sdc.my-cta`: `uuid` is read-only in the layout; omit it — placed components get new UUIDs. (code garbage) components.0.[sdc.canvas_test_sdc.two_column].slots.column_two.2.[sdc.canvas_test_sdc.image].uuid: Component `sdc.canvas_test_sdc.image`: `uuid` is read-only in the layout; omit it — placed components get new UUIDs. (code garbage)', self::normalizeErrorString($this->getComponentToolOutput([self::buildOperation($components_yaml)])));
+
+    // With the `uuid` lines dropped, the same text places.
+    $components_yaml = (string) preg_replace('/^ *uuid: .*\n/m', '', $components_yaml);
+    $this->assertStringNotContainsString('uuid', $components_yaml);
+    $result = $this->getComponentToolOutput([self::buildOperation($components_yaml)]);
+    $this->assertStringStartsWith('Components placed successfully.', $result);
+  }
+
+  /**
    * Tests placing a media item the current user is not allowed to view.
    *
    * An image prop is populated by a reference to a media item, and Canvas
