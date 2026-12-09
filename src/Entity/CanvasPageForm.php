@@ -138,7 +138,7 @@ final class CanvasPageForm extends ContentEntityForm {
       && PageVariant::load($selected) !== NULL) {
       $form[$group]['edit_template'] = [
         '#type' => 'link',
-        '#title' => $this->t('Edit template'),
+        '#title' => $this->t('Edit page template'),
         // TRICKY: an unrouted base: URI, because /canvas/* is an SPA route
         // that Drupal's router would collapse to /canvas.
         '#url' => Url::fromUri('base:canvas/editor/page_variant/' . $selected),

@@ -60,7 +60,7 @@ const PageDataFormRenderer = () => {
   const formRef = useRef<HTMLDivElement>(null);
   // Opens the page template with this page as the way back.
   const openSharedPart = useOpenSharedPart();
-  // The server adds an "Edit template" shortcut for users who may edit page
+  // The server adds an "Edit page template" shortcut for users who may edit page
   // templates. Previewing Edit as an editor hides it.
   const { isPreviewingAsEditor } = usePreviewAsEditor();
   const { data: defaultVariant } = useGetDefaultPageVariantQuery();

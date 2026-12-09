@@ -785,7 +785,7 @@ test.describe('Page variants', () => {
     await expect(page.getByTestId('canvas-page-template-edit')).toHaveCount(0);
   });
 
-  test('the Edit template link opens the currently selected template', async ({
+  test('the Edit page template link opens the currently selected template', async ({
     page,
     drupal,
     canvas,
@@ -830,8 +830,9 @@ test.describe('Page variants', () => {
     await savedMarketing;
     await canvas.openCanvas(canvasPage);
 
-    // Select "Landing" without saving, then use the Edit template link. It must
-    // open the pending selection (Landing), not the saved one (Marketing).
+    // Select "Landing" without saving, then use the Edit page template link.
+    // It must open the pending selection (Landing), not the saved one
+    // (Marketing).
     await pageDataForm
       .locator('button')
       .filter({ hasText: 'Page template' })
