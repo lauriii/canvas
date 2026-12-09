@@ -3223,6 +3223,7 @@ paths:
                       - entityType
                       - bundle
                       - viewMode
+                      - viewModeLabel
                     properties:
                       entityType:
                         type: string
@@ -3230,6 +3231,21 @@ paths:
                         type: string
                       viewMode:
                         type: string
+                      viewModeLabel:
+                        type: string
+                        description: The view mode's label.
+                      links:
+                        type: object
+                        description: Present only when the current user may edit the content template.
+                        additionalProperties: false
+                        required:
+                          - edit-form
+                        properties:
+                          edit-form:
+                            type: string
+                            description: The template editor URL, previewing this entity.
+                            examples:
+                              - /canvas/template/node/article/full/1
                   editFormUrl:
                     type: [string, "null"]
                     description: Per-content mode only. The URL of the entity's edit form, or null when the entity type has none.

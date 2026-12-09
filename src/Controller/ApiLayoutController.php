@@ -283,7 +283,21 @@ final class ApiLayoutController {
         'entityType' => $per_content_template->getTargetEntityTypeId(),
         'bundle' => $per_content_template->getTargetBundle(),
         'viewMode' => $per_content_template->getMode(),
+        'viewModeLabel' => (string) $per_content_template->getViewMode()->label(),
       ];
+      // The template editor link, previewing this entity, only when the user
+      // may edit the template. The template editor is a client-side route.
+      if ($per_content_template->access('update', $this->currentUser)) {
+        $data['contentTemplate']['links'] = [
+          CanvasUriDefinitions::LINK_REL_EDIT => Url::fromUri(\sprintf(
+            'base:canvas/template/%s/%s/%s/%s',
+            $per_content_template->getTargetEntityTypeId(),
+            $per_content_template->getTargetBundle(),
+            $per_content_template->getMode(),
+            $entity->id(),
+          ))->toString(),
+        ];
+      }
       // Drupal's own edit form for the entity's content fields, linked from the
       // editor's Content tab. Per-content editing access implies update access.
       $data['editFormUrl'] = $entity->hasLinkTemplate('edit-form')

@@ -253,6 +253,15 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     // The entity's own edit form, for the editor's Content tab.
     self::assertSame($node->toUrl('edit-form')->toString(), $json['editFormUrl']);
 
+    // The applicable template's identity. There is no template editor link:
+    // this user may edit the entity, but not its template.
+    self::assertSame([
+      'entityType' => 'node',
+      'bundle' => self::BUNDLE,
+      'viewMode' => 'full',
+      'viewModeLabel' => 'Full content',
+    ], $json['contentTemplate']);
+
     // The layout is one region-like node per exposed slot, keyed by the
     // backing field. Template chrome is not part of the layout at all, and
     // the entity's content sits at the node's root.
@@ -276,6 +285,14 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     self::assertStringNotContainsString('canvas-start-' . self::HOST_UUID, (string) $json['html']);
     self::assertStringContainsString('canvas-slot-start-' . self::HOST_UUID . '/the_body', (string) $json['html']);
     self::assertStringContainsString("canvas-start-$override_uuid", (string) $json['html']);
+
+    // A user who may also edit the template gets the template editor link,
+    // previewing this entity.
+    $this->setUpCurrentUser([], ['edit any ' . self::BUNDLE . ' content', 'access content', ContentTemplate::ADMIN_PERMISSION]);
+    $json = self::decodeResponse($this->request(Request::create($this->getLayoutUrl($node)->toString())));
+    self::assertSame([
+      CanvasUriDefinitions::LINK_REL_EDIT => '/canvas/template/node/' . self::BUNDLE . '/full/' . $node->id(),
+    ], $json['contentTemplate']['links']);
   }
 
   /**

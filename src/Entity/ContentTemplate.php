@@ -291,7 +291,7 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
    * @return \Drupal\Core\Entity\EntityViewModeInterface
    *   The view mode entity.
    */
-  private function getViewMode(): EntityViewModeInterface {
+  public function getViewMode(): EntityViewModeInterface {
     $view_mode = $this->entityTypeManager()
       ->getStorage('entity_view_mode')
       ->load($this->getTargetEntityTypeId() . '.' . $this->getMode());
