@@ -5,8 +5,8 @@ import {
   CodeIcon,
   ComponentInstanceIcon,
   CursorTextIcon,
+  FileTextIcon,
   InfoCircledIcon,
-  Link2Icon,
   MinusCircledIcon,
   PlusCircledIcon,
   TrashIcon,
@@ -49,6 +49,7 @@ import {
   withFrom,
 } from '@/features/build/shell/workspaceReturn';
 import {
+  groupComponentUsage,
   isUsedOnEntity,
   summarizeComponentUsage,
 } from '@/features/build/usage';
@@ -116,6 +117,15 @@ export const getCodeComponentEditorPath = (machineName: string) =>
 
 const DELETE_IN_USE =
   "It's in use. Remove it from those pages and patterns first.";
+
+/**
+ * Says why a code component can't be deleted: where it is used, once that is
+ * known, e.g. "Used on 1 page. Remove it there first."
+ */
+const describeDeleteReason = (usage: ComponentUsageResult | undefined) =>
+  usage?.status === 'done' && groupComponentUsage(usage.usage).length > 0
+    ? `Used on ${summarizeComponentUsage(usage.usage, ' and ')}. Remove it there first.`
+    : DELETE_IN_USE;
 
 export interface CodeComponentRow {
   id: string;
@@ -226,6 +236,8 @@ interface CodeComponentActionOptions {
   // "Where it's used": what it shows on the right, and what it opens. Not on
   // the item page, which shows it.
   whereUsed?: { detail: ReactNode; onSelect: () => void } | null;
+  // Where it is used, once known: says why Delete is unavailable.
+  usage?: ComponentUsageResult;
 }
 
 /**
@@ -272,6 +284,7 @@ const useCodeComponentActions = () => {
         overview = true,
         edit = true,
         whereUsed = null,
+        usage,
       }: CodeComponentActionOptions = {},
     ): BuildItemAction[] => {
       const { component } = row;
@@ -306,7 +319,7 @@ const useCodeComponentActions = () => {
               {
                 id: 'usage',
                 label: "Where it's used",
-                icon: <Link2Icon />,
+                icon: <FileTextIcon />,
                 group: 'go' as const,
                 detail: whereUsed.detail,
                 onSelect: whereUsed.onSelect,
@@ -343,7 +356,7 @@ const useCodeComponentActions = () => {
           icon: <TrashIcon />,
           group: 'danger',
           disabled: !canDelete,
-          reason: canDelete ? undefined : DELETE_IN_USE,
+          reason: canDelete ? undefined : describeDeleteReason(usage),
           onSelect: () => dispatch(openDeleteDialog(component)),
         },
       ];
@@ -594,6 +607,7 @@ export const CodeComponentsSection = () => {
         onRowSeen={markSeen}
         rowActions={(row) =>
           actions(row, {
+            usage: usageOf(row),
             whereUsed: {
               detail: describeUsageDetail(row, usageOf(row)),
               onSelect: () => {
@@ -830,7 +844,11 @@ export const CodeComponentItemPage = () => {
           Edit code
         </Button>
       }
-      actions={actions(row, { overview: false, edit: false })}
+      actions={actions(row, {
+        overview: false,
+        edit: false,
+        usage: usage ? { status: 'done', usage } : undefined,
+      })}
       facts={
         <>
           <StatusFact change={row.change} />
@@ -992,6 +1010,7 @@ export const CodeComponentEditorActions = () => {
           row
             ? actions(row, {
                 edit: false,
+                usage,
                 whereUsed: {
                   detail: describeUsageDetail(row, usage),
                   onSelect: () => setIsSheetOpen(true),

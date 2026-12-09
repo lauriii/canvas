@@ -270,23 +270,26 @@ const usePageTemplateRowActions = (
                 onSelect: () => void actions.setDefault(variant),
               },
             ]),
-        variant.status
-          ? {
-              id: 'status',
-              label: 'Disable',
-              icon: <CircleBackslashIcon />,
-              group: 'manage',
-              disabled: row.isDefault,
-              reason: isDefaultReason,
-              onSelect: () => void actions.setEnabled(variant, false),
-            }
-          : {
-              id: 'status',
-              label: 'Enable',
-              icon: <CheckCircledIcon />,
-              group: 'manage',
-              onSelect: () => void actions.setEnabled(variant, true),
-            },
+        // The default is always enabled: it can't be disabled.
+        ...(row.isDefault
+          ? []
+          : [
+              variant.status
+                ? {
+                    id: 'status',
+                    label: 'Disable',
+                    icon: <CircleBackslashIcon />,
+                    group: 'manage' as const,
+                    onSelect: () => void actions.setEnabled(variant, false),
+                  }
+                : {
+                    id: 'status',
+                    label: 'Enable',
+                    icon: <CheckCircledIcon />,
+                    group: 'manage' as const,
+                    onSelect: () => void actions.setEnabled(variant, true),
+                  },
+            ]),
         {
           id: 'delete',
           label: 'Delete…',

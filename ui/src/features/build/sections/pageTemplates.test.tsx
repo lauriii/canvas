@@ -293,31 +293,23 @@ describe('PageTemplatesSection', () => {
     ).toBeInTheDocument();
   });
 
-  it('keeps the default from being disabled or deleted, and says why', async () => {
+  it('keeps the default from being deleted, says why, and offers no Disable', async () => {
     renderAt('/build/page-templates');
     await userEvent.click(
       screen.getByRole('button', { name: 'More for Stark theme' }),
     );
     const menu = within(screen.getByRole('menu'));
-    // It is already the default: no "Set as default".
+    // It is already the default: no "Set as default", and it can't be
+    // disabled.
     expect(
       menu.getAllByRole('menuitem').map((menuItem) => menuItem.textContent),
-    ).toEqual([
-      'Overview',
-      'Edit layout',
-      'Rename…',
-      'Duplicate',
-      'Disable',
-      'Delete…',
-    ]);
-    for (const name of ['Disable', 'Delete…']) {
-      const item = menu.getByRole('menuitem', { name });
-      expect(item).toHaveAttribute('aria-disabled', 'true');
-      expect(item).toHaveAccessibleDescription(
-        'This is the default. Set another default first.',
-      );
-    }
-    await userEvent.click(menu.getByRole('menuitem', { name: 'Disable' }));
+    ).toEqual(['Overview', 'Edit layout', 'Rename…', 'Duplicate', 'Delete…']);
+    const remove = menu.getByRole('menuitem', { name: 'Delete…' });
+    expect(remove).toHaveAttribute('aria-disabled', 'true');
+    expect(remove).toHaveAccessibleDescription(
+      'This is the default. Set another default first.',
+    );
+    await userEvent.click(remove);
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
@@ -408,7 +400,9 @@ describe('PageTemplateCrumb', () => {
     const menu = within(screen.getByRole('menu'));
     expect(
       menu.getAllByRole('menuitem').map((menuItem) => menuItem.textContent),
-    ).toEqual(['Overview', 'Rename…', 'Duplicate', 'Disable', 'Delete…']);
+    ).toEqual(['Overview', 'Rename…', 'Duplicate', 'Delete…']);
+    // A lone go action joins the others: one separator, before Delete….
+    expect(screen.getAllByRole('separator')).toHaveLength(1);
 
     await userEvent.click(menu.getByRole('menuitem', { name: 'Overview' }));
     expect(location()).toBe(

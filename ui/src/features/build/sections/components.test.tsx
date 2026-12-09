@@ -326,8 +326,9 @@ describe('CodeComponentsSection', () => {
     // Delete stays reachable, to say why it is unavailable.
     const remove = menu.getByRole('menuitem', { name: 'Delete…' });
     expect(remove).toHaveAttribute('aria-disabled', 'true');
+    // Where it is used, once known.
     expect(remove).toHaveAccessibleDescription(
-      "It's in use. Remove it from those pages and patterns first.",
+      'Used on 2 pages and 1 pattern. Remove it there first.',
     );
     // Choosing it does nothing.
     await userEvent.click(remove);
