@@ -24,6 +24,7 @@ use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\ParamConverter\ParamNotConvertedException;
 use Drupal\Core\Routing\RouteBuilderInterface;
 use Drupal\Core\Url;
+use Drupal\file\FileInterface;
 use Drupal\language\ConfigurableLanguageManagerInterface;
 use Drupal\language\Entity\ConfigurableLanguage;
 use Drupal\link\LinkItemInterface;
@@ -825,6 +826,20 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
     // values.
     $json = static::decodeResponse($this->request(Request::create($url)));
     self::assertSame($sample_title, $json['model'][$hero_uuid]['resolved']['heading']);
+
+    // The image field's sample value is a temporary file, which cron deletes.
+    // A sample entity that references a deleted entity is regenerated.
+    $sample_image = $sample->get('field_hero')->entity;
+    self::assertInstanceOf(FileInterface::class, $sample_image);
+    self::assertTrue($sample_image->isTemporary());
+    $sample_image->delete();
+    $regenerated_sample = $this->container->get(SampleEntityGenerator::class)->get('node', 'article');
+    self::assertNotSame($sample->uuid(), $regenerated_sample->uuid());
+    $regenerated_image = $regenerated_sample->get('field_hero')->entity;
+    self::assertInstanceOf(FileInterface::class, $regenerated_image);
+    self::assertNotSame($sample_image->id(), $regenerated_image->id());
+    // The regenerated sample entity is kept.
+    self::assertSame($regenerated_sample->uuid(), $this->container->get(SampleEntityGenerator::class)->get('node', 'article')->uuid());
 
     // The sample entity is not content anyone may view: only users who may
     // administer content templates may preview with it.

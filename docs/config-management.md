@@ -328,7 +328,8 @@ value `sample`. It selects an unsaved _sample entity_, so a template can be buil
   shows the template's default content. Its language is the default one, and it is published.
 - It is stored in the shared tempstore, once per bundle, so every preview shows the same values. Generating sample values
   can have side effects: an image field creates an image file, and an entity reference picks an existing entity. Adding
-  or removing a field of the bundle, or deleting the bundle, discards it.
+  or removing a field of the bundle, or deleting the bundle, discards it. It is regenerated when it references an entity
+  that no longer exists: the generated image file is temporary, so cron deletes it after six hours by default.
 - It is no content anyone wrote, so previewing with it requires the `administer content templates` permission instead
   of view access to an entity.
 - It has no URL: a `host-entity-url` prop source links to the front page instead.
