@@ -3,7 +3,7 @@ import { skipToken } from '@reduxjs/toolkit/query';
 
 import { useAppSelector } from '@/app/hooks';
 import { ListIndentContext } from '@/components/sidePanel/ListIndentContext';
-import { pageTemplateName } from '@/components/topbar/BuildBar';
+import { pageTemplateName } from '@/features/build/usage';
 import LockedTemplateLayer from '@/features/layout/layers/LockedTemplateLayer';
 import { selectPageData } from '@/features/pageData/pageDataSlice';
 import { useEditorNavigation } from '@/hooks/useEditorNavigation';

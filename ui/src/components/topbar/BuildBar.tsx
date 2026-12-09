@@ -13,6 +13,11 @@ import {
 import { Button, Flex, Text } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import {
+  describeComponentUsage,
+  describeTemplateUsage,
+  pageTemplateName,
+} from '@/features/build/usage';
 import { selectCodeComponentProperty } from '@/features/code-editor/codeEditorSlice';
 import { setLastBuildPart } from '@/features/ui/uiSlice';
 import useReturnTo from '@/hooks/useReturnTo';
@@ -35,10 +40,6 @@ import {
 import { useGetPatternsQuery } from '@/services/patterns';
 
 import type { ReactNode } from 'react';
-import type {
-  ComponentUsageDetailsResponse,
-  ContentTemplateUsageResponse,
-} from '@/services/componentAndLayout';
 
 import styles from './BuildBar.module.css';
 
@@ -54,82 +55,6 @@ export interface BuildPart {
   // Whether the part's name has loaded, so it can be remembered.
   isLoaded: boolean;
 }
-
-// The config entities whose component tree lays out pages or content items:
-// page templates, the theme regions they replaced, and content templates.
-const TEMPLATE_ENTITY_TYPES = [
-  PAGE_VARIANT_ENTITY_TYPE,
-  'page_region',
-  'content_template',
-];
-
-/**
- * Returns a count with its noun, e.g. "1 template" or "2 templates".
- */
-const count = (n: number, singular: string, plural: string): string =>
-  `${n} ${n === 1 ? singular : plural}`;
-
-/**
- * Returns the scope sentence for a code component's usage.
- *
- * It counts the saved pages, the templates and the patterns that use the
- * component, e.g. "Used on 3 saved pages and in 1 template". A template shows
- * it on every page or item it lays out, and a pattern adds it wherever the
- * pattern is added next.
- *
- * Pages are counted from saved content (published or latest revisions), each
- * once whatever its number of revisions. Auto-saved changes are not included.
- */
-export const describeComponentUsage = (
-  usage: ComponentUsageDetailsResponse | null | undefined,
-): string => {
-  const pages = new Set(
-    (usage?.content ?? []).map((item) => `${item.type}:${item.id}`),
-  ).size;
-  const templates = TEMPLATE_ENTITY_TYPES.reduce(
-    (sum, entityType) => sum + (usage?.[entityType]?.length ?? 0),
-    0,
-  );
-  const patterns = usage?.pattern?.length ?? 0;
-  const uses = [
-    pages ? `on ${count(pages, 'saved page', 'saved pages')}` : '',
-    templates ? `in ${count(templates, 'template', 'templates')}` : '',
-    patterns ? `in ${count(patterns, 'pattern', 'patterns')}` : '',
-  ].filter(Boolean);
-  if (uses.length === 0) {
-    return 'Not used on any saved page, template or pattern yet';
-  }
-  const last = uses.pop();
-  return `Used ${uses.length ? `${uses.join(', ')} and ${last}` : last}`;
-};
-
-/**
- * Returns the scope sentence for a content template.
- *
- * With the usage, it says how many entities the template applies to, e.g.
- * "Applies to 34 Article content items shown as Full content". Until the
- * usage loads, or when it can't, it says the template applies to every
- * entity of the bundle, which is always true.
- */
-export const describeTemplateUsage = (
-  bundleLabel: string,
-  viewModeLabel: string,
-  usage: ContentTemplateUsageResponse | null | undefined,
-): string => {
-  if (!usage) {
-    return `Applies to every ${bundleLabel} shown as ${viewModeLabel}`;
-  }
-  if (usage.count === 0) {
-    return `No ${usage.label} yet. Applies to each new one shown as ${viewModeLabel}`;
-  }
-  return `Applies to ${usage.count} ${usage.label} shown as ${viewModeLabel}`;
-};
-
-/**
- * Returns a page template's name, e.g. "Default page template".
- */
-export const pageTemplateName = (label: string): string =>
-  /template$/i.test(label) ? label : `${label} page template`;
 
 /**
  * Describes the shared part that the current Build screen changes.
