@@ -253,7 +253,8 @@ final class PatternLayoutTest extends ApiLayoutControllerTestBase {
    * The config API enforces the style permissions, as the layout API does.
    *
    * "Save as pattern" and a pattern PATCH write the component tree directly,
-   * so the response reports the styles that were not stored.
+   * so the response reports the styles that were not stored. A PATCH without
+   * a style permission keeps the styles the pattern already has.
    */
   public function testConfigApiStylePermissionsEnforced(): void {
     $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
@@ -296,6 +297,24 @@ final class PatternLayoutTest extends ApiLayoutControllerTestBase {
     $body = self::decodeResponse($this->request($patch()));
     self::assertArrayNotHasKey('stylesRestored', $body);
     self::assertEquals(['spacing' => 'large', 'gap' => '=24px'], $stored_styles());
+
+    // Without "use component styles", the stored styles are kept.
+    $this->setUpCurrentUser([], [Pattern::ADMIN_PERMISSION]);
+    $body = self::decodeResponse($this->request(Request::create($patch_url, method: 'PATCH', content: \json_encode([
+      'layout' => [['styles' => ['spacing' => 'small']] + $node],
+      'model' => $layout['model'],
+    ], JSON_THROW_ON_ERROR))));
+    self::assertEquals([self::COMPONENT_UUID => ['styles' => ['spacing' => 'large', 'gap' => '=24px'], 'reason' => 'permission']], $body['stylesRestored']);
+    self::assertEquals(['spacing' => 'large', 'gap' => '=24px'], $stored_styles());
+
+    // Without "use custom style values", a stored custom value is kept.
+    $this->setUpCurrentUser([], [Pattern::ADMIN_PERMISSION, ComponentStyles::USE_PERMISSION]);
+    $body = self::decodeResponse($this->request(Request::create($patch_url, method: 'PATCH', content: \json_encode([
+      'layout' => [['styles' => ['gap' => '=24px']] + $node],
+      'model' => $layout['model'],
+    ], JSON_THROW_ON_ERROR))));
+    self::assertArrayNotHasKey('stylesRestored', $body);
+    self::assertSame(['gap' => '=24px'], $stored_styles());
   }
 
 }
