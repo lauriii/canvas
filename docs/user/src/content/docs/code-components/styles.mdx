@@ -262,6 +262,12 @@ needs no checks:
 <p{{ intro_attributes.addClass('hero__intro') }}>{{ intro }}</p>
 ```
 
+A part the template never prints has no effect. The `canvas:doctor` command
+lists SDCs whose template never mentions `{part}_attributes` for a declared
+part, under its component styles check. It searches the template's text only,
+so a template that passes the attributes on under another name, such as through
+`include`, is listed too.
+
 Code components declare parts as `styleParts` in `component.yml`, or with
 **+ Part** in Component data > Styles in the code editor, and receive each
 part's `className` and `style` in the `styleParts` prop. A part's ID comes from

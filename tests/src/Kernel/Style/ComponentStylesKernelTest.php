@@ -381,6 +381,32 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     // Part IDs follow the part ID rule.
     self::tree($page)->get(0)->setStyles(['Title.spacing' => 'large']);
     self::assertCount(1, $page->validate()->filterByFields(['path']));
+
+    // Data health lists parts whose `{part}_attributes` the template never
+    // prints: the teaser's template prints `title_attributes` only.
+    $teaser_problems = function (): array {
+      $result = $this->container->get(Doctor::class)->runSystemCheck(HealthCheck::ComponentStyles);
+      return \array_values(\array_filter($result['problems'], static fn (array $problem): bool => $problem['label'] === 'SDC canvas_test_styles:teaser'));
+    };
+    self::assertSame([], $teaser_problems());
+    // Changed settings are a new version.
+    $save_version = static function (Component $component, array $settings): void {
+      $version = $component->setSettings($settings)->getComponentSource()->generateVersionHash();
+      $component->createVersion($version)->setSettings($settings)->save();
+    };
+    $settings = $teaser->getSettings();
+    $settings['style_parts']['footer'] = ['label' => 'Footer', 'styles' => ['spacing']];
+    $save_version($teaser, $settings);
+    $footer_problem = [
+      'label' => 'SDC canvas_test_styles:teaser',
+      'description' => 'declares part footer but its template never prints `footer_attributes`',
+    ];
+    self::assertSame([$footer_problem], $teaser_problems());
+    // Also when only parts accept styles.
+    unset($settings['styles']);
+    $save_version($teaser, $settings);
+    self::assertSame([], $this->styles->forComponent(self::component('sdc.canvas_test_styles.teaser')));
+    self::assertSame([$footer_problem], $teaser_problems());
   }
 
   public function testTokensCustomValuesAndPartLimits(): void {

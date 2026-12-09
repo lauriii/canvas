@@ -382,9 +382,12 @@ final class Doctor {
       ];
     }
 
-    // 5. SDCs that accept styles but never print `attributes`.
+    // 5. SDCs that accept styles but never print `attributes`, or that
+    // declare a part whose `{part}_attributes` their template never prints. A
+    // plain text search: attributes passed on under another name, such as
+    // through `include`, are reported too.
     foreach (Component::loadMultiple() as $component) {
-      if ($component->get('source') !== 'sdc' || $styles->forComponent($component) === []) {
+      if ($component->get('source') !== 'sdc' || $styles->acceptedKeys($component) === []) {
         continue;
       }
       $total++;
@@ -394,11 +397,24 @@ final class Doctor {
       catch (\Throwable) {
         continue;
       }
-      if ($template !== NULL && is_file($template) && !str_contains((string) file_get_contents($template), 'attributes')) {
+      if ($template === NULL || !is_file($template)) {
+        continue;
+      }
+      $contents = (string) file_get_contents($template);
+      $label = \sprintf('SDC %s', $component->get('source_local_id'));
+      if ($styles->forComponent($component) !== [] && !str_contains($contents, 'attributes')) {
         $problems[] = [
-          'label' => \sprintf('SDC %s', $component->get('source_local_id')),
+          'label' => $label,
           'description' => 'accepts styles but its template never prints `attributes`',
         ];
+      }
+      foreach ($styles->partsFor($component) as $part => ['styles' => $part_styles]) {
+        if ($part_styles !== [] && !str_contains($contents, "{$part}_attributes")) {
+          $problems[] = [
+            'label' => $label,
+            'description' => \sprintf('declares part %1$s but its template never prints `%1$s_attributes`', $part),
+          ];
+        }
       }
     }
 
