@@ -648,6 +648,10 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertNull($this->styles->definitions()['spacing']['responsive']);
     self::assertSame('bg-slate-950 xl:bg-slate-950', $this->styles->resolve(['surface' => ['base' => 'dark', 'xl' => 'dark']])['className']);
     self::assertSame('p-8', $this->styles->resolve(['spacing' => ['base' => 'large', 'md' => 'small']])['className']);
+    // A value for a breakpoint the style does not vary by is reported, and
+    // so is one for a breakpoint Canvas does not have.
+    self::assertSame(['spacing' => 'breakpoint'], $this->styles->degraded(['spacing' => ['base' => 'large', 'md' => 'small'], 'surface' => ['base' => 'dark', 'xl' => 'dark']], $section));
+    self::assertSame(['surface' => 'breakpoint'], $this->styles->degraded(['spacing' => 'large', 'surface' => ['base' => 'dark', 'lg' => 'dark']], $section));
     self::assertSame([], $messages($create(['surface' => ['label' => 'Surface', 'responsive' => FALSE, 'options' => ['dark' => ['label' => 'Dark']]]])));
 
     // A draft (from the brand kit) shows in previews only, until published.

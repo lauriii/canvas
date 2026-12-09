@@ -908,8 +908,11 @@ final class ComponentStyles {
    *
    * - `not_allowed_here`: this component limits the style to other choices.
    * - `invalid`: a custom value outside the style's units or range.
+   * - `breakpoint`: a value is set for a breakpoint the style does not vary
+   *   by: the style is not responsive, or Canvas has no such breakpoint. The
+   *   other values still render.
    *
-   * @return array<string, 'fallback'|'not_offered'|'unavailable'|'not_accepted'|'not_allowed_here'|'invalid'>
+   * @return array<string, 'fallback'|'not_offered'|'unavailable'|'not_accepted'|'not_allowed_here'|'invalid'|'breakpoint'>
    *   Keyed by selection key: a style ID, or `part.style_id`.
    */
   public function degraded(array $selection, ComponentInterface $component): array {
@@ -934,6 +937,9 @@ final class ComponentStyles {
       elseif (!isset($accepted[$key])) {
         $degraded[$key] = 'not_accepted';
       }
+      elseif (self::hasDeadBreakpoint($definition, $value)) {
+        $degraded[$key] = 'breakpoint';
+      }
       else {
         // Each breakpoint's value can degrade; the first that does is
         // reported.
@@ -947,6 +953,22 @@ final class ComponentStyles {
       }
     }
     return $degraded;
+  }
+
+  /**
+   * Whether a stored value is set for a breakpoint that ::filter() skips.
+   *
+   * @see docs/adr/0034-responsive-style-values.md
+   */
+  private static function hasDeadBreakpoint(array $definition, mixed $value): bool {
+    if (!\is_array($value)) {
+      return FALSE;
+    }
+    $known = [self::BASE, ...\array_keys(self::BREAKPOINTS)];
+    if (\array_diff(\array_map('strval', \array_keys($value)), $known) !== []) {
+      return TRUE;
+    }
+    return $definition['responsive'] === NULL && \array_keys(self::breakpointValues($value)) !== [self::BASE];
   }
 
   /**

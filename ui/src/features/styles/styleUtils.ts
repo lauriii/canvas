@@ -90,7 +90,8 @@ export type DegradedReason =
   | 'unavailable'
   | 'not_accepted'
   | 'not_allowed_here'
-  | 'invalid';
+  | 'invalid'
+  | 'breakpoint';
 
 /**
  * Lists stored entries that do not render as stored:
@@ -100,6 +101,9 @@ export type DegradedReason =
  * - `not_accepted`: the component no longer accepts the style.
  * - `not_allowed_here`: the component limits the style to other choices.
  * - `invalid`: a custom value outside the style's units or range.
+ * - `breakpoint`: a value is set for a breakpoint the style does not vary
+ *   by: the style is not responsive, or there is no such breakpoint. The
+ *   other values still render.
  *
  * @see \Drupal\canvas\Style\ComponentStyles::degraded()
  */
@@ -152,6 +156,8 @@ export function degradedEntries(
       degraded[key] = styleId in hiddenStyles ? 'not_offered' : 'unavailable';
     } else if (accepted && !accepted.includes(key)) {
       degraded[key] = 'not_accepted';
+    } else if (deadBreakpoint(value, definition)) {
+      degraded[key] = 'breakpoint';
     } else {
       // Each breakpoint's value can degrade; the first that does is
       // reported. Limits are keyed by selection key: each element has its
@@ -166,6 +172,27 @@ export function degradedEntries(
     }
   }
   return degraded;
+}
+
+/** Breakpoints smallest first: `base`, then the responsive ones. */
+const BREAKPOINT_ORDER: readonly string[] = [STYLE_BASE, ...STYLE_BREAKPOINTS];
+
+/**
+ * The first breakpoint a stored value is set for that never renders: one
+ * that doesn't exist, or any but `base` on a style that isn't responsive.
+ *
+ * @see \Drupal\canvas\Style\ComponentStyles::hasDeadBreakpoint()
+ */
+function deadBreakpoint(
+  stored: StyleValue | undefined,
+  definition: StyleDefinition,
+): string | undefined {
+  if (!stored || typeof stored !== 'object') return undefined;
+  return Object.keys(stored).find(
+    (at) =>
+      !BREAKPOINT_ORDER.includes(at) ||
+      (at !== STYLE_BASE && !definition.responsive),
+  );
 }
 
 /**
@@ -227,9 +254,6 @@ export function valueAt(
   }
   return {};
 }
-
-/** Breakpoints smallest first: `base`, then the responsive ones. */
-const BREAKPOINT_ORDER: readonly string[] = [STYLE_BASE, ...STYLE_BREAKPOINTS];
 
 /**
  * The sizes a value set at `from` applies to, until a wider breakpoint sets

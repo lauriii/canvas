@@ -162,7 +162,11 @@ describe('visibleOptions', () => {
 });
 
 describe('degradedEntries', () => {
-  const definitions = { spacing: style('spacing', [option('large')]) };
+  const definitions = {
+    spacing: style('spacing', [option('large')], {
+      responsive: 'md:{value}',
+    }),
+  };
   it('reports unavailable styles and options, and unaccepted styles', () => {
     expect(
       degradedEntries({ spacing: 'large', gone: 'x' }, definitions, [
@@ -208,6 +212,35 @@ describe('degradedEntries', () => {
       degradedAt({ base: 'large', md: 'huge' }, definitions.spacing, undefined),
     ).toEqual(['md', 'huge']);
     expect(degradedAt('large', definitions.spacing, undefined)).toBeUndefined();
+  });
+
+  it('reports values set for a breakpoint the style does not vary by', () => {
+    const fixed = {
+      spacing: style('spacing', [option('large')], { responsive: null }),
+    };
+    expect(
+      degradedEntries({ spacing: { base: 'large', md: 'large' } }, fixed, [
+        'spacing',
+      ]),
+    ).toEqual({ spacing: 'breakpoint' });
+    expect(degradedEntries({ spacing: 'large' }, fixed, ['spacing'])).toEqual(
+      {},
+    );
+    // A breakpoint that doesn't exist never renders, on any style.
+    expect(
+      degradedEntries(
+        { spacing: { base: 'large', lg: 'large' } },
+        definitions,
+        ['spacing'],
+      ),
+    ).toEqual({ spacing: 'breakpoint' });
+    expect(
+      degradedEntries(
+        { spacing: { base: 'large', md: 'large' } },
+        definitions,
+        ['spacing'],
+      ),
+    ).toEqual({});
   });
 });
 

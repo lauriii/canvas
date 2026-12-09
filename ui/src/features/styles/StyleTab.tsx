@@ -544,6 +544,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
           unavailable: 'No longer available in your theme.',
           not_allowed_here: 'Not available on this component.',
           invalid: 'This custom value is outside what the style allows.',
+          breakpoint: 'Set for a screen size this style no longer varies by.',
           fallback: '',
         }[reason];
         const canReplace =
