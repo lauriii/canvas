@@ -278,3 +278,50 @@ describe('publishAllPendingChanges', () => {
     });
   });
 });
+
+describe('discardPendingChange', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // Discards `discarded` and returns the auto-saves fetched after it.
+  const autoSaveFetchesAfterDiscarding = async (discarded: PendingChange) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.endsWith('session/token')) {
+        return new Response('token');
+      }
+      if (url.includes('config/auto-save/')) {
+        return Response.json({ data: null, autoSaves: {} });
+      }
+      return Response.json({ message: 'Discarded.' });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const store = makeStore({
+      configuration: { ...configurationInitialState, baseUrl: 'http://test/' },
+    });
+    await store.dispatch(
+      pendingChangesApi.endpoints.discardPendingChange.initiate(discarded),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return fetchMock.mock.calls
+      .map(([input]) => String(input instanceof Request ? input.url : input))
+      .filter((url) => url.includes('config/auto-save/'))
+      .map((url) => url.replace(/^.*config\/auto-save\//, ''));
+  };
+
+  it('fetches the auto-save of a discarded asset library again', async () => {
+    // Saving it does not, so its cached auto-save still holds the draft.
+    expect(
+      await autoSaveFetchesAfterDiscarding({
+        ...pendingChange,
+        entity_type: 'asset_library',
+        entity_id: 'global',
+      }),
+    ).toEqual(['asset_library/global']);
+  });
+
+  it('fetches no auto-save after discarding other entities', async () => {
+    expect(await autoSaveFetchesAfterDiscarding(pendingChange)).toEqual([]);
+  });
+});

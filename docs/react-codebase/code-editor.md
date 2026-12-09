@@ -67,6 +67,9 @@ component. It shares the code editor's state and saving:
   CSS is compiled again: the view compiles a second after a change, so its
   compiled CSS may still be the old one.
 - Saves are sent one at a time, in the order they were made, from every view.
+- Discarding the draft fetches that auto-save again. An open view then follows
+  the loaded library, unless it has a change that is not saved yet.
+- Publishing it drops the cached published library, which is loaded next.
 
 So going from the section to the code editor's **Global CSS** tab, or back,
 opens the latest change, even before it is saved, and an earlier save can't

@@ -5,10 +5,12 @@ import { act, renderHook } from '@testing-library/react';
 import { makeStore } from '@/app/store';
 import {
   initialState as codeEditorInitialState,
+  initializeGlobalAssetLibrary,
   setGlobalAssetLibraryProperty,
   setStatus,
 } from '@/features/code-editor/codeEditorSlice';
 import useAutoSaveGlobalAssetLibrary from '@/features/code-editor/hooks/useAutoSaveGlobalAssetLibrary';
+import useGetGlobalCss from '@/features/code-editor/hooks/useGetGlobalCss';
 import {
   assetLibraryApi,
   useUpdateAutoSaveMutation,
@@ -16,12 +18,28 @@ import {
 
 import type { PropsWithChildren } from 'react';
 import type { AppStore } from '@/app/store';
+import type { AssetLibrary } from '@/types/CodeComponent';
 
 vi.mock('@/services/assetLibrary', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useGetAutoSaveQuery: vi.fn(),
   useUpdateAutoSaveMutation: vi.fn(),
 }));
+
+vi.mock(
+  '@/features/code-editor/hooks/useGetGlobalCss',
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    default: vi.fn(),
+  }),
+);
+
+// Sets the library useGetGlobalCss() loads.
+const mockLoaded = (data?: AssetLibrary) =>
+  (useGetGlobalCss as ReturnType<typeof vi.fn>).mockReturnValue({
+    data,
+    isLoading: false,
+  });
 
 const updateAutoSave = vi.fn();
 const buildTailwindCss = vi.fn(async (candidates: string[], css: string) => ({
@@ -58,6 +76,7 @@ describe('useAutoSaveGlobalAssetLibrary', () => {
       updateAutoSave,
       { isLoading: false },
     ]);
+    mockLoaded(undefined);
     store = makeStore({});
     // The library's auto-save, as the loader left it: no draft yet.
     store.dispatch(
@@ -169,5 +188,42 @@ describe('useAutoSaveGlobalAssetLibrary', () => {
     act(() => vi.advanceTimersByTime(2000));
     expect(updateAutoSave).not.toHaveBeenCalled();
     expect(cachedAutoSave(store)).toBeNull();
+  });
+
+  it('follows the loaded library when it changes elsewhere, as when its draft is discarded, unless a change is waiting', () => {
+    const library = (css: string): AssetLibrary => ({
+      ...codeEditorInitialState.globalAssetLibrary,
+      id: 'global',
+      css: { original: css, compiled: `/* ${css} */` },
+    });
+    mockLoaded(library('draft'));
+    store.dispatch(initializeGlobalAssetLibrary(library('draft')));
+    // As after the view's own changes, which are saved.
+    store.dispatch(setStatus({ needsAutoSave: true }));
+    const { rerender } = render();
+
+    // The draft is discarded, so the published library is loaded.
+    mockLoaded(library('published'));
+    rerender();
+    expect(store.getState().codeEditor.globalAssetLibrary.css).toEqual({
+      original: 'published',
+      compiled: '/* published */',
+    });
+    // Compiling it again is not a change either.
+    act(() => {
+      store.dispatch(
+        setGlobalAssetLibraryProperty(['css', 'compiled', '/* recompiled */']),
+      );
+    });
+    act(() => vi.advanceTimersByTime(2000));
+    expect(updateAutoSave).not.toHaveBeenCalled();
+
+    // A change not saved yet is kept.
+    editCss('mine');
+    mockLoaded(library('other'));
+    rerender();
+    expect(store.getState().codeEditor.globalAssetLibrary.css.original).toBe(
+      'mine',
+    );
   });
 });

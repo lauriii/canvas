@@ -17,6 +17,9 @@
  *   first: the view's own compilation of it may not have run yet.
  * - Saves are sent one at a time, in the order they were made, from every
  *   view, so the server cannot keep an older one.
+ * - When the loaded library changes for another reason, such as its draft
+ *   being discarded, the open view follows it, unless it has a change that
+ *   is not saved yet.
  *
  * @see useGetGlobalCss()
  * @see useAutoSave()
@@ -28,13 +31,15 @@ import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import {
   selectGlobalAssetLibrary,
   selectStatus,
+  syncGlobalAssetLibrary,
 } from '@/features/code-editor/codeEditorSlice';
 import useCompileCss from '@/features/code-editor/hooks/useCompileCss';
-import { GLOBAL_ASSET_LIBRARY_ID } from '@/features/code-editor/hooks/useGetGlobalCss';
+import useGetGlobalCss, {
+  GLOBAL_ASSET_LIBRARY_ID,
+} from '@/features/code-editor/hooks/useGetGlobalCss';
 import { getClassNameCandidatesFromComment } from '@/features/code-editor/utils/classNameCandidates';
 import {
   assetLibraryApi,
-  useGetAutoSaveQuery,
   useUpdateAutoSaveMutation,
 } from '@/services/assetLibrary';
 
@@ -46,6 +51,24 @@ const AUTO_SAVE_DELAY = 1000;
 // The saves not finished yet, from every view, and the last of them.
 let unfinishedSaves = 0;
 let lastSave: Promise<unknown> = Promise.resolve();
+
+/**
+ * Whether two versions of the library have the same sources.
+ *
+ * @param withCompiled
+ *   Whether the compiled CSS and JS must be the same too.
+ */
+const isSameLibrary = (
+  a: Partial<Pick<AssetLibrary, 'css' | 'js'>> | undefined,
+  b: Partial<Pick<AssetLibrary, 'css' | 'js'>>,
+  withCompiled = false,
+): boolean =>
+  !!a &&
+  (a.css?.original ?? '') === (b.css?.original ?? '') &&
+  (a.js?.original ?? '') === (b.js?.original ?? '') &&
+  (!withCompiled ||
+    ((a.css?.compiled ?? '') === (b.css?.compiled ?? '') &&
+      (a.js?.compiled ?? '') === (b.js?.compiled ?? '')));
 
 /**
  * Runs a save once every earlier save has finished, or at once if none is
@@ -85,8 +108,16 @@ const useAutoSaveGlobalAssetLibrary = (enabled: boolean): boolean => {
   }, [buildTailwindCssFromClassNameCandidates]);
   // How many of this view's saves have not finished.
   const [savesInProgress, setSavesInProgress] = useState(0);
-  // Keeps the cache entry that changes are written to while it is in use.
-  useGetAutoSaveQuery(GLOBAL_ASSET_LIBRARY_ID, { skip: !enabled });
+  // The loaded library: its auto-save, or else the published library. This
+  // also keeps the auto-save's cache entry, which changes are written to,
+  // while it is in use.
+  const { data: loaded, isLoading: isLoadingLoaded } = useGetGlobalCss({
+    skip: !enabled,
+  });
+  const loadedRef = useRef(loaded);
+  useEffect(() => {
+    loadedRef.current = loaded;
+  }, [loaded]);
 
   const library = useAppSelector((state) =>
     selectGlobalAssetLibrary<AssetLibrary>(state),
@@ -108,6 +139,9 @@ const useAutoSaveGlobalAssetLibrary = (enabled: boolean): boolean => {
   }, [needsAutoSave]);
   // The values that are not saved yet, and the timer that will save them.
   const pendingRef = useRef<Pick<AssetLibrary, 'css' | 'js'> | null>(null);
+  // The library last followed when it changed elsewhere, until the user
+  // changes it.
+  const followedRef = useRef<AssetLibrary | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -118,6 +152,19 @@ const useAutoSaveGlobalAssetLibrary = (enabled: boolean): boolean => {
       css: { original: cssOriginal, compiled: cssCompiled },
       js: { original: jsOriginal, compiled: jsCompiled },
     };
+    // Nothing to save when the state is the loaded library, as after
+    // following it.
+    if (isSameLibrary(loadedRef.current, data, true)) {
+      return;
+    }
+    // Nor when the library followed is compiled again: as when it is loaded,
+    // that is not a change.
+    if (followedRef.current) {
+      if (isSameLibrary(followedRef.current, data)) {
+        return;
+      }
+      followedRef.current = null;
+    }
     dispatch(
       assetLibraryApi.util.updateQueryData(
         'getAutoSave',
@@ -148,6 +195,27 @@ const useAutoSaveGlobalAssetLibrary = (enabled: boolean): boolean => {
     dispatch,
     updateAutoSave,
   ]);
+
+  // Follow the loaded library when it changes for another reason than this
+  // hook's own writes, such as its draft being discarded.
+  const seenRef = useRef<AssetLibrary | undefined>(undefined);
+  useEffect(() => {
+    if (!enabled || !loaded || isLoadingLoaded) {
+      return;
+    }
+    const seen = seenRef.current;
+    seenRef.current = loaded;
+    if (
+      !seen ||
+      pendingRef.current ||
+      unfinishedSaves > 0 ||
+      isSameLibrary(loaded, libraryRef.current)
+    ) {
+      return;
+    }
+    followedRef.current = loaded;
+    dispatch(syncGlobalAssetLibrary(loaded));
+  }, [enabled, loaded, isLoadingLoaded, dispatch]);
 
   // Save a waiting change when the view closes. Its compiled CSS may be from
   // before the change, because the view compiles a while after a change:

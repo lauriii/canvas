@@ -172,6 +172,32 @@ export const codeEditorSlice = createSlice({
       }),
     ),
 
+    /**
+     * Replaces the global asset library with a version saved elsewhere.
+     *
+     * For when its draft is discarded while it is open: the status is kept,
+     * and nothing is marked to auto-save.
+     *
+     * @see useAutoSaveGlobalAssetLibrary()
+     */
+    syncGlobalAssetLibrary: create.reducer(
+      (state, action: PayloadAction<AssetLibrary>) => ({
+        ...state,
+        globalAssetLibrary: {
+          ...state.globalAssetLibrary,
+          ...action.payload,
+          css: {
+            ...initialState.globalAssetLibrary.css,
+            ...action.payload.css,
+          },
+          js: {
+            ...initialState.globalAssetLibrary.js,
+            ...action.payload.js,
+          },
+        },
+      }),
+    ),
+
     resetCodeEditor: create.reducer(() => initialState),
 
     setStatus: create.reducer(
@@ -616,6 +642,7 @@ export const {
   initializeCodeEditor,
   initializeGlobalAssetLibrary,
   resetCodeEditor,
+  syncGlobalAssetLibrary,
   setStatus,
   setCodeComponentProperty,
   setGlobalAssetLibraryProperty,
