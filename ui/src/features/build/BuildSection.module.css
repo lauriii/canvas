@@ -243,6 +243,12 @@
   border-radius: 0;
 }
 
+/* A component that uses a color, in a color's "Where it's used" sheet. */
+.colorUse {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--gray-4);
+}
+
 /* A layout's components, as an outline. */
 
 .outline {

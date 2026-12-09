@@ -4,6 +4,7 @@ import {
   countUniqueComponentUsages,
   countUniqueCurrentAndConfigUsages,
   deduplicateUsagesByComponentUuid,
+  groupColorUsageByComponent,
 } from '@/features/brandKit/colorUsage';
 
 import type { ColorComponentUsage } from '@/services/brandKit';
@@ -120,5 +121,60 @@ describe('colorUsage', () => {
 
     expect(countUniqueCurrentAndConfigUsages(details)).toBe(2);
     expect(countUniqueCurrentAndConfigUsages()).toBe(0);
+  });
+
+  it('groups a color usage by component, once per entity, leaving out prior revisions', () => {
+    const use = (component_uuid: string, component_id: string) => ({
+      component_uuid,
+      component_id,
+      label: null,
+      prop_name: 'color',
+      ancestor_labels: [],
+    });
+    expect(
+      groupColorUsageByComponent({
+        current: [
+          {
+            title: 'Home',
+            type: 'canvas_page',
+            bundle: 'canvas_page',
+            id: '1',
+            revision_id: '4',
+            usages: [use('a', 'js.card'), use('b', 'js.card')],
+          },
+          {
+            title: 'Services',
+            type: 'canvas_page',
+            bundle: 'canvas_page',
+            id: '6',
+            revision_id: '9',
+            usages: [use('c', 'js.hero')],
+          },
+        ],
+        config: [
+          {
+            title: 'Default',
+            type: 'page_variant',
+            id: 'default',
+            usages: [use('d', 'js.card')],
+          },
+        ],
+      }),
+    ).toEqual([
+      {
+        componentId: 'js.card',
+        usage: {
+          content: [{ id: '1', title: 'Home', type: 'canvas_page' }],
+          page_variant: [{ id: 'default', title: 'Default' }],
+        },
+      },
+      {
+        componentId: 'js.hero',
+        usage: {
+          content: [{ id: '6', title: 'Services', type: 'canvas_page' }],
+        },
+      },
+    ]);
+    expect(groupColorUsageByComponent(undefined)).toEqual([]);
   });
 });

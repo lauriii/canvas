@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import parse from 'html-react-parser';
 import { useDraggable } from '@dnd-kit/core';
@@ -13,11 +13,17 @@ import {
 
 import { useAppDispatch } from '@/app/hooks';
 import UnifiedMenu from '@/components/UnifiedMenu';
+import { groupColorUsageByComponent } from '@/features/brandKit/colorUsage';
 import ColorFormPopover from '@/features/brandKit/components/ColorFormPopover';
 import FindColorInstancesPopover from '@/features/brandKit/components/FindColorInstancesPopover';
+import { count } from '@/features/build/usage';
+import { ColorWhereUsedSheet } from '@/features/build/WhereUsedSheet';
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
 import { setDialogWithDataOpen } from '@/features/ui/dialogSlice';
-import { useUpdateColorMutation } from '@/services/brandKit';
+import {
+  useGetColorUsageDetailsQuery,
+  useUpdateColorMutation,
+} from '@/services/brandKit';
 import { getColorHex, getCssColorValue } from '@/utils/brandKitColor';
 
 import type { Measurable } from '@radix-ui/rect';
@@ -29,8 +35,25 @@ interface ColorRowProps {
   color: BrandKitColor;
 }
 
+/**
+ * A brand kit color: its swatch, its name, and how many components use it.
+ *
+ * "Used in N components" opens where each of them uses it.
+ */
 const ColorRow = ({ color }: ColorRowProps) => {
   const dispatch = useAppDispatch();
+  // A color being added has no usage yet.
+  const isPending = color.id.startsWith('pending-');
+  const {
+    data: usageDetails,
+    isLoading: isLoadingUsage,
+    isError: isUsageError,
+  } = useGetColorUsageDetailsQuery(color.id, { skip: isPending });
+  const uses = useMemo(
+    () => groupColorUsageByComponent(usageDetails),
+    [usageDetails],
+  );
+  const [isWhereUsedOpen, setIsWhereUsedOpen] = useState(false);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: color.id,
     data: {
@@ -259,9 +282,31 @@ const ColorRow = ({ color }: ColorRowProps) => {
             )}
           </>
         ) : (
-          <Text size="1" truncate style={{ flex: 1 }}>
-            {colorName}
-          </Text>
+          <>
+            <Text size="1" truncate style={{ flex: 1 }}>
+              {colorName}
+            </Text>
+            {!isPending && !isLoadingUsage && !isUsageError && (
+              <Text size="1" color="gray" className={styles.usage}>
+                {uses.length > 0 ? (
+                  <button
+                    type="button"
+                    className={styles.usedIn}
+                    onClick={(event) => {
+                      // Not the row's edit popover.
+                      event.stopPropagation();
+                      setIsWhereUsedOpen(true);
+                    }}
+                    data-testid="canvas-color-row-used-in"
+                  >
+                    Used in {count(uses.length, 'component', 'components')}
+                  </button>
+                ) : (
+                  'Not used yet'
+                )}
+              </Text>
+            )}
+          </>
         )}
       </Flex>
 
@@ -365,6 +410,14 @@ const ColorRow = ({ color }: ColorRowProps) => {
         anchorRef={dotsButtonRef}
         open={isFindInstancesPopoverOpen}
         onOpenChange={setIsFindInstancesPopoverOpen}
+      />
+      <ColorWhereUsedSheet
+        open={isWhereUsedOpen}
+        onOpenChange={setIsWhereUsedOpen}
+        name={color.name}
+        uses={uses}
+        isLoading={isLoadingUsage}
+        isError={isUsageError}
       />
     </>
   );

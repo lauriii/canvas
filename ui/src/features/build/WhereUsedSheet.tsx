@@ -23,12 +23,15 @@ import {
   withFrom,
 } from '@/features/build/shell/workspaceReturn';
 import {
+  count,
   getUsageItemPath,
   groupComponentUsage,
   summarizeComponentUsage,
 } from '@/features/build/usage';
+import { useGetComponentsQuery } from '@/services/componentAndLayout';
 
 import type { ReactNode } from 'react';
+import type { ColorComponentUse } from '@/features/brandKit/colorUsage';
 import type { ComponentUsageDetailsResponse } from '@/services/componentAndLayout';
 
 import styles from './BuildSection.module.css';
@@ -150,7 +153,7 @@ export const WhereUsedList = ({
   );
 };
 
-interface WhereUsedSheetProps extends WhereUsedListProps {
+interface SheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   // The item's name, e.g. "Paragraph".
@@ -158,19 +161,15 @@ interface WhereUsedSheetProps extends WhereUsedListProps {
 }
 
 /**
- * Where an item is used, in a sheet over the right side of the page.
- *
- * Opened from places that have no room for the list, such as the
- * breadcrumb's item menu.
+ * A "Where <name> is used" sheet over the right side of the page.
  */
-const WhereUsedSheet = ({
+const Sheet = ({
   open,
   onOpenChange,
   name,
-  usage,
-  isLoading,
-  isError,
-}: WhereUsedSheetProps) => (
+  summary,
+  children,
+}: SheetProps & { summary?: ReactNode; children: ReactNode }) => (
   <Dialog.Root open={open} onOpenChange={onOpenChange}>
     <Dialog.Content
       className={styles.sheet}
@@ -187,14 +186,100 @@ const WhereUsedSheet = ({
           </IconButton>
         </Dialog.Close>
       </Flex>
-      {!isLoading && !isError && (
+      {summary && (
         <Text as="p" size="2" color="gray" mb="3">
-          {summarizeComponentUsage(usage)}
+          {summary}
         </Text>
       )}
-      <WhereUsedList usage={usage} isLoading={isLoading} isError={isError} />
+      {children}
     </Dialog.Content>
   </Dialog.Root>
 );
+
+/**
+ * Where an item is used, in a sheet over the right side of the page.
+ *
+ * Opened from places that have no room for the list, such as the
+ * breadcrumb's item menu.
+ */
+const WhereUsedSheet = ({
+  usage,
+  isLoading,
+  isError,
+  ...sheet
+}: SheetProps & WhereUsedListProps) => (
+  <Sheet
+    {...sheet}
+    summary={!isLoading && !isError && summarizeComponentUsage(usage)}
+  >
+    <WhereUsedList usage={usage} isLoading={isLoading} isError={isError} />
+  </Sheet>
+);
+
+/**
+ * Where a brand kit color is used: the components that use it, each with
+ * where it does, e.g. "Card · 3 pages · 1 page template".
+ *
+ * Only saved pages and templates count.
+ *
+ * @see groupColorUsageByComponent()
+ */
+export const ColorWhereUsedSheet = ({
+  uses,
+  isLoading,
+  isError = false,
+  ...sheet
+}: SheetProps & {
+  uses: ColorComponentUse[];
+  isLoading: boolean;
+  isError?: boolean;
+}) => {
+  const { data: components } = useGetComponentsQuery();
+  let body: ReactNode;
+  if (isLoading || isError || uses.length === 0) {
+    body = (
+      <WhereUsedList usage={null} isLoading={isLoading} isError={isError} />
+    );
+  } else {
+    body = (
+      <Flex direction="column" gap="4">
+        {uses.map(({ componentId, usage }) => {
+          const componentName = components?.[componentId]?.name ?? componentId;
+          return (
+            <Box
+              key={componentId}
+              role="group"
+              aria-label={componentName}
+              className={styles.colorUse}
+            >
+              <Flex align="baseline" justify="between" gap="3">
+                <Text size="2" weight="medium">
+                  {componentName}
+                </Text>
+                <Text size="1" color="gray">
+                  {summarizeComponentUsage(usage)}
+                </Text>
+              </Flex>
+              <WhereUsedList usage={usage} isLoading={false} />
+            </Box>
+          );
+        })}
+      </Flex>
+    );
+  }
+  return (
+    <Sheet
+      {...sheet}
+      summary={
+        !isLoading &&
+        !isError &&
+        uses.length > 0 &&
+        `Used in ${count(uses.length, 'component', 'components')}.`
+      }
+    >
+      {body}
+    </Sheet>
+  );
+};
 
 export default WhereUsedSheet;
