@@ -112,9 +112,10 @@ export const getBuildSection = (id: string | null | undefined) =>
  * Each section needs the permission for what it lists: code components,
  * patterns, content templates, page templates or the brand kit. Unpublished
  * changes and Editors' library need only access to Build. Global CSS is the
- * code editor's "Global CSS" tab, so it is gated as code components are. Both are off while a headless frontend is set: its components come
- * from the frontend. The server enforces every permission; this only hides
- * what would fail.
+ * code editor's "Global CSS" tab, so it is gated as code components are.
+ * Both are off while a headless frontend is set: its components come from
+ * the frontend. The server enforces every permission; this only hides what
+ * would fail.
  */
 export const useBuildSectionAccess = () => {
   const headlessSettings = useCanvasHeadlessSettings();
