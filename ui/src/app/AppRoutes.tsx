@@ -26,10 +26,15 @@ import {
   getCodeComponentItemPath,
 } from '@/features/build/sections/components';
 import {
+  getPatternItemPath,
+  PatternCrumb,
+  PatternItemPage,
+  PATTERNS_PATH,
+} from '@/features/build/sections/patterns';
+import {
   ContentTemplateCrumb,
   ExtensionCrumb,
   PageTemplateCrumb,
-  PatternCrumb,
 } from '@/features/build/shell/BuildItemCrumbs';
 import {
   BUILD_PATH,
@@ -191,6 +196,14 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
                 }),
               },
               {
+                path: `${PATTERNS_PATH}/:itemId`,
+                element: <PatternItemPage />,
+                handle: buildHandle({
+                  section: 'patterns',
+                  Item: PatternCrumb,
+                }),
+              },
+              {
                 // Unknown Build routes go to a section.
                 path: `${BUILD_PATH}/*`,
                 element: <Navigate to={BUILD_PATH} replace />,
@@ -247,6 +260,8 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
                   section: 'patterns',
                   editor: true,
                   Item: PatternCrumb,
+                  overview: ({ patternId }) =>
+                    patternId ? getPatternItemPath(patternId) : null,
                 }),
                 children: [
                   {

@@ -1,11 +1,16 @@
 import { useEffect } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog from '@/components/Dialog';
+import { getSectionListPath } from '@/features/build/BuildSectionPage';
+import { PATTERNS_PATH } from '@/features/build/sections/patterns';
+import { useWorkspaceReturn } from '@/features/build/shell/workspaceReturn';
 import {
   selectDialogOpen,
   setDialogWithDataClosed,
 } from '@/features/ui/dialogSlice';
+import useReturnTo from '@/hooks/useReturnTo';
 import { useDeletePatternMutation } from '@/services/patterns';
 
 const DeletePatternDialog = () => {
@@ -15,6 +20,13 @@ const DeletePatternDialog = () => {
   const [deletePattern, { isLoading, isSuccess, isError, error, reset }] =
     useDeletePatternMutation();
   const { name, id } = data;
+  const { patternId, itemId } = useParams();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { from } = useWorkspaceReturn();
+  const { returnToPage } = useReturnTo();
+  // The open item page or editor, if the deleted pattern is shown in one.
+  const openId = pathname.startsWith(`${PATTERNS_PATH}/`) ? itemId : patternId;
 
   const handleDelete = async () => {
     if (!id) {
@@ -33,11 +45,33 @@ const DeletePatternDialog = () => {
   useEffect(() => {
     if (isSuccess) {
       dispatch(setDialogWithDataClosed('deletePatternConfirm'));
+      reset();
+      if (openId && openId === id) {
+        // The open pattern is gone: go back to the page Build was opened
+        // from, else to Build's list. Its item page is gone too.
+        if (from && patternId) {
+          returnToPage();
+        } else {
+          navigate(getSectionListPath(PATTERNS_PATH, from));
+        }
+      }
     }
     if (isError) {
       console.error('Failed to delete pattern:', error);
     }
-  }, [isSuccess, isError, dispatch, error]);
+  }, [
+    isSuccess,
+    isError,
+    dispatch,
+    error,
+    reset,
+    openId,
+    id,
+    from,
+    patternId,
+    returnToPage,
+    navigate,
+  ]);
 
   return (
     <Dialog

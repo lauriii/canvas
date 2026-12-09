@@ -19,7 +19,10 @@ import {
 
 import { makeStore } from '@/app/store';
 import { getCodeComponentItemPath } from '@/features/build/sections/components';
-import { PatternCrumb } from '@/features/build/shell/BuildItemCrumbs';
+import {
+  getPatternItemPath,
+  PatternCrumb,
+} from '@/features/build/sections/patterns';
 import { BUILD_SECTIONS } from '@/features/build/shell/buildSections';
 import BuildShell, {
   BuildIndexRedirect,
@@ -112,6 +115,7 @@ vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useGetCodeComponentsQuery: () => ({ data: mocks.codeComponents }),
   useGetContentTemplatesQuery: () => ({ data: undefined }),
+  useGetFoldersQuery: () => ({ data: undefined }),
 }));
 vi.mock('@/services/pageVariants', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -164,6 +168,11 @@ const renderBuild = (location: string, store: AppStore = makeStore()) => {
                 handle: handle({ section: 'components' }),
               },
               {
+                path: '/build/patterns/:itemId',
+                element: <div>Pattern</div>,
+                handle: handle({ section: 'patterns' }),
+              },
+              {
                 path: '/code-editor/component/:codeComponentId',
                 element: <div>Code editor</div>,
                 handle: handle({
@@ -186,6 +195,8 @@ const renderBuild = (location: string, store: AppStore = makeStore()) => {
                   section: 'patterns',
                   editor: true,
                   Item: PatternCrumb,
+                  overview: ({ patternId }) =>
+                    patternId ? getPatternItemPath(patternId) : null,
                 }),
               },
             ],
@@ -452,11 +463,11 @@ describe('BuildShell', () => {
       expect(location()).toBe('/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7');
     });
 
-    it('goes to the section with "Done" when not opened from a page', () => {
+    it('goes to the item page with "Done" when not opened from a page', () => {
       renderBuild('/pattern/hero');
       expect(screen.getByText('Undo and redo')).toBeInTheDocument();
       act(() => screen.getByRole('button', { name: 'Done' }).click());
-      expect(location()).toBe('/build/patterns');
+      expect(location()).toBe('/build/patterns/hero');
     });
 
     it('goes to the code component\'s item page with "Done" when not opened from a page', () => {
@@ -481,7 +492,7 @@ describe('BuildShell', () => {
       act(() => {
         store.dispatch(setStatus({ isSaving: false }));
       });
-      expect(location()).toBe('/build/patterns');
+      expect(location()).toBe('/build/patterns/hero');
     });
 
     it('names a page it was opened from in a new tab, from usage already loaded', async () => {

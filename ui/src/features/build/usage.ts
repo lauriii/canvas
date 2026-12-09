@@ -200,8 +200,9 @@ export const pageTemplateName = (label: string): string =>
 /**
  * Returns where an entry of a usage group leads, or null.
  *
- * Pages open in Edit. Templates and patterns open in Build. Page regions,
- * which page templates replaced, lead nowhere.
+ * Pages open in Edit. Templates open in their editors, patterns on their
+ * item pages in Build. Page regions, which page templates replaced, lead
+ * nowhere.
  *
  * @param groupKey
  *   The usage response's key, e.g. "content".
@@ -223,7 +224,7 @@ export const getUsageItemPath = (
       return viewMode ? `/template/${entityType}/${bundle}/${viewMode}` : null;
     }
     case 'pattern':
-      return `/pattern/${item.id}`;
+      return `/build/patterns/${item.id}`;
   }
   return null;
 };

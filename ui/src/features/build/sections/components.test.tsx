@@ -382,7 +382,7 @@ describe('CodeComponentItemPage', () => {
       within(usage.getByRole('group', { name: 'Patterns' })).getByRole('link'),
     ).toHaveAttribute(
       'href',
-      '/pattern/about?from=%2Feditor%2Fcanvas_page%2F6',
+      '/build/patterns/about?from=%2Feditor%2Fcanvas_page%2F6',
     );
     const props = within(screen.getByRole('region', { name: 'Props' }));
     expect(props.getByText('List: body, eyebrow')).toBeInTheDocument();

@@ -1,0 +1,331 @@
+import { Provider } from 'react-redux';
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Theme } from '@radix-ui/themes';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { makeStore } from '@/app/store';
+import {
+  countComponents,
+  PatternCrumb,
+  PatternItemPage,
+  PatternsSection,
+} from '@/features/build/sections/patterns';
+import { selectDialogOpen } from '@/features/ui/dialogSlice';
+
+import type { ComponentNode } from '@/features/layout/layoutModelSlice';
+
+// URL-encoded slashes, as in ?from=%2Feditor.
+// @cspell:ignore Feditor Fcanvas
+
+const mocks = vi.hoisted(() => ({
+  setHidden: vi.fn(),
+  changes: {} as Record<string, unknown>,
+}));
+
+vi.mock('@/utils/permissions', () => ({
+  hasPermission: () => true,
+  hasPermissions: () => true,
+}));
+
+vi.mock('@/utils/drupal-globals', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getCurrentUserId: () => '1',
+}));
+
+vi.mock('@/hooks/useEditorNavigation', () => ({
+  default: () => ({ urlForPatternEditor: (id: string) => `/pattern/${id}` }),
+}));
+
+vi.mock('@/hooks/useCanvasHeadlessSettings', () => ({
+  useCanvasHeadlessSettings: () => undefined,
+}));
+
+const node = (
+  uuid: string,
+  type: string,
+  slots: Array<[string, ComponentNode[]]> = [],
+) =>
+  ({
+    uuid,
+    type: `${type}@abc`,
+    nodeType: 'component',
+    slots: slots.map(([name, components]) => ({
+      id: `${uuid}/${name}`,
+      name,
+      nodeType: 'slot',
+      components,
+    })),
+  }) as ComponentNode;
+
+const patterns = {
+  about: {
+    id: 'about',
+    name: 'About layout',
+    hiddenInEditMode: null,
+    layoutModel: {
+      layout: [
+        node('a', 'sdc.grid', [
+          ['column_one', [node('b', 'js.card'), node('c', 'js.heading')]],
+        ]),
+      ],
+      model: {},
+    },
+  },
+  hero: {
+    id: 'hero',
+    name: 'Hero banner',
+    hiddenInEditMode: true,
+    layoutModel: { layout: [node('d', 'js.hero')], model: {} },
+  },
+};
+
+vi.mock('@/services/patterns', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useGetPatternsQuery: () => ({
+    data: patterns,
+    isLoading: false,
+    isFetching: false,
+  }),
+  useSetPatternHiddenInEditModeMutation: () => [
+    (args: unknown) => {
+      mocks.setHidden(args);
+      return { unwrap: () => Promise.resolve() };
+    },
+  ],
+}));
+
+vi.mock(import('@/services/componentAndLayout'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useGetComponentsQuery: (() => ({
+    data: {
+      'sdc.grid': { id: 'sdc.grid', name: 'Grid' },
+      'js.card': { id: 'js.card', name: 'Card' },
+    },
+  })) as never,
+  useGetFoldersQuery: (() => ({
+    data: {
+      folders: {
+        layouts: {
+          id: 'layouts',
+          name: 'Layouts',
+          type: 'pattern',
+          items: ['about'],
+          hiddenInEditMode: null,
+        },
+        heroes: {
+          id: 'heroes',
+          name: 'Heroes',
+          type: 'pattern',
+          items: [],
+          hiddenInEditMode: true,
+        },
+      },
+      componentIndexedFolders: {},
+    },
+    isLoading: false,
+  })) as never,
+}));
+
+vi.mock('@/services/pendingChangesApi', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useGetAllPendingChangesQuery: () => ({ data: mocks.changes }),
+}));
+
+const Location = () => {
+  const { pathname, search } = useLocation();
+  return <div data-testid="location">{`${pathname}${search}`}</div>;
+};
+
+const renderAt = (location: string) => {
+  const store = makeStore();
+  const withLocation = (element: React.ReactNode) => (
+    <>
+      {element}
+      <Location />
+    </>
+  );
+  const router = createMemoryRouter(
+    [
+      {
+        path: '/build/patterns',
+        element: withLocation(<PatternsSection />),
+      },
+      {
+        path: '/build/patterns/:itemId',
+        element: withLocation(
+          <>
+            <PatternCrumb />
+            <PatternItemPage />
+          </>,
+        ),
+      },
+      {
+        path: '/pattern/:patternId',
+        element: withLocation(<PatternCrumb />),
+      },
+      { path: '*', element: <Location /> },
+    ],
+    { initialEntries: [location] },
+  );
+  render(
+    <Provider store={store}>
+      <Theme>
+        <RouterProvider router={router} />
+      </Theme>
+    </Provider>,
+  );
+  return store;
+};
+
+const location = () =>
+  decodeURIComponent(screen.getByTestId('location').textContent ?? '');
+
+describe('countComponents', () => {
+  it('counts the components in slots too', () => {
+    expect(countComponents(patterns.about.layoutModel.layout)).toBe(3);
+  });
+});
+
+describe('PatternsSection', () => {
+  beforeEach(() => {
+    mocks.setHidden.mockClear();
+    mocks.changes = {};
+  });
+
+  it('lists patterns with their folder, components, Edit visibility and changes', () => {
+    mocks.changes = {
+      a: {
+        entity_type: 'pattern',
+        entity_id: 'hero',
+        owner: { id: 1, name: 'Admin' },
+        updated: Date.now() / 1000,
+      },
+    };
+    renderAt('/build/patterns');
+
+    const about = within(screen.getByRole('row', { name: 'About layout' }));
+    expect(about.getByText('Layouts')).toBeInTheDocument();
+    expect(about.getByText('3 components')).toBeInTheDocument();
+    expect(about.getByRole('switch')).toBeChecked();
+    expect(about.getByText('by default')).toBeInTheDocument();
+    expect(about.getByText('Published')).toBeInTheDocument();
+
+    const hero = within(screen.getByRole('row', { name: 'Hero banner' }));
+    expect(hero.getByText('1 component')).toBeInTheDocument();
+    expect(hero.getByRole('switch')).not.toBeChecked();
+    expect(hero.getByText('Draft')).toBeInTheDocument();
+    // No usage: pages keep their own copy.
+    expect(
+      screen.queryByRole('columnheader', { name: 'Used on' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/select components on a page and choose Save as/),
+    ).toBeInTheDocument();
+  });
+
+  it('shows or hides a pattern in Edit with the switch, without opening it', () => {
+    renderAt('/build/patterns');
+    fireEvent.click(
+      within(screen.getByRole('row', { name: 'Hero banner' })).getByRole(
+        'switch',
+      ),
+    );
+    // Showing it again clears its own setting, as nothing hides it otherwise.
+    expect(mocks.setHidden).toHaveBeenCalledWith({ id: 'hero', hidden: null });
+    expect(location()).toBe('/build/patterns');
+  });
+
+  it('opens the item page from the row, and the editor from "Edit"', () => {
+    renderAt('/build/patterns?from=/editor/canvas_page/6');
+    fireEvent.click(screen.getByText('About layout'));
+    expect(location()).toBe('/build/patterns/about?from=/editor/canvas_page/6');
+  });
+
+  it("offers the pattern's actions in its row menu", async () => {
+    const store = renderAt('/build/patterns?from=/editor/canvas_page/6');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'More for About layout' }),
+    );
+    const menu = within(screen.getByRole('menu'));
+    expect(
+      menu.getAllByRole('menuitem').map((item) => item.textContent),
+    ).toEqual(['Edit', 'Rename…', 'Move to folder…', 'Delete…']);
+
+    await userEvent.click(menu.getByRole('menuitem', { name: 'Delete…' }));
+    expect(selectDialogOpen(store.getState()).deletePatternConfirm.open).toBe(
+      true,
+    );
+  });
+
+  it('filters by folder in the query string', () => {
+    renderAt('/build/patterns?folder=layouts');
+    expect(
+      screen.queryByRole('row', { name: 'Hero banner' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('row', { name: 'About layout' }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('PatternItemPage', () => {
+  it('outlines its components, linking code components to their pages', () => {
+    renderAt('/build/patterns/about?from=/editor/canvas_page/6');
+
+    expect(
+      screen.getByRole('heading', { name: 'About layout', level: 1 }),
+    ).toBeInTheDocument();
+    const contains = within(screen.getByTestId('canvas-build-item-contains'));
+    expect(contains.getByText('Grid')).toBeInTheDocument();
+    expect(contains.getByText('column_one')).toBeInTheDocument();
+    expect(contains.getByRole('link', { name: 'Card' })).toHaveAttribute(
+      'href',
+      '/build/components/card?from=%2Feditor%2Fcanvas_page%2F6',
+    );
+    // A component the Library doesn't list keeps its id.
+    expect(
+      contains.getByRole('link', { name: 'js.heading' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Pages that used this pattern keep their own copy.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('by default · editors find it in Add'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));
+    expect(location()).toBe('/pattern/about?from=/editor/canvas_page/6');
+  });
+
+  it('says when the pattern no longer exists', () => {
+    renderAt('/build/patterns/gone');
+    expect(screen.getByText(/It no longer exists/)).toBeInTheDocument();
+  });
+});
+
+describe('PatternCrumb', () => {
+  it('leads to the item page from the editor, with the actions and the other patterns', () => {
+    renderAt('/pattern/about?from=/editor/canvas_page/6');
+
+    fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
+    const menu = within(screen.getByRole('group', { name: 'About layout' }));
+    expect(
+      menu.getAllByRole('button').map((button) => button.textContent),
+    ).toEqual(['Overview', 'Rename…', 'Delete…']);
+    expect(menu.getByRole('combobox', { name: 'Folder' })).toHaveTextContent(
+      'Layouts',
+    );
+
+    fireEvent.click(menu.getByRole('button', { name: 'Overview' }));
+    expect(location()).toBe('/build/patterns/about?from=/editor/canvas_page/6');
+  });
+
+  it('switches to the other item pages from an item page', () => {
+    renderAt('/build/patterns/about');
+    fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
+    fireEvent.click(screen.getByRole('button', { name: 'Hero banner' }));
+    expect(location()).toBe('/build/patterns/hero');
+  });
+});

@@ -1,23 +1,20 @@
-import { useState } from 'react';
 import { Route, Routes } from 'react-router';
 import { Box, Flex, Heading, Spinner, Text, Theme } from '@radix-ui/themes';
 
 import ErrorBoundary from '@/components/error/ErrorBoundary';
-import PatternList from '@/components/list/PatternList';
 import Library from '@/components/sidePanel/Library';
 import { SeeAsEditorsButton } from '@/components/sidePanel/LibraryPreviewAsEditor';
-import LibraryToolbar from '@/components/sidePanel/LibraryToolbar';
 import PageVariants from '@/components/sidePanel/PageVariants';
 import Templates from '@/components/sidePanel/Templates';
 import BrandKitPanel from '@/features/brandKit/BrandKitPanel';
 import { useBrandKitPreviewPage } from '@/features/brandKit/useBrandKitTask';
 import { CodeComponentsSection } from '@/features/build/sections/components';
+import { PatternsSection } from '@/features/build/sections/patterns';
 import { getBuildSection } from '@/features/build/shell/buildSections';
 import { getEditPagePath } from '@/features/build/shell/workspaceReturn';
 import EditorLayout from '@/features/editor/EditorLayout';
 import HeadlessFrontendsPage from '@/features/headlessFrontends/HeadlessFrontendsPage';
 import { EditorFrameContext } from '@/features/ui/uiSlice';
-import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import {
   BRAND_KIT_TASK,
   TASK_FROM_PARAM,
@@ -36,7 +33,7 @@ import styles from './BuildShell.module.css';
  * panel used to show, so every section works while the section tables,
  * item pages and inline sections are built.
  *
- * Code components already has its section page.
+ * Code components and Patterns already have their section pages.
  *
  * @todo Replace each with its section page, see build-workspace spec section 3.
  */
@@ -88,28 +85,6 @@ export const NoSectionAccess = ({ section }: { section: BuildSectionId }) => (
     </Flex>
   </Box>
 );
-
-const PatternsBody = () => {
-  const [searchTerm, setSearchTerm] = useState('');
-  const headlessSettings = useCanvasHeadlessSettings();
-  return (
-    <ErrorBoundary title="An unexpected error has occurred while fetching patterns.">
-      <Text as="p" size="1" color="gray" mb="3">
-        To make one, select components on a page and choose Save as pattern.
-      </Text>
-      <LibraryToolbar
-        type="pattern"
-        searchTerm={searchTerm}
-        onSearch={setSearchTerm}
-        showNewMenu={false}
-      />
-      <PatternList
-        searchTerm={searchTerm}
-        frontendComponentsOnly={(headlessSettings?.frontends.length ?? 0) > 0}
-      />
-    </ErrorBoundary>
-  );
-};
 
 // The page that previews the brand kit is rendered under the brand kit's
 // own route, as the editor reads the page from the route. ?task=brand-kit
@@ -203,14 +178,7 @@ export const INTERIM_SECTIONS: Record<BuildSectionId, ReactNode> = {
     </BuildSectionFrame>
   ),
   components: <CodeComponentsSection />,
-  patterns: (
-    <BuildSectionFrame
-      section="patterns"
-      description="Groups of components editors add as a starting point. Pages get a copy, so changes here don't update pages already using one."
-    >
-      <PatternsBody />
-    </BuildSectionFrame>
-  ),
+  patterns: <PatternsSection />,
   'content-templates': (
     <BuildSectionFrame
       section="content-templates"

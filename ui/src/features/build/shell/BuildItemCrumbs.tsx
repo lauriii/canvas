@@ -266,7 +266,7 @@ export const useCodeComponentItems = ({ skip }: ItemsOptions = {}) => {
 };
 
 /**
- * Returns the patterns, with their editors.
+ * Returns the patterns, with their editors and item pages.
  */
 export const usePatternItems = ({ skip }: ItemsOptions = {}) => {
   const { data } = useGetPatternsQuery(undefined, { skip });
@@ -276,6 +276,7 @@ export const usePatternItems = ({ skip }: ItemsOptions = {}) => {
         id: pattern.id,
         label: pattern.name,
         path: `/pattern/${pattern.id}`,
+        itemPath: `/build/patterns/${pattern.id}`,
       })),
     [data],
   );
@@ -318,22 +319,6 @@ export const usePageTemplateItems = ({ skip }: ItemsOptions = {}) => {
         path: `/editor/page_variant/${variant.id}`,
       })),
     [data],
-  );
-};
-
-/**
- * The pattern open in the pattern editor.
- */
-export const PatternCrumb = () => {
-  const { patternId = '' } = useParams();
-  const items = usePatternItems();
-  return (
-    <ItemCrumb
-      section="patterns"
-      currentId={patternId}
-      fallbackLabel="Pattern"
-      items={items}
-    />
   );
 };
 
