@@ -57,10 +57,6 @@ class DefaultConfigTest extends FunctionalTestBase {
    * @see \Drupal\Tests\demo_umami\Functional\DemoUmamiProfileTest::assertDefaultConfig()
    */
   public function testConfig(): void {
-    // @todo Remove this skip in https://git.drupalcode.org/project/canvas/-/work_items/3592505, which fixes the 3 differences between the default config and the installed config.
-    if (version_compare(\Drupal::VERSION, '11.3', '>=')) {
-      $this->markTestSkipped("Skipped on Drupal 11.3 or later because Canvas's default config does not yet include the `styles` option in its text editor configuration.");
-    }
     // Just connect directly to the config table so we don't need to worry about
     // the cache layer.
     $active_config_storage = $this->container->get(StorageCacheInterface::class);
@@ -85,13 +81,12 @@ class DefaultConfigTest extends FunctionalTestBase {
     $config_manager = $this->container->get(ConfigManagerInterface::class);
 
     foreach ($default_config_storage->listAll() as $config_name) {
-      if ($active_config_storage->exists($config_name)) {
-        $result = $config_manager->diff($default_config_storage, $active_config_storage, $config_name);
-        $this->assertConfigDiff($result, $config_name, []);
-      }
-      else {
-        $this->fail("$config_name has not been installed");
-      }
+      // An assertion, because ::assertConfigDiff() performs none when the
+      // config is the same: it only throws an exception when it differs.
+      // @see \Drupal\KernelTests\AssertConfigTrait::assertConfigDiff()
+      $this->assertTrue($active_config_storage->exists($config_name), "$config_name has not been installed");
+      $result = $config_manager->diff($default_config_storage, $active_config_storage, $config_name);
+      $this->assertConfigDiff($result, $config_name, []);
     }
   }
 

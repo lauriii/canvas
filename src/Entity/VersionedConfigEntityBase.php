@@ -245,7 +245,9 @@ abstract class VersionedConfigEntityBase extends ConfigEntityBase implements Ver
    * {@inheritdoc}
    */
   public function calculateDependencies(): static {
-    $this->dependencies = [];
+    // Like the parent: recalculate every dependency except the enforced ones.
+    // @see \Drupal\Core\Config\Entity\ConfigEntityBase::calculateDependencies()
+    $this->dependencies = \array_intersect_key($this->dependencies, ['enforced' => '']);
     $dependencies = [];
     foreach ($this->getVersions() as $version) {
       // Load each version and compute its dependencies.

@@ -13,7 +13,7 @@ versioned_properties:
   active:
     settings: {  }
     fallback_metadata:
-      slot_definitions: {  }
+      slot_definitions: null
 label: 'Page content'
 id: marker.page_content
 provider: canvas
