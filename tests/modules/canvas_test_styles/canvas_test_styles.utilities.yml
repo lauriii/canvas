@@ -24,6 +24,7 @@ spacing:
   options:
     small:
       label: 'Small'
+      description: 'For dense content, such as lists.'
       value: 'p-2'
     medium:
       label: 'Medium'
@@ -63,6 +64,7 @@ alignment:
       icon: 'align-left'
     center:
       label: 'Center'
+      description: 'For short text, such as headings.'
       value: 'text-center'
       icon: 'align-center'
     end:

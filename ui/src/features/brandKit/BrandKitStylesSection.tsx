@@ -155,6 +155,7 @@ const StyleOptionsEditor = ({
           chips={fixedOptions(definition).map((option) => ({
             id: option.id,
             label: nameOf(option),
+            description: option.description || undefined,
             on: offered.includes(option.id),
             note: usage[option.id] ? `${usage[option.id]}×` : undefined,
           }))}

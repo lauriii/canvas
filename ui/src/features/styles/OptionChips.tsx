@@ -9,9 +9,11 @@ export interface OptionChip {
   on: boolean;
   /** A brand kit color to show beside the label. */
   swatch?: string | null;
-  /** Can't be toggled; `title` says why. */
+  /** Can't be toggled; `title` says why, and replaces the hover text. */
   disabled?: boolean;
   title?: string;
+  /** Usage guidance for the option, shown on hover before the hint. */
+  description?: string;
   /** Quiet text after the label, such as a use count. */
   note?: string;
 }
@@ -74,9 +76,15 @@ export default function OptionChips({
             disabled={chip.disabled}
             title={
               chip.title ??
-              (onRename && chip.on
-                ? 'Click to turn off. Double-click to rename.'
-                : undefined)
+              ([
+                chip.description,
+                onRename && chip.on
+                  ? 'Click to turn off. Double-click to rename.'
+                  : undefined,
+              ]
+                .filter(Boolean)
+                .join('\n') ||
+                undefined)
             }
             data-testid={`canvas-option-chip-${chip.id}`}
             onClick={(event) => {

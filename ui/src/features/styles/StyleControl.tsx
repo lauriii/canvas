@@ -60,6 +60,20 @@ const optionLabel = (option: StyleOption) =>
     ? `${option.label} (Being retired)`
     : option.label;
 
+/**
+ * An option's label, with the option's description below it as usage
+ * guidance. A select's trigger shows the label only.
+ */
+const optionText = (option: StyleOption, label = optionLabel(option)) =>
+  option.description ? (
+    <span className={styles.optionText}>
+      <span>{label}</span>
+      <span className={styles.optionDescription}>{option.description}</span>
+    </span>
+  ) : (
+    label
+  );
+
 interface StyleControlProps {
   definition: StyleDefinition;
   /** The value showing at the previewed breakpoint. */
@@ -218,6 +232,8 @@ const CustomValueControl = ({
         {options.map((candidate) => (
           <DropdownMenu.CheckboxItem
             key={candidate.id}
+            textValue={optionLabel(candidate)}
+            className={candidate.description ? styles.describedItem : undefined}
             onFocus={() => hover.preview(candidate.id)}
             checked={candidate.id === value}
             onSelect={() => {
@@ -225,7 +241,7 @@ const CustomValueControl = ({
               onChange(candidate.id);
             }}
           >
-            {optionLabel(candidate)}
+            {optionText(candidate)}
           </DropdownMenu.CheckboxItem>
         ))}
         {value !== undefined && (
@@ -450,8 +466,12 @@ const StyleControl = ({
             }}
           >
             {control === 'toolbar' && option.icon && ICONS[option.icon] ? (
-              <Tooltip content={option.label}>
+              <Tooltip content={optionText(option, option.label)}>
                 <span>{ICONS[option.icon]}</span>
+              </Tooltip>
+            ) : option.description ? (
+              <Tooltip content={option.description}>
+                <span>{optionLabel(option)}</span>
               </Tooltip>
             ) : (
               optionLabel(option)
@@ -509,9 +529,11 @@ const StyleControl = ({
             <Select.Item
               key={option.id}
               value={option.id}
+              textValue={optionLabel(option)}
+              className={option.description ? styles.describedItem : undefined}
               onFocus={() => previewItem(option.id)}
             >
-              {optionLabel(option)}
+              {optionText(option)}
             </Select.Item>
           ))}
           {[...folders].map(([folder, colors]) => (

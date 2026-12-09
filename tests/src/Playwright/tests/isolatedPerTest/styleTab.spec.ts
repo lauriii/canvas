@@ -93,6 +93,11 @@ test.describe('Style tab', () => {
     // Title Spacing: Small (`p-2`) goes on the h2; the article keeps `p-8`.
     const titleSpacing = titlePart.getByTestId('canvas-style-title.spacing');
     const small = titleSpacing.getByRole('radio', { name: 'Small' });
+    // An option's description is usage guidance, shown on hover.
+    await small.hover();
+    await expect(page.getByRole('tooltip')).toHaveText(
+      'For dense content, such as lists.',
+    );
     await small.click();
     await expect(titleSpacing).toHaveAttribute('data-style-set', 'true');
     await canvas.testInPreviewFrame(TITLE, async (title) => {
@@ -143,6 +148,18 @@ test.describe('Style tab', () => {
     );
     await tab.getByTestId('canvas-style-category-Spacing').hover();
     await expect(absent).toHaveCount(0);
+
+    // The brand kit's option chips show the description before their hint.
+    await canvas.openBrandKitPanel();
+    await page.getByTestId('canvas-brand-kit-styles-tab-select').click();
+    await page
+      .getByTestId('canvas-brand-kit-style-spacing')
+      .getByRole('button', { expanded: false })
+      .click();
+    await expect(page.getByTestId('canvas-option-chip-small')).toHaveAttribute(
+      'title',
+      'For dense content, such as lists.\nClick to turn off. Double-click to rename.',
+    );
   });
 
   test('Responsive styles are edited where they are set', async ({
@@ -164,6 +181,11 @@ test.describe('Style tab', () => {
       name: 'Alignment',
       exact: true,
     });
+    // An icon's tooltip names the option, then its description.
+    await alignment.getByRole('radio', { name: 'Center' }).hover();
+    await expect(page.getByRole('tooltip')).toHaveText(
+      'CenterFor short text, such as headings.',
+    );
     await alignment.getByRole('radio', { name: 'Center' }).click();
     await canvas.testInPreviewFrame('.styled-section', async (section) => {
       await expect(section).toHaveClass(/\btext-center\b/);

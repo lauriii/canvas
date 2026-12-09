@@ -337,3 +337,29 @@
 .sectionLabel {
   flex: 1;
 }
+
+/* An option's label, with its description below it in a quieter tone. A
+   long description wraps instead of widening the list. */
+.optionText {
+  display: flex;
+  flex-direction: column;
+  max-width: 240px;
+  gap: 2px;
+}
+
+.optionDescription {
+  opacity: 0.8;
+  font-size: var(--font-size-1);
+}
+
+/* A select's trigger shows the chosen option's label only. */
+.select .optionDescription {
+  display: none;
+}
+
+/* List items with a description grow to fit it. */
+:global(.rt-SelectItem).describedItem,
+:global(.rt-BaseMenuItem).describedItem {
+  height: auto;
+  padding-block: var(--space-1);
+}
