@@ -1,13 +1,14 @@
 /**
  * GitLab REST API helpers for CI scripts.
  *
- * Used by scripts/flaky-tests-report.js and
- * scripts/close-stale-merge-requests.js. Reads `CI_API_V4_URL`, which GitLab
+ * Used by scripts/flaky-tests-report.js,
+ * scripts/close-stale-merge-requests.js, and scripts/renovate-review.js. Reads `CI_API_V4_URL`, which GitLab
  * CI sets.
  */
 
 /**
- * Fetches a URL, and waits and retries when GitLab rate limits the request.
+ * Fetches a URL, and waits and retries when GitLab rate limits the request or
+ * the network fails.
  *
  * @param {string} url
  * @param {RequestInit} [init]
@@ -15,7 +16,19 @@
  */
 export async function request(url, init = {}) {
   for (let attempt = 1; ; attempt++) {
-    const response = await fetch(url, init);
+    let response;
+    try {
+      response = await fetch(url, init);
+    } catch (error) {
+      // `fetch()` rejects only when no response arrives, for example on a
+      // connection reset.
+      if (attempt === 5) {
+        throw error;
+      }
+      console.log(`${error.message}; retrying in ${attempt * 5}s.`);
+      await new Promise((resolve) => setTimeout(resolve, attempt * 5000));
+      continue;
+    }
     if (response.status !== 429 || attempt === 5) {
       return response;
     }

@@ -268,7 +268,9 @@ Validatable
 vaul
 vnode
 wdth
+webfetch
 webform
+websearch
 WSODs
 wght
 xmdi
@@ -307,6 +309,7 @@ neovate
 openclaw
 opencode
 openhands
+openrouter
 PKCE
 pochi
 qoder
