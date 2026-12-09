@@ -3,6 +3,7 @@ import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Theme } from '@radix-ui/themes';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { makeStore } from '@/app/store';
 import {
@@ -272,6 +273,35 @@ describe('CodeComponentsSection', () => {
       'Retired banner',
     ]);
     expect(location()).toContain('on=all');
+  });
+
+  it('offers Delete only when the server allows it, and says why not', async () => {
+    renderAt('/build/components');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'More for Pricing table' }),
+    );
+    let menu = within(screen.getByRole('menu'));
+    expect(menu.getByRole('menuitem', { name: 'Delete…' })).not.toHaveAttribute(
+      'data-disabled',
+    );
+    expect(menu.queryByText('Used on pages. Remove it from them first.')).toBe(
+      null,
+    );
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'More for Paragraph' }),
+    );
+    menu = within(screen.getByRole('menu'));
+    expect(menu.getByRole('menuitem', { name: 'Delete…' })).toHaveAttribute(
+      'data-disabled',
+    );
+    // Clicking the reason leaves the row closed.
+    await userEvent.click(
+      menu.getByText('Used on pages. Remove it from them first.'),
+    );
+    expect(location()).toBe('/build/components');
   });
 
   it('keeps search and filters in the query string', () => {

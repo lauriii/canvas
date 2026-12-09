@@ -367,7 +367,10 @@ const BuildSectionPage = <T,>({
     );
   };
   const handleClick = (event: MouseEvent, row: T) => {
-    if ((event.target as HTMLElement).closest(INTERACTIVE)) {
+    const target = event.target as HTMLElement;
+    // React passes clicks in the row's menu up to the row, though the menu
+    // is rendered elsewhere in the document: only the row's own count.
+    if (!event.currentTarget.contains(target) || target.closest(INTERACTIVE)) {
       return;
     }
     open(row, event.metaKey || event.ctrlKey);
