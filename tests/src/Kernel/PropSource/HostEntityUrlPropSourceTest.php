@@ -12,6 +12,8 @@ use Drupal\Core\Entity\EntityRepositoryInterface;
 use Drupal\Core\Entity\Exception\UndefinedLinkTemplateException;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Entity\TypedData\EntityDataDefinition;
+use Drupal\Core\Url;
+use Drupal\node\Entity\Node;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -132,6 +134,28 @@ class HostEntityUrlPropSourceTest extends PropSourceTestBase {
       $this->expectException($expected_exception);
     }
     self::assertSame($expected_url, $source->evaluate($entity, TRUE)->value);
+  }
+
+  /**
+   * Tests that an unsaved host entity links to the front page.
+   *
+   * @see \Drupal\canvas\SampleEntityGenerator
+   */
+  #[TestWith([TRUE])]
+  #[TestWith([FALSE])]
+  public function testUnsavedHost(bool $absolute): void {
+    $this->installConfig('node');
+    $this->installEntitySchema('node');
+    $this->createContentType(['type' => 'page']);
+    $node = Node::create(['type' => 'page', 'title' => 'Unsaved']);
+    self::assertTrue($node->isNew());
+
+    $result = HostEntityUrlPropSource::parse([
+      'sourceType' => PropSource::HostEntityUrl->value,
+      'absolute' => $absolute,
+    ])->evaluate($node, TRUE);
+    self::assertSame(Url::fromRoute('<front>')->setAbsolute($absolute)->toString(), $result->value);
+    self::assertSame($absolute ? $GLOBALS['base_url'] . '/' : '/', $result->value);
   }
 
   /**

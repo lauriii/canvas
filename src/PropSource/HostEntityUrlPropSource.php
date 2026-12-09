@@ -10,6 +10,7 @@ use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Entity\TypedData\EntityDataDefinitionInterface;
 use Drupal\Core\Field\FieldItemListInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\Core\Url;
 
 /**
  * Prop source that is used to generate a URL to the host entity.
@@ -63,7 +64,14 @@ final class HostEntityUrlPropSource extends PropSourceBase implements LinkablePr
     if ($host_entity === NULL) {
       throw new MissingHostEntityException();
     }
-    $generated_url = $host_entity->toUrl($this->rel)
+    // An unsaved host has no URL. Such hosts only exist in previews, such as
+    // the sample entity a content template is previewed with: link to the
+    // front page instead, which is valid for every link prop shape.
+    // @see \Drupal\canvas\SampleEntityGenerator
+    $url = $host_entity->isNew()
+      ? Url::fromRoute('<front>')
+      : $host_entity->toUrl($this->rel);
+    $generated_url = $url
       ->setAbsolute($this->absolute)
       ->toString(collect_bubbleable_metadata: TRUE);
     return new EvaluationResult($generated_url->getGeneratedUrl(), $generated_url);
