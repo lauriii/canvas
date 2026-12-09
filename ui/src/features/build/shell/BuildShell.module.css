@@ -70,7 +70,12 @@
 }
 
 /* Breadcrumb: the item and the section shorten; the way back never does.
-   The padding keeps focus rings inside what it clips. */
+   The padding keeps focus rings inside what it clips.
+
+   Every crumb is a 24px target with 8px of padding, so they share one
+   hover fill and focus ring, and a crumb's text stays put whether it is a
+   link or the current page. The gap is small: the padding spaces the
+   text. */
 .crumbs {
   display: flex;
   overflow: hidden;
@@ -80,26 +85,35 @@
   padding: 4px;
   color: var(--gray-11);
   font-size: var(--font-size-2);
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
-/* The way back to the page: a ghost button, set apart by a divider. Ghost
-   buttons pull out by their padding: the crumbs' gap stays even. */
-.backCrumb.backCrumb {
+.crumbDivider.crumbDivider {
   flex-shrink: 0;
-  max-width: 140px;
-  margin-inline: 0;
+  margin-inline: var(--space-1);
+}
+
+/* The way back and the section, when it is a link: ghost buttons at the
+   breadcrumb's text size. Ghost buttons pull out by their padding: here it
+   stays in, so the crumbs' gap stays even. */
+.crumbButton.crumbButton {
+  flex-shrink: 0;
+  margin: 0;
   color: var(--gray-11);
   font-size: var(--font-size-2);
   font-weight: 400;
   gap: var(--space-1);
 }
 
-.backCrumb.backCrumb:hover {
+.crumbButton.crumbButton:hover {
   color: var(--gray-12);
 }
 
-.backCrumb svg {
+.backCrumb.backCrumb {
+  max-width: 140px;
+}
+
+.crumbButton svg {
   flex-shrink: 0;
 }
 
@@ -116,33 +130,25 @@
 }
 
 /* The section keeps its name: short of room, it shows its icon only (see
-   useTopbarFit). An ancestor reads quieter than the current crumb. */
+   useTopbarFit). As the current page, it is darker and medium, with the
+   padding of a link crumb. */
 .sectionCrumb {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
   white-space: nowrap;
-  text-decoration: none;
-  border-radius: var(--radius-1);
-}
-
-.ancestorCrumb {
-  color: var(--gray-11);
-}
-
-.ancestorCrumb:hover {
-  text-decoration: underline;
-  color: var(--gray-12);
-  text-underline-offset: 2px;
-}
-
-.ancestorCrumb:focus-visible {
-  outline: 2px solid var(--focus-8);
-  outline-offset: 2px;
 }
 
 .currentCrumb {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: var(--space-5);
+  padding-inline: var(--space-2);
   color: var(--gray-12);
+}
+
+/* A page extension's name shortens. */
+.extensionCrumb.extensionCrumb {
+  flex-shrink: 1;
+  min-width: 0;
 }
 
 .sectionIcon {
@@ -155,19 +161,17 @@
 }
 
 /* Short of room for the open item's name, the top bar gives way in steps
-   (see useTopbarFit): the section shows its icon only, in a 24px target;
-   then the way back shows only its arrow; then "Back to <page>" reads
-   "Back". */
+   (see useTopbarFit): the section shows its icon only, and the item crumb
+   drops its icon, which the section's now shows; then the way back shows
+   only its arrow; then "Back to <page>" reads "Back". */
 .topbar[data-fit~="section"] .sectionLabel,
+.topbar[data-fit~="section"] .itemCrumbIcon,
 .topbar[data-fit~="back"] .backCrumb .crumbLabel {
   display: none;
 }
 
 .topbar[data-fit~="section"] .sectionIcon {
-  display: grid;
-  place-items: center;
-  width: var(--space-5);
-  height: var(--space-5);
+  display: inline-flex;
 }
 
 /* "Back to <page>": a long page name shortens (see DoneButton). */
@@ -198,35 +202,39 @@
 }
 
 /* The open item, as Edit's page switcher (PageInfo) shows the open page:
-   a soft gray pill with its kind's icon, here at the breadcrumb's text size.
-   The pill's padding hangs into the gap after "/", so its name keeps the
-   crumbs' rhythm. Its name shortens only once the top bar has given way,
-   and never below a few letters: the tooltip names it. Any room the name
-   leaves sits before the chevron. */
+   a soft gray pill with its kind's icon, here at the breadcrumb's text size,
+   its name the darkest text of the breadcrumb. The chevron follows the
+   name. Its name shortens only once the top bar has given way, and never
+   below a few letters: the tooltip names it. */
 .itemCrumb.itemCrumb {
   flex-shrink: 1;
   justify-content: flex-start;
-  min-width: 104px;
+  min-width: 0;
   max-width: 360px;
-  margin-inline-start: calc(var(--space-1) * -1);
   font-size: var(--font-size-2);
   font-weight: 500;
   gap: var(--space-2);
 }
 
-.itemCrumb.itemCrumb .crumbLabel {
-  flex: 1 1 auto;
-  text-align: start;
+.topbar[data-fit] .itemCrumb.itemCrumb {
+  min-width: 104px;
 }
 
+.itemCrumb.itemCrumb .crumbLabel {
+  text-align: start;
+  color: var(--gray-12);
+}
+
+.itemCrumb.itemCrumb:hover,
 .itemCrumb.itemCrumb[data-state="open"] {
   background-color: var(--gray-a5);
 }
 
+/* Inside its edge, as the other crumbs' rings are. */
 .itemCrumb.itemCrumb:focus-visible {
   border-radius: var(--radius-2);
   outline: 2px solid var(--focus-8);
-  outline-offset: 1px;
+  outline-offset: -1px;
   box-shadow: none;
 }
 

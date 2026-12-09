@@ -401,14 +401,15 @@ export const ExtensionCrumb = () => {
       }}
     >
       <Text
-        ref={labelRef}
         as="span"
         size="2"
         weight="medium"
         aria-current="page"
-        className={clsx(styles.crumbLabel, styles.currentCrumb)}
+        className={clsx(styles.currentCrumb, styles.extensionCrumb)}
       >
-        {extension.name}
+        <span ref={labelRef} className={styles.crumbLabel}>
+          {extension.name}
+        </span>
       </Text>
     </Tooltip>
   ) : null;

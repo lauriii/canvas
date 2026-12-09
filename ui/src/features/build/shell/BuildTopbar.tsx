@@ -180,13 +180,20 @@ const SectionCrumb = ({
         setIsTipOpen(open && !labelRef.current?.getClientRects().length)
       }
     >
-      <Link
-        to={getSectionListPath(section.path, from)}
-        className={clsx(styles.sectionCrumb, styles.ancestorCrumb)}
-        aria-label={section.label}
+      <Button
+        asChild
+        size="1"
+        variant="ghost"
+        color="gray"
+        className={clsx(styles.sectionCrumb, styles.crumbButton)}
       >
-        {content}
-      </Link>
+        <Link
+          to={getSectionListPath(section.path, from)}
+          aria-label={section.label}
+        >
+          {content}
+        </Link>
+      </Button>
     </Tooltip>
   );
 };
@@ -225,7 +232,7 @@ export const BuildBreadcrumb = () => {
               size="1"
               variant="ghost"
               color="gray"
-              className={styles.backCrumb}
+              className={clsx(styles.crumbButton, styles.backCrumb)}
             >
               <Link
                 to={editReturnPath}
@@ -242,7 +249,9 @@ export const BuildBreadcrumb = () => {
               </Link>
             </Button>
           </Tooltip>
-          <div className={topbarStyles.verticalDivider}></div>
+          <div
+            className={clsx(topbarStyles.verticalDivider, styles.crumbDivider)}
+          ></div>
         </>
       )}
       {section && (
