@@ -32,10 +32,12 @@
   flex-shrink: 1;
 }
 
-/* "Preview with:" shortens before the breadcrumb does. */
+/* "Preview with:" shortens before the breadcrumb does. Its label hides
+   first, by its width. @see ContentPreviewSelector.module.css */
 .center {
   overflow: hidden;
   min-width: 0;
+  container: preview-with / inline-size;
 }
 
 .center button {

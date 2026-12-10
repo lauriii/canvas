@@ -1,11 +1,21 @@
-/* "Preview with:" goes before the chip goes narrower. */
+/* "Preview with:" keeps its words while it shows. */
 .label {
   flex-shrink: 0;
   white-space: nowrap;
 }
 
-/* The chip shortens the content's title in a narrow top bar. */
-.trigger {
+/* In Build's top bar, short of room, "Preview with:" goes first: the chip's
+   name says it too. Then the chip shortens the content's title. */
+@container preview-with (max-width: 300px) {
+  .label {
+    display: none;
+  }
+}
+
+/* The chip shortens the content's title in a narrow top bar, keeping its
+   icon and chevron: Radix buttons don't shrink by default. */
+.trigger.trigger {
+  flex-shrink: 1;
   min-width: 0;
   max-width: 100%;
 }
