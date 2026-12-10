@@ -1,5 +1,12 @@
-import { CopyIcon, InfoCircledIcon } from '@radix-ui/react-icons';
-import { Box, Callout, Flex, IconButton, Text } from '@radix-ui/themes';
+import { CheckIcon, CopyIcon, InfoCircledIcon } from '@radix-ui/react-icons';
+import {
+  Box,
+  Callout,
+  Flex,
+  IconButton,
+  Text,
+  Tooltip,
+} from '@radix-ui/themes';
 
 import {
   buildFontFaceSnippet,
@@ -27,10 +34,14 @@ type CodeBlockProps = {
   label: string;
   onCopySnippet: (text: string, snippetId: string) => Promise<void>;
   snippetId: string;
-  subheading?: string;
+  subheading: string;
   testId: string;
 };
 
+/**
+ * A snippet: its name and "Copy" on a line over the code, so the button
+ * never covers the code.
+ */
 const CodeBlock = ({
   code,
   copiedSnippetId,
@@ -40,35 +51,39 @@ const CodeBlock = ({
   snippetId,
   subheading,
   testId,
-}: CodeBlockProps) => (
-  <Flex direction="column" gap="1">
-    {subheading && (
-      <Text as="span" size="1" weight="medium" color="gray">
-        {subheading}
-      </Text>
-    )}
-    <Box className={styles.codeBlock}>
-      <pre data-testid={testId} className={styles.codeBlockPre}>
-        {code}
-      </pre>
-      <Box className={styles.codeBlockCopyButton}>
-        <IconButton
-          className={styles.codeBlockCopyIcon}
-          variant="ghost"
-          size="1"
-          disabled={isBusy}
-          aria-label={`Copy ${label}`}
-          onClick={() => void onCopySnippet(code, snippetId)}
-        >
-          <CopyIcon />
-        </IconButton>
+}: CodeBlockProps) => {
+  const isCopied = copiedSnippetId === snippetId;
+  return (
+    <Flex direction="column" gap="1">
+      <Flex align="center" justify="between" gap="2">
+        <Text as="span" size="1" weight="medium" color="gray">
+          {subheading}
+        </Text>
+        <Tooltip content={isCopied ? 'Copied' : 'Copy'}>
+          <IconButton
+            variant="ghost"
+            color="gray"
+            size="1"
+            disabled={isBusy}
+            aria-label={`Copy ${label}`}
+            onClick={() => void onCopySnippet(code, snippetId)}
+            className={styles.codeBlockCopyButton}
+          >
+            {isCopied ? <CheckIcon /> : <CopyIcon />}
+          </IconButton>
+        </Tooltip>
+      </Flex>
+      <Box className={styles.codeBlock}>
+        <pre data-testid={testId} className={styles.codeBlockPre}>
+          {code}
+        </pre>
+        <Text as="span" role="status" className="visually-hidden">
+          {isCopied ? `${label} copied` : ''}
+        </Text>
       </Box>
-      <Text as="span" role="status" className="visually-hidden">
-        {copiedSnippetId === snippetId ? `${label} copied` : ''}
-      </Text>
-    </Box>
-  </Flex>
-);
+    </Flex>
+  );
+};
 
 /**
  * The example code for the selected font, scoped to how it is currently set up.
@@ -87,8 +102,10 @@ const FontSnippetsCard = ({
 
   return (
     <>
+      {/* Quiet: it says what the code is for. */}
       <Callout.Root
-        color="blue"
+        color="gray"
+        variant="surface"
         size="1"
         data-testid="canvas-brand-kit-font-code-context"
       >
@@ -140,6 +157,7 @@ const FontSnippetsCard = ({
           {...sharedProps}
           code={buildFontFaceSnippet(font)}
           label="CSS @font-face rule"
+          subheading="Font face rule"
           snippetId={`${font.id}:font-face`}
           testId={`canvas-brand-kit-font-face-snippet-${font.id}`}
         />

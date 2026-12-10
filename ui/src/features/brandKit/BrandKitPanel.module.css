@@ -445,10 +445,8 @@
 }
 
 .codeBlock {
-  position: relative;
   overflow: hidden;
   padding: var(--space-3);
-  padding-right: var(--space-6);
   border-radius: var(--radius-3);
   background: var(--gray-12);
 }
@@ -458,31 +456,13 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   color: var(--gray-1);
-  font-family:
-    ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    'Liberation Mono',
-    'Courier New',
-    monospace;
+  font-family: var(--code-font-family);
   font-size: 12px;
   line-height: 1.45;
 }
 
-/* Positioned through a wrapper: Radix's own `position` on the button
-   would otherwise win over this class. */
-.codeBlockCopyButton {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
-}
-
-.codeBlockCopyIcon {
-  color: var(--gray-1);
-}
-
-.codeBlockCopyIcon:hover {
-  background-color: var(--gray-11);
+/* Ghost buttons pull out by their padding: this one stays at the code's
+   right edge. */
+.codeBlockCopyButton.codeBlockCopyButton {
+  margin: 0;
 }
