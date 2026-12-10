@@ -25,6 +25,8 @@ import {
 } from '@radix-ui/themes';
 
 import {
+  BuildEmptyState,
+  BuildSectionHeader,
   ChangeCell,
   getSectionListPath,
   LoadError,
@@ -64,7 +66,7 @@ import styles from './BuildSection.module.css';
  * @see features/build/sections/components.tsx
  */
 
-// What an item of a section is called, for "We couldn't find this <kind>."
+// What an item of a section is called, for "Couldn't find this <kind>."
 const ITEM_KINDS: Partial<Record<BuildSectionId, string>> = {
   components: 'code component',
   patterns: 'pattern',
@@ -519,8 +521,8 @@ const ItemPageSkeleton = () => (
  *
  * While the section's items load, the page in gray. When they can't be
  * loaded, an error with "Try again". When the item isn't among them, e.g.
- * it was deleted or the URL is mistyped, "Not found" and a way back to the
- * section.
+ * it was deleted or the URL is mistyped, "Couldn't find this <kind>." and a
+ * way back to the section, laid out as NoSectionAccess.
  */
 const BuildItemPage = ({
   section,
@@ -546,26 +548,26 @@ const BuildItemPage = ({
   } else if (isError) {
     body = <LoadError section={section} onRetry={onRetry} />;
   } else if (isMissing) {
+    // As a section the user may not use: the section's title, then a card.
     body = (
-      <Flex direction="column" align="center" gap="3" py="9">
-        <span className={clsx(styles.itemIcon, styles.isMissing)}>
-          {buildSection?.icon ?? icon}
-        </span>
-        <Heading as="h1" size="4">
-          Not found
-        </Heading>
-        <Text as="p" size="2" color="gray">
-          {`We couldn't find this ${ITEM_KINDS[section] ?? 'item'}.`}
-        </Text>
-        {buildSection && (
-          <Button asChild variant="soft" mt="1">
-            <RouterLink to={getSectionListPath(buildSection.path, from)}>
-              <ArrowLeftIcon />
-              Back to {buildSection.label}
-            </RouterLink>
-          </Button>
-        )}
-      </Flex>
+      <>
+        <BuildSectionHeader section={section} />
+        <BuildEmptyState
+          icon={buildSection?.icon ?? icon}
+          title={`Couldn't find this ${ITEM_KINDS[section] ?? 'item'}.`}
+          description="It may have been deleted, or the link is wrong."
+          action={
+            buildSection && (
+              <Button asChild size="2" variant="soft">
+                <RouterLink to={getSectionListPath(buildSection.path, from)}>
+                  <ArrowLeftIcon />
+                  Back to {buildSection.label}
+                </RouterLink>
+              </Button>
+            )
+          }
+        />
+      </>
     );
   } else {
     body = (

@@ -6,14 +6,13 @@ import {
   useParams,
 } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
-import { Flex } from '@radix-ui/themes';
+import { Box, Flex, Theme } from '@radix-ui/themes';
 
 import App from '@/app/App';
 import CodeEditorRouteGuard from '@/app/CodeEditorRouteGuard';
 import Dialogs from '@/app/Dialogs';
 import ComponentInstanceForm from '@/components/ComponentInstanceForm';
 import { RouteErrorBoundary } from '@/components/error/ErrorBoundary';
-import ErrorCard from '@/components/error/ErrorCard';
 import ExtensionPage from '@/components/extensions/ExtensionPage';
 import PermissionCheck from '@/components/PermissionCheck';
 import SideMenu from '@/components/sideMenu/SideMenu';
@@ -48,7 +47,10 @@ import {
   PATTERNS_PATH,
 } from '@/features/build/sections/patterns';
 import { ExtensionCrumb } from '@/features/build/shell/BuildItemCrumbs';
-import { BUILD_SECTION_PAGES } from '@/features/build/shell/buildSectionPages';
+import {
+  BUILD_SECTION_PAGES,
+  NoSectionAccess,
+} from '@/features/build/shell/buildSectionPages';
 import { BUILD_SECTIONS } from '@/features/build/shell/buildSections';
 import BuildShell, {
   BuildIndexRedirect,
@@ -121,12 +123,12 @@ const CodeEditorUi = (
   <PermissionCheck
     hasPermission="codeComponents"
     denied={
-      <Flex align="center" justify="center" height="100vh" width="100%">
-        <ErrorCard
-          title="You do not have permission to access the code editor."
-          error="Please contact your site administrator if you believe this is an error."
-        />
-      </Flex>
+      // As Build's sections say it.
+      <Theme asChild accentColor="violet">
+        <Box width="100%" overflowY="auto">
+          <NoSectionAccess section="components" what="the code editor" />
+        </Box>
+      </Theme>
     }
   >
     <CodeEditorContainer />

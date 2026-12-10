@@ -325,6 +325,17 @@ describe('BuildShell', () => {
     expect(location()).toBe('/build/patterns?from=%2Feditor%2Fcanvas_page%2F7');
   });
 
+  it('shows no item, menu or Done in an editor of a section the user may not use', () => {
+    mocks.permissions = ['brandKit', 'contentTemplates'];
+    renderBuild('/pattern/hero');
+    expect(
+      screen.getByRole('navigation', { name: 'Breadcrumb' }),
+    ).toHaveTextContent(/^Patterns$/);
+    expect(screen.queryByTestId('canvas-build-item-crumb')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^More for/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+  });
+
   it('says that a link to no Build page went to a section', async () => {
     const info = vi.spyOn(toast, 'info');
     renderBuild('/build/nonexistent?from=%2Feditor%2Fcanvas_page%2F7');

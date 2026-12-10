@@ -38,16 +38,27 @@ import styles from '@/features/build/BuildSection.module.css';
  */
 
 /**
- * Shown in place of a section the current user may not use: they lack the
- * permission, or its module is off, as for Headless frontends.
+ * Shown in place of a section the current user may not use, or of its
+ * editor: they lack the permission.
  *
  * Laid out as the list pages, with the way to the first section they may
- * use. The navigation stays usable around it.
+ * use. The navigation stays usable around it. An item that can't be found
+ * says so in the same place (see BuildItemPage).
+ *
+ * @param what
+ *   (optional) What they may not use, e.g. "the code editor". Defaults to
+ *   the section's name.
  */
-export const NoSectionAccess = ({ section }: { section: BuildSectionId }) => {
+export const NoSectionAccess = ({
+  section,
+  what,
+}: {
+  section: BuildSectionId;
+  what?: string;
+}) => {
   const isPermitted = useBuildSectionAccess();
   const { from } = useWorkspaceReturn();
-  const label = getBuildSection(section)?.label;
+  const label = what ?? getBuildSection(section)?.label;
   const next = getBuildSection(
     BUILD_FALLBACK_ORDER.find((id) => id !== section && isPermitted(id)),
   );

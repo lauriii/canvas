@@ -667,7 +667,7 @@ describe('CodeComponentItemPage', () => {
   it('says when the component no longer exists', () => {
     renderAt('/build/components/gone');
     expect(
-      screen.getByText("We couldn't find this code component."),
+      screen.getByText("Couldn't find this code component."),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: 'Back to Code components' }),

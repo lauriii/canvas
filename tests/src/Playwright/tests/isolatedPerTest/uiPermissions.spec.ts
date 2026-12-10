@@ -206,10 +206,11 @@ test.describe('Canvas UI Permissions', () => {
       ),
     ).toBeVisible();
 
-    // User without "administer components" should not be able to access the code editor.
+    // User without "administer components" should not be able to access the
+    // code editor: it is part of Build, which this user may not open.
     await page.goto('/canvas/code-editor/code/foobar');
     await expect(
-      page.getByText('You do not have permission to access the code editor.'),
+      page.getByText("You don't have access to Build."),
     ).toBeVisible();
   });
 });

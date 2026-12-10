@@ -378,9 +378,7 @@ describe('PatternItemPage', () => {
 
   it('says when the pattern no longer exists', () => {
     renderAt('/build/patterns/gone');
-    expect(
-      screen.getByText("We couldn't find this pattern."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Couldn't find this pattern.")).toBeInTheDocument();
   });
 });
 

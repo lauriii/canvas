@@ -455,13 +455,6 @@
   height: 18px;
 }
 
-.itemIcon.isMissing {
-  align-self: center;
-  margin-top: 0;
-  color: var(--gray-11);
-  background: var(--gray-a3);
-}
-
 .itemTitle {
   grid-row: 1;
   grid-column: 2;

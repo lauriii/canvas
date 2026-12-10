@@ -24,7 +24,10 @@ import UndoRedo from '@/components/UndoRedo';
 import { getSectionListPath } from '@/features/build/BuildSectionPage';
 import { useBuildRoute } from '@/features/build/shell/buildRoute';
 import BuildSearch from '@/features/build/shell/BuildSearch';
-import { getBuildSection } from '@/features/build/shell/buildSections';
+import {
+  getBuildSection,
+  useBuildSectionAccess,
+} from '@/features/build/shell/buildSections';
 import DoneButton from '@/features/build/shell/DoneButton';
 import { useWorkspaceReturn } from '@/features/build/shell/workspaceReturn';
 import NotificationBell from '@/features/notifications/NotificationBell';
@@ -201,6 +204,16 @@ const SectionCrumb = ({
 };
 
 /**
+ * Returns whether the user may use the current route's section, and so its
+ * items.
+ */
+const useMayOpenItems = () => {
+  const { section } = useBuildRoute();
+  const isPermitted = useBuildSectionAccess();
+  return !section || isPermitted(section);
+};
+
+/**
  * Build's breadcrumb, built from the route's Build metadata.
  *
  * "← <page>" leads back to the Edit page Build was entered from, while there
@@ -216,8 +229,14 @@ const SectionCrumb = ({
  */
 export const BuildBreadcrumb = () => {
   const { pathname } = useLocation();
-  const { section: sectionId, editor: isEditor, Item } = useBuildRoute();
+  const {
+    section: sectionId,
+    editor: isEditor,
+    Item: RouteItem,
+  } = useBuildRoute();
   const section = getBuildSection(sectionId);
+  // A section the user may not use shows no item: its page says so.
+  const Item = useMayOpenItems() ? RouteItem : undefined;
   const { from, editReturnPath, editReturnLabel } = useWorkspaceReturn();
   const { returnToPage } = useReturnTo();
   const pageLabel = editReturnLabel ?? 'Page';
@@ -320,10 +339,14 @@ const ReviewChanges = () => {
 const BuildTopbar = () => {
   const {
     section: sectionId,
-    editor: isEditor,
+    editor: routeIsEditor,
     overview,
     ItemActions,
   } = useBuildRoute();
+  // In an editor the user may not use, e.g. the code editor without the
+  // permission, nothing acts on the item: there is no menu, undo or "Done".
+  const mayOpenItems = useMayOpenItems();
+  const isEditor = routeIsEditor && mayOpenItems;
   const params = useParams();
   const { entityType } = params;
   const { from } = useWorkspaceReturn();
