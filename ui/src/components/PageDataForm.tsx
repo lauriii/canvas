@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useErrorBoundary } from 'react-error-boundary';
 import { useParams } from 'react-router';
+import { Text } from '@radix-ui/themes';
 import { skipToken } from '@reduxjs/toolkit/query';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -111,7 +112,7 @@ const PageDataFormRenderer = () => {
     pageDataOwner?.entityId === entityId;
 
   // Content its template no longer lets Canvas edit: the canvas says so,
-  // with the way out, so the panel stays empty rather than repeat it.
+  // with the way out, so the panel says only that it has nothing to show.
   const hasNoEditableTree = isNoEditableTreeError(error);
   useEffect(() => {
     if (error && !hasNoEditableTree) {
@@ -223,7 +224,17 @@ const PageDataFormRenderer = () => {
   }, [formState, dispatch]);
 
   if (hasNoEditableTree) {
-    return null;
+    return (
+      <Text
+        as="p"
+        size="1"
+        color="gray"
+        mt="4"
+        data-testid="canvas-page-data-none"
+      >
+        Page data isn't available for this content.
+      </Text>
+    );
   }
   if (isFetching || isFetchingLayout || !pageDataExists) {
     return <FormSkeleton />;

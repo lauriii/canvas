@@ -1,8 +1,7 @@
 import { useNavigate, useParams } from 'react-router';
 import { InfoCircledIcon } from '@radix-ui/react-icons';
-import { Button, Callout, Flex } from '@radix-ui/themes';
+import { Box, Button, Callout, Flex } from '@radix-ui/themes';
 
-import ChangeForAllPages from '@/components/ChangeForAllPages';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import useOpenSharedPart from '@/hooks/useOpenSharedPart';
 import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
@@ -43,6 +42,7 @@ interface TemplateLinkProps {
 
 /**
  * "Edit <Bundle> template", previewing this entity, if it is of that bundle.
+ * It opens the template with this content as the way back.
  *
  * The 403 doesn't say the entity's bundle: an entity is of a bundle when it
  * is among the bundle's preview content.
@@ -62,10 +62,14 @@ const TemplateLink = ({
   if (!entities?.[entityId]) {
     return null;
   }
+  // The way forward, so it is the solid button, in Edit's accent: the gray
+  // callout would make it gray. Its name says what it changes: the template
+  // every item of the bundle shares.
   return (
-    <ChangeForAllPages
-      actionLabel={`Edit ${bundleName} template`}
-      onAction={() =>
+    <Button
+      size="1"
+      color="blue"
+      onClick={() =>
         openSharedPart(
           urlForTemplateEditor({
             entityType,
@@ -75,7 +79,9 @@ const TemplateLink = ({
           }),
         )
       }
-    />
+    >
+      Edit {bundleName} template
+    </Button>
   );
 };
 
@@ -102,9 +108,10 @@ const ContentNotEditable: React.FC = () => {
       )
     : [];
 
+  // Apart from the top bar, as Canvas's other messages on the canvas.
   return (
-    <Flex align="center" justify="center" width="100%">
-      <Flex maxWidth="400px">
+    <Flex justify="center" width="100%" pt="8" px="4">
+      <Box maxWidth="400px">
         <Callout.Root color="gray">
           <Callout.Icon>
             <InfoCircledIcon />
@@ -114,7 +121,19 @@ const ContentNotEditable: React.FC = () => {
             no longer exposes any editable areas. Any content already entered is
             preserved and reappears if a slot is exposed again.
           </Callout.Text>
-          <Flex direction="column" align="start" gap="3" mt="1">
+          {/* One row, the way out first: the template link, which shows
+              once its content is found, appears after it and moves
+              nothing. Surface, not soft: a soft gray button would vanish
+              into the gray callout. */}
+          <Flex gap="2" wrap="wrap" mt="1">
+            <Button
+              size="1"
+              variant="surface"
+              color="gray"
+              onClick={() => navigate('/editor')}
+            >
+              Back to content
+            </Button>
             {bundles.map(([bundle, { label }]) => (
               <TemplateLink
                 key={bundle}
@@ -124,19 +143,9 @@ const ContentNotEditable: React.FC = () => {
                 entityId={entityId}
               />
             ))}
-            {/* Surface, not soft: a soft gray button would vanish into the
-                gray callout. Size 1, as the template link above it. */}
-            <Button
-              size="1"
-              variant="surface"
-              color="gray"
-              onClick={() => navigate('/editor')}
-            >
-              Back to content
-            </Button>
           </Flex>
         </Callout.Root>
-      </Flex>
+      </Box>
     </Flex>
   );
 };
