@@ -166,9 +166,11 @@ export const WhereUsedList = ({
                   // each is, and when it was changed, tell them apart.
                   meta={isPage ? (item.path ?? undefined) : undefined}
                   trailing={
-                    isPage && item.changed
-                      ? `Edited ${getTimeAgo(item.changed)}`
-                      : undefined
+                    isPage && item.changed ? (
+                      <Text size="1" color="gray">
+                        Edited {getTimeAgo(item.changed)}
+                      </Text>
+                    ) : undefined
                   }
                   // Pages leave Build. Build's items keep the page Build was
                   // entered from.
