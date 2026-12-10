@@ -1,13 +1,19 @@
 import _ from 'lodash';
 
 import { useAppDispatch, useAppStore } from '@/app/hooks';
-import { moveNode, selectLayout } from '@/features/layout/layoutModelSlice';
+import { moveIntoExposedSlotHolds } from '@/features/layout/exposedSlots';
+import {
+  moveNode,
+  selectExposedSlots,
+  selectLayout,
+} from '@/features/layout/layoutModelSlice';
 import { findNodePathByUuid } from '@/features/layout/layoutUtils';
 import {
   getPreviewDocument,
   movePreviewComponent,
 } from '@/features/layout/preview/optimisticPreview';
 import useComponentSelection from '@/hooks/useComponentSelection';
+import { PAGE_CONTENT_MARKER_ID } from '@/services/pageVariants';
 
 import type { DragEndEvent } from '@dnd-kit/core';
 
@@ -57,6 +63,19 @@ export function useDropFromLayoutHandler() {
       isLastElementIncremented(currentPath, dropPath)
     ) {
       // The dragged item was dropped back where it came from. Do nothing.
+      afterDrag(elementsInsideIframe, false);
+      return;
+    }
+    if (
+      moveIntoExposedSlotHolds(
+        selectExposedSlots(store.getState()),
+        selectLayout(store.getState()),
+        activeUuid,
+        dropPath,
+        PAGE_CONTENT_MARKER_ID,
+      )
+    ) {
+      // A page variant's exposed slot cannot hold its page content. Do nothing.
       afterDrag(elementsInsideIframe, false);
       return;
     }

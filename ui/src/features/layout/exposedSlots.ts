@@ -13,7 +13,9 @@ import {
 
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
 import {
+  componentSubtreeMatchesType,
   findComponentByUuid,
+  moveNodeToPath,
   recurseNodes,
 } from '@/features/layout/layoutUtils';
 
@@ -238,6 +240,52 @@ export const slotContainsComponent = (
     }
   });
   return found;
+};
+
+/**
+ * Whether a move would put a component with the given ID in an exposed slot.
+ *
+ * The page variant editor refuses moving its "Page content" marker, or a
+ * component that holds it, into an exposed slot, instead of letting the save
+ * fail (@see slotContainsComponent).
+ *
+ * @param exposedSlots - The exposed slots of the edited entity.
+ * @param layout - The layout before the move.
+ * @param uuid - The UUID of the component to move.
+ * @param to - The path to move it to, as for moveNode.
+ * @param componentId - The component ID to look for, without a version.
+ */
+export const moveIntoExposedSlotHolds = (
+  exposedSlots: Record<string, ExposedSlotDefinition> | undefined,
+  layout: RegionNode[],
+  uuid: string,
+  to: number[],
+  componentId: string,
+): boolean => {
+  if (!exposedSlots || Object.keys(exposedSlots).length === 0) {
+    return false;
+  }
+  const moved = findComponentByUuid(layout, uuid);
+  if (
+    !moved ||
+    !componentSubtreeMatchesType(
+      moved,
+      (type) => type.split('@')[0] === componentId,
+    )
+  ) {
+    return false;
+  }
+  // moveNodeToPath() changes the layout it is given.
+  const after = moveNodeToPath(JSON.parse(JSON.stringify(layout)), uuid, [
+    ...to,
+  ]);
+  return Object.values(exposedSlots).some((definition) => {
+    const slot = findComponentByUuid(
+      after,
+      definition.componentUuid,
+    )?.slots.find((node) => node.name === definition.slotName);
+    return !!slot && slotContainsComponent(slot, componentId);
+  });
 };
 
 /**

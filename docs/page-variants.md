@@ -35,7 +35,8 @@ Variants are managed and edited entirely in the editor:
   relabel it, and detach it ("Stop content templates filling"). Exposing asks
   for a label and a machine name. Deleting a component that hosts an exposed
   slot asks for confirmation. The slot that holds the "Page content" marker
-  cannot be exposed.
+  cannot be exposed, and the editor refuses to move the marker, or a component
+  that holds it, into an exposed slot.
 
 ## Selecting
 

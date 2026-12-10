@@ -19,6 +19,7 @@ import {
   isEmptySlotMarkerNode,
   isInheritedSlotRegion,
   measureTemplateFieldRects,
+  moveIntoExposedSlotHolds,
   slotContainsComponent,
 } from '@/features/layout/exposedSlots';
 import DeleteComponentWithExposedSlotsDialog from '@/features/layout/exposeSlot/DeleteComponentWithExposedSlotsDialog';
@@ -224,6 +225,74 @@ describe('exposedSlots helpers', () => {
     expect(
       slotContainsComponent({ ...slot, components: [] }, 'marker.page_content'),
     ).toBe(false);
+  });
+
+  it('finds a move that would put the page content in an exposed slot', () => {
+    // Region: [marker, comp-1 (slot the_body: [comp-2 (slot the_body: [])])].
+    const layout = [
+      {
+        name: 'Content',
+        id: 'content',
+        nodeType: 'region',
+        components: [
+          {
+            nodeType: 'component',
+            uuid: 'marker',
+            type: 'marker.page_content@3b12c0b99a6caecc',
+            slots: [],
+          },
+          {
+            nodeType: 'component',
+            uuid: 'comp-1',
+            type: 'sdc.canvas_test_all_props@1',
+            slots: [
+              {
+                nodeType: 'slot',
+                id: 'comp-1/the_body',
+                name: 'the_body',
+                components: [
+                  {
+                    nodeType: 'component',
+                    uuid: 'comp-2',
+                    type: 'sdc.canvas_test_all_props@1',
+                    slots: [
+                      {
+                        nodeType: 'slot',
+                        id: 'comp-2/the_body',
+                        name: 'the_body',
+                        components: [],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    const exposed = {
+      hero: { label: 'Hero', slotName: 'the_body', componentUuid: 'comp-1' },
+    };
+    const before = JSON.stringify(layout);
+    const holds = (uuid, to, exposedSlots = exposed) =>
+      moveIntoExposedSlotHolds(
+        exposedSlots,
+        layout,
+        uuid,
+        to,
+        'marker.page_content',
+      );
+    // Into the exposed slot, or into a slot nested in it.
+    expect(holds('marker', [0, 1, 0, 0])).toBe(true);
+    expect(holds('marker', [0, 1, 0, 0, 0, 0])).toBe(true);
+    // Elsewhere, or without exposed slots.
+    expect(holds('marker', [0, 2])).toBe(false);
+    expect(holds('marker', [0, 1, 0, 0], {})).toBe(false);
+    // Another component: only a subtree that holds the marker counts.
+    expect(holds('comp-2', [0, 0])).toBe(false);
+    // The layout is left as it was.
+    expect(JSON.stringify(layout)).toBe(before);
   });
 
   it('describes a failed slot field request from the server response', () => {
