@@ -614,6 +614,9 @@ class CanvasPageVariantTest extends FunctionalTestBase {
     $assert_session->statusCodeEquals(200);
     $assert_session->pageTextContains('Hello, world!');
     $assert_session->pageTextNotContains('Share this page');
+    // The component is omitted, not replaced by the component error message.
+    // @see \Drupal\canvas\Element\RenderSafeComponentContainer::handleComponentException()
+    $assert_session->pageTextNotContains('Oops, something went wrong');
 
     // 10. If the site default page variant selection is cleared, no variant
     // resolves anymore and BlockPageVariant is used once again. (The variants
