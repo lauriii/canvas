@@ -8,6 +8,7 @@ import useOpenSharedPart, {
   CHANGE_FOR_ALL_PAGES,
 } from '@/hooks/useOpenSharedPart';
 import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
+import useWorkspaceMode from '@/hooks/useWorkspaceMode';
 
 import type { CodeComponentSerialized } from '@/types/CodeComponent';
 import type { JSComponent } from '@/types/Component';
@@ -44,8 +45,10 @@ interface CodeComponentItemProps {
  * A code component in the Library ("Add").
  *
  * Its menu inserts it, plus "Edit code component" under "Change for all
- * pages" for users who may edit code components. Build's Code components
- * section manages them.
+ * pages" for users who may edit code components. In Build's editors it is
+ * "Edit code", as in the component's menu there, without the warning: Build
+ * is where shared parts change. Build's Code components section manages
+ * them.
  */
 const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
   component,
@@ -63,6 +66,7 @@ const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
   const openSharedPart = useOpenSharedPart();
   const { hasPermission: hasEditPermission } = usePreviewAsEditor();
   const isExternal = component.type === 'external';
+  const isBuild = useWorkspaceMode().mode === 'build';
 
   const handleEditClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();
@@ -81,10 +85,18 @@ const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
       {!isExternal && hasEditPermission('codeComponents') && (
         <>
           <UnifiedMenu.Separator />
-          <UnifiedMenu.Label>{CHANGE_FOR_ALL_PAGES}</UnifiedMenu.Label>
-          <UnifiedMenu.Item onClick={handleEditClick}>
-            Edit code component
-          </UnifiedMenu.Item>
+          {isBuild ? (
+            <UnifiedMenu.Item onClick={handleEditClick}>
+              Edit code
+            </UnifiedMenu.Item>
+          ) : (
+            <>
+              <UnifiedMenu.Label>{CHANGE_FOR_ALL_PAGES}</UnifiedMenu.Label>
+              <UnifiedMenu.Item onClick={handleEditClick}>
+                Edit code component
+              </UnifiedMenu.Item>
+            </>
+          )}
         </>
       )}
     </>

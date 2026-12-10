@@ -219,7 +219,7 @@ describe('Library row menus', () => {
   });
 
   describe("in Build's editors", () => {
-    it("offers the same items as in Edit: Build's sections manage items", async () => {
+    it('offers "Edit code", as the component\'s own menu there does, without the warning', async () => {
       permissions.add('codeComponents');
       renderRow(
         <CodeComponentItem component={card} insertMenuItem={insertItem} />,
@@ -230,7 +230,27 @@ describe('Library row menus', () => {
       );
 
       await screen.findByRole('menuitem', { name: 'Insert' });
-      expect(menuItemNames()).toEqual(['Insert', 'Edit code component']);
+      expect(menuItemNames()).toEqual(['Insert', 'Edit code']);
+      expect(
+        screen.queryByText('Change for all pages'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('offers "Edit layout" for a pattern, as Build\'s pattern menus do', async () => {
+      permissions.add('patterns');
+      renderRow(
+        <PatternItem
+          pattern={hero}
+          onMenuOpenChange={() => {}}
+          disabled={false}
+          insertMenuItem={insertItem}
+        />,
+        { location: '/pattern/hero', path: '/pattern/:patternId' },
+      );
+
+      await screen.findByRole('menuitem', { name: 'Insert' });
+      expect(menuItemNames()).toEqual(['Insert', 'Edit layout']);
+      expect(screen.queryByText('Change for new uses')).not.toBeInTheDocument();
     });
   });
 

@@ -5,6 +5,7 @@ import UnifiedMenu from '@/components/UnifiedMenu';
 import usePatternActions from '@/features/pattern/usePatternActions';
 import { CHANGE_FOR_NEW_USES } from '@/hooks/useOpenSharedPart';
 import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
+import useWorkspaceMode from '@/hooks/useWorkspaceMode';
 
 import type React from 'react';
 import type { Pattern } from '@/types/Pattern';
@@ -13,7 +14,9 @@ import type { Pattern } from '@/types/Pattern';
  * A pattern in the Library ("Add").
  *
  * Its menu inserts it, plus "Edit pattern" under "Change for new uses" for
- * users who may edit patterns. Build's Patterns section manages them.
+ * users who may edit patterns. In Build's editors it is "Edit layout", as in
+ * Build's pattern menus, without the warning. Build's Patterns section
+ * manages them.
  */
 const PatternItem: React.FC<{
   pattern: Pattern;
@@ -38,6 +41,7 @@ const PatternItem: React.FC<{
   } = props;
   const actions = usePatternActions();
   const { hasPermission: hasEditPermission } = usePreviewAsEditor();
+  const isBuild = useWorkspaceMode().mode === 'build';
 
   const handleEditClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();
@@ -56,10 +60,18 @@ const PatternItem: React.FC<{
       {hasEditPermission('patterns') && (
         <>
           <UnifiedMenu.Separator />
-          <UnifiedMenu.Label>{CHANGE_FOR_NEW_USES}</UnifiedMenu.Label>
-          <UnifiedMenu.Item onClick={handleEditClick}>
-            Edit pattern
-          </UnifiedMenu.Item>
+          {isBuild ? (
+            <UnifiedMenu.Item onClick={handleEditClick}>
+              Edit layout
+            </UnifiedMenu.Item>
+          ) : (
+            <>
+              <UnifiedMenu.Label>{CHANGE_FOR_NEW_USES}</UnifiedMenu.Label>
+              <UnifiedMenu.Item onClick={handleEditClick}>
+                Edit pattern
+              </UnifiedMenu.Item>
+            </>
+          )}
         </>
       )}
     </>
