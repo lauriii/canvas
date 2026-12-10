@@ -557,11 +557,15 @@ const StyleControl = ({
                 <Select.Item
                   key={option.id}
                   value={option.id}
+                  textValue={optionLabel(option)}
+                  className={
+                    option.description ? styles.describedItem : undefined
+                  }
                   onFocus={() => previewItem(option.id)}
                 >
                   <span className={styles.swatchItem}>
                     <Swatch color={option.swatch} />
-                    {option.label}
+                    {optionText(option)}
                   </span>
                 </Select.Item>
               ))}
