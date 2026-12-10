@@ -10,6 +10,8 @@ import {
 import clsx from 'clsx';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
+  CheckIcon,
+  Cross2Icon,
   ExclamationTriangleIcon,
   FileTextIcon,
   MagnifyingGlassIcon,
@@ -22,11 +24,14 @@ import {
   Callout,
   Flex,
   Heading,
+  IconButton,
+  Select,
   Skeleton,
   Spinner,
   Table,
   Text,
   TextField,
+  Tooltip,
   VisuallyHidden,
 } from '@radix-ui/themes';
 
@@ -45,7 +50,12 @@ import useReturnTo from '@/hooks/useReturnTo';
 import { useGetAllPendingChangesQuery } from '@/services/pendingChangesApi';
 import { getCurrentUserId } from '@/utils/drupal-globals';
 
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type {
+  ComponentProps,
+  KeyboardEvent,
+  MouseEvent,
+  ReactNode,
+} from 'react';
 import type { BuildItemAction } from '@/features/build/itemActions';
 import type { BuildSectionId } from '@/features/build/shell/buildSections';
 import type { PendingChange } from '@/services/pendingChangesApi';
@@ -322,7 +332,142 @@ export const LoadError = ({
 const SKELETON_ROWS = 6;
 
 /**
- * The "On <page>" chip: narrows the list to the items the page uses.
+ * Text that truncates to one line, and shows in full in a tooltip when it
+ * is cut off: on hover, and on focus of the row or control it is in.
+ */
+export const TruncatedText = ({
+  children,
+  tooltip,
+  className,
+  ...props
+}: ComponentProps<typeof Text> & {
+  // The full text, when children is not just that text.
+  tooltip?: ReactNode;
+}) => {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <Tooltip
+      content={tooltip ?? children}
+      delayDuration={400}
+      open={isOpen}
+      onOpenChange={(open) => {
+        const text = ref.current;
+        setIsOpen(open && !!text && text.scrollWidth > text.clientWidth);
+      }}
+    >
+      <Text
+        ref={ref}
+        truncate
+        className={clsx(styles.truncate, className)}
+        {...props}
+      >
+        {children}
+      </Text>
+    </Tooltip>
+  );
+};
+
+// The filter value that filters nothing: a select item can't have an empty
+// value.
+const ALL = '_all';
+
+/**
+ * A toolbar filter: a select whose trigger names the filter, e.g. "Folder:
+ * All". Set, it turns the accent color.
+ */
+export const FilterSelect = ({
+  label,
+  value,
+  options,
+  allLabel,
+  onChange,
+}: {
+  // E.g. "Folder".
+  label: string;
+  // The chosen value, or null for all.
+  value: string | null;
+  options: { value: string; label: string }[];
+  // The first option, which filters nothing, e.g. "All folders".
+  allLabel: string;
+  onChange: (value: string | null) => void;
+}) => {
+  const selected = value
+    ? (options.find((option) => option.value === value)?.label ?? value)
+    : 'All';
+  return (
+    <Select.Root
+      size="2"
+      value={value ?? ALL}
+      onValueChange={(next) => onChange(next === ALL ? null : next)}
+    >
+      <Select.Trigger
+        variant={value ? 'soft' : 'surface'}
+        color={value ? undefined : 'gray'}
+        aria-label={label}
+        className={styles.filterSelect}
+      >
+        <Text color="gray">{label}:</Text> {selected}
+      </Select.Trigger>
+      <Select.Content position="popper">
+        <Select.Item value={ALL}>{allLabel}</Select.Item>
+        <Select.Separator />
+        {options.map((option) => (
+          <Select.Item key={option.value} value={option.value}>
+            {option.label}
+          </Select.Item>
+        ))}
+      </Select.Content>
+    </Select.Root>
+  );
+};
+
+/**
+ * A toolbar toggle, e.g. "Unpublished only": gray when off, the accent color
+ * with a check when on, as tall as the selects beside it.
+ */
+export const FilterToggle = ({
+  label,
+  isOn,
+  onChange,
+  icon,
+  count,
+  testId,
+}: {
+  label: ReactNode;
+  isOn: boolean;
+  onChange: (isOn: boolean) => void;
+  // An icon to show while off: a check shows while on.
+  icon?: ReactNode;
+  // Quiet text after the label, e.g. a count.
+  count?: ReactNode;
+  testId?: string;
+}) => (
+  <Button
+    size="2"
+    variant={isOn ? 'soft' : 'surface'}
+    color={isOn ? undefined : 'gray'}
+    aria-pressed={isOn}
+    onClick={() => onChange(!isOn)}
+    className={styles.filterToggle}
+    data-testid={testId}
+  >
+    {isOn ? <CheckIcon /> : icon}
+    {label}
+    {/* A space, so the count is read apart from the label. */}
+    {count !== undefined && (
+      <>
+        {' '}
+        <span className={styles.count}>{count}</span>
+      </>
+    )}
+  </Button>
+);
+
+/**
+ * The "On <page>" chip: narrows the list to the items the page uses. Its
+ * count is in a slot of its own, a spinner while counting, so the chip
+ * keeps its width.
  */
 export const OnPageChip = ({
   filter,
@@ -333,42 +478,18 @@ export const OnPageChip = ({
   count: number;
   isCounting: boolean;
 }) => (
-  <Button
-    size="2"
-    radius="full"
-    variant={filter.isSelected ? 'soft' : 'outline'}
-    color={filter.isSelected ? undefined : 'gray'}
-    aria-pressed={filter.isSelected}
-    onClick={() => filter.setSelected(!filter.isSelected)}
-    data-testid="canvas-build-on-page"
-  >
-    <FileTextIcon />
-    On {filter.label} · {isCounting ? <Spinner size="1" /> : count}
-  </Button>
-);
-
-/**
- * A toggle button for the toolbar, e.g. "Unpublished only".
- */
-export const ToolbarToggle = ({
-  label,
-  isOn,
-  onChange,
-}: {
-  label: string;
-  isOn: boolean;
-  onChange: (isOn: boolean) => void;
-}) => (
-  <Button
-    size="2"
-    radius="full"
-    variant={isOn ? 'soft' : 'outline'}
-    color={isOn ? undefined : 'gray'}
-    aria-pressed={isOn}
-    onClick={() => onChange(!isOn)}
-  >
-    {label}
-  </Button>
+  <FilterToggle
+    label={
+      <TruncatedText className={styles.onPageLabel}>
+        On {filter.label}
+      </TruncatedText>
+    }
+    isOn={filter.isSelected}
+    onChange={filter.setSelected}
+    icon={<FileTextIcon />}
+    count={isCounting ? <Spinner size="1" /> : count}
+    testId="canvas-build-on-page"
+  />
 );
 
 export interface BuildSectionColumn<T> {
@@ -475,6 +596,7 @@ const BuildSectionPage = <T,>({
   const { from } = useWorkspaceReturn();
   const { searchParams, setParam, clearParams } = useBuildListParams();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const tableRef = useRef<HTMLTableSectionElement>(null);
   const query = searchParams.get('q') ?? '';
 
@@ -768,21 +890,46 @@ const BuildSectionPage = <T,>({
           <Flex asChild align="center" gap="2" wrap="wrap" mb="3">
             <fieldset disabled={isLoading} className={styles.toolbar}>
               <TextField.Root
+                ref={searchRef}
                 size="2"
                 placeholder={`${searchLabel}…`}
                 aria-label={searchLabel}
                 value={query}
                 onChange={(event) => setParam('q', event.target.value)}
+                onKeyDown={(event) => {
+                  // Escape clears the search, then leaves it to others.
+                  if (event.key === 'Escape' && query) {
+                    event.preventDefault();
+                    setParam('q', null);
+                  }
+                }}
                 className={styles.search}
               >
                 <TextField.Slot>
                   <MagnifyingGlassIcon />
                 </TextField.Slot>
+                {query && (
+                  <TextField.Slot side="right">
+                    <IconButton
+                      size="1"
+                      variant="ghost"
+                      color="gray"
+                      aria-label="Clear search"
+                      onClick={() => {
+                        setParam('q', null);
+                        searchRef.current?.focus();
+                      }}
+                    >
+                      <Cross2Icon />
+                    </IconButton>
+                  </TextField.Slot>
+                )}
               </TextField.Root>
               {filters}
-              {!isLoading && (
-                <Text size="2" color="gray" className={styles.shown}>
-                  {rows.length} of {total} shown
+              {/* How many show, when some don't. */}
+              {!isLoading && rows.length < total && (
+                <Text size="1" color="gray" className={styles.shown}>
+                  {rows.length} of {total}
                 </Text>
               )}
             </fieldset>

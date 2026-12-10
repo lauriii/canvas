@@ -24,7 +24,6 @@ import {
   Dialog,
   Flex,
   IconButton,
-  Select,
   Spinner,
   Table,
   Tabs,
@@ -48,6 +47,7 @@ import Library from '@/components/sidePanel/Library';
 import { useSeeAsEditors } from '@/components/sidePanel/LibraryPreviewAsEditor';
 import {
   BuildSectionHeader,
+  FilterSelect,
   INTERACTIVE,
   LoadError,
   useBuildListParams,
@@ -1004,20 +1004,16 @@ export const EditorsLibrarySection = () => {
               <MagnifyingGlassIcon />
             </TextField.Slot>
           </TextField.Root>
-          <Select.Root
-            size="2"
-            value={show}
-            onValueChange={(value) =>
-              setParam('show', value === 'all' ? null : value)
-            }
-          >
-            <Select.Trigger aria-label="Show" />
-            <Select.Content>
-              <Select.Item value="all">Show: All</Select.Item>
-              <Select.Item value="shown">Show: Shown in Edit</Select.Item>
-              <Select.Item value="hidden">Show: Hidden in Edit</Select.Item>
-            </Select.Content>
-          </Select.Root>
+          <FilterSelect
+            label="Show"
+            value={show === 'all' ? null : show}
+            options={[
+              { value: 'shown', label: 'Shown in Edit' },
+              { value: 'hidden', label: 'Hidden in Edit' },
+            ]}
+            allLabel={`All ${KIND_TABS[current.kind].toLowerCase()}`}
+            onChange={(value) => setParam('show', value)}
+          />
         </Flex>
         <KindTree
           key={current.kind}

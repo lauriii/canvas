@@ -23,8 +23,8 @@ import BuildItemPage, {
 } from '@/features/build/BuildItemPage';
 import BuildSectionPage, {
   ChangeCell,
+  FilterToggle,
   RowName,
-  ToolbarToggle,
   useBuildListParams,
   useLeaveDeletedItem,
   usePendingChanges,
@@ -364,7 +364,7 @@ export const PageTemplatesSection = () => {
         }
         searchLabel="Search page templates"
         filters={
-          <ToolbarToggle
+          <FilterToggle
             label="Unpublished only"
             isOn={unpublishedOnly}
             onChange={(isOn) => setParam('unpublished', isOn ? '1' : null)}

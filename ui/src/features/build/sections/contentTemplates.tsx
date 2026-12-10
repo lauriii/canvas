@@ -22,7 +22,8 @@ import BuildItemPage, {
 } from '@/features/build/BuildItemPage';
 import BuildSectionPage, {
   ChangeCell,
-  ToolbarToggle,
+  FilterSelect,
+  FilterToggle,
   useBuildListParams,
   useLeaveDeletedItem,
   usePendingChanges,
@@ -486,38 +487,24 @@ export const ContentTemplatesSection = () => {
         searchLabel="Search templates"
         filters={
           <>
-            <Select.Root
-              size="2"
-              value={type ?? 'all'}
-              onValueChange={(value) =>
-                setParam('type', value === 'all' ? null : value)
-              }
-            >
-              <Select.Trigger aria-label="Type" />
-              <Select.Content>
-                <Select.Item value="all">Type: All</Select.Item>
-                {types.map((label) => (
-                  <Select.Item key={label} value={label}>
-                    Type: {label}
-                  </Select.Item>
-                ))}
-              </Select.Content>
-            </Select.Root>
-            <Select.Root
-              size="2"
-              value={status ?? 'all'}
-              onValueChange={(value) =>
-                setParam('status', value === 'all' ? null : value)
-              }
-            >
-              <Select.Trigger aria-label="Status" />
-              <Select.Content>
-                <Select.Item value="all">Status: All</Select.Item>
-                <Select.Item value="enabled">Status: Enabled</Select.Item>
-                <Select.Item value="disabled">Status: Disabled</Select.Item>
-              </Select.Content>
-            </Select.Root>
-            <ToolbarToggle
+            <FilterSelect
+              label="Type"
+              value={type}
+              options={types.map((label) => ({ value: label, label }))}
+              allLabel="All types"
+              onChange={(value) => setParam('type', value)}
+            />
+            <FilterSelect
+              label="Status"
+              value={status}
+              options={[
+                { value: 'enabled', label: 'Enabled' },
+                { value: 'disabled', label: 'Disabled' },
+              ]}
+              allLabel="All statuses"
+              onChange={(value) => setParam('status', value)}
+            />
+            <FilterToggle
               label="Unpublished only"
               isOn={unpublishedOnly}
               onChange={(isOn) => setParam('unpublished', isOn ? '1' : null)}

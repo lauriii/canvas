@@ -8,7 +8,7 @@ import {
   SectionIcon,
   TrashIcon,
 } from '@radix-ui/react-icons';
-import { Badge, Box, Button, Flex, Select, Text } from '@radix-ui/themes';
+import { Badge, Box, Button, Flex, Text } from '@radix-ui/themes';
 
 import { ShownInEditSwitch } from '@/components/list/EditModeVisibility';
 import { useListedPatterns } from '@/components/list/PatternList';
@@ -19,8 +19,9 @@ import BuildItemPage, {
 } from '@/features/build/BuildItemPage';
 import BuildSectionPage, {
   ChangeCell,
+  FilterSelect,
+  FilterToggle,
   RowName,
-  ToolbarToggle,
   useBuildListParams,
   usePendingChanges,
 } from '@/features/build/BuildSectionPage';
@@ -276,24 +277,17 @@ export const PatternsSection = () => {
       searchLabel="Search patterns"
       filters={
         <>
-          <Select.Root
-            size="2"
-            value={folderId ?? 'all'}
-            onValueChange={(value) =>
-              setParam('folder', value === 'all' ? null : value)
-            }
-          >
-            <Select.Trigger aria-label="Folder" />
-            <Select.Content>
-              <Select.Item value="all">Folder: All</Select.Item>
-              {folders.map((folder) => (
-                <Select.Item key={folder.id} value={folder.id}>
-                  Folder: {folder.name}
-                </Select.Item>
-              ))}
-            </Select.Content>
-          </Select.Root>
-          <ToolbarToggle
+          <FilterSelect
+            label="Folder"
+            value={folderId}
+            options={folders.map((folder) => ({
+              value: folder.id,
+              label: folder.name,
+            }))}
+            allLabel="All folders"
+            onChange={(value) => setParam('folder', value)}
+          />
+          <FilterToggle
             label="Unpublished only"
             isOn={unpublishedOnly}
             onChange={(isOn) => setParam('unpublished', isOn ? '1' : null)}

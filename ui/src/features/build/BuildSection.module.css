@@ -20,12 +20,44 @@
   border: 0;
 }
 
+/* The search gives way before the toolbar wraps. */
 .search {
-  width: 220px;
+  flex: 0 1 240px;
+  min-width: 160px;
 }
 
+/* "7 of 12": at the end of the toolbar's last line. */
 .shown {
+  flex-shrink: 0;
   margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.filterSelect,
+.filterToggle {
+  flex-shrink: 0;
+}
+
+/* A toggle's count, e.g. the "On <page>" chip's: a slot of its own, so a
+   spinner and the count are as wide. */
+.count {
+  display: inline-flex;
+  justify-content: flex-end;
+  min-width: 2ch;
+  color: var(--gray-a11);
+  font-size: var(--font-size-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.onPageLabel {
+  max-width: 200px;
+}
+
+/* Text that truncates: see TruncatedText. */
+.truncate {
+  display: block;
+  min-width: 0;
 }
 
 /* A load error's text fills the callout: "Try again" sits on its right. */

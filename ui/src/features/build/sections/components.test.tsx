@@ -286,7 +286,7 @@ describe('CodeComponentsSection', () => {
     renderAt('/build/components?from=/editor/canvas_page/6');
 
     expect(
-      screen.getByRole('button', { name: /On Services · 2/ }),
+      screen.getByRole('button', { name: 'On Services 2' }),
     ).toHaveAttribute('aria-pressed', 'true');
     expect(rowNames()).toEqual(['Paragraph', 'Retired banner']);
     expect(screen.getByText('Not on Services · 2 more ·')).toBeInTheDocument();
@@ -408,11 +408,33 @@ describe('CodeComponentsSection', () => {
     expect(location()).toContain('q=zzz');
     expect(screen.getByText('No code components match')).toBeInTheDocument();
 
+    // The filter in use names its value; the count says how many show.
+    expect(screen.getByRole('combobox', { name: 'Show' })).toHaveTextContent(
+      'Show: Code only',
+    );
+    expect(screen.getByText('0 of 4')).toBeInTheDocument();
+
     // "Clear filters" clears the search and every filter at once.
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(location()).not.toContain('q=');
     expect(location()).not.toContain('show=');
     expect(rowNames()).toHaveLength(4);
+    expect(screen.queryByText(/ of 4$/)).not.toBeInTheDocument();
+  });
+
+  it('clears the search with its button or Escape', () => {
+    renderAt('/build/components?q=card');
+    const search = screen.getByRole('textbox', { name: 'Search components' });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(location()).not.toContain('q=');
+    expect(search).toHaveFocus();
+
+    fireEvent.change(search, { target: { value: 'card' } });
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(search).toHaveValue('');
+    expect(
+      screen.queryByRole('button', { name: 'Clear search' }),
+    ).not.toBeInTheDocument();
   });
 });
 

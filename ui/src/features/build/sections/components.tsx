@@ -11,7 +11,7 @@ import {
   PlusCircledIcon,
   TrashIcon,
 } from '@radix-ui/react-icons';
-import { Badge, Button, Flex, Select, Table, Text } from '@radix-ui/themes';
+import { Badge, Button, Flex, Table, Text } from '@radix-ui/themes';
 
 import { useAppDispatch } from '@/app/hooks';
 import { ShownInEditSwitch } from '@/components/list/EditModeVisibility';
@@ -22,9 +22,10 @@ import BuildItemPage, {
 } from '@/features/build/BuildItemPage';
 import BuildSectionPage, {
   ChangeCell,
+  FilterSelect,
+  FilterToggle,
   OnPageChip,
   RowName,
-  ToolbarToggle,
   useBuildListParams,
   useOnPageFilter,
   usePendingChanges,
@@ -542,38 +543,27 @@ export const CodeComponentsSection = () => {
         searchLabel="Search components"
         filters={
           <>
-            <Select.Root
-              size="2"
-              value={folderId ?? 'all'}
-              onValueChange={(value) =>
-                setParam('folder', value === 'all' ? null : value)
-              }
-            >
-              <Select.Trigger aria-label="Folder" />
-              <Select.Content>
-                <Select.Item value="all">Folder: All</Select.Item>
-                {folders.map((folder) => (
-                  <Select.Item key={folder.id} value={folder.id}>
-                    Folder: {folder.name}
-                  </Select.Item>
-                ))}
-              </Select.Content>
-            </Select.Root>
-            <Select.Root
-              size="2"
-              value={show ?? 'all'}
-              onValueChange={(value) =>
-                setParam('show', value === 'all' ? null : value)
-              }
-            >
-              <Select.Trigger aria-label="Show" />
-              <Select.Content>
-                <Select.Item value="all">Show: All</Select.Item>
-                <Select.Item value="library">Show: In Library</Select.Item>
-                <Select.Item value="code">Show: Code only</Select.Item>
-              </Select.Content>
-            </Select.Root>
-            <ToolbarToggle
+            <FilterSelect
+              label="Folder"
+              value={folderId}
+              options={folders.map((folder) => ({
+                value: folder.id,
+                label: folder.name,
+              }))}
+              allLabel="All folders"
+              onChange={(value) => setParam('folder', value)}
+            />
+            <FilterSelect
+              label="Show"
+              value={show}
+              options={[
+                { value: 'library', label: 'In Library' },
+                { value: 'code', label: 'Code only' },
+              ]}
+              allLabel="All components"
+              onChange={(value) => setParam('show', value)}
+            />
+            <FilterToggle
               label="Unpublished only"
               isOn={unpublishedOnly}
               onChange={(isOn) => setParam('unpublished', isOn ? '1' : null)}
