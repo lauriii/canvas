@@ -158,8 +158,15 @@ export const isBuildChange = (change: PendingChange): boolean =>
 export const useBuildChanges = (): {
   rows: ChangeRow[];
   isLoading: boolean;
+  isError: boolean;
+  refetch: () => void;
 } => {
-  const { data: changes, isLoading } = useGetAllPendingChangesQuery();
+  const {
+    data: changes,
+    isLoading,
+    isError,
+    refetch,
+  } = useGetAllPendingChangesQuery();
   const isPermitted = useBuildSectionAccess();
   const rows = useMemo(
     () =>
@@ -183,7 +190,7 @@ export const useBuildChanges = (): {
         }),
     [changes, isPermitted],
   );
-  return { rows, isLoading };
+  return { rows, isLoading, isError, refetch };
 };
 
 /**
@@ -276,7 +283,7 @@ const useChangeRowActions = () => {
  * Build's Unpublished changes section.
  */
 export const UnpublishedChangesSection = () => {
-  const { rows, isLoading } = useBuildChanges();
+  const { rows, isLoading, isError, refetch } = useBuildChanges();
   const rowActions = useChangeRowActions();
   // The review button counts every change, pages included.
   const { data: changes } = useGetAllPendingChangesQuery();
@@ -309,6 +316,8 @@ export const UnpublishedChangesSection = () => {
       rows={shown}
       total={rows.length}
       isLoading={isLoading}
+      isError={isError}
+      onRetry={refetch}
       columns={COLUMNS}
       getRowId={(row) => row.id}
       getRowLabel={(row) => `${row.name} · ${row.kind}`}

@@ -331,7 +331,7 @@ const useOpenCreated = () => {
  * templates: no request is made per row.
  */
 export const PageTemplatesSection = () => {
-  const { rows, isLoading, isError, actions } = usePageTemplateRows({
+  const { rows, isLoading, isError, refetch, actions } = usePageTemplateRows({
     onCreated: useOpenCreated(),
   });
   const rowActions = usePageTemplateRowActions(actions);
@@ -346,14 +346,6 @@ export const PageTemplatesSection = () => {
         (row.variant.description ?? '').toLowerCase().includes(query)) &&
       (!unpublishedOnly || !!row.change),
   );
-
-  if (isError) {
-    return (
-      <Text as="p" size="2" color="red" m="5">
-        Could not load the page templates. Reload the page to try again.
-      </Text>
-    );
-  }
 
   return (
     <>
@@ -381,6 +373,8 @@ export const PageTemplatesSection = () => {
         rows={shown}
         total={rows.length}
         isLoading={isLoading}
+        isError={isError}
+        onRetry={refetch}
         getRowId={getRowId}
         getRowLabel={getRowLabel}
         getItemPath={getItemPath}

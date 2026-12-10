@@ -470,7 +470,7 @@ type ShowFilter = 'library' | 'code';
  * component that may be used.
  */
 export const CodeComponentsSection = () => {
-  const { rows, isLoading, isError } = useCodeComponentRows();
+  const { rows, isLoading, isError, refetch } = useCodeComponentRows();
   const actions = useCodeComponentActions();
   const [usageRow, setUsageRow] = useState<CodeComponentRow | null>(null);
   const [isUsageOpen, setIsUsageOpen] = useState(false);
@@ -533,14 +533,6 @@ export const CodeComponentsSection = () => {
   const shown = onPage?.isSelected ? filtered.filter(isOnPage) : filtered;
   const notShown = filtered.length - shown.length;
 
-  if (isError) {
-    return (
-      <Text as="p" size="2" color="red" m="5">
-        Could not load the code components. Reload the page to try again.
-      </Text>
-    );
-  }
-
   return (
     <>
       <BuildSectionPage<CodeComponentRow>
@@ -598,6 +590,8 @@ export const CodeComponentsSection = () => {
         rows={shown}
         total={rows.length}
         isLoading={isLoading}
+        isError={isError}
+        onRetry={refetch}
         getRowId={getRowId}
         getRowLabel={getRowLabel}
         getItemPath={getItemPath}

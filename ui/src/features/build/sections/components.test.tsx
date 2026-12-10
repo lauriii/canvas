@@ -25,6 +25,8 @@ const mocks = vi.hoisted(() => ({
   changes: {} as Record<string, unknown>,
   // Whether the code components fail to load.
   codeComponentsFail: false,
+  // Whether the code components are still loading.
+  codeComponentsLoading: false,
   refetch: vi.fn(),
 }));
 
@@ -62,33 +64,36 @@ vi.mock(import('@/services/componentAndLayout'), async (importOriginal) => ({
   ...(await importOriginal()),
   useGetCodeComponentsQuery: (() => ({
     refetch: mocks.refetch,
-    data: mocks.codeComponentsFail
-      ? undefined
-      : {
-          paragraph: codeComponent('paragraph', 'Paragraph', true, {
-            props: {
-              text: {
-                title: 'Text',
-                type: 'string',
-                examples: ['Hello'],
+    data:
+      mocks.codeComponentsFail || mocks.codeComponentsLoading
+        ? undefined
+        : {
+            paragraph: codeComponent('paragraph', 'Paragraph', true, {
+              props: {
+                text: {
+                  title: 'Text',
+                  type: 'string',
+                  examples: ['Hello'],
+                },
+                variant: {
+                  title: 'Variant',
+                  type: 'string',
+                  enum: ['body', 'eyebrow'],
+                },
               },
-              variant: {
-                title: 'Variant',
-                type: 'string',
-                enum: ['body', 'eyebrow'],
-              },
-            },
-            required: ['text'],
-          }),
-          card: codeComponent('card', 'Card', true),
-          draft: codeComponent('draft', 'Pricing table', false, {
-            links: { 'delete-form': '/delete' },
-          }),
-          // Removed from the Library while pages still use it.
-          retired: codeComponent('retired', 'Retired banner', false),
-          remote: codeComponent('remote', 'Remote', true, { type: 'external' }),
-        },
-    isLoading: false,
+              required: ['text'],
+            }),
+            card: codeComponent('card', 'Card', true),
+            draft: codeComponent('draft', 'Pricing table', false, {
+              links: { 'delete-form': '/delete' },
+            }),
+            // Removed from the Library while pages still use it.
+            retired: codeComponent('retired', 'Retired banner', false),
+            remote: codeComponent('remote', 'Remote', true, {
+              type: 'external',
+            }),
+          },
+    isLoading: mocks.codeComponentsLoading,
     isError: mocks.codeComponentsFail,
   })) as never,
   useGetComponentsQuery: (() => ({
@@ -346,6 +351,48 @@ describe('CodeComponentsSection', () => {
     );
     expect(screen.getByRole('dialog')).toHaveTextContent('Paragraph');
     expect(location()).toBe('/build/components');
+  });
+
+  it('keeps the header, the toolbar and the columns while loading', () => {
+    mocks.codeComponentsLoading = true;
+    try {
+      renderAt('/build/components');
+      expect(
+        screen.getByTestId('canvas-build-new-code-component-button'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('textbox', { name: 'Search components' }),
+      ).toBeDisabled();
+      const table = screen.getByRole('table');
+      expect(table.closest('[aria-busy="true"]')).not.toBeNull();
+      expect(
+        within(table).getByRole('columnheader', { name: 'Used on' }),
+      ).toBeInTheDocument();
+      // The header row, then the skeleton rows.
+      expect(within(table).getAllByRole('row')).toHaveLength(7);
+    } finally {
+      mocks.codeComponentsLoading = false;
+    }
+  });
+
+  it('keeps the header on a load error, and tries again', () => {
+    mocks.codeComponentsFail = true;
+    try {
+      renderAt('/build/components');
+      expect(
+        screen.getByRole('heading', { name: 'Code components', level: 1 }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "Couldn't load code components.",
+      );
+      expect(
+        screen.queryByTestId('canvas-build-new-code-component-button'),
+      ).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(mocks.refetch).toHaveBeenCalled();
+    } finally {
+      mocks.codeComponentsFail = false;
+    }
   });
 
   it('keeps search and filters in the query string', () => {

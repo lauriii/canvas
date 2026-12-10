@@ -49,6 +49,7 @@ import { useSeeAsEditors } from '@/components/sidePanel/LibraryPreviewAsEditor';
 import {
   BuildSectionHeader,
   INTERACTIVE,
+  LoadError,
   useBuildListParams,
 } from '@/features/build/BuildSectionPage';
 import {
@@ -198,6 +199,12 @@ export const useEditorsLibraryItems = ({ skip = false } = {}) => {
       (canChooseComponents && components.isLoading) ||
       (canChoosePatterns && patterns.isLoading),
     isError: !!(components.error || patterns.error || folders.error),
+    // Loads again what failed to load.
+    refetch: () => {
+      [components, patterns, folders].forEach(
+        (query) => query.error && void query.refetch(),
+      );
+    },
   };
 };
 
@@ -891,7 +898,8 @@ const KindTree = ({
  * query string (?tab=, ?q=, ?show=).
  */
 export const EditorsLibrarySection = () => {
-  const { kinds, folders, isLoading, isError } = useEditorsLibraryItems();
+  const { kinds, folders, isLoading, isError, refetch } =
+    useEditorsLibraryItems();
   const { searchParams, setParam } = useBuildListParams();
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [dialog, setDialog] = useState<FolderDialogState>(null);
@@ -952,11 +960,7 @@ export const EditorsLibrarySection = () => {
       </Text>
     );
   } else if (isError) {
-    body = (
-      <Text as="p" size="2" color="red">
-        Could not load the Library. Reload the page to try again.
-      </Text>
-    );
+    body = <LoadError section="library" onRetry={refetch} />;
   } else if (isLoading || !current) {
     body = (
       <Flex justify="center" py="8">

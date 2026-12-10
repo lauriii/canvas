@@ -12,12 +12,34 @@
   container-type: inline-size;
 }
 
+/* The toolbar is a fieldset, to disable its controls while the list loads. */
+.toolbar {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .search {
   width: 220px;
 }
 
 .shown {
   margin-left: auto;
+}
+
+/* A load error's text fills the callout: "Try again" sits on its right. */
+.loadError {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+}
+
+.loadError > :global(.rt-CalloutIcon) {
+  grid-column: 1;
+}
+
+.loadError > :not(:global(.rt-CalloutIcon)) {
+  grid-column: 2;
 }
 
 .empty {
@@ -128,16 +150,14 @@
 }
 
 .table th.actionsCell {
-  background: linear-gradient(var(--gray-a2), var(--gray-a2)),
-    var(--color-background);
+  background: linear-gradient(var(--gray-a2), var(--gray-a2)), var(--color-background);
 }
 
 /* The sticky cell is opaque: the row's translucent hover is laid over the
    page's color. */
 .table .row:hover > .actionsCell,
 .table .row:focus-visible > .actionsCell {
-  background: linear-gradient(var(--gray-a3), var(--gray-a3)),
-    var(--color-background);
+  background: linear-gradient(var(--gray-a3), var(--gray-a3)), var(--color-background);
 }
 
 /* Columns that give way in a narrow list: see BuildSectionColumn.hideBelow. */

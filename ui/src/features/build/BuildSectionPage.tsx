@@ -10,6 +10,7 @@ import {
 import clsx from 'clsx';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
+  ExclamationTriangleIcon,
   FileTextIcon,
   MagnifyingGlassIcon,
   Pencil1Icon,
@@ -18,8 +19,10 @@ import {
   Badge,
   Box,
   Button,
+  Callout,
   Flex,
   Heading,
+  Skeleton,
   Spinner,
   Table,
   Text,
@@ -228,6 +231,44 @@ export const BuildSectionHeader = ({
 );
 
 /**
+ * Says that a section's items couldn't be loaded, with "Try again": in place
+ * of a list, or of an item page.
+ */
+export const LoadError = ({
+  section,
+  onRetry,
+}: {
+  section: BuildSectionId;
+  // Loads the items again. Without it, there is no "Try again".
+  onRetry?: () => void;
+}) => (
+  <Callout.Root
+    color="red"
+    variant="surface"
+    size="1"
+    role="alert"
+    className={styles.loadError}
+  >
+    <Callout.Icon>
+      <ExclamationTriangleIcon />
+    </Callout.Icon>
+    <Flex align="center" justify="between" gap="4">
+      <Callout.Text>
+        {`Couldn't load ${getBuildSection(section)?.label.toLowerCase() ?? 'it'}.`}
+      </Callout.Text>
+      {onRetry && (
+        <Button size="1" variant="soft" color="red" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
+    </Flex>
+  </Callout.Root>
+);
+
+// How many rows a loading list shows.
+const SKELETON_ROWS = 6;
+
+/**
  * The "On <page>" chip: narrows the list to the items the page uses.
  */
 export const OnPageChip = ({
@@ -293,7 +334,8 @@ export interface BuildSectionColumn<T> {
 interface BuildSectionPageProps<T> {
   section: BuildSectionId;
   description: ReactNode;
-  // The primary action, e.g. "New code component".
+  // The primary action, e.g. "New code component". It shows while the list
+  // loads too, and in the empty state when there is nothing to list.
   action?: ReactNode;
   searchLabel: string;
   // The section's filters, after the search field.
@@ -301,7 +343,13 @@ interface BuildSectionPageProps<T> {
   // The rows to show, filtered, and how many there are in all.
   rows: T[];
   total: number;
+  // While loading, the table shows skeleton rows in its columns.
   isLoading?: boolean;
+  // Set when the items couldn't be loaded: the header stays, without the
+  // action, above the error.
+  isError?: boolean;
+  // Loads the items again, after an error.
+  onRetry?: () => void;
   // Whether rows are still being added, e.g. while counting what a page uses.
   // The scroll position is restored once they are all there.
   isSettling?: boolean;
@@ -344,6 +392,8 @@ const BuildSectionPage = <T,>({
   rows,
   total,
   isLoading = false,
+  isError = false,
+  onRetry,
   isSettling = false,
   columns,
   getRowId,
@@ -446,12 +496,66 @@ const BuildSectionPage = <T,>({
     }
   });
 
+  const columnHeaders = (
+    <Table.Header>
+      <Table.Row>
+        {columns.map((column) => (
+          <Table.ColumnHeaderCell
+            key={column.id}
+            width={column.width}
+            data-hide-below={column.hideBelow}
+          >
+            {column.header}
+          </Table.ColumnHeaderCell>
+        ))}
+        <Table.ColumnHeaderCell className={styles.actionsCell}>
+          <VisuallyHidden>Actions</VisuallyHidden>
+        </Table.ColumnHeaderCell>
+      </Table.Row>
+    </Table.Header>
+  );
+
+  // The toolbar and the table, or what shows in their place: an error, or
+  // the empty state.
+  const hasList = !isError && (isLoading || total > 0);
+
   let body: ReactNode;
-  if (isLoading) {
+  if (isError) {
+    body = <LoadError section={section} onRetry={onRetry} />;
+  } else if (isLoading) {
+    // The table as it will be, with rows of bars: nothing moves when the
+    // rows arrive.
     body = (
-      <Flex justify="center" py="8">
-        <Spinner />
-      </Flex>
+      <Table.Root
+        size="1"
+        variant="surface"
+        className={clsx(styles.table, styles.fixedTable)}
+        aria-busy="true"
+      >
+        {columnHeaders}
+        <Table.Body>
+          {Array.from({ length: SKELETON_ROWS }, (_, index) => (
+            <Table.Row key={index} className={styles.dataRow} align="center">
+              {columns.map((column, columnIndex) => (
+                <Table.Cell key={column.id} data-hide-below={column.hideBelow}>
+                  {columnIndex === 0 ? (
+                    <Flex align="center" gap="2">
+                      <Skeleton width="16px" height="16px" />
+                      <Flex direction="column" gap="1" flexGrow="1">
+                        <Skeleton height="12px" width="45%" />
+                        <Skeleton height="12px" width="30%" />
+                      </Flex>
+                    </Flex>
+                  ) : (
+                    <Skeleton height="12px" width="60%" />
+                  )}
+                </Table.Cell>
+              ))}
+              <Table.Cell className={styles.actionsCell} />
+            </Table.Row>
+          ))}
+        </Table.Body>
+      </Table.Root>
     );
   } else if (total === 0) {
     body = (
@@ -475,22 +579,7 @@ const BuildSectionPage = <T,>({
         variant="surface"
         className={clsx(styles.table, styles.fixedTable)}
       >
-        <Table.Header>
-          <Table.Row>
-            {columns.map((column) => (
-              <Table.ColumnHeaderCell
-                key={column.id}
-                width={column.width}
-                data-hide-below={column.hideBelow}
-              >
-                {column.header}
-              </Table.ColumnHeaderCell>
-            ))}
-            <Table.ColumnHeaderCell className={styles.actionsCell}>
-              <VisuallyHidden>Actions</VisuallyHidden>
-            </Table.ColumnHeaderCell>
-          </Table.Row>
-        </Table.Header>
+        {columnHeaders}
         <Table.Body ref={tableRef}>
           {rows.map((row, index) => {
             const id = getRowId(row);
@@ -594,26 +683,31 @@ const BuildSectionPage = <T,>({
         <BuildSectionHeader
           section={section}
           description={description}
-          action={total > 0 ? action : undefined}
+          action={hasList ? action : undefined}
         />
-        {total > 0 && (
-          <Flex align="center" gap="2" wrap="wrap" mb="3">
-            <TextField.Root
-              size="2"
-              placeholder={`${searchLabel}…`}
-              aria-label={searchLabel}
-              value={query}
-              onChange={(event) => setParam('q', event.target.value)}
-              className={styles.search}
-            >
-              <TextField.Slot>
-                <MagnifyingGlassIcon />
-              </TextField.Slot>
-            </TextField.Root>
-            {filters}
-            <Text size="2" color="gray" className={styles.shown}>
-              {rows.length} of {total} shown
-            </Text>
+        {hasList && (
+          // Disabled while the list loads, in its place.
+          <Flex asChild align="center" gap="2" wrap="wrap" mb="3">
+            <fieldset disabled={isLoading} className={styles.toolbar}>
+              <TextField.Root
+                size="2"
+                placeholder={`${searchLabel}…`}
+                aria-label={searchLabel}
+                value={query}
+                onChange={(event) => setParam('q', event.target.value)}
+                className={styles.search}
+              >
+                <TextField.Slot>
+                  <MagnifyingGlassIcon />
+                </TextField.Slot>
+              </TextField.Root>
+              {filters}
+              {!isLoading && (
+                <Text size="2" color="gray" className={styles.shown}>
+                  {rows.length} of {total} shown
+                </Text>
+              )}
+            </fieldset>
           </Flex>
         )}
         {body}

@@ -242,7 +242,7 @@ const getEditorPath = (row: PatternRow) => `/pattern/${row.id}`;
  * pages keep their own copy of a pattern.
  */
 export const PatternsSection = () => {
-  const { rows, isLoading, isError } = usePatternRows();
+  const { rows, isLoading, isError, refetch } = usePatternRows();
   const rowActions = usePatternRowActions();
   const { searchParams, setParam } = useBuildListParams();
   const query = (searchParams.get('q') ?? '').trim().toLowerCase();
@@ -268,14 +268,6 @@ export const PatternsSection = () => {
       (!folderId || row.folder?.id === folderId) &&
       (!unpublishedOnly || !!row.change),
   );
-
-  if (isError) {
-    return (
-      <Text as="p" size="2" color="red" m="5">
-        Could not load the patterns. Reload the page to try again.
-      </Text>
-    );
-  }
 
   return (
     <BuildSectionPage<PatternRow>
@@ -314,6 +306,8 @@ export const PatternsSection = () => {
       rows={shown}
       total={rows.length}
       isLoading={isLoading}
+      isError={isError}
+      onRetry={refetch}
       getRowId={getRowId}
       getRowLabel={getRowLabel}
       getItemPath={getItemPath}

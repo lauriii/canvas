@@ -1,10 +1,7 @@
 import { Link as RouterLink } from 'react-router';
-import { ExclamationTriangleIcon } from '@radix-ui/react-icons';
 import {
   Badge,
   Box,
-  Button,
-  Callout,
   Flex,
   Heading,
   Link,
@@ -15,6 +12,7 @@ import {
 import {
   describeChange,
   getSectionListPath,
+  LoadError,
 } from '@/features/build/BuildSectionPage';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import { getBuildSection } from '@/features/build/shell/buildSections';
@@ -189,23 +187,7 @@ const BuildItemPage = ({
       </Flex>
     );
   } else if (isError) {
-    body = (
-      <Callout.Root color="red" variant="surface" size="1">
-        <Callout.Icon>
-          <ExclamationTriangleIcon />
-        </Callout.Icon>
-        <Flex align="center" justify="between" gap="4">
-          <Callout.Text>
-            {`Couldn't load ${buildSection?.label.toLowerCase() ?? 'it'}.`}
-          </Callout.Text>
-          {onRetry && (
-            <Button size="1" variant="soft" color="red" onClick={onRetry}>
-              Try again
-            </Button>
-          )}
-        </Flex>
-      </Callout.Root>
-    );
+    body = <LoadError section={section} onRetry={onRetry} />;
   } else if (isMissing) {
     body = (
       <Text as="p" size="2" color="gray">

@@ -446,7 +446,7 @@ type StatusFilter = 'enabled' | 'disabled';
  * per bundle.
  */
 export const ContentTemplatesSection = () => {
-  const { rows, isLoading, isError } = useContentTemplateRows();
+  const { rows, isLoading, isError, refetch } = useContentTemplateRows();
   const { searchParams, setParam } = useBuildListParams();
   const [seen, markSeen] = useSeenRows();
   const actions = useContentTemplateActions();
@@ -474,14 +474,6 @@ export const ContentTemplatesSection = () => {
       (!status || (status === 'enabled') === row.template.status) &&
       (!unpublishedOnly || !!row.change),
   );
-
-  if (isError) {
-    return (
-      <Text as="p" size="2" color="red" m="5">
-        Could not load the content templates. Reload the page to try again.
-      </Text>
-    );
-  }
 
   return (
     <>
@@ -535,6 +527,8 @@ export const ContentTemplatesSection = () => {
         rows={shown}
         total={rows.length}
         isLoading={isLoading}
+        isError={isError}
+        onRetry={refetch}
         getRowId={getRowId}
         getRowLabel={getRowLabel}
         getRowGroup={getRowGroup}
