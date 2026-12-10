@@ -109,11 +109,19 @@ const ListItem: React.FC<{
   // Disable drag for broken components
   const isDraggable = () => ('broken' in item ? !item.broken : true);
 
+  // Whether the server allows changing a region's structure. It locks an
+  // exposed slot whose layout all translations share, in a non-default
+  // translation, whether the slot is inherited or overridden.
+  const isStructureAllowed = (regionId: string) =>
+    selectRegionStructure(store.getState(), regionId);
+
   // Resolves where Insert places the item: relative to the current selection,
   // or into the content region. Returns `inherited` when the target is an
   // inherited exposed slot, which rejects content changes until overridden,
-  // and null when there is no target.
-  const resolveTargetPath = (): number[] | 'inherited' | null => {
+  // `locked` when the server locks the structure of the target's region (an
+  // inherited slot can then not be overridden either), and null when there is
+  // no target.
+  const resolveTargetPath = (): number[] | 'inherited' | 'locked' | null => {
     if (selectedComponent) {
       return findNodePathByUuid(layout, selectedComponent);
     }
@@ -134,7 +142,9 @@ const ListItem: React.FC<{
           slotDefaults,
         )
       ) {
-        return 'inherited';
+        return isStructureAllowed(exposedEntry.fieldName)
+          ? 'inherited'
+          : 'locked';
       }
       const nodePath = findNodePathByUuid(layout, selectedId);
       if (nodePath) {
@@ -162,9 +172,7 @@ const ListItem: React.FC<{
         slotDefaults,
       );
     const unlockedIndex = layout.findIndex(
-      (region) =>
-        isEditable(region.id) &&
-        selectRegionStructure(store.getState(), region.id),
+      (region) => isEditable(region.id) && isStructureAllowed(region.id),
     );
     const regionIndex =
       unlockedIndex !== -1
@@ -173,12 +181,18 @@ const ListItem: React.FC<{
     if (regionIndex !== -1) {
       return [regionIndex, 0];
     }
-    return layout.length ? 'inherited' : null;
+    // Every region is inherited: overriding one is the way in, unless the
+    // server locks them all.
+    if (!layout.length) {
+      return null;
+    }
+    return layout.some((region) => isStructureAllowed(region.id))
+      ? 'inherited'
+      : 'locked';
   };
 
-  // As resolveTargetPath(), but returns `locked` when the server locks the
-  // structure of the target's region, for example an exposed slot whose
-  // layout all translations share, in a non-default translation.
+  // As resolveTargetPath(), but also returns `locked` when the server locks the
+  // structure of the region a path points into.
   const resolveInsertPath = (): number[] | 'inherited' | 'locked' | null => {
     const target = resolveTargetPath();
     return Array.isArray(target) &&

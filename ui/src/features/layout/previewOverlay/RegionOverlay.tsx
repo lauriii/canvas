@@ -178,16 +178,20 @@ const RegionOverlay: React.FC<RegionOverlayProps> = ({
       )}
 
       {/* Per-content editing: an inherited slot has no drop zones. While a
-          component is dragged, say why it cannot be dropped here. */}
-      {isSlotRegion && isInherited && isDraggingComponent && (
-        <div
-          className={styles.inheritedSlotDragHint}
-          data-testid={`slot-inherited-drag-hint-${region.id}`}
-        >
-          <TemplateIcon />
-          <div>Override this slot to add content</div>
-        </div>
-      )}
+          component is dragged, say why it cannot be dropped here, unless the
+          slot's structure is locked: it cannot be overridden then. */}
+      {isSlotRegion &&
+        isInherited &&
+        !structureLocked &&
+        isDraggingComponent && (
+          <div
+            className={styles.inheritedSlotDragHint}
+            data-testid={`slot-inherited-drag-hint-${region.id}`}
+          >
+            <TemplateIcon />
+            <div>Override this slot to add content</div>
+          </div>
+        )}
 
       {/* Per-content editing: reverting an override is a rare action, so it
           lives in the slot region's right-click menu. */}

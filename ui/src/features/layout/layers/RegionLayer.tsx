@@ -40,24 +40,31 @@ import type { ReactElement } from 'react';
 import type { SlotRegionState } from '@/features/layout/exposedSlots';
 import type { RegionNode } from '@/features/layout/layoutModelSlice';
 
+// `lockedTitle` replaces `title` when the server locks the slot's structure:
+// it can then not be overridden or filled here.
 const SLOT_STATE_BADGES: Record<
   SlotRegionState,
-  { label: string; title: string; color: 'gray' | 'blue' }
+  { label: string; title: string; lockedTitle: string; color: 'gray' | 'blue' }
 > = {
   inherited: {
     label: 'Inherited',
     title: 'Shows the template default. Override it to change it here.',
+    lockedTitle:
+      'Shows the template default. Its layout is shared by all languages.',
     color: 'gray',
   },
   overridden: {
     label: 'Overridden',
     title: 'Shows content for this item instead of the template default.',
+    lockedTitle: 'Shows content for this item instead of the template default.',
     color: 'blue',
   },
   empty: {
     label: 'Empty',
     title:
       'The template default is empty. Drop components here to fill this slot.',
+    lockedTitle:
+      'The template default is empty. Its layout is shared by all languages.',
     color: 'gray',
   },
 };
@@ -221,7 +228,11 @@ const RegionLayer: React.FC<{
             size="1"
             variant="soft"
             color={SLOT_STATE_BADGES[slotState].color}
-            title={SLOT_STATE_BADGES[slotState].title}
+            title={
+              structureLocked
+                ? SLOT_STATE_BADGES[slotState].lockedTitle
+                : SLOT_STATE_BADGES[slotState].title
+            }
             data-testid={`slot-layer-${slotState}-marker-${region.id}`}
           >
             {SLOT_STATE_BADGES[slotState].label}
