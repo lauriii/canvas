@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Cross2Icon, ExclamationTriangleIcon } from '@radix-ui/react-icons';
 import {
   Box,
@@ -11,6 +12,7 @@ import {
 } from '@radix-ui/themes';
 
 import DraggableDialogWrapper from '@/components/DraggableDialogWrapper';
+import { getFocusReturnTarget, returnFocus } from '@/utils/focusReturn';
 
 import type React from 'react';
 
@@ -34,6 +36,9 @@ export interface DialogProps {
   };
   headerClose?: boolean;
   width?: string;
+  // What takes focus when the dialog closes. Without it, what had focus as
+  // it opened takes it back, or the trigger of the menu it was opened from.
+  returnFocusTo?: HTMLElement | null;
   footer?: {
     cancelText?: string;
     confirmText?: string;
@@ -53,16 +58,44 @@ const DialogWrap = ({
   description,
   width,
   isAlert,
+  returnFocusTo,
 }: any) => {
   // A destructive dialog is an alert dialog: Cancel has focus at first, and
   // a click outside doesn't close it.
   const Parts = isAlert ? ThemedAlertDialog : ThemedDialog;
+  // What takes focus back on close, and the row it was in: see
+  // getFocusReturnTarget().
+  const opener = useRef<{ target: HTMLElement | null; rowId?: string | null }>({
+    target: null,
+  });
   return (
     <Parts.Root open={open} onOpenChange={handleOpenChange}>
       <Parts.Content
         width={width ?? '287px'}
         maxWidth={width}
         className={styles.dialogContent}
+        onOpenAutoFocus={() => {
+          // Focus is still where it was: Radix moves it after this.
+          const target = getFocusReturnTarget(document.activeElement);
+          opener.current = {
+            target,
+            rowId: target
+              ?.closest('[data-row-id]')
+              ?.getAttribute('data-row-id'),
+          };
+        }}
+        onCloseAutoFocus={(event: Event) => {
+          const { target, rowId } = opener.current;
+          opener.current = { target: null };
+          if (
+            returnFocus(
+              returnFocusTo?.isConnected ? returnFocusTo : target,
+              rowId,
+            )
+          ) {
+            event.preventDefault();
+          }
+        }}
         {...(!description && { 'aria-describedby': undefined })}
       >
         {children}
@@ -105,6 +138,7 @@ const Dialog = ({
   headerClose,
   modal = true,
   width,
+  returnFocusTo,
   footer = {
     cancelText: 'Cancel',
     confirmText: 'Confirm',
@@ -126,6 +160,7 @@ const Dialog = ({
       description={description}
       width={width}
       isAlert={isAlert}
+      returnFocusTo={returnFocusTo}
     >
       {headerClose && (
         <Box className={styles.headerCloseButton}>
