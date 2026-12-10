@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
+  BoxModelIcon,
   CheckCircledIcon,
   CircleBackslashIcon,
   CopyIcon,
@@ -684,6 +685,7 @@ export const PageTemplateItemPage = () => {
               {regions.map((region) => (
                 <ItemRow
                   key={region.id}
+                  icon={<BoxModelIcon />}
                   title={region.label}
                   trailing={
                     <>

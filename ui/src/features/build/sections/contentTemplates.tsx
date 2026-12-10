@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
+  BoxIcon,
   CheckCircledIcon,
   CircleBackslashIcon,
   ExternalLinkIcon,
@@ -800,6 +801,7 @@ export const ContentTemplateItemPage = () => {
               {slots.map(([name, slot]) => (
                 <ItemRow
                   key={name}
+                  icon={<BoxIcon />}
                   title={slot.label || name}
                   meta={slot.slot_name}
                 />

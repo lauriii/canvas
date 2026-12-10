@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import {
+  BoxIcon,
   CodeIcon,
   CursorTextIcon,
   FileTextIcon,
@@ -1043,6 +1044,7 @@ export const CodeComponentItemPage = () => {
             {slots.map(([name, slot]) => (
               <ItemRow
                 key={name}
+                icon={<BoxIcon />}
                 title={slot.title || name}
                 meta={slot.title && slot.title !== name ? name : undefined}
               />
