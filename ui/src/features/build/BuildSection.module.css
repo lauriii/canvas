@@ -161,8 +161,21 @@
 }
 
 .row:hover .rowEdit.rowEdit,
-.row:focus-within .rowEdit.rowEdit {
+.row:focus-within .rowEdit.rowEdit,
+.row:has([aria-haspopup="menu"][aria-expanded="true"]) .rowEdit.rowEdit {
   visibility: visible;
+}
+
+/* Without hover, e.g. on a touch screen, "Edit" always shows. */
+@media (hover: none) {
+  .rowEdit.rowEdit {
+    visibility: visible;
+  }
+}
+
+/* A row stays highlighted while its "⋯" menu is open. */
+.row:has([aria-haspopup="menu"][aria-expanded="true"]) > td {
+  background-color: var(--gray-a3);
 }
 
 /* A group's name, e.g. "Content · 3": a quiet label over its rows. */
@@ -227,7 +240,8 @@
 /* The sticky cell is opaque: the row's translucent hover is laid over the
    page's color. */
 .table .row:hover > .actionsCell,
-.table .row:focus-visible > .actionsCell {
+.table .row:focus-visible > .actionsCell,
+.table .row:has([aria-haspopup="menu"][aria-expanded="true"]) > .actionsCell {
   background: linear-gradient(var(--gray-a3), var(--gray-a3)), var(--color-background);
 }
 

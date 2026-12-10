@@ -361,6 +361,35 @@ describe('CodeComponentsSection', () => {
     expect(location()).toBe('/build/components');
   });
 
+  it('makes one row a tab stop, moves between rows with the arrow keys, and opens the menu with Shift+F10', async () => {
+    renderAt('/build/components');
+    const row = (name: string) => screen.getByRole('row', { name });
+    expect(row('Card')).toHaveAttribute('tabindex', '0');
+    expect(row('Paragraph')).toHaveAttribute('tabindex', '-1');
+    // Only the tab stop row's controls are tab stops.
+    expect(
+      within(row('Paragraph')).getByRole('button', {
+        name: 'More for Paragraph',
+      }),
+    ).toHaveAttribute('tabindex', '-1');
+    expect(
+      within(row('Card')).getByRole('button', { name: 'More for Card' }),
+    ).not.toHaveAttribute('tabindex');
+
+    row('Card').focus();
+    fireEvent.keyDown(row('Card'), { key: 'ArrowDown' });
+    expect(row('Paragraph')).toHaveFocus();
+    expect(row('Paragraph')).toHaveAttribute('tabindex', '0');
+    expect(row('Card')).toHaveAttribute('tabindex', '-1');
+    fireEvent.keyDown(row('Paragraph'), { key: 'End' });
+    expect(row('Retired banner')).toHaveFocus();
+    fireEvent.keyDown(row('Retired banner'), { key: 'Home' });
+    expect(row('Card')).toHaveFocus();
+
+    fireEvent.keyDown(row('Card'), { key: 'F10', shiftKey: true });
+    expect(await screen.findByRole('menu')).toBeInTheDocument();
+  });
+
   it('keeps the header, the toolbar and the columns while loading', () => {
     mocks.codeComponentsLoading = true;
     try {

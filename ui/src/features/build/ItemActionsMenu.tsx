@@ -1,4 +1,4 @@
-import { Fragment, useId, useState } from 'react';
+import { Fragment, useId, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { DotsHorizontalIcon, ExternalLinkIcon } from '@radix-ui/react-icons';
 import {
@@ -178,6 +178,10 @@ const ItemActionsMenu = ({
   testId,
 }: ItemActionsMenuProps) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [isTipOpen, setIsTipOpen] = useState(false);
+  // Set when the menu closes, so the tooltip doesn't open as focus comes
+  // back to the button; cleared once the pointer moves over the button.
+  const isTipSuppressed = useRef(false);
   if (actions.length === 0 && !disabled) {
     return null;
   }
@@ -192,20 +196,52 @@ const ItemActionsMenu = ({
   ).filter((group) => group.length > 0);
   const side = trigger === 'crumb' ? 'right' : 'left';
 
+  const button = (
+    <DropdownMenu.Trigger disabled={disabled}>
+      <IconButton
+        size={trigger === 'header' ? '2' : '1'}
+        variant={TRIGGER_VARIANTS[trigger]}
+        color="gray"
+        aria-label={`More for ${label}`}
+        className={clsx(trigger === 'crumb' && styles.crumbTrigger)}
+        data-testid={testId}
+        onPointerMove={() => {
+          isTipSuppressed.current = false;
+        }}
+      >
+        <DotsHorizontalIcon />
+      </IconButton>
+    </DropdownMenu.Trigger>
+  );
+
   return (
-    <DropdownMenu.Root open={isOpen} onOpenChange={setIsOpen}>
-      <DropdownMenu.Trigger disabled={disabled}>
-        <IconButton
-          size={trigger === 'header' ? '2' : '1'}
-          variant={TRIGGER_VARIANTS[trigger]}
-          color="gray"
-          aria-label={`More for ${label}`}
-          className={clsx(trigger === 'crumb' && styles.crumbTrigger)}
-          data-testid={testId}
+    <DropdownMenu.Root
+      open={isOpen}
+      onOpenChange={(open) => {
+        setIsOpen(open);
+        setIsTipOpen(false);
+        isTipSuppressed.current = !open;
+      }}
+    >
+      {/* A row's bare "⋯" says what it is, while its menu is closed. */}
+      {trigger === 'row' ? (
+        <Tooltip
+          content="More actions"
+          delayDuration={400}
+          open={isTipOpen && !isOpen}
+          onOpenChange={(open) => {
+            if (open && isTipSuppressed.current) {
+              isTipSuppressed.current = false;
+              return;
+            }
+            setIsTipOpen(open);
+          }}
         >
-          <DotsHorizontalIcon />
-        </IconButton>
-      </DropdownMenu.Trigger>
+          {button}
+        </Tooltip>
+      ) : (
+        button
+      )}
       <DropdownMenu.Content
         size="2"
         align={trigger === 'crumb' ? 'start' : 'end'}

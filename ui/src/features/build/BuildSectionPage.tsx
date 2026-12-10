@@ -571,6 +571,9 @@ interface BuildSectionPageProps<T> {
   footer?: ReactNode;
 }
 
+// The controls in a row that are tab stops in the tab stop row only.
+const ROW_CONTROLS = 'a[href], button, input, select, [role="switch"]';
+
 // What a click on these leaves to them, instead of opening the row (or, in
 // Editors' library, the folder).
 export const INTERACTIVE = 'a, button, input, label, select, [role="menuitem"]';
@@ -611,6 +614,7 @@ const BuildSectionPage = <T,>({
   const { searchParams, setParam, clearParams } = useBuildListParams();
   const scrollRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const [activeRowId, setActiveRowId] = useState<string | null>(null);
   const tableRef = useRef<HTMLTableSectionElement>(null);
   const query = searchParams.get('q') ?? '';
 
@@ -679,10 +683,89 @@ const BuildSectionPage = <T,>({
     }
     open(row, event.metaKey || event.ctrlKey);
   };
+  // One row is a tab stop, with its buttons: the last one focused, or the
+  // first. The arrow keys move between rows.
+  const openableIds = rows
+    .filter((row) => getEditorPath(row) || getItemPath(row))
+    .map(getRowId);
+  const tabRowId =
+    activeRowId && openableIds.includes(activeRowId)
+      ? activeRowId
+      : (openableIds[0] ?? null);
+
+  // The controls in a row, e.g. "Edit", "⋯" and switches, are tab stops in
+  // the tab stop row only. They are rendered by cells and menus that don't
+  // know of rows, so this sets their tabindex after each render.
+  useEffect(() => {
+    tableRef.current
+      ?.querySelectorAll<HTMLElement>('[data-row-id]')
+      .forEach((rowElement) => {
+        const isTabRow = rowElement.dataset.rowId === tabRowId;
+        rowElement
+          .querySelectorAll<HTMLElement>(ROW_CONTROLS)
+          .forEach((control) =>
+            isTabRow
+              ? control.removeAttribute('tabindex')
+              : control.setAttribute('tabindex', '-1'),
+          );
+      });
+  });
+
   const handleKeyDown = (event: KeyboardEvent, row: T) => {
-    if (event.key === 'Enter' && event.target === event.currentTarget) {
-      event.preventDefault();
-      open(row, event.metaKey || event.ctrlKey);
+    if (event.target !== event.currentTarget) {
+      return;
+    }
+    const rowElement = event.currentTarget as HTMLElement;
+    const rowElements = [
+      ...(tableRef.current?.querySelectorAll<HTMLElement>(
+        'tr[data-row-id][tabindex]',
+      ) ?? []),
+    ];
+    const index = rowElements.indexOf(rowElement);
+    const focusRow = (next: HTMLElement | undefined) => {
+      if (next) {
+        event.preventDefault();
+        next.focus();
+      }
+    };
+    switch (event.key) {
+      case 'Enter':
+        event.preventDefault();
+        open(row, event.metaKey || event.ctrlKey);
+        break;
+      case 'ArrowDown':
+        focusRow(rowElements[index + 1]);
+        break;
+      case 'ArrowUp':
+        focusRow(rowElements[index - 1]);
+        break;
+      case 'Home':
+        focusRow(rowElements[0]);
+        break;
+      case 'End':
+        focusRow(rowElements.at(-1));
+        break;
+      case 'F10':
+      case 'ContextMenu': {
+        if (event.key === 'F10' && !event.shiftKey) {
+          break;
+        }
+        // Opens the row's "⋯" menu as the keyboard does, on its first item.
+        const more = rowElement.querySelector<HTMLElement>(
+          'button[aria-label^="More for "]',
+        );
+        if (more) {
+          event.preventDefault();
+          more.focus();
+          more.dispatchEvent(
+            new window.KeyboardEvent('keydown', {
+              key: 'Enter',
+              bubbles: true,
+            }),
+          );
+        }
+        break;
+      }
     }
   };
 
@@ -802,7 +885,8 @@ const BuildSectionPage = <T,>({
                 )}
                 <Table.Row
                   data-row-id={id}
-                  tabIndex={opens ? 0 : undefined}
+                  tabIndex={opens ? (id === tabRowId ? 0 : -1) : undefined}
+                  onFocus={opens ? () => setActiveRowId(id) : undefined}
                   align="center"
                   className={clsx(styles.dataRow, opens && styles.row)}
                   aria-label={label}
@@ -826,6 +910,7 @@ const BuildSectionPage = <T,>({
                       {editorPath && (
                         <Button
                           size="1"
+                          variant="soft"
                           className={styles.rowEdit}
                           onClick={() => open(row, true)}
                           aria-label={`Edit ${label}`}
