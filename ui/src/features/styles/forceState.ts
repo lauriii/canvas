@@ -15,10 +15,10 @@ import { PART_SEPARATOR } from '@/features/styles/styleUtils';
  */
 
 /** A pseudo-class the preview can force. */
-export type ForcedState = 'hover' | 'focus-visible' | 'focus' | 'active';
+export type ForcedState = 'hover' | 'focus-visible' | 'focus';
 
 /** Lists the forced states on an element, separated by spaces. */
-export const FORCE_STATE_ATTRIBUTE = 'data-canvas-force-state';
+const FORCE_STATE_ATTRIBUTE = 'data-canvas-force-state';
 const STYLE_ID = 'canvas-force-state';
 
 /** Each stylesheet's copies, by state: a stylesheet replaced is a new key. */
