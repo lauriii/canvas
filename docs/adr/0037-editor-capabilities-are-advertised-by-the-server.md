@@ -30,7 +30,7 @@ When a client decides these rules on its own, from component types and from the 
    }
    ```
 
-   `regions` has an entry for every region in the layout, and `nodes` an entry for every component instance in it, markers included. For GET and PATCH, the layout is the response's `layout`. A POST response carries no `layout`, so its entries cover the submitted layout as written. `capabilities` sits next to `layout`, not inside a layout node: layout nodes are posted back, and a client never posts `capabilities`. Each response's `capabilities` replaces the client's previous map as a whole. It is never merged into it.
+   `regions` has an entry for every region in the layout, and `nodes` an entry for every component instance in it, markers included. For GET and PATCH, the layout is the response's `layout`. A POST response carries no `layout`, so its entries cover the submitted layout as written. `capabilities` sits next to `layout`, not inside a layout node: layout nodes are posted back, and `capabilities` is not. The POST body schema accepts a `capabilities` key, as it accepts the other response-only keys (`isNew`, `translations`, `resolvedPageVariant`), so a GET response can be posted back as it is. The server ignores it and computes the capabilities itself. Each response's `capabilities` replaces the client's previous map as a whole. It is never merged into it.
 
 2. **Each capability names its enforcer**, and that enforcer is the only code that computes it:
 
