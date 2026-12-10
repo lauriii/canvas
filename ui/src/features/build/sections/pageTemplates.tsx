@@ -555,13 +555,12 @@ export const PageTemplateItemPage = () => {
 
   const { variant } = row;
   const regions = getPageTemplateRegions(variant.component_tree, components);
+  // The default is always enabled: its header's Default badge says why.
   let statusDescription: string | undefined;
-  if (row.isDefault) {
-    statusDescription = 'The default is always enabled.';
-  } else if (variant.status) {
-    statusDescription = 'Pages and content templates can choose it.';
-  } else {
-    statusDescription = "Pages that chose it keep it. Others can't choose it.";
+  if (!row.isDefault) {
+    statusDescription = variant.status
+      ? 'Pages and content templates can choose it.'
+      : "Pages that chose it keep it. Others can't choose it.";
   }
 
   return (
@@ -616,14 +615,8 @@ export const PageTemplateItemPage = () => {
                 </Text>
               )}
             </Fact>
-            {row.isDefault ? (
-              <Fact
-                label="Default"
-                description="Pages without a page template use it."
-              >
-                Yes
-              </Fact>
-            ) : (
+            {/* The default says so in its header badge. */}
+            {!row.isDefault && (
               <Fact
                 label="Default"
                 actions={
@@ -660,8 +653,8 @@ export const PageTemplateItemPage = () => {
           count={row.contentTemplates.length}
           description={
             row.isDefault
-              ? "Every page and full content template that doesn't choose another page template."
-              : 'Pages that choose it in their page data, and these content templates.'
+              ? 'These content templates use it, as does every page without its own page template.'
+              : 'These content templates use it, as do pages that choose it.'
           }
           testId="canvas-build-item-used-by"
         >
@@ -678,7 +671,7 @@ export const PageTemplateItemPage = () => {
               ))}
             </ItemRows>
           ) : (
-            <ItemCardEmpty>No content template chooses it.</ItemCardEmpty>
+            <ItemCardEmpty>No content template uses it.</ItemCardEmpty>
           )}
         </ItemCard>
         <ItemCard

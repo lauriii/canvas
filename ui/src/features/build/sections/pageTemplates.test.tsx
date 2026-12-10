@@ -379,11 +379,12 @@ describe('PageTemplateItemPage', () => {
     const regions = within(screen.getByTestId('canvas-build-item-regions'));
     expect(regions.getByText('2 components')).toBeInTheDocument();
     expect(regions.getByText('Page content')).toBeInTheDocument();
-    // The default can't be disabled: there is no switch, and it says so.
+    // The default can't be disabled: there is no switch. Its header badge
+    // says it is the default; Details doesn't again.
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-    expect(
-      screen.getByText('The default is always enabled.'),
-    ).toBeInTheDocument();
+    const details = within(screen.getByRole('region', { name: 'Details' }));
+    expect(details.getByText('Enabled')).toBeInTheDocument();
+    expect(details.queryByText('Default')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));
     expect(location()).toBe('/editor/page_variant/theme_stark');
