@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { arrayMove } from '@dnd-kit/sortable';
-import { GearIcon } from '@radix-ui/react-icons';
-import { Box, Button, Flex, Heading, Spinner, Text } from '@radix-ui/themes';
+import { ReaderIcon } from '@radix-ui/react-icons';
+import { Box, Button, Flex, Spinner, Text } from '@radix-ui/themes';
 
 import Dialog from '@/components/Dialog';
-import ErrorCard from '@/components/error/ErrorCard';
+import {
+  BuildSectionHeader,
+  LoadError,
+} from '@/features/build/BuildSectionPage';
 import ConflictWarning from '@/features/editor/ConflictWarning';
 import {
   useGetFrontendsQuery,
@@ -24,10 +27,10 @@ import type {
   PackageManager,
 } from './types';
 
-import styles from './HeadlessFrontends.module.css';
+import buildStyles from '@/features/build/BuildSection.module.css';
 
 const HeadlessFrontendsPage = () => {
-  const { data: snapshot, isLoading, error } = useGetFrontendsQuery();
+  const { data: snapshot, isLoading, error, refetch } = useGetFrontendsQuery();
   const storedFrontends = snapshot?.frontends;
   const [setFrontends, { isLoading: isSaving }] = useSetFrontendsMutation();
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -107,82 +110,79 @@ const HeadlessFrontendsPage = () => {
     setStatuses((current) => ({ ...current, [id]: status }));
   };
 
-  if (hasConflict) {
-    return <ConflictWarning />;
-  }
-
   return (
     <Box
       width="100%"
-      className={styles.page}
+      className={buildStyles.page}
       data-testid="canvas-headless-frontends-page"
     >
-      {/* Laid out as Build's other sections: their header, left-aligned. */}
-      <Box maxWidth="760px" px="5" pt="5" pb="8">
-        <Flex direction="column" gap="7">
-          <Flex justify="between" align="start" gap="3">
-            <Flex direction="column" gap="1">
-              <Heading as="h1" size="6">
-                Headless frontends
-              </Heading>
-              <Text size="2" color="gray">
-                Connect the frontend apps that render your Drupal Canvas
-                content, and get your codebase set up.
-              </Text>
-            </Flex>
-            {hasFrontends && (
+      {/* Laid out as Build's list pages: their header, then the frontends
+          and the setup guide in a narrower column. */}
+      <Box className={buildStyles.content}>
+        <BuildSectionHeader
+          section="headless"
+          description="Connect the frontend apps that show your Canvas content."
+          action={
+            hasFrontends && (
+              // It opens the guide in a dialog.
               <Button
-                variant="ghost"
+                size="2"
+                variant="soft"
                 color="gray"
-                mt="1"
                 onClick={() => setIsSetupGuideOpen(true)}
                 data-testid="canvas-headless-setup-guide-button"
               >
-                <GearIcon />
-                Setup guide
+                <ReaderIcon aria-hidden />
+                Setup guide…
               </Button>
-            )}
-          </Flex>
+            )
+          }
+        />
+        {hasConflict ? (
+          // A stale change can't be saved: the list must be loaded again.
+          <ConflictWarning />
+        ) : (
+          <Flex direction="column" gap="5" maxWidth="760px">
+            <Box>
+              <Text as="div" size="2" weight="medium" color="gray" mb="2">
+                Frontends
+              </Text>
+              {isLoading && (
+                <Flex justify="center" py="8">
+                  <Spinner />
+                </Flex>
+              )}
+              {!isLoading && error !== undefined && (
+                <LoadError
+                  message="Couldn't load frontends."
+                  onRetry={() => void refetch()}
+                />
+              )}
+              {!isLoading && error === undefined && (
+                <FrontendsList
+                  frontends={frontends}
+                  onAdd={() => setIsAddDialogOpen(true)}
+                  onReorder={handleReorder}
+                  onRemove={(id) =>
+                    setFrontendToRemove(
+                      frontends.find((item) => item.id === id) ?? null,
+                    )
+                  }
+                  onStatusChange={handleStatusChange}
+                  onOpenSetupGuide={() => setIsSetupGuideOpen(true)}
+                  disabled={isSaving}
+                />
+              )}
+            </Box>
 
-          <Flex direction="column" gap="3">
-            <Heading as="h2" size="3">
-              Frontends
-            </Heading>
-            {isLoading && (
-              <Flex width="100%" justify="center" py="6">
-                <Spinner size="3" loading={true} />
-              </Flex>
-            )}
-            {!isLoading && error !== undefined && (
-              <ErrorCard
-                title="Failed to load the frontends."
-                error="Please contact your site administrator if you believe this is an error."
+            {!isLoading && error === undefined && !hasFrontends && (
+              <SetupGuide
+                packageManager={packageManager}
+                onPackageManagerChange={setPackageManager}
               />
             )}
-            {!isLoading && error === undefined && (
-              <FrontendsList
-                frontends={frontends}
-                onAdd={() => setIsAddDialogOpen(true)}
-                onReorder={handleReorder}
-                onRemove={(id) =>
-                  setFrontendToRemove(
-                    frontends.find((item) => item.id === id) ?? null,
-                  )
-                }
-                onStatusChange={handleStatusChange}
-                onOpenSetupGuide={() => setIsSetupGuideOpen(true)}
-                disabled={isSaving}
-              />
-            )}
           </Flex>
-
-          {!isLoading && error === undefined && !hasFrontends && (
-            <SetupGuide
-              packageManager={packageManager}
-              onPackageManagerChange={setPackageManager}
-            />
-          )}
-        </Flex>
+        )}
       </Box>
       <AddFrontendDialog
         open={isAddDialogOpen}

@@ -1,13 +1,9 @@
-.page {
-  overflow-y: auto;
-  height: 100%;
-}
-
+/* Bordered as Build's cards. */
 .frontendRow {
   flex-shrink: 0;
-  border: 1px solid var(--gray-5);
+  border: 1px solid var(--gray-a5);
   border-radius: var(--radius-3);
-  background-color: var(--color-panel-solid);
+  background-color: var(--color-background);
 }
 
 .frontendRowDragging {
@@ -37,7 +33,7 @@
 .setupGuideTooltipLink.setupGuideTooltipLink {
   cursor: pointer;
   text-decoration: underline;
-  color: var(--blue-7);
+  color: var(--accent-11);
 }
 
 /* A full-width dashed row at the end of the list, so the add action reads as
@@ -67,15 +63,7 @@
   margin: 0;
   white-space: pre;
   color: var(--gray-12);
-  font-family:
-    ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    'Liberation Mono',
-    'Courier New',
-    monospace;
+  font-family: var(--code-font-family);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -94,7 +82,7 @@
 
 .sectionCard {
   padding: var(--space-4);
-  border: 1px solid var(--gray-5);
+  border: 1px solid var(--gray-a5);
   border-radius: var(--radius-3);
-  background-color: var(--color-panel-solid);
+  background-color: var(--color-background);
 }
