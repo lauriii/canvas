@@ -844,16 +844,21 @@ XML;
     // A layout without regions prints an empty mapping.
     $this->assertStringEndsWith("\n{}\n", $this->canvasAiPageBuilderHelper->printLayoutForAgent([]));
 
+    // With styles inactive, the style selection is not printed, even for a
+    // user who may use styles.
+    $print_as = function (array $permissions) use ($input): string {
+      $this->container->get(AccountProxyInterface::class)->setAccount($this->createUser($permissions));
+      return $this->container->get('canvas_ai.page_builder_helper')->printLayoutForAgent($input);
+    };
+    $this->assertFalse($this->container->get(ComponentStyles::class)->isActive());
+    $this->assertSame($expected, $print_as([ComponentStyles::USE_PERMISSION]));
+
     // With styles active, the style selection prints next to `props`, and the
     // header names `styles` read-only, for a user who may use styles, and only
     // for them.
     $this->enableModules(['canvas_style_polyfill']);
     $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
     $this->assertTrue($this->container->get(ComponentStyles::class)->isActive());
-    $print_as = function (array $permissions) use ($input): string {
-      $this->container->get(AccountProxyInterface::class)->setAccount($this->createUser($permissions));
-      return $this->container->get('canvas_ai.page_builder_helper')->printLayoutForAgent($input);
-    };
     $with_styles = \str_replace([
       '# `uuid` and `linked` are read-only',
       <<<YAML
