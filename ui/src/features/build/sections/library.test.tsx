@@ -599,7 +599,9 @@ describe('EditorsLibrarySection', () => {
     await userEvent.click(screen.getByRole('button', { name: 'New folder' }));
     expect(
       screen.getByRole('dialog', { name: 'New folder' }),
-    ).toHaveAccessibleDescription('Folders group components in Add.');
+    ).toHaveAccessibleDescription(
+      "Folders group components in Edit's Add panel.",
+    );
     await userEvent.type(
       screen.getByRole('textbox', { name: 'Name' }),
       'Forms',
@@ -678,7 +680,7 @@ describe('EditorsLibrarySection', () => {
     expect(
       screen.getByRole('dialog', { name: 'Delete folder' }),
     ).toHaveAccessibleDescription(
-      'The Archive folder is empty. Nothing else changes.',
+      "Delete “Archive”? It's empty, so nothing else changes.",
     );
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(mocks.deleteFolder).toHaveBeenCalledWith('empty');

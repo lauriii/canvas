@@ -561,7 +561,7 @@ const FolderNameDialog = ({
       title={state.mode === 'create' ? 'New folder' : 'Rename folder'}
       description={
         state.mode === 'create'
-          ? `Folders group ${state.type === 'pattern' ? 'patterns' : 'components'} in Add.`
+          ? `Folders group ${state.type === 'pattern' ? 'patterns' : 'components'} in Edit's Add panel.`
           : undefined
       }
       footer={{
@@ -624,7 +624,7 @@ const DeleteFolderDialog = ({
       open
       onOpenChange={(open) => !open && onClose()}
       title="Delete folder"
-      description={`The ${state.name} folder is empty. Nothing else changes.`}
+      description={`Delete “${state.name}”? It's empty, so nothing else changes.`}
       footer={{
         cancelText: 'Cancel',
         confirmText: 'Delete',
