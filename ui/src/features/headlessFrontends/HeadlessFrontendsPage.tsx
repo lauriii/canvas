@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { arrayMove } from '@dnd-kit/sortable';
 import { ReaderIcon } from '@radix-ui/react-icons';
-import { Box, Button, Flex, Spinner, Text } from '@radix-ui/themes';
+import { Box, Button, Flex, Skeleton } from '@radix-ui/themes';
 
 import Dialog from '@/components/Dialog';
 import {
@@ -20,6 +20,7 @@ import AddFrontendDialog from './AddFrontendDialog';
 import FrontendsList from './FrontendsList';
 import RemoveFrontendDialog from './RemoveFrontendDialog';
 import SetupGuide from './SetupGuide';
+import SubsectionLabel from './SubsectionLabel';
 
 import type {
   ConnectionStatus,
@@ -59,6 +60,7 @@ const HeadlessFrontendsPage = () => {
   // the first frontend is connected, and lives in the setup guide dialog
   // afterwards.
   const hasFrontends = frontends.length > 0;
+  const isGuideInline = !isLoading && error === undefined && !hasFrontends;
 
   const saveList = async (list: HeadlessFrontend[]) => {
     if (!snapshot || isSaving || hasConflict) {
@@ -117,13 +119,15 @@ const HeadlessFrontendsPage = () => {
       data-testid="canvas-headless-frontends-page"
     >
       {/* Laid out as Build's list pages: their header, then the frontends
-          and the setup guide in a narrower column. */}
+          and the setup guide, as wide as the header. */}
       <Box className={buildStyles.content}>
         <BuildSectionHeader
           section="headless"
           description="Connect the frontend apps that show your Canvas content."
           action={
-            hasFrontends && (
+            // Whenever the guide isn't on the page: while the frontends load,
+            // when they can't be, and once there is one.
+            !isGuideInline && (
               // It opens the guide in a dialog.
               <Button
                 size="2"
@@ -142,14 +146,14 @@ const HeadlessFrontendsPage = () => {
           // A stale change can't be saved: the list must be loaded again.
           <ConflictWarning />
         ) : (
-          <Flex direction="column" gap="5" maxWidth="760px">
-            <Box>
-              <Text as="div" size="2" weight="medium" color="gray" mb="2">
-                Frontends
-              </Text>
+          <Flex direction="column" gap="5">
+            <Flex direction="column" gap="2">
+              <SubsectionLabel>Frontends</SubsectionLabel>
               {isLoading && (
-                <Flex justify="center" py="8">
-                  <Spinner />
+                // Rows of the loaded rows' height, so nothing moves.
+                <Flex direction="column" gap="2" aria-busy="true">
+                  <Skeleton height="44px" />
+                  <Skeleton height="44px" />
                 </Flex>
               )}
               {!isLoading && error !== undefined && (
@@ -173,9 +177,9 @@ const HeadlessFrontendsPage = () => {
                   disabled={isSaving}
                 />
               )}
-            </Box>
+            </Flex>
 
-            {!isLoading && error === undefined && !hasFrontends && (
+            {isGuideInline && (
               <SetupGuide
                 packageManager={packageManager}
                 onPackageManagerChange={setPackageManager}
@@ -212,6 +216,7 @@ const HeadlessFrontendsPage = () => {
           <SetupGuide
             packageManager={packageManager}
             onPackageManagerChange={setPackageManager}
+            isInDialog
           />
         </Box>
       </Dialog>

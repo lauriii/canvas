@@ -58,13 +58,32 @@
   border-radius: var(--radius-3);
 }
 
+/* A command longer than its box fades out at the right edge, where it
+   scrolls on. */
 .snippetBox {
-  overflow-x: auto;
+  position: relative;
+  overflow: hidden;
   flex-grow: 1;
-  padding: var(--space-2) var(--space-3);
+  min-width: 0;
   border: 1px solid var(--gray-5);
   border-radius: var(--radius-3);
   background: var(--gray-3);
+}
+
+.snippetBox::after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--space-6);
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(to right, transparent, var(--gray-3));
+}
+
+.snippetScroll {
+  overflow-x: auto;
+  padding: var(--space-2) var(--space-6) var(--space-2) var(--space-3);
 }
 
 .snippetPre {
@@ -86,6 +105,22 @@
   color: var(--gray-11);
   border-radius: 100%;
   background-color: var(--gray-3);
+}
+
+/* The selected framework: filled with the accent's tint, its name in the
+   accent, so it doesn't read as a focus ring. Its card's surface is the
+   item's ::before. A name stays on one line. */
+.frameworks :global(.rt-RadioCardsItem) {
+  white-space: nowrap;
+}
+
+.frameworks :global(.rt-RadioCardsItem)[data-state="checked"] {
+  color: var(--accent-12);
+  font-weight: var(--font-weight-medium);
+}
+
+.frameworks :global(.rt-RadioCardsItem)[data-state="checked"]::before {
+  background-color: var(--accent-3);
 }
 
 .sectionCard {
