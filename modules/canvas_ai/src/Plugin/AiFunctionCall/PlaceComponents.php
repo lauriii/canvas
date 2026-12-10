@@ -151,7 +151,7 @@ final class PlaceComponents extends FunctionCallBase implements ExecutableFuncti
             $component_errors = self::validateComponents($operation['components']);
             if ($component_errors === []) {
               try {
-                $this->responseValidator->validateComponentStructure($operation['components']);
+                $this->responseValidator->validateComponentStructure($operation['components'], acceptStyles: TRUE);
               }
               catch (\Exception $e) {
                 $component_errors[] = $e->getMessage();

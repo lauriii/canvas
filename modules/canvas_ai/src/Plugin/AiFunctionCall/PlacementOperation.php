@@ -49,7 +49,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
     'components' => new ContextDefinition(
       data_type: 'string',
       label: new TranslatableMarkup("Components"),
-      description: new TranslatableMarkup("The components to place, as a YAML list starting at the top level. Each entry is a single-key map of the component ID to its 'props' and, when the component has slots, its 'slots'."),
+      description: new TranslatableMarkup("The components to place, as a YAML list starting at the top level. Each entry is a single-key map of the component ID to its 'props', its 'slots' when the component has slots, and its 'styles' when you set styles get_component_details lists."),
       required: TRUE,
     ),
   ],

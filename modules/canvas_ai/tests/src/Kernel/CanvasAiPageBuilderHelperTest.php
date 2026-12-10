@@ -853,21 +853,16 @@ XML;
     $this->assertFalse($this->container->get(ComponentStyles::class)->isActive());
     $this->assertSame($expected, $print_as([ComponentStyles::USE_PERMISSION]));
 
-    // With styles active, the style selection prints next to `props`, and the
-    // header names `styles` read-only, for a user who may use styles, and only
-    // for them.
+    // With styles active, the style selection prints next to `props`, for a
+    // user who may use styles, and only for them. The tools take `styles`, so
+    // the header does not name it read-only.
     $this->enableModules(['canvas_style_polyfill']);
     $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
     $this->assertTrue($this->container->get(ComponentStyles::class)->isActive());
-    $with_styles = \str_replace([
-      '# `uuid` and `linked` are read-only',
-      <<<YAML
+    $with_styles = \str_replace(<<<YAML
               href: 'https://example.com'
 
-      YAML,
-    ], [
-      '# `uuid`, `linked` and `styles` are read-only',
-      <<<YAML
+      YAML, <<<YAML
               href: 'https://example.com'
             styles:
               spacing: small
@@ -875,8 +870,7 @@ XML;
                 base: small
                 md: large
 
-      YAML,
-    ], $expected);
+      YAML, $expected);
     $this->assertSame($with_styles, $print_as([ComponentStyles::USE_PERMISSION]));
     $this->assertSame($expected, $print_as([ComponentStyles::CUSTOM_PERMISSION]));
   }

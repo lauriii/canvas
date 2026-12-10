@@ -240,6 +240,9 @@ class CanvasAiPageBuilderHelper {
   /**
    * Creates the expected output structure for each component.
    *
+   * Each entry has the component's id, its nodePath, its props as
+   * fieldValues, and its styles when it has any.
+   *
    * @param array $components
    *   The array of components to process.
    * @param array $predicted_layout
@@ -266,6 +269,11 @@ class CanvasAiPageBuilderHelper {
         }
         $component_data_to_append['nodePath'] = $node_path;
         $component_data_to_append['fieldValues'] = $component_data['props'] ?? [];
+        // A NULL style value removes nothing from a new component.
+        $styles = \is_array($component_data['styles'] ?? NULL) ? \array_filter($component_data['styles'], static fn (mixed $value): bool => $value !== NULL) : [];
+        if ($styles !== []) {
+          $component_data_to_append['styles'] = $styles;
+        }
         $result_components[] = $component_data_to_append;
 
         // Recursively process any components in slots.
@@ -1775,8 +1783,8 @@ class CanvasAiPageBuilderHelper {
    * an entity field, is left out of `props` and named under `linked`. An
    * instance's style selection prints under `styles`, only when styles are
    * active and the current user may use them, as get_component_details lists
-   * the styles a component offers. The header then names `styles` read-only
-   * too, as place_components does not set styles.
+   * the styles a component offers. place_components takes `styles` in the
+   * same shape.
    *
    * The page agent gets this from the per-turn context, not a tool, and
    * \Drupal\canvas_ai\Plugin\AiFunctionCall\GetCurrentLayout keeps returning
@@ -1802,8 +1810,7 @@ class CanvasAiPageBuilderHelper {
       $components = \is_array($region_data) ? ($region_data['components'] ?? []) : [];
       $regions[$region] = $this->printComponentsForAgent(\is_array($components) ? $components : [], $print_styles);
     }
-    $read_only_keys = $print_styles ? '`uuid`, `linked` and `styles`' : '`uuid` and `linked`';
-    $header = "# $read_only_keys are read-only: omit them when you copy a component into place_components, which assigns new UUIDs. `linked` names props whose value comes from elsewhere, such as an entity field.\n";
+    $header = "# `uuid` and `linked` are read-only: omit them when you copy a component into place_components, which assigns new UUIDs. `linked` names props whose value comes from elsewhere, such as an entity field.\n";
     if ($regions === []) {
       return $header . "{}\n";
     }

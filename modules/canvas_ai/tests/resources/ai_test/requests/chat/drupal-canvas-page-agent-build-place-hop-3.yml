@@ -135,7 +135,7 @@ request:
                 components:
                   name: components
                   type: string
-                  description: Components The components to place, as a YAML list starting at the top level. Each entry is a single-key map of the component ID to its 'props' and, when the component has slots, its 'slots'.
+                  description: Components The components to place, as a YAML list starting at the top level. Each entry is a single-key map of the component ID to its 'props', its 'slots' when the component has slots, and its 'styles' when you set styles get_component_details lists.
               required:
               - target
               - placement

@@ -18,6 +18,7 @@ use Drupal\ai_agents\PluginInterfaces\AiAgentInterface;
 use Drupal\ai_agents\Service\AgentStatus\Interfaces\AiAgentStatusPollerServiceInterface;
 use Drupal\ai_agents\Service\AgentStatus\UpdateItems\TextGenerated;
 use Drupal\ai_agents\Service\AgentStatus\UpdateItems\ToolSelected;
+use Drupal\canvas\Controller\ApiLayoutController;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas_ai\CanvasAiChatHelper;
 use Drupal\canvas_ai\CanvasAiPageBuilderHelper;
@@ -31,6 +32,8 @@ use Drupal\Component\Serialization\Json;
 use Drupal\Component\Utility\Environment;
 use Drupal\Core\Access\CsrfTokenGenerator;
 use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\Entity\EntityRepositoryInterface;
+use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\File\FileExists;
 use Drupal\file\Upload\FileUploadHandlerInterface;
 use Drupal\file\Upload\FormUploadedFile;
@@ -145,6 +148,7 @@ final class CanvasBuilder extends ControllerBase {
     protected CanvasAiChatHelper $canvasAiChatHelper,
     protected TokenizerInterface $tokenizer,
     protected PluginManagerInterface $shortTermMemoryManager,
+    protected EntityRepositoryInterface $entityRepository,
   ) {}
 
   /**
@@ -162,6 +166,7 @@ final class CanvasBuilder extends ControllerBase {
       $container->get('canvas_ai.chat_helper'),
       $container->get('ai.tokenizer'),
       $container->get('plugin.manager.ai.short_term_memory'),
+      $container->get(EntityRepositoryInterface::class),
     );
   }
 
@@ -207,6 +212,7 @@ final class CanvasBuilder extends ControllerBase {
     // Both request branches carry the layout; multipart requests send it as a
     // JSON string, which normalizePrompt() decodes before this point.
     $this->canvasAiTempStore->setCurrentLayout(empty($prompt['current_layout']) ? NULL : Json::encode($prompt['current_layout']));
+    $this->canvasAiTempStore->setEditsTranslation($this->editsNonDefaultTranslation($prompt));
     // The state a previous hop of this turn parked, if any.
     $stored = $this->canvasAiTempStore->getStoredAgentState($job_id);
 
@@ -1113,6 +1119,33 @@ final class CanvasBuilder extends ControllerBase {
       return $text;
     }
     return substr($text, 0, $start) . substr($text, $end + strlen(self::CURRENT_LAYOUT_END));
+  }
+
+  /**
+   * Whether the request edits a non-default translation of its entity.
+   *
+   * The client does not send a language. The layout API loads the entity it
+   * saves in the negotiated content language, through its route's entity
+   * parameter, so the entity is loaded the same way here. The AI tools then
+   * refuse styles that the save would not keep.
+   *
+   * @param array $prompt
+   *   The decoded prompt.
+   *
+   * @return bool
+   *   TRUE when the entity named by `entity_type` and `entity_id` loads as a
+   *   non-default translation.
+   *
+   * @see \Drupal\canvas_ai\AiResponseValidator::collectStyleViolations()
+   */
+  private function editsNonDefaultTranslation(array $prompt): bool {
+    $entity_type_id = $prompt['entity_type'] ?? NULL;
+    $entity_id = $prompt['entity_id'] ?? NULL;
+    if (!\is_string($entity_type_id) || !\is_scalar($entity_id) || !$this->entityTypeManager()->hasDefinition($entity_type_id)) {
+      return FALSE;
+    }
+    $entity = $this->entityRepository->getCanonical($entity_type_id, (string) $entity_id);
+    return $entity instanceof FieldableEntityInterface && ApiLayoutController::isNonDefaultTranslation($entity);
   }
 
   /**

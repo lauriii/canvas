@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas_ai\Kernel\Plugin\AiFunctionCall;
 
 use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
+use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
+use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\Page;
+use Drupal\canvas\Style\ComponentStyles;
 use Drupal\canvas_ai\CanvasAiPermissions;
 use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\canvas_ai\Plugin\AiFunctionCall\PlaceComponents;
@@ -481,6 +484,93 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
   }
 
   /**
+   * Tests that placed components carry the styles the save and render keep.
+   *
+   * @see \Drupal\canvas_ai\AiResponseValidator::collectStyleViolations()
+   */
+  public function testPlaceComponentsWithStyles(): void {
+    $this->enableModules(['canvas_test_styles', 'canvas_style_polyfill']);
+    $this->container->get(ComponentSourceManager::class)->generateComponents();
+    $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
+    $brand_kit = BrandKit::load(BrandKit::GLOBAL_ID);
+    $this->assertInstanceOf(BrandKit::class, $brand_kit);
+    $brand_kit->set('styles', [
+      'spacing' => ['options' => ['small', 'medium'], 'fallbacks' => ['large' => 'medium']],
+    ])->save();
+    $this->container->get(CanvasAiTempStore::class)->setCurrentLayout($this->getCurrentLayout('multi_region_empty'));
+    $place_as = function (array $permissions, string $styles_yaml): string {
+      $user = $this->createUser([CanvasAiPermissions::USE_CANVAS_AI, ...$permissions]);
+      $this->assertInstanceOf(User::class, $user);
+      $this->container->get(AccountProxyInterface::class)->setAccount($user);
+      $result = $this->getComponentToolOutput([
+        self::buildOperation(<<<YAML
+          - sdc.canvas_test_styles.teaser:
+              props:
+                heading: 'A teaser'
+              styles:
+          $styles_yaml
+          YAML),
+      ]);
+      return self::normalizeErrorString($result);
+    };
+    $all_permissions = [ComponentStyles::USE_PERMISSION, ComponentStyles::CUSTOM_PERMISSION];
+    $error = static fn (string $key, string $message): string => \sprintf('Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_styles.teaser].styles%s: Component `sdc.canvas_test_styles.teaser`: %s (code garbage)', $key === '' ? '' : ".$key", $message);
+    $offered = '`small`, `medium`, a custom value (px from 0 to 64 in steps of 4)';
+
+    // Each reason ComponentStyles::degraded() gives is refused, with the
+    // options the component offers.
+    $cases = [
+      'fallback' => ['      spacing: large', $error('spacing', "\"large\" for style `spacing` is not offered on this site; offered: $offered.")],
+      'not_accepted' => ['      size: md', $error('size', 'this component does not take style `size`; use only the styles get_component_details lists for it.')],
+      'not_allowed_here' => ["      title.spacing: '=8px'", $error('title.spacing', 'this component limits style `title.spacing` to `small`, `medium`; "=8px" is not one of them.')],
+      'invalid' => ["      spacing: '=100px'", $error('spacing', 'the custom value "=100px" for style `spacing` is outside what it takes: px from 0 to 64 in steps of 4. Write a custom value as `=` followed by a number and its unit, such as `=16px`.')],
+      'breakpoint' => ["      spacing:\n        base: small\n        md: medium", $error('spacing', 'style `spacing` cannot vary by breakpoint here; give it a single option ID instead of {"base":"small","md":"medium"}.')],
+      'unavailable option' => ['      spacing: huge', $error('spacing', "style `spacing` has no option \"huge\"; offered: $offered.")],
+      'unavailable style' => ['      sparkle: lots', $error('sparkle', 'there is no style `sparkle` on this site; use only the styles get_component_details lists for this component.')],
+      'shape' => ['      spacing: [small]', $error('spacing', 'The value of "spacing" must be an option ID, or a map of breakpoint (base, md, xl) to option ID.')],
+    ];
+    foreach ($cases as $case => [$styles_yaml, $expected]) {
+      $this->assertSame($expected, $place_as($all_permissions, $styles_yaml), $case);
+    }
+
+    // The brand kit does not offer `large`, and has no fallback for it once
+    // the draft drops the fallback: the draft brand kit applies.
+    $draft = clone $brand_kit;
+    $draft->set('styles', ['spacing' => ['options' => ['small', 'medium']]]);
+    $this->container->get(AutoSaveManager::class)->saveEntity($draft);
+    $this->assertSame($error('spacing', "\"large\" for style `spacing` is not offered on this site; offered: $offered."), $place_as($all_permissions, '      spacing: large'));
+    $this->container->get(AutoSaveManager::class)->delete($draft);
+
+    // Custom values need their own permission, and styles need theirs.
+    $this->assertSame($error('spacing', 'you may not set custom values; "=8px" for style `spacing` is a custom value. Pick one of: `small`, `medium`.'), $place_as([ComponentStyles::USE_PERMISSION], "      spacing: '=8px'"));
+    $this->assertSame($error('', 'you may not set styles; omit `styles`.'), $place_as([ComponentStyles::CUSTOM_PERMISSION], '      spacing: small'));
+
+    // All translations share one look.
+    $this->container->get(CanvasAiTempStore::class)->setEditsTranslation(TRUE);
+    $this->assertSame($error('', 'styles cannot be changed on a translation, because all translations share them; omit `styles`.'), $place_as($all_permissions, '      spacing: small'));
+    $this->container->get(CanvasAiTempStore::class)->setEditsTranslation(FALSE);
+
+    // Valid styles reach the placed component; a NULL value sets nothing.
+    $tool = $this->functionCallManager->createInstance('canvas_ai:place_components');
+    $this->assertInstanceOf(PlaceComponents::class, $tool);
+    $tool->setContextValue('operations', [
+      self::buildOperation(<<<YAML
+        - sdc.canvas_test_styles.teaser:
+            props:
+              heading: 'A teaser'
+            styles:
+              spacing: '=8px'
+              title.spacing: small
+              title.background_color: null
+        YAML),
+    ]);
+    $tool->execute();
+    $components = $tool->getStructuredOutput()['operations'][0]['components'] ?? [];
+    $this->assertCount(1, $components, $tool->getReadableOutput());
+    $this->assertSame(['spacing' => '=8px', 'title.spacing' => 'small'], $components[0]['styles']);
+  }
+
+  /**
    * Tests placing a media item the current user is not allowed to view.
    *
    * An image prop is populated by a reference to a media item, and Canvas
@@ -778,7 +868,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
                   element: 'h2'
             YAML),
         ],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.heading].props.text: The property text is required. components.0.[sdc.canvas_test_sdc.heading].text: Component `sdc.canvas_test_sdc.heading`: `text` is not a key a component takes; a component takes only `props:` and `slots:` — put prop values under `props:`. (code garbage)',
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.heading].props.text: The property text is required. components.0.[sdc.canvas_test_sdc.heading].text: Component `sdc.canvas_test_sdc.heading`: `text` is not a key a component takes; a component takes only `props:`, `slots:` and `styles:` — put prop values under `props:`. (code garbage)',
       ],
       'linked_copied_from_the_layout' => [
         'layout_type' => 'multi_region_empty',
@@ -793,7 +883,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
         ],
         'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.heading].props.text: The property text is required. components.0.[sdc.canvas_test_sdc.heading].linked: Component `sdc.canvas_test_sdc.heading`: `linked` is read-only in the layout; omit it — placed components do not copy prop links. (code garbage)',
       ],
-      'styles_copied_from_the_layout' => [
+      'styles_while_styles_are_inactive' => [
         'layout_type' => 'multi_region_empty',
         'operations' => [
           self::buildOperation(<<<YAML
@@ -805,7 +895,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
                   spacing: small
             YAML),
         ],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.heading].styles: Component `sdc.canvas_test_sdc.heading`: `styles` is read-only in the layout; omit it — place_components does not set styles. (code garbage)',
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.heading].styles: Component `sdc.canvas_test_sdc.heading`: styles are not available on this site; omit `styles`. (code garbage)',
       ],
       'html_attributes_as_props' => [
         'layout_type' => 'multi_region_empty',

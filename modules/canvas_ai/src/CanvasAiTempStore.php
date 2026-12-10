@@ -8,10 +8,11 @@ use Drupal\Core\TempStore\PrivateTempStoreFactory;
 /**
  * Holds the state Canvas AI keeps for the current user.
  *
- * The page layout the client sends with a request lives on this service only
- * for that request: the service is shared per request, so the layout cannot
- * reach another request, page or browser tab. The agent and conversation
- * state that later requests resume stays in the private tempstore.
+ * The page layout the client sends with a request, and whether the request
+ * edits a translation, live on this service only for that request: the
+ * service is shared per request, so they cannot reach another request, page
+ * or browser tab. The agent and conversation state that later requests
+ * resume stays in the private tempstore.
  */
 class CanvasAiTempStore {
 
@@ -19,6 +20,11 @@ class CanvasAiTempStore {
    * The current request's page layout as JSON, or NULL when it sent none.
    */
   private ?string $currentLayout = NULL;
+
+  /**
+   * Whether the current request edits a non-default translation.
+   */
+  private bool $editsTranslation = FALSE;
 
   /**
    * Key prefix for the serialized agent state, keyed by job ID.
@@ -77,6 +83,25 @@ class CanvasAiTempStore {
    */
   public function getCurrentLayout(): ?string {
     return $this->currentLayout;
+  }
+
+  /**
+   * Sets whether the current request edits a non-default translation.
+   *
+   * @param bool $edits_translation
+   *   TRUE when the entity the request edits is a non-default translation.
+   *
+   * @see \Drupal\canvas_ai\AiResponseValidator::collectStyleViolations()
+   */
+  public function setEditsTranslation(bool $edits_translation): void {
+    $this->editsTranslation = $edits_translation;
+  }
+
+  /**
+   * Whether the current request edits a non-default translation.
+   */
+  public function editsTranslation(): bool {
+    return $this->editsTranslation;
   }
 
   /**

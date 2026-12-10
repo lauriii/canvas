@@ -3,11 +3,15 @@
 namespace Drupal\canvas_ai;
 
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Exception\ConstraintViolationException;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemListInstantiatorTrait;
+use Drupal\canvas\Style\ComponentStyles;
+use Drupal\canvas\Style\StyleValues;
 use Drupal\canvas\Validation\ConstraintPropertyPathTranslatorTrait;
 use Drupal\Component\Uuid\UuidInterface;
+use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\TypedData\DataDefinition;
 use Drupal\Core\Validation\BasicRecursiveValidatorFactory;
 use Symfony\Component\Validator\ConstraintViolation;
@@ -15,6 +19,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
  * Service for validating AI-generated component structures.
+ *
+ * @phpstan-import-type StyleDefinitionArray from \Drupal\canvas\Style\ComponentStyles
  */
 class AiResponseValidator {
 
@@ -28,10 +34,20 @@ class AiResponseValidator {
    *   The validator factory.
    * @param \Drupal\Component\Uuid\UuidInterface $uuidService
    *   The UUID service.
+   * @param \Drupal\canvas\Style\ComponentStyles $componentStyles
+   *   The component styles service.
+   * @param \Drupal\Core\Session\AccountInterface $currentUser
+   *   The current user.
+   * @param \Drupal\canvas_ai\CanvasAiTempStore $tempStore
+   *   The Canvas AI tempstore, which knows whether the request edits a
+   *   translation.
    */
   public function __construct(
     protected readonly BasicRecursiveValidatorFactory $validatorFactory,
     protected readonly UuidInterface $uuidService,
+    protected readonly ComponentStyles $componentStyles,
+    protected readonly AccountInterface $currentUser,
+    protected readonly CanvasAiTempStore $tempStore,
   ) {
   }
 
@@ -40,11 +56,18 @@ class AiResponseValidator {
    *
    * @param array $componentGroups
    *   The component groups to validate.
+   * @param bool $acceptStyles
+   *   Whether each component may carry a `styles` map next to its props and
+   *   slots. The styles are refused when they would not be saved or rendered
+   *   as given. See ::collectStyleViolations().
+   * @param array<string, mixed> $currentStyles
+   *   For an edit of one component already on the page, its current styles:
+   *   an entry the edit leaves as it is, is not judged again.
    *
    * @throws \Drupal\canvas\Exception\ConstraintViolationException
    *   When validation fails.
    */
-  public function validateComponentStructure(array $componentGroups): void {
+  public function validateComponentStructure(array $componentGroups, bool $acceptStyles = FALSE, array $currentStyles = []): void {
     // Create a mapping of components to their original paths.
     $pathMapping = [];
     // Some violations are found outside of ComponentTreeItemList->validate():
@@ -54,7 +77,7 @@ class AiResponseValidator {
     $outOfBandViolations = new ConstraintViolationList();
 
     // Convert YAML structure to Canvas ComponentTreeItem format.
-    $componentTreeData = $this->convertToComponentTreeData($componentGroups, NULL, NULL, 'components', $pathMapping, $outOfBandViolations);
+    $componentTreeData = $this->convertToComponentTreeData($componentGroups, NULL, NULL, 'components', $pathMapping, $outOfBandViolations, $acceptStyles, $currentStyles);
 
     $componentTreeItemList = $this->createDanglingComponentTreeItemList();
     $componentTreeItemList->setValue($componentTreeData);
@@ -90,6 +113,10 @@ class AiResponseValidator {
    *   Reference to path mapping array.
    * @param \Symfony\Component\Validator\ConstraintViolationList $outOfBandViolations
    *   Collects violations found outside of field-level validation.
+   * @param bool $acceptStyles
+   *   Whether components may carry a `styles` map.
+   * @param array<string, mixed> $currentStyles
+   *   The current styles of the component an edit changes.
    *
    * @return array
    *   The converted component tree data.
@@ -101,6 +128,8 @@ class AiResponseValidator {
     string $pathPrefix,
     array &$pathMapping,
     ConstraintViolationList $outOfBandViolations,
+    bool $acceptStyles,
+    array $currentStyles,
   ): array {
     $componentTreeData = [];
     foreach ($componentGroups as $groupIndex => $componentGroup) {
@@ -120,23 +149,22 @@ class AiResponseValidator {
         $pathMapping[$componentUuid] = $componentPath;
 
         // The printed layout shows each component's `uuid` and `linked` keys,
-        // and its `styles` for a user who may use styles, so a copied subtree
-        // may carry them. Placement would keep a UUID and duplicate a
-        // component already on the page, does not copy prop links, and does
-        // not set styles. Props written directly under the component ID would
+        // so a copied subtree may carry them. Placement would keep a UUID and
+        // duplicate a component already on the page, and does not copy prop
+        // links. Props written directly under the component ID would
         // otherwise be dropped, and the component placed with its default
         // values.
         // @see \Drupal\canvas_ai\CanvasAiPageBuilderHelper::printLayoutForAgent()
         // @see \Drupal\canvas_ai\CanvasAiPageBuilderHelper::addUuidToAllComponents()
+        $componentKeys = $acceptStyles ? ['props', 'slots', 'styles'] : ['props', 'slots'];
         if (\is_array($componentData)) {
-          foreach (\array_diff_key($componentData, \array_flip(['props', 'slots'])) as $key => $value) {
+          foreach (\array_diff_key($componentData, \array_flip($componentKeys)) as $key => $value) {
             $this->addGarbageInputViolation(
               $outOfBandViolations,
               match ($key) {
                 'uuid' => \sprintf('Component `%s`: `uuid` is read-only in the layout; omit it — placed components get new UUIDs.', $componentId),
                 'linked' => \sprintf('Component `%s`: `linked` is read-only in the layout; omit it — placed components do not copy prop links.', $componentId),
-                'styles' => \sprintf('Component `%s`: `styles` is read-only in the layout; omit it — place_components does not set styles.', $componentId),
-                default => \sprintf('Component `%s`: `%s` is not a key a component takes; a component takes only `props:` and `slots:` — put prop values under `props:`.', $componentId, $key),
+                default => \sprintf('Component `%s`: `%s` is not a key a component takes; a component takes only %s — put prop values under `props:`.', $componentId, $key, $acceptStyles ? '`props:`, `slots:` and `styles:`' : '`props:` and `slots:`'),
               },
               \sprintf('%s.%s', $componentPath, $key),
               $value,
@@ -149,6 +177,9 @@ class AiResponseValidator {
         // later.
         $component = Component::load($componentId);
         $componentVersion = $component ? $component->getActiveVersion() : "temp-version-$componentUuid";
+        if ($acceptStyles && $component instanceof Component && \is_array($componentData) && isset($componentData['styles'])) {
+          $this->collectStyleViolations($componentId, $component, $componentData['styles'], $componentPath . '.styles', $outOfBandViolations, $currentStyles);
+        }
         $inputs = [];
         if ($component instanceof Component && !empty($componentData['props'])) {
           $clientNormalized = $component->normalizeForClientSide()->values;
@@ -218,7 +249,10 @@ class AiResponseValidator {
                 $slot,
                 $slotPath,
                 $pathMapping,
-                $outOfBandViolations
+                $outOfBandViolations,
+                $acceptStyles,
+                // Only the component an edit targets has current styles.
+                [],
               )
             );
           }
@@ -324,6 +358,162 @@ class AiResponseValidator {
         $propValue,
       );
     }
+  }
+
+  /**
+   * Collects violations for a component's styles the save or render would drop.
+   *
+   * Storage stays lenient: the layout API keeps unknown entries, and drops at
+   * save time only styles the user may not change. The AI tools refuse what
+   * would not reach the page as given, with the reason, so the model can
+   * correct itself. The styles are judged against the draft brand kit, as
+   * get_component_details lists them and the Style tab offers them. A NULL
+   * value removes the entry, and an entry equal to the component's current one
+   * is not judged again.
+   *
+   * @param string $componentId
+   *   The component ID, used in violation messages.
+   * @param \Drupal\canvas\Entity\ComponentInterface $component
+   *   The component, at its active version.
+   * @param mixed $styles
+   *   The AI-supplied styles: a map of selection key to option ID.
+   * @param string $path
+   *   The violation property path of the styles.
+   * @param \Symfony\Component\Validator\ConstraintViolationList $violations
+   *   The list to add violations to.
+   * @param array<string, mixed> $current
+   *   The component's current styles, when an edit changes them.
+   *
+   * @see \Drupal\canvas\Style\ComponentStyles::degraded()
+   * @see \Drupal\canvas\Style\ComponentStyles::restoreUnchangeable()
+   * @see docs/adr/0027-component-styles-on-the-core-style-api.md
+   */
+  private function collectStyleViolations(string $componentId, ComponentInterface $component, mixed $styles, string $path, ConstraintViolationList $violations, array $current): void {
+    if ($styles === []) {
+      return;
+    }
+    $refuse = function (string $message, string $at, mixed $value) use ($componentId, $violations): void {
+      $this->addGarbageInputViolation($violations, \sprintf('Component `%s`: %s', $componentId, $message), $at, $value);
+    };
+    $refusal = match (TRUE) {
+      !$this->componentStyles->isActive() => 'styles are not available on this site; omit `styles`.',
+      !$this->currentUser->hasPermission(ComponentStyles::USE_PERMISSION) => 'you may not set styles; omit `styles`.',
+      // Every translation shares one look, so the layout API keeps the
+      // styles of a translation as they were.
+      $this->tempStore->editsTranslation() => 'styles cannot be changed on a translation, because all translations share them; omit `styles`.',
+      default => NULL,
+    };
+    if ($refusal !== NULL) {
+      $refuse($refusal, $path, $styles);
+      return;
+    }
+    $changed = \is_array($styles)
+      ? \array_filter($styles, static fn (mixed $value, int|string $key): bool => $value !== NULL && ($current[$key] ?? NULL) !== $value, ARRAY_FILTER_USE_BOTH)
+      : $styles;
+    $shape_errors = ComponentStyles::validateShape($changed);
+    foreach ($shape_errors as ['key' => $key, 'message' => $message]) {
+      $refuse($message, $key === NULL ? $path : "$path.$key", $key === NULL ? $styles : $changed[$key]);
+    }
+    if ($shape_errors !== [] || !\is_array($changed) || $changed === []) {
+      return;
+    }
+    $may_use_custom = $this->currentUser->hasPermission(ComponentStyles::CUSTOM_PERMISSION);
+    $this->componentStyles->runInPreview(function () use ($component, $changed, $path, $refuse, $may_use_custom): void {
+      $degraded = $this->componentStyles->degraded($changed, $component);
+      foreach ($changed as $key => $value) {
+        $key = (string) $key;
+        $reason = $degraded[$key] ?? NULL;
+        if ($reason === NULL && !$may_use_custom && \array_filter(ComponentStyles::breakpointValues($value), StyleValues::isCustom(...)) !== []) {
+          $reason = 'custom_permission';
+        }
+        if ($reason !== NULL) {
+          $refuse($this->describeStyleRefusal($component, $key, $reason, $value), "$path.$key", $value);
+        }
+      }
+    });
+  }
+
+  /**
+   * Describes why a style entry is refused, and what the component offers.
+   *
+   * This is the one place that turns the reason codes of
+   * ComponentStyles::degraded() into text for the model.
+   *
+   * @param \Drupal\canvas\Entity\ComponentInterface $component
+   *   The component.
+   * @param string $key
+   *   The selection key: a style ID, or `part.style_id`.
+   * @param string $reason
+   *   A reason from ComponentStyles::degraded(), or `custom_permission` for a
+   *   custom value the user may not set.
+   * @param mixed $value
+   *   The refused value.
+   *
+   * @return string
+   *   The message, without the component prefix.
+   */
+  private function describeStyleRefusal(ComponentInterface $component, string $key, string $reason, mixed $value): string {
+    $offered = $this->componentStyles->offeredFor($component, $key);
+    $value = \json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    return match ($reason) {
+      'fallback', 'not_offered' => $offered === NULL
+        ? \sprintf('style `%s` is not offered on this site; omit it.', $key)
+        : \sprintf('%s for style `%s` is not offered on this site; offered: %s.', $value, $key, $this->describeOffered($offered)),
+      'not_accepted' => \sprintf('this component does not take style `%s`; use only the styles get_component_details lists for it.', $key),
+      'not_allowed_here' => \sprintf('this component limits style `%s` to %s; %s is not one of them.', $key, $offered === NULL ? 'no value' : $this->describeOffered($offered), $value),
+      'invalid' => \sprintf('the custom value %s for style `%s` is outside what it takes: %s. Write a custom value as `=` followed by a number and its unit, such as `=16px`.', $value, $key, $offered === NULL || $offered['custom'] === NULL ? 'none' : self::describeCustom($offered['custom'])),
+      'breakpoint' => \sprintf('style `%s` cannot vary by breakpoint here; give it a single option ID instead of %s.', $key, $value),
+      'custom_permission' => \sprintf('you may not set custom values; %s for style `%s` is a custom value. Pick one of: %s.', $value, $key, $offered === NULL ? 'none' : $this->describeOffered(['custom' => NULL] + $offered)),
+      default => $offered === NULL
+        ? \sprintf('there is no style `%s` on this site; use only the styles get_component_details lists for this component.', $key)
+        : \sprintf('style `%s` has no option %s; offered: %s.', $key, $value, $this->describeOffered($offered)),
+    };
+  }
+
+  /**
+   * Lists the options a style offers, as get_component_details lists them.
+   *
+   * @param StyleDefinitionArray $offered
+   *   The style, from ComponentStyles::offeredFor().
+   *
+   * @return string
+   *   The option IDs, then whether a custom value is allowed.
+   */
+  private function describeOffered(array $offered): string {
+    $options = [];
+    foreach ($offered['options'] as $option_id => $option) {
+      if ($option['status'] !== 'deprecated') {
+        $options[] = \sprintf('`%s`', $option_id);
+      }
+    }
+    if ($offered['custom'] !== NULL && $this->currentUser->hasPermission(ComponentStyles::CUSTOM_PERMISSION)) {
+      $options[] = \sprintf('a custom value (%s)', self::describeCustom($offered['custom']));
+    }
+    return $options === [] ? 'none' : \implode(', ', $options);
+  }
+
+  /**
+   * Describes the custom values a style takes, per unit.
+   *
+   * @param array $custom
+   *   The style's normalized `custom` declaration.
+   *
+   * @return string
+   *   For example "px from 0 to 64 in steps of 4".
+   *
+   * @see \Drupal\canvas\Style\StyleValues::normalizeCustom()
+   */
+  private static function describeCustom(array $custom): string {
+    $ranges = [];
+    foreach ($custom['ranges'] as $unit => ['min' => $min, 'max' => $max, 'step' => $step]) {
+      $ranges[] = \implode(' ', \array_filter([
+        $unit === '' ? 'a number' : $unit,
+        $min === NULL ? NULL : 'from ' . $min,
+        $max === NULL ? NULL : 'to ' . $max,
+        $step === NULL ? NULL : 'in steps of ' . $step,
+      ]));
+    }
+    return \implode('; ', $ranges);
   }
 
   /**

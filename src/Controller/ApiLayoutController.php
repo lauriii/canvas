@@ -1130,8 +1130,14 @@ final class ApiLayoutController {
 
   /**
    * Whether an entity is a non-default translation of a content entity.
+   *
+   * Styles are shared by all translations, so a save to such a translation
+   * keeps them as they were.
+   *
+   * @see \Drupal\canvas\Style\ComponentStyles::restoreUnchangeable()
+   * @see \Drupal\canvas_ai\Controller\CanvasBuilder::render()
    */
-  private static function isNonDefaultTranslation(FieldableEntityInterface $entity): bool {
+  public static function isNonDefaultTranslation(FieldableEntityInterface $entity): bool {
     return $entity instanceof TranslatableInterface && !$entity->isDefaultTranslation();
   }
 
