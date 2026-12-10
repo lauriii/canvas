@@ -134,7 +134,8 @@ final class CanvasAiAgentsUpdateTest extends CanvasKernelTestBase {
     self::assertSame($uuid, $agent->get('uuid'));
 
     // Another re-imports the page agent's system prompt and default
-    // information tools only, which no longer hold per-turn state.
+    // information tools only, which no longer hold per-turn state. The prompt
+    // also says how to set styles.
     $agent = $this->config('ai_agents.ai_agent.drupal_canvas_page_agent');
     $uuid = $agent->get('uuid');
     $agent->set('system_prompt', 'outdated prompt [canvas_ai:page_title]')
@@ -145,6 +146,7 @@ final class CanvasAiAgentsUpdateTest extends CanvasKernelTestBase {
     $agent = $this->config('ai_agents.ai_agent.drupal_canvas_page_agent');
     self::assertStringContainsString('the `<context>` block of the latest user message', $agent->get('system_prompt'));
     self::assertStringNotContainsString('[canvas_ai:', $agent->get('system_prompt'));
+    self::assertStringContainsString("## Styles\n", $agent->get('system_prompt'));
     self::assertStringNotContainsString('current_layout', $agent->get('default_information_tools'));
     self::assertStringContainsString('available_components', $agent->get('default_information_tools'));
     self::assertSame(7, $agent->get('max_loops'));

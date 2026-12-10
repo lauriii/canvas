@@ -494,7 +494,9 @@ function canvas_ai_post_update_0018_reimport_canvas_agent_sample_content(): void
  * before or after the component catalog, so providers could not cache the
  * whole prompt. The prompt now reads them from the context block of the latest
  * user message, which carries all four. The current layout is no longer a
- * default information tool.
+ * default information tool. The prompt also has a Styles section: it says to
+ * set only the styles get_component_details lists, to send only the styles
+ * that change, and to prefer a style over a prop that does the same.
  *
  * @see \Drupal\canvas_ai\Controller\CanvasBuilder::getAgentExtraContext()
  * @see \Drupal\canvas_ai\Controller\CanvasBuilder::prepareAgent()
