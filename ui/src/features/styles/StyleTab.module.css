@@ -355,3 +355,13 @@
   height: auto;
   padding-block: var(--space-1);
 }
+
+/* A brand kit color's swatch lines up with the first line of its name, not
+   with the middle of the name and description. The list is size 1. */
+.describedItem .swatchItem {
+  align-items: flex-start;
+}
+
+.describedItem .swatch {
+  margin-block-start: calc((var(--line-height-1) - 12px) / 2);
+}
