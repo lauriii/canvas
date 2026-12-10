@@ -1392,11 +1392,13 @@ final class ComponentStyles {
    * such as `var(--name, 1rem)`, is skipped: it renders without the property.
    * Names may hold escaped characters, such as `--spacing-1\.5`; a reference
    * with any other character in its name is skipped. Other attributes read
-   * none.
+   * none. drupal-canvas' `customPropertiesRead()` mirrors it.
    *
    * @param StyleOptionArray $option
    *
    * @return list<string>
+   *
+   * @see packages/drupal-canvas/src/styles.tsx
    */
   public static function customPropertiesRead(array $option): array {
     $text = match ($option['attribute']) {
@@ -1406,6 +1408,69 @@ final class ComponentStyles {
     };
     preg_match_all('/\((?:[a-z-]+:)?\s*+(--(?:[A-Za-z0-9_-]|\\\\.)++)\s*+\)/', $text, $matches);
     return \array_values(\array_unique($matches[1]));
+  }
+
+  /**
+   * The custom properties fixed options read that nothing defines.
+   *
+   * Defined are `--name:` declarations in the CSS, the given properties (such
+   * as brand kit color variables), properties any option sets inline or as a
+   * Tailwind arbitrary property (`[--gap:2rem]`), since the option setting
+   * one may be selected alongside the one reading it, and each style's token
+   * and custom properties with their breakpoint forms. Names may hold escaped
+   * characters, such as `--spacing-1\.5`. Best effort: CSS outside `$css`,
+   * such as a theme's, is not seen. drupal-canvas'
+   * `undefinedCustomProperties()` mirrors it, for the brand kit.
+   *
+   * @param array<string, StyleDefinitionArray> $definitions
+   * @param string $css
+   *   The compiled global CSS.
+   * @param list<string> $defined
+   *   Other defined properties, such as brand kit color variables.
+   *
+   * @return array<string, array<string, list<string>>>
+   *   The undefined properties, keyed by style ID, then option ID. Styles and
+   *   options reading none are omitted.
+   *
+   * @see packages/drupal-canvas/src/styles.tsx
+   */
+  public static function undefinedCustomProperties(array $definitions, string $css, array $defined): array {
+    $defined = \array_fill_keys($defined, TRUE);
+    preg_match_all('/(?<![\w-])(--(?:[A-Za-z0-9_-]|\\\\.)+)\s*:/', $css, $matches);
+    $defined += \array_fill_keys($matches[1], TRUE);
+    foreach ($definitions as $definition) {
+      foreach ($definition['options'] as $option) {
+        if ($option['attribute'] === 'style') {
+          $defined += \array_fill_keys(\array_keys(self::parseDeclarations($option['value'])), TRUE);
+        }
+        elseif ($option['attribute'] === 'class') {
+          preg_match_all('/\[(--(?:[A-Za-z0-9_-]|\\\\.)+):/', $option['value'], $matches);
+          $defined += \array_fill_keys($matches[1], TRUE);
+        }
+      }
+      foreach ([$definition['tokens']['property'] ?? NULL, $definition['custom']['property'] ?? NULL] as $property) {
+        if ($property !== NULL) {
+          $defined[$property] = TRUE;
+          // @see ::atBreakpoint()
+          foreach (\array_keys(self::BREAKPOINTS) as $breakpoint) {
+            $defined["$property-$breakpoint"] = TRUE;
+          }
+        }
+      }
+    }
+    $undefined = [];
+    foreach ($definitions as $style_id => $definition) {
+      foreach ($definition['options'] as $option_id => $option) {
+        if ($option['kind'] !== 'option') {
+          continue;
+        }
+        $missing = \array_values(\array_filter(self::customPropertiesRead($option), static fn (string $property): bool => !isset($defined[$property])));
+        if ($missing !== []) {
+          $undefined[$style_id][$option_id] = $missing;
+        }
+      }
+    }
+    return $undefined;
   }
 
   /**

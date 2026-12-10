@@ -77,4 +77,17 @@ final class ComponentStylesTest extends UnitTestCase {
     self::assertSame($fixtures['breakpoints'], \array_keys(ComponentStyles::BREAKPOINTS));
   }
 
+  /**
+   * Runs the custom property fixtures shared with drupal-canvas.
+   *
+   * @see packages/drupal-canvas/src/styles.test.tsx
+   */
+  public function testCustomPropertiesMatchSharedFixtures(): void {
+    $fixtures = json_decode((string) file_get_contents(\dirname(__DIR__, 4) . '/packages/drupal-canvas/src/styles.fixtures.json'), TRUE, flags: JSON_THROW_ON_ERROR)['customProperties'];
+    foreach ($fixtures['read'] as $case) {
+      self::assertSame($case['expected'], ComponentStyles::customPropertiesRead($case['option']), $case['option']['value']);
+    }
+    self::assertSame($fixtures['expected'], ComponentStyles::undefinedCustomProperties($fixtures['definitions'], $fixtures['css'], $fixtures['defined']));
+  }
+
 }

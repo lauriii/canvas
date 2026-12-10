@@ -1,5 +1,5 @@
 {
-  "description": "Shared fixtures for resolveStyles() and ComponentStyles::resolveWithDefinitions(), so PHP and JS cannot drift.",
+  "description": "Shared fixtures for resolveStyles(), customPropertiesRead() and undefinedCustomProperties() and their ComponentStyles counterparts, so PHP and JS cannot drift.",
   "definitions": {
     "spacing": {
       "id": "spacing",
@@ -237,5 +237,139 @@
   "breakpoints": [
     "md",
     "xl"
-  ]
+  ],
+  "customProperties": {
+    "read": [
+      {
+        "option": {
+          "attribute": "style",
+          "value": "--gap: var(--space-7); margin: var(--unset, 0); padding: var( --pad )"
+        },
+        "expected": [
+          "--space-7",
+          "--pad"
+        ]
+      },
+      {
+        "option": {
+          "attribute": "class",
+          "value": "bg-(--a)/50 p-[var(--b)] w-(length:--c) m-(--a) h-[calc(var(--d)*2)]"
+        },
+        "expected": [
+          "--a",
+          "--b",
+          "--c",
+          "--d"
+        ]
+      },
+      {
+        "option": {
+          "attribute": "class",
+          "value": "m-(--spacing-1\\.5) p-(--bad!)"
+        },
+        "expected": [
+          "--spacing-1\\.5"
+        ]
+      },
+      {
+        "option": {
+          "attribute": "data-tone",
+          "value": "(--x)"
+        },
+        "expected": []
+      }
+    ],
+    "definitions": {
+      "rhythm": {
+        "id": "rhythm",
+        "options": {
+          "wide": {
+            "id": "wide",
+            "label": "Wide",
+            "value": "--gap: var(--space-7); margin: var(--unset, 0)",
+            "attribute": "style",
+            "kind": "option"
+          }
+        },
+        "tokens": null,
+        "custom": null
+      },
+      "tint": {
+        "id": "tint",
+        "options": {
+          "soft": {
+            "id": "soft",
+            "label": "Soft",
+            "value": "bg-(--style-surface)/50 md:bg-(--style-surface-md)",
+            "attribute": "class",
+            "kind": "option"
+          },
+          "brand": {
+            "id": "brand",
+            "label": "Brand",
+            "value": "bg-(--color-brand) p-[var(--nope)]",
+            "attribute": "class",
+            "kind": "option"
+          },
+          "stack": {
+            "id": "stack",
+            "label": "Stack",
+            "value": "[--stack:1rem] gap-(--stack) m-(--spacing-1\\.5) mt-(--gap)",
+            "attribute": "class",
+            "kind": "option"
+          },
+          "canvas-color:lagoon": {
+            "id": "canvas-color:lagoon",
+            "label": "Canvas-Color:Lagoon",
+            "value": "(--token-only)",
+            "attribute": "class",
+            "kind": "token"
+          }
+        },
+        "tokens": {
+          "value": "bg-(--style-surface)",
+          "property": "--style-surface"
+        },
+        "custom": null
+      },
+      "size": {
+        "id": "size",
+        "options": {
+          "fixed": {
+            "id": "fixed",
+            "label": "Fixed",
+            "value": "w-(length:--size-xl) h-(--size) text-(--used-not-defined)",
+            "attribute": "class",
+            "kind": "option"
+          }
+        },
+        "tokens": null,
+        "custom": {
+          "value": "w-(--size)",
+          "property": "--size"
+        }
+      }
+    },
+    "css": ":root,:host{--spacing-1\\.5:.375rem}.x{color:var(--used-not-defined)}",
+    "defined": [
+      "--color-brand"
+    ],
+    "expected": {
+      "rhythm": {
+        "wide": [
+          "--space-7"
+        ]
+      },
+      "tint": {
+        "brand": [
+          "--nope"
+        ]
+      },
+      "size": {
+        "fixed": [
+          "--used-not-defined"
+        ]
+      }
+    }
+  }
 }

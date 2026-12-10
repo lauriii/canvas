@@ -31,6 +31,7 @@ import {
   isLegacyRuntimeSupported,
 } from './runtime.js';
 import {
+  customPropertiesRead,
   extendCn,
   parseCustomStyleValue,
   parseInlineStyle,
@@ -44,6 +45,7 @@ import {
   styleContribution,
   styleOptionsFromSelection,
   StyleOptionsProvider,
+  undefinedCustomProperties,
   useStyleOptions,
 } from './styles.js';
 import { cn } from './utils.js';
@@ -73,6 +75,7 @@ export type { CanvasRuntimeEnvironment } from './runtime.js';
 export type {
   CanvasStyleRegistry,
   ContributingStyleDefinition,
+  CustomPropertyDefinition,
   ResolvedStyles,
   StyleContribution,
   StyleDefinition,
@@ -105,6 +108,8 @@ export {
   styleBreakpointValues,
   styleClassesAtBreakpoint,
   styleContribution,
+  customPropertiesRead,
+  undefinedCustomProperties,
   STYLE_BASE,
   STYLE_BREAKPOINTS,
   STYLE_LIBRARY_RESPONSIVE_CLASS,

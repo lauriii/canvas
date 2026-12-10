@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import valueCases from './style-values.fixtures.json';
 import fixtures from './styles.fixtures.json';
 import {
+  customPropertiesRead,
   extendCn,
   parseCustomStyleValue,
   parseInlineStyle,
@@ -11,10 +12,12 @@ import {
   STYLE_BREAKPOINTS,
   styleOptionsFromSelection,
   StyleOptionsProvider,
+  undefinedCustomProperties,
   useStyleOptions,
 } from './styles.js';
 
 import type {
+  CustomPropertyDefinition,
   StyleCustomDefinition,
   StyleDefinition,
   StyleSelection,
@@ -102,6 +105,40 @@ describe('resolveStyles', () => {
 
   it('knows the same breakpoints as the server', () => {
     expect([...STYLE_BREAKPOINTS]).toEqual(fixtures.breakpoints);
+  });
+});
+
+describe('custom properties', () => {
+  // The same fixtures run through ComponentStyles::customPropertiesRead() and
+  // ::undefinedCustomProperties().
+  // @see tests/src/Unit/Style/ComponentStylesTest.php
+  const { read, definitions, css, defined, expected } =
+    fixtures.customProperties;
+
+  it.each(read)('reads $option.value', ({ option, expected }) => {
+    expect(customPropertiesRead(option)).toEqual(expected);
+  });
+
+  it('finds properties read that nothing defines', () => {
+    const keyed = definitions as unknown as Record<
+      string,
+      CustomPropertyDefinition
+    >;
+    expect(undefinedCustomProperties(keyed, css, defined)).toEqual(expected);
+    // The editor lists definitions and their options.
+    expect(
+      undefinedCustomProperties(
+        Object.values(keyed).map((definition) => ({
+          ...definition,
+          options: Object.entries(definition.options).map(([id, option]) => ({
+            ...option,
+            id,
+          })),
+        })),
+        css,
+        defined,
+      ),
+    ).toEqual(expected);
   });
 });
 

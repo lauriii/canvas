@@ -333,6 +333,132 @@ function parseDeclarations(value: string): Record<string, string> {
   return parsed;
 }
 
+/** A custom property name; it may hold escaped characters (`--a\.5`). */
+const CUSTOM_PROPERTY = String.raw`--(?:[A-Za-z0-9_-]|\\.)+`;
+
+/**
+ * The custom properties a fixed option reads without a fallback.
+ *
+ * For `attribute: style`, the `var(--name)` references in its declaration
+ * values. For classes, Tailwind's `(--name)` and `(type:--name)` shorthands
+ * and `var(--name)` inside arbitrary values. A reference with a fallback,
+ * such as `var(--name, 1rem)`, is skipped: it renders without the property.
+ * Other attributes read none.
+ *
+ * @see \Drupal\canvas\Style\ComponentStyles::customPropertiesRead()
+ */
+export function customPropertiesRead(option: {
+  attribute: string;
+  value: string;
+}): string[] {
+  const text =
+    option.attribute === 'style'
+      ? Object.values(parseDeclarations(option.value)).join(';')
+      : option.attribute === 'class'
+        ? option.value
+        : '';
+  const pattern = new RegExp(
+    String.raw`\((?:[a-z-]+:)?\s*(${CUSTOM_PROPERTY})\s*\)`,
+    'g',
+  );
+  return [...new Set([...text.matchAll(pattern)].map((match) => match[1]))];
+}
+
+/** The parts of a definition `undefinedCustomProperties()` reads. */
+export interface CustomPropertyDefinition {
+  id: string;
+  /** Keyed by option ID, as in `.canvas/styles.json`, or listed. */
+  options:
+    | Record<
+        string,
+        Pick<StyleOptionDefinition, 'attribute' | 'value' | 'kind'>
+      >
+    | Array<Pick<StyleOptionDefinition, 'id' | 'attribute' | 'value' | 'kind'>>;
+  tokens?: { property: string } | null;
+  custom?: { property: string } | null;
+}
+
+/**
+ * The custom properties fixed options read that nothing defines.
+ *
+ * Defined are `--name:` declarations in the CSS, the given properties (such
+ * as brand kit color variables), properties any option sets inline or as a
+ * Tailwind arbitrary property (`[--gap:2rem]`), and each style's token and
+ * custom properties with their breakpoint forms. Best effort: CSS outside
+ * `css`, such as a theme's, is not seen.
+ *
+ * @param definitions Styles, listed or keyed by style ID.
+ * @param css The compiled global CSS.
+ * @param defined Other defined properties, such as brand kit color variables.
+ *
+ * @returns The undefined properties, keyed by style ID, then option ID.
+ *   Styles and options reading none are omitted.
+ *
+ * @see \Drupal\canvas\Style\ComponentStyles::undefinedCustomProperties()
+ */
+export function undefinedCustomProperties(
+  definitions:
+    Record<string, CustomPropertyDefinition> | CustomPropertyDefinition[],
+  css: string,
+  defined: string[],
+): Record<string, Record<string, string[]>> {
+  const list = Array.isArray(definitions)
+    ? definitions
+    : Object.entries(definitions).map(([id, definition]) => ({
+        ...definition,
+        id,
+      }));
+  const optionsOf = (definition: CustomPropertyDefinition) =>
+    Array.isArray(definition.options)
+      ? definition.options
+      : Object.entries(definition.options).map(([id, option]) => ({
+          ...option,
+          id,
+        }));
+  const known = new Set(defined);
+  const add = (text: string, pattern: string) => {
+    for (const match of text.matchAll(new RegExp(pattern, 'g'))) {
+      known.add(match[1]);
+    }
+  };
+  add(css, String.raw`(?<![\w-])(${CUSTOM_PROPERTY})\s*:`);
+  for (const definition of list) {
+    for (const option of optionsOf(definition)) {
+      if (option.attribute === 'style') {
+        Object.keys(parseDeclarations(option.value)).forEach((property) =>
+          known.add(property),
+        );
+      } else if (option.attribute === 'class') {
+        add(option.value, String.raw`\[(${CUSTOM_PROPERTY}):`);
+      }
+    }
+    for (const property of [
+      definition.tokens?.property,
+      definition.custom?.property,
+    ]) {
+      if (!property) continue;
+      known.add(property);
+      // @see styleClassesAtBreakpoint()
+      STYLE_BREAKPOINTS.forEach((breakpoint) =>
+        known.add(`${property}-${breakpoint}`),
+      );
+    }
+  }
+  const undefinedProperties: Record<string, Record<string, string[]>> = {};
+  for (const definition of list) {
+    for (const option of optionsOf(definition)) {
+      if ((option.kind ?? 'option') !== 'option') continue;
+      const missing = customPropertiesRead(option).filter(
+        (property) => !known.has(property),
+      );
+      if (missing.length > 0) {
+        (undefinedProperties[definition.id] ??= {})[option.id] = missing;
+      }
+    }
+  }
+  return undefinedProperties;
+}
+
 /** React's name for a CSS property: custom properties keep theirs. */
 const reactProperty = (property: string) =>
   property.startsWith('--')
