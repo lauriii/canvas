@@ -22,6 +22,9 @@ services:
     class: Drupal\canvas_ai\CanvasAiComponentContextHelper
     arguments:
       - '@canvas_ai.page_builder_helper'
+      - '@Drupal\canvas\Style\ComponentStyles'
+      - '@current_user'
+      - '@entity_type.manager'
   canvas_ai.tempstore:
     class: Drupal\canvas_ai\CanvasAiTempStore
   canvas_ai.response_validator:

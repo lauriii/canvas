@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas_ai\Kernel\Plugin\AiFunctionCall;
 
 use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
+use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
+use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\JavaScriptComponent;
+use Drupal\canvas\Style\ComponentStyles;
 use Drupal\canvas_ai\CanvasAiPermissions;
 use Drupal\canvas_ai\Plugin\AiFunctionCall\GetComponentDetails;
 use Drupal\Component\Serialization\Yaml;
@@ -61,6 +64,9 @@ final class GetComponentDetailsTest extends CanvasKernelTestBase {
     'ai_agents',
     'canvas_ai',
     'canvas_ai_test',
+    // Components that take styles, and a style source when core has none.
+    'canvas_test_styles',
+    'canvas_style_polyfill',
   ];
 
   /**
@@ -216,6 +222,75 @@ final class GetComponentDetailsTest extends CanvasKernelTestBase {
       ],
       'slots' => [],
     ], $decoded['js.test-code-component']);
+  }
+
+  /**
+   * Tests the styles a component offers the current user.
+   */
+  public function testGetComponentDetailsWithStyles(): void {
+    $styles_of = function (array $permissions): ?array {
+      // Listing components needs access to the Canvas UI.
+      $user = $this->createUser([CanvasAiPermissions::USE_CANVAS_AI, JavaScriptComponent::ADMIN_PERMISSION, ...$permissions]);
+      $this->assertInstanceOf(User::class, $user);
+      $this->container->get(AccountProxyInterface::class)->setAccount($user);
+      $decoded = Yaml::parse($this->getComponentDetailsToolOutput(['sdc.canvas_test_styles.teaser']));
+      $this->assertIsArray($decoded);
+      return $decoded['sdc.canvas_test_styles.teaser']['styles'] ?? NULL;
+    };
+    $all_permissions = [ComponentStyles::USE_PERMISSION, ComponentStyles::CUSTOM_PERMISSION];
+
+    // Inactive styles are not listed.
+    $this->assertNull($styles_of($all_permissions));
+
+    $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
+    $this->container->get(ComponentStyles::class)->reset();
+    $brand_kit = BrandKit::load(BrandKit::GLOBAL_ID);
+    $this->assertInstanceOf(BrandKit::class, $brand_kit);
+    $brand_kit->set('styles', [
+      'spacing' => [
+        'options' => ['small', 'medium'],
+        'labels' => ['medium' => 'Regular'],
+        'fallbacks' => ['large' => 'medium'],
+      ],
+    ])->save();
+
+    // The brand kit narrows and relabels the options, deprecated options are
+    // left out, and a part's limits apply to that part only.
+    $spacing = [
+      'label' => 'Spacing',
+      'description' => 'Padding inside the component.',
+    ];
+    $spacing_options = ['options' => ['small' => 'Small', 'medium' => 'Regular']];
+    $custom = ['type' => 'length', 'units' => ['px' => ['min' => 0.0, 'max' => 64.0, 'step' => 4.0]]];
+    $this->assertSame([
+      'spacing' => [...$spacing, ...$spacing_options, 'custom' => $custom],
+      'title.spacing' => [...$spacing, 'part' => 'Title', ...$spacing_options],
+      'title.background_color' => [
+        'label' => 'Background color',
+        'description' => 'The background of the component.',
+        'part' => 'Title',
+        'options' => ['primary' => 'Primary', 'muted' => 'Muted'],
+      ],
+    ], $styles_of($all_permissions));
+
+    // Custom values need their own permission.
+    $this->assertSame([...$spacing, ...$spacing_options], $styles_of([ComponentStyles::USE_PERMISSION])['spacing'] ?? NULL);
+    // Without the permission to use styles, none are listed.
+    $this->assertNull($styles_of([ComponentStyles::CUSTOM_PERMISSION]));
+
+    // A draft brand kit wins, as in the editor's Style tab.
+    $draft = clone $brand_kit;
+    $draft->set('styles', [
+      'spacing' => [
+        'options' => ['small'],
+        'labels' => ['small' => 'Tight'],
+        'fallbacks' => ['medium' => 'small', 'large' => 'small'],
+      ],
+    ]);
+    $this->container->get(AutoSaveManager::class)->saveEntity($draft);
+    $styles = $styles_of($all_permissions);
+    $this->assertSame(['small' => 'Tight'], $styles['spacing']['options'] ?? NULL);
+    $this->assertSame(['small' => 'Tight'], $styles['title.spacing']['options'] ?? NULL);
   }
 
   /**

@@ -19,7 +19,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  *
  * Given a list of component ids, returns each component's description, props,
  * and slots so an agent can fetch full metadata only for the candidates it
- * shortlisted from the catalog returned by get_component_context.
+ * shortlisted from the catalog returned by get_component_context. Components
+ * that take styles also list the style options the current user may set.
  *
  * @see \Drupal\canvas_ai\Plugin\AiFunctionCall\GetComponentContext
  *
