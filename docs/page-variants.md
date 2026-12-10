@@ -105,6 +105,37 @@ its parent component never prints still counts as received, so this fallback
 does not cover it. The variant editor's own preview renders the variant itself,
 not a route's main content, so the fallback never applies there.
 
+### The route's entity
+
+When the route has an entity (a node, a Canvas page, a user and so on), the
+`canvas` display variant receives it as its `entity` context. In a preview, it
+is the entity's auto-saved draft. The headless content API uses the entity it
+renders. The entity is the host of the variant's tree.
+
+A variant's tree can link a URL prop to `host-entity-url`, offered as
+"Absolute URL" or "Relative URL" in the editor's link menu. It evaluates to the
+URL of the page being viewed, for example for a share link. Only this prop
+source works for every entity type, so it is the only non-static source a
+variant allows. Field values of the page come through a content template
+instead. Configuration validation rejects `entity-field`, `host-entity`,
+`dynamic` and `adapter` in a variant.
+
+On a route without an entity, such as `/user/login`, `host-entity-url` has no
+value:
+
+- An optional prop that uses it is omitted, so the component renders without
+  it.
+- A component whose required prop uses it does not render, and neither do the
+  components in its slots.
+
+In the variant editor, the host is an unsaved, empty Canvas page, so the URL is
+the front page URL.
+
+The URL carries its own cacheability, as in content templates. The variant
+adds no cache tag for the route's entity. Static prop values read referenced
+entities in the language of a translatable route entity, as content templates
+do.
+
 ## The `canvas_page_template_component` module
 
 This optional submodule exposes each installed theme's page template as a
