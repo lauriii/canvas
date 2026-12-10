@@ -52,6 +52,7 @@ import { BUILD_SECTION_PAGES } from '@/features/build/shell/buildSectionPages';
 import { BUILD_SECTIONS } from '@/features/build/shell/buildSections';
 import BuildShell, {
   BuildIndexRedirect,
+  BuildUnknownRedirect,
 } from '@/features/build/shell/BuildShell';
 import CodeEditorContainer from '@/features/code-editor/CodeEditorContainer';
 import ConflictResolutionPage from '@/features/conflict/ConflictResolutionPage';
@@ -239,9 +240,9 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
                 }),
               },
               {
-                // Unknown Build routes go to a section.
+                // Unknown Build routes go to a section, and say so.
                 path: `${BUILD_PATH}/*`,
-                element: <Navigate to={BUILD_PATH} replace />,
+                element: <BuildUnknownRedirect />,
               },
               {
                 path: '/editor/',

@@ -21,7 +21,12 @@ import {
 import { useBuildNotice } from '@/features/build/toast';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import { EDIT_HOME_PATH } from '@/hooks/useReturnTo';
-import { canBuild, useHasModeExtensions } from '@/hooks/useWorkspaceMode';
+import {
+  BUILD_PATH,
+  canBuild,
+  useHasModeExtensions,
+} from '@/hooks/useWorkspaceMode';
+import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
 
 import type { CSSProperties } from 'react';
@@ -56,6 +61,30 @@ const useNoBuildAccessNotice = (denied: boolean) =>
     'canvas-build-no-access',
     denied,
   );
+
+/**
+ * A Build link to nothing, e.g. a mistyped or old URL: goes to /build, and
+ * says so once, so the user knows their link was wrong.
+ *
+ * Headless frontends are nothing too on a site without the module.
+ */
+export const BuildUnknownRedirect = () => {
+  const { search } = useLocation();
+  useBuildNotice("That page isn't in Build.", 'canvas-build-unknown');
+  return <Navigate to={`${BUILD_PATH}${search}`} replace />;
+};
+
+/**
+ * Whether the site has Headless frontends: canvas_headless says so, as it
+ * does by letting the user administer them.
+ */
+const hasHeadlessFrontends = () => {
+  const settings = getCanvasSettings();
+  return !!(
+    settings?.headlessFrontendsAvailable ||
+    settings?.canAdministerHeadlessFrontends
+  );
+};
 
 /**
  * /build: goes to the last section, or else the first one the user may use.
@@ -96,7 +125,8 @@ export const BuildIndexRedirect = () => {
  * canvas, its outlines and the code editor look as in Edit.
  *
  * Section routes the user may not use show a message, with the navigation
- * still usable. Code components, which are off while a headless frontend is
+ * still usable. Headless frontends, on a site without them, is an unknown
+ * route: see BuildUnknownRedirect. Code components, which are off while a headless frontend is
  * set, go to Headless frontends instead. The server enforces every
  * permission.
  *
@@ -127,7 +157,10 @@ const BuildShell = () => {
   } else if (isEditor) {
     panels = ['library', 'layers'];
   }
-  const isDenied = !!section && !isEditor && !isPermitted(section);
+  // Without its module, Headless frontends isn't a section of this site.
+  const isUnknown = section === 'headless' && !hasHeadlessFrontends();
+  const isDenied =
+    !!section && !isEditor && !isUnknown && !isPermitted(section);
   // Code components and Global CSS are off while a headless frontend is set:
   // their deep links go to Headless frontends.
   const isCodeComponentsOff =
@@ -159,11 +192,12 @@ const BuildShell = () => {
         ) : (
           <Theme asChild accentColor="violet">
             <div className={styles.content}>
+              {isUnknown && <BuildUnknownRedirect />}
               {isCodeComponentsOff && <CodeComponentsOffRedirect />}
               {isDenied && !isCodeComponentsOff && (
                 <NoSectionAccess section={section} />
               )}
-              {!isDenied && <Outlet />}
+              {!isDenied && !isUnknown && <Outlet />}
             </div>
           </Theme>
         )}

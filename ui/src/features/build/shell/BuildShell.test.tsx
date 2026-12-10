@@ -29,6 +29,7 @@ import {
 import { BUILD_SECTIONS } from '@/features/build/shell/buildSections';
 import BuildShell, {
   BuildIndexRedirect,
+  BuildUnknownRedirect,
 } from '@/features/build/shell/BuildShell';
 import { setStatus } from '@/features/code-editor/codeEditorSlice';
 import {
@@ -187,6 +188,7 @@ const renderBuild = (location: string, store: AppStore = makeStore()) => {
             element: <BuildShell />,
             children: [
               { path: '/build', element: <BuildIndexRedirect /> },
+              { path: '/build/*', element: <BuildUnknownRedirect /> },
               ...BUILD_SECTIONS.map((section) => ({
                 path: section.path,
                 element: <h1>{section.label} section</h1>,
@@ -321,6 +323,39 @@ describe('BuildShell', () => {
   it('opens the first section the user may use at /build, keeping ?from=', () => {
     renderBuild('/build?from=%2Feditor%2Fcanvas_page%2F7');
     expect(location()).toBe('/build/patterns?from=%2Feditor%2Fcanvas_page%2F7');
+  });
+
+  it('says that a link to no Build page went to a section', async () => {
+    const info = vi.spyOn(toast, 'info');
+    renderBuild('/build/nonexistent?from=%2Feditor%2Fcanvas_page%2F7');
+    expect(location()).toBe('/build/patterns?from=%2Feditor%2Fcanvas_page%2F7');
+    await waitFor(() =>
+      expect(info).toHaveBeenCalledWith(
+        "That page isn't in Build.",
+        expect.objectContaining({ id: 'canvas-build-unknown' }),
+      ),
+    );
+  });
+
+  it('treats Headless frontends as no Build page on a site without them', async () => {
+    const info = vi.spyOn(toast, 'info');
+    renderBuild('/build/headless');
+    expect(location()).toBe('/build/patterns');
+    await waitFor(() =>
+      expect(info).toHaveBeenCalledWith(
+        "That page isn't in Build.",
+        expect.anything(),
+      ),
+    );
+  });
+
+  it('says a user may not use Headless frontends on a site that has them', () => {
+    mocks.settings = { headlessFrontendsAvailable: true };
+    renderBuild('/build/headless');
+    expect(location()).toBe('/build/headless');
+    expect(
+      screen.getByText("You don't have access to Headless frontends."),
+    ).toBeInTheDocument();
   });
 
   it("leaves Editors' library out for users who may change nothing in it", () => {
