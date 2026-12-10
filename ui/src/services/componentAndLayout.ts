@@ -77,6 +77,13 @@ export type LayoutApiResponse = RootLayoutModel & {
   // For content entities: the page variant rendering this entity, null when
   // core block layout renders the page. Absent for config entities.
   resolvedPageVariant?: string | null;
+  // The same variant. The server adds its label and the variant editor link
+  // only when the user may edit the variant.
+  pageVariant?: {
+    id: string;
+    label?: string;
+    links?: { 'edit-form'?: string };
+  } | null;
 };
 
 /**
