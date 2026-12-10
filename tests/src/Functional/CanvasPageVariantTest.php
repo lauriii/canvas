@@ -585,9 +585,35 @@ class CanvasPageVariantTest extends FunctionalTestBase {
       expected_slots: ['siteSlogan' => $slogan],
     );
 
+    // Canvas UI: 3. The route's entity is the host of the variant's tree: a
+    // `host-entity-url` prop links to the page being viewed. On a route without
+    // an entity, the component whose required prop it populates is omitted.
+    // @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant::getRouteEntity()
+    $tree = $pageVariant->getComponentTree();
+    $tree->appendItem([
+      'uuid' => '2c3f1d5e-6b7a-4c8d-9e0f-1a2b3c4d5e6f',
+      'component_id' => 'sdc.canvas_test_sdc.my-cta',
+      'component_version' => Component::load('sdc.canvas_test_sdc.my-cta')?->getActiveVersion(),
+      'inputs' => [
+        'text' => 'Share this page',
+        'href' => [
+          'sourceType' => PropSource::HostEntityUrl->value,
+          'absolute' => TRUE,
+        ],
+      ],
+    ]);
+    $pageVariant->setComponentTree($tree->getValue());
+    $pageVariant->save();
+    $this->drupalGet($page->toUrl());
+    $this->assertSession()->linkByHrefExists($page->toUrl()->setAbsolute()->toString());
+
     // Switch back to the anonymous session.
     self::assertNotNull($this->mink);
     $this->mink->setDefaultSessionName('default');
+    $this->drupalGet(Url::fromRoute('user.login'));
+    $assert_session->statusCodeEquals(200);
+    $assert_session->pageTextContains('Hello, world!');
+    $assert_session->pageTextNotContains('Share this page');
 
     // 10. If the site default page variant selection is cleared, no variant
     // resolves anymore and BlockPageVariant is used once again. (The variants
