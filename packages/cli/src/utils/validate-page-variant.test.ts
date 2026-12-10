@@ -368,6 +368,58 @@ describe('validatePageTemplates', () => {
     }
   });
 
+  it('accepts a `host-entity-url` prop source for a URL prop', async () => {
+    const tmpDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'canvas-page-template-'),
+    );
+    try {
+      const buttonMetadata: ComponentMetadata = {
+        name: 'Button',
+        machineName: 'button',
+        status: true,
+        props: {
+          properties: {
+            label: { title: 'Label', type: 'string' },
+            link: { title: 'Link', type: 'string', format: 'uri' },
+          },
+        },
+        required: ['label', 'link'],
+        slots: {},
+      };
+      const components = await writeComponentMetadataFiles(tmpDir, [
+        buttonMetadata,
+      ]);
+      const pageTemplatePath = await writePageTemplate(
+        tmpDir,
+        'marketing.json',
+        {
+          label: 'Marketing',
+          elements: {
+            share: {
+              type: 'js.button',
+              props: {
+                label: 'Share',
+                link: { sourceType: 'host-entity-url', absolute: false },
+              },
+            },
+            content: { type: 'marker.page_content' },
+          },
+        },
+      );
+      const discoveryResult = makeDiscoveryResult(
+        tmpDir,
+        [discovered('marketing', pageTemplatePath)],
+        components,
+      );
+
+      await expect(validatePageTemplates(discoveryResult)).resolves.toEqual({
+        results: [{ itemName: 'marketing', success: true }],
+      });
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it('reports invalid JSON with the file name as heading', async () => {
     const tmpDir = await fs.mkdtemp(
       path.join(os.tmpdir(), 'canvas-page-template-'),

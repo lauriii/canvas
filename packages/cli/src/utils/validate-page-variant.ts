@@ -4,7 +4,9 @@ import { loadComponentsMetadata } from '@drupal-canvas/discovery';
 import { createCanvasAjv } from '@drupal-canvas/json-schema-validation';
 
 import pageTemplateSpecSchema from '../../../workbench/src/lib/schemas/page-template-spec.schema.json';
+import { sourceTypePrefix } from './content-templates';
 import { collectUnreconciledMediaProps } from './prop-transforms';
+import { isRecord } from './utils';
 import {
   buildElementsValidationContext,
   validateElements,
@@ -47,6 +49,36 @@ function withoutMarkerElements(
       ]),
     );
     result[id] = { ...element, slots };
+  }
+  return result;
+}
+
+/**
+ * Replaces `host-entity-url` prop sources with a URL before catalog
+ * validation. Such a prop source links a URL prop to the URL of the page being
+ * viewed, which only the server knows; every other prop source must be absent
+ * from page templates, and the server enforces that on push.
+ *
+ * @see \Drupal\canvas\Entity\PageVariant
+ */
+function withHostEntityUrlStandIns(
+  elements: AuthoredSpecElementMap,
+): AuthoredSpecElementMap {
+  const result: AuthoredSpecElementMap = {};
+  for (const [id, element] of Object.entries(elements)) {
+    if (!isRecord(element.props)) {
+      result[id] = element;
+      continue;
+    }
+    const props = Object.fromEntries(
+      Object.entries(element.props).map(([name, value]) => [
+        name,
+        sourceTypePrefix(value) === 'host-entity-url'
+          ? 'https://example.com/'
+          : value,
+      ]),
+    );
+    result[id] = { ...element, props };
   }
   return result;
 }
@@ -115,7 +147,7 @@ export async function validatePageTemplates(
       }
 
       const elementsResult = validateElements(
-        withoutMarkerElements(elements),
+        withHostEntityUrlStandIns(withoutMarkerElements(elements)),
         context,
       );
       if (!elementsResult.success && elementsResult.details) {

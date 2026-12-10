@@ -777,7 +777,9 @@ component assets. Push can include:
    to become the site default page variant (written through
    `/canvas/api/v0/settings/default-page-variant` with the `canvas:page_variant`
    scope); at most one file may claim it. The current site default is never
-   deleted by a push.
+   deleted by a push. A URL prop can link to the URL of the page being viewed
+   with `{"sourceType": "host-entity-url", "absolute": false}` (or `true` for an
+   absolute URL); `pull` keeps it. Page templates allow no other prop source.
 
 ---
 

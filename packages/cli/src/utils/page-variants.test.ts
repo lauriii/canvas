@@ -93,6 +93,51 @@ describe('pageVariantToAuthoredSpec', () => {
     ).toEqual(inputs);
   });
 
+  it('keeps a `host-entity-url` prop source, which the server cannot resolve on pull', () => {
+    const metadata: ComponentMetadata = {
+      name: 'Button',
+      machineName: 'button',
+      status: true,
+      props: {
+        properties: {
+          label: { title: 'Label', type: 'string' },
+          link: { title: 'Link', type: 'string', format: 'uri-reference' },
+        },
+      },
+      required: ['label'],
+      slots: {},
+    };
+    const inputs = {
+      label: 'Share',
+      link: { sourceType: 'host-entity-url', absolute: false },
+    };
+    const id = 'c264f8d9-6657-4e54-8431-29664bf28add';
+    const variant: PageVariant = {
+      id: 'shared',
+      label: 'Shared',
+      status: true,
+      component_tree: [
+        {
+          uuid: id,
+          component_id: 'js.button',
+          component_version: 'v1',
+          parent_uuid: null,
+          slot: null,
+          label: null,
+          inputs,
+          // An optional prop without a value is omitted.
+          inputs_resolved: { label: 'Share' },
+        },
+      ],
+    };
+
+    const { elements } = pageVariantToAuthoredSpec(variant, false, [metadata]);
+    expect(elements[id]).toEqual({ type: 'js.button', props: inputs });
+    expect(
+      serializeElementMapForServer(elements, [metadata])[id].props,
+    ).toEqual(inputs);
+  });
+
   it('returns an empty elements map when the variant has no components', () => {
     const variant: PageVariant = {
       id: 'marketing',

@@ -1,5 +1,7 @@
 import { resolvedComponentTreeToAuthoredElementMap } from './authored-elements';
+import { sourceTypePrefix } from './content-templates';
 import { collapseColorPropsInElements } from './prop-transforms';
+import { isRecord } from './utils';
 
 import type { ComponentMetadata } from '@drupal-canvas/discovery';
 import type { AuthoredSpecElementMap } from 'drupal-canvas/json-render-utils';
@@ -44,10 +46,41 @@ export function pageVariantToAuthoredSpec(
     variant.component_tree,
     { fallbackToRawInputs: true },
   );
+  restoreNonStaticPropSources(variant, baseElements);
   const elements =
     componentMetadata.length > 0
       ? collapseColorPropsInElements(baseElements, componentMetadata)
       : baseElements;
 
   return { ...meta, elements };
+}
+
+/**
+ * Restores the stored non-static prop sources of a page variant's components.
+ *
+ * A page variant may link a URL prop to the URL of the page being viewed
+ * (`{"sourceType": "host-entity-url", ...}`). Its resolved value depends on
+ * the route, so the server resolves it to nothing when the variant is pulled.
+ * Keep the stored prop source instead, as content templates do, so that a pull
+ * followed by a push keeps the link.
+ *
+ * @see \Drupal\canvas\Entity\PageVariant
+ */
+function restoreNonStaticPropSources(
+  variant: PageVariant,
+  elements: AuthoredSpecElementMap,
+): void {
+  for (const node of variant.component_tree) {
+    const element = elements[node.uuid];
+    if (!element || !isRecord(node.inputs) || !isRecord(element.props)) {
+      continue;
+    }
+    for (const [key, value] of Object.entries(node.inputs)) {
+      const prefix = sourceTypePrefix(value);
+      if (prefix === null || prefix === 'static') {
+        continue;
+      }
+      element.props[key] = value;
+    }
+  }
 }

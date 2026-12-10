@@ -14,7 +14,7 @@ import type { ContentTemplate, ExposedSlots } from '../types/ContentTemplate';
  *
  * @see \Drupal\canvas\PropSource\PropSource::parse()
  */
-function sourceTypePrefix(value: unknown): string | null {
+export function sourceTypePrefix(value: unknown): string | null {
   if (!isRecord(value) || typeof value.sourceType !== 'string') {
     return null;
   }
@@ -24,8 +24,9 @@ function sourceTypePrefix(value: unknown): string | null {
 
 /**
  * Convert a single server prop value into the authored format. Content
- * templates are the only authored shape that carries prop expressions —
- * pages and page templates don't support `sourceType`, so they skip this step.
+ * templates are the authored shape that carries prop expressions — pages
+ * don't support `sourceType`, and page templates only allow `host-entity-url`
+ * (see `pageVariantToAuthoredSpec()`), so they skip this step.
  *
  * - Static prop sources (`{sourceType: "static:...", value: X}`) unwrap to
  *   their inner literal — in authored files, plain values without a

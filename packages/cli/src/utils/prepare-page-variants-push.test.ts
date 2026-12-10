@@ -164,6 +164,51 @@ describe('pushPageVariants', () => {
     });
   });
 
+  it('sends a `host-entity-url` prop source unchanged', async () => {
+    const apiService = makeApiService();
+    const inputs = {
+      label: 'Share',
+      link: { sourceType: 'host-entity-url', absolute: false },
+    };
+
+    await pushPageVariants(
+      [
+        {
+          index: 0,
+          result: makePrepared('marketing', {
+            components: [
+              {
+                uuid: 'c264f8d9-6657-4e54-8431-29664bf28add',
+                component_id: 'js.button',
+                component_version: 'v1',
+                inputs,
+                parent_uuid: null,
+                slot: null,
+                label: null,
+              },
+            ],
+          }),
+        },
+      ],
+      new Set(['marketing']),
+      apiService,
+    );
+
+    expect(apiService.updatePageVariant).toHaveBeenCalledWith('marketing', {
+      label: 'marketing',
+      description: null,
+      status: true,
+      component_tree: [
+        {
+          uuid: 'c264f8d9-6657-4e54-8431-29664bf28add',
+          component_id: 'js.button',
+          component_version: 'v1',
+          inputs,
+        },
+      ],
+    });
+  });
+
   it('clears an existing description when the authored file has none', async () => {
     const apiService = makeApiService();
 
