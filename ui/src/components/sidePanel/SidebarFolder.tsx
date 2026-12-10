@@ -214,9 +214,9 @@ const SidebarFolder: React.FC<SidebarFolderProps> = ({
       )}
       <Collapsible.Trigger asChild>
         <Flex
-          pl="2"
           align="end"
           flexShrink="0"
+          className={listStyles.chevronSlot}
           role="button"
           aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${name} folder`}
         >
