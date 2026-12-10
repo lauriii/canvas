@@ -424,7 +424,8 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
   /**
    * The server enforces the style permissions that make the Style tab read-only.
    *
-   * The POST response reports every instance whose styles were restored.
+   * The POST response reports every instance whose styles were restored, and
+   * advertises the same permissions as style capabilities.
    */
   public function testStylePermissionsEnforced(): void {
     $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
@@ -436,14 +437,16 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
       ComponentStyles::USE_PERMISSION,
       ComponentStyles::CUSTOM_PERMISSION,
     ]);
-    self::assertEquals($stored, $this->postFirstComponentStyles($entity, $stored, $restored));
+    self::assertEquals($stored, $this->postFirstComponentStyles($entity, $stored, $restored, $capability));
     self::assertNull($restored);
+    self::assertSame(['use' => TRUE, 'custom' => TRUE], $capability);
 
     // Without "use component styles", nothing changes.
     $this->setUpCurrentUser([], [self::getAdminPermission($entity)]);
-    self::assertEquals($stored, $this->postFirstComponentStyles($entity, ['size' => 'xs'], $restored));
+    self::assertEquals($stored, $this->postFirstComponentStyles($entity, ['size' => 'xs'], $restored, $capability));
     $uuid = $this->getFirstComponentUuid($entity);
     self::assertEquals([$uuid => ['styles' => $stored, 'reason' => 'permission']], $restored);
+    self::assertSame(['use' => FALSE, 'custom' => FALSE], $capability);
 
     // A new instance carrying styles, as a pattern insert or a duplicate sends,
     // gets none.
@@ -472,9 +475,10 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
     $expected = ['size' => 'xs', 'spacing' => '=24px'];
     self::assertEquals(
       $expected,
-      $this->postFirstComponentStyles($entity, ['size' => 'xs', 'spacing' => '=40px', 'title.spacing' => '=8px'], $restored),
+      $this->postFirstComponentStyles($entity, ['size' => 'xs', 'spacing' => '=40px', 'title.spacing' => '=8px'], $restored, $capability),
     );
     self::assertEquals([$uuid => ['styles' => $expected, 'reason' => 'custom_permission']], $restored);
+    self::assertSame(['use' => TRUE, 'custom' => FALSE], $capability);
   }
 
   /**
@@ -524,15 +528,18 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
    *   The styles to post.
    * @param array<string, array{styles: array<string, mixed>, reason: string}>|null $styles_restored
    *   Set to the `stylesRestored` key of the POST response, or NULL if absent.
+   * @param array{use: bool, custom: bool}|null $style_capability
+   *   Set to the style capabilities of the POST response.
    *
    * @return array<string, string>
    *   The styles stored afterwards.
    */
-  private function postFirstComponentStyles(FieldableEntityInterface $entity, array $styles, ?array &$styles_restored = NULL): array {
+  private function postFirstComponentStyles(FieldableEntityInterface $entity, array $styles, ?array &$styles_restored = NULL, ?array &$style_capability = NULL): array {
     [$post, $json] = $this->postAlteredLayout($entity, static function (array &$json) use ($styles): void {
       $json['layout'][0]['components'][0]['styles'] = $styles;
     });
     $styles_restored = $post['stylesRestored'] ?? NULL;
+    $style_capability = $post['capabilities']['style'];
     return $json['layout'][0]['components'][0]['styles'] ?? [];
   }
 
@@ -609,7 +616,14 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
     ];
     unset($json['isNew'], $json['isPublished'], $json['hasUnsavedStatusChange'], $json['html'], $json['translations']);
     $json += $this->getPostContentsDefaults($entity);
-    $this->request(Request::create($url, method: 'POST', content: \json_encode($json, JSON_THROW_ON_ERROR)));
+    $post = self::decodeResponse($this->request(Request::create($url, method: 'POST', content: \json_encode($json, JSON_THROW_ON_ERROR))));
+
+    // The response's capabilities cover the submitted layout: the marker may
+    // not be removed, duplicated or copied, and the new heading may.
+    self::assertSame([
+      $json['layout'][0]['components'][0]['uuid'] => ['remove' => FALSE, 'duplicate' => FALSE, 'copy' => FALSE],
+      $uuid => ['remove' => TRUE, 'duplicate' => TRUE, 'copy' => TRUE],
+    ], $post['capabilities']['nodes']);
 
     // The preview now renders the new heading, still without variant chrome.
     self::assertSame('This is a random heading.', (string) $this->cssSelect('h1[data-component-id="canvas_test_sdc:heading"]')[0]);

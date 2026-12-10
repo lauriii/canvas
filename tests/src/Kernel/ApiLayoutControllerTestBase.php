@@ -75,8 +75,9 @@ abstract class ApiLayoutControllerTestBase extends KernelTestBase {
     $json = \json_decode($content, TRUE);
     // `exposedSlots` is a read-only, client-facing representation emitted in the
     // GET response; the write path reads `exposed_slots` from the body instead,
-    // so it cannot be POSTed back verbatim.
-    unset($json['isNew'], $json['isPublished'], $json['html'], $json['hasUnsavedStatusChange'], $json['translations'], $json['exposedSlots'], $json['previewSlotOverrides']);
+    // so it cannot be POSTed back verbatim. `capabilities` is computed by the
+    // server.
+    unset($json['isNew'], $json['isPublished'], $json['html'], $json['hasUnsavedStatusChange'], $json['translations'], $json['exposedSlots'], $json['previewSlotOverrides'], $json['capabilities']);
     $json += ['clientInstanceId' => $this->randomString(100)];
     return \json_encode($json, JSON_THROW_ON_ERROR);
   }

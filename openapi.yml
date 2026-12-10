@@ -2719,6 +2719,14 @@ paths:
                         name: content
                         components: []
                     model: {}
+                    capabilities:
+                      regions:
+                        content:
+                          structure: true
+                      nodes: {}
+                      style:
+                        use: true
+                        custom: false
                     isNew: true
                 componentTreeWithRootLevelOnly:
                   value:
@@ -2751,6 +2759,22 @@ paths:
                           href:
                             sourceType: static:field_item:uri,
                             expression: 'ℹ︎uri␟value'
+                    capabilities:
+                      regions:
+                        content:
+                          structure: true
+                      nodes:
+                        f0f03e3b-08e6-4f57-9f06-8f68d347d98f:
+                          remove: true
+                          duplicate: true
+                          copy: true
+                        bce8d97e-8d44-4609-adc3-5e1015342b49:
+                          remove: true
+                          duplicate: true
+                          copy: true
+                      style:
+                        use: true
+                        custom: false
                     isNew: false
               schema:
                 type: object
@@ -2759,6 +2783,7 @@ paths:
                   - model
                   - isNew
                   - html
+                  - capabilities
                 properties:
                   html:
                     type: string
@@ -2772,6 +2797,8 @@ paths:
                         $ref: '#/components/schemas/LayoutSlot'
                   model:
                     $ref: '#/components/schemas/Model'
+                  capabilities:
+                    $ref: '#/components/schemas/LayoutCapabilities'
                   isNew:
                     type: boolean
                     # @see \Drupal\canvas\AutoSave\AutoSaveManager::entityIsConsideredNew()
@@ -2805,6 +2832,7 @@ paths:
                   - model
                   - layout
                   - autoSaves
+                  - capabilities
                 properties:
                   html:
                     type: string
@@ -2818,6 +2846,8 @@ paths:
                         $ref: '#/components/schemas/LayoutSlot'
                   model:
                     $ref: '#/components/schemas/Model'
+                  capabilities:
+                    $ref: '#/components/schemas/LayoutCapabilities'
                   autoSaves:
                     $ref: '#/components/schemas/AutoSaveConcurrencyControl'
         '401':
@@ -2855,12 +2885,15 @@ paths:
                 required:
                   - html
                   - autoSaves
+                  - capabilities
                 properties:
                   html:
                     type: string
                     description: The HTML preview.
                   autoSaves:
                     $ref: '#/components/schemas/AutoSaveConcurrencyControl'
+                  capabilities:
+                    $ref: '#/components/schemas/LayoutCapabilities'
                   stylesRestored:
                     $ref: '#/components/schemas/StylesRestored'
                   previewSlotOverrides:
@@ -2908,6 +2941,14 @@ paths:
                         name: content
                         components: []
                     model: {}
+                    capabilities:
+                      regions:
+                        content:
+                          structure: true
+                      nodes: {}
+                      style:
+                        use: true
+                        custom: false
                     isNew: false
               schema:
                 type: object
@@ -2916,6 +2957,7 @@ paths:
                   - model
                   - isNew
                   - html
+                  - capabilities
                 properties:
                   html:
                     type: string
@@ -2927,6 +2969,8 @@ paths:
                       $ref: '#/components/schemas/LayoutSlot'
                   model:
                     $ref: '#/components/schemas/Model'
+                  capabilities:
+                    $ref: '#/components/schemas/LayoutCapabilities'
                   isNew:
                     type: boolean
                     description: Whether the edited Pattern is considered new.
@@ -2955,6 +2999,7 @@ paths:
                   - model
                   - layout
                   - autoSaves
+                  - capabilities
                 properties:
                   html:
                     type: string
@@ -2966,6 +3011,8 @@ paths:
                       $ref: '#/components/schemas/LayoutSlot'
                   model:
                     $ref: '#/components/schemas/Model'
+                  capabilities:
+                    $ref: '#/components/schemas/LayoutCapabilities'
                   autoSaves:
                     $ref: '#/components/schemas/AutoSaveConcurrencyControl'
         '401':
@@ -3004,12 +3051,15 @@ paths:
                 required:
                   - html
                   - autoSaves
+                  - capabilities
                 properties:
                   html:
                     type: string
                     description: The HTML preview.
                   autoSaves:
                     $ref: '#/components/schemas/AutoSaveConcurrencyControl'
+                  capabilities:
+                    $ref: '#/components/schemas/LayoutCapabilities'
                   stylesRestored:
                     $ref: '#/components/schemas/StylesRestored'
         '401':
@@ -3064,6 +3114,14 @@ paths:
                         components: []
                     model: {}
                     entity_form_fields: {}
+                    capabilities:
+                      regions:
+                        content:
+                          structure: true
+                      nodes: {}
+                      style:
+                        use: true
+                        custom: false
                     isNew: true
                     isPublished: false
                 componentTreeWithRootLevelOnly:
@@ -3131,6 +3189,22 @@ paths:
                       'revision_log[0][value]': ''
                     translations:
                       available: [en, fr]
+                    capabilities:
+                      regions:
+                        content:
+                          structure: true
+                      nodes:
+                        f0f03e3b-08e6-4f57-9f06-8f68d347d98f:
+                          remove: true
+                          duplicate: true
+                          copy: true
+                        bce8d97e-8d44-4609-adc3-5e1015342b49:
+                          remove: true
+                          duplicate: true
+                          copy: true
+                      style:
+                        use: true
+                        custom: false
                     isNew: false
                     isPublished: true
               schema:
@@ -3143,6 +3217,7 @@ paths:
                   - isPublished
                   - html
                   - translations
+                  - capabilities
                 properties:
                   html:
                     type: string
@@ -3156,6 +3231,8 @@ paths:
                         $ref: '#/components/schemas/LayoutSlot'
                   model:
                     $ref: '#/components/schemas/Model'
+                  capabilities:
+                    $ref: '#/components/schemas/LayoutCapabilities'
                   entity_form_fields:
                     type: object
                     description: Entity field values that the user has edit access to.
@@ -3320,6 +3397,7 @@ paths:
                   - model
                   - layout
                   - autoSaves
+                  - capabilities
                 properties:
                   html:
                     type: string
@@ -3333,6 +3411,8 @@ paths:
                         $ref: '#/components/schemas/LayoutSlot'
                   model:
                     $ref: '#/components/schemas/Model'
+                  capabilities:
+                    $ref: '#/components/schemas/LayoutCapabilities'
                   entity_form_fields:
                     type: object
                     description: The full entity data.
@@ -3378,12 +3458,15 @@ paths:
                 required:
                   - html
                   - autoSaves
+                  - capabilities
                 properties:
                   html:
                     type: string
                     description: The HTML preview.
                   autoSaves:
                     $ref: '#/components/schemas/AutoSaveConcurrencyControl'
+                  capabilities:
+                    $ref: '#/components/schemas/LayoutCapabilities'
                   stylesRestored:
                     $ref: '#/components/schemas/StylesRestored'
         '400':
@@ -5333,6 +5416,69 @@ components:
               pattern: '^[a-z0-9]+$'
             additionalProperties:
               $ref: '#/components/schemas/StyleValue'
+    LayoutCapabilities:
+      title: LayoutCapabilities
+      description: >
+        Experimental. The layout edits the server allows the current user, in
+        the edited translation. Each capability is computed by the code that
+        refuses the edit on write. For GET and PATCH, the entries cover the
+        response's `layout`. A POST response has no `layout`, so its entries
+        cover the submitted layout. Each response's capabilities replace the
+        previous ones as a whole. ADR 0037 defines the defaults for regions and
+        component instances without an entry.
+      type: object
+      required: [regions, nodes, style]
+      additionalProperties: false
+      properties:
+        regions:
+          type: object
+          description: >
+            Keyed by region ID. `structure` is false for an exposed slot field
+            of per-content editing in a non-default translation, when all
+            translations share the field's tree. Inserting, moving, removing,
+            duplicating and reordering components in the region need it, and
+            so do overriding the slot and reverting the override.
+          additionalProperties:
+            type: object
+            required: [structure]
+            additionalProperties: false
+            properties:
+              structure:
+                type: boolean
+        nodes:
+          type: object
+          description: >
+            Keyed by component instance UUID, markers included. `remove` and
+            `duplicate` are false when the instance or an instance in its slots
+            is the "Page content" marker, or when the containing region has
+            `structure: false`. `copy` gates Copy and Create pattern, and is
+            false when the instance or an instance in its slots is the "Page
+            content" marker. The empty slot marker has all three false.
+          additionalProperties:
+            type: object
+            required: [remove, duplicate, copy]
+            additionalProperties: false
+            properties:
+              remove:
+                type: boolean
+              duplicate:
+                type: boolean
+              copy:
+                type: boolean
+        style:
+          type: object
+          description: >
+            Applies to every component instance. `use` is false in a
+            non-default translation, or without the "use component styles"
+            permission. `custom` is false without the "use custom style values"
+            permission. It only matters when `use` is true.
+          required: [use, custom]
+          additionalProperties: false
+          properties:
+            use:
+              type: boolean
+            custom:
+              type: boolean
     StylesRestored:
       title: StylesRestored
       description: >
@@ -5657,6 +5803,10 @@ components:
         # round-trip into POST bodies, like isNew/isPublished/translations.
         resolvedPageVariant:
           type: [string, "null"]
+        # Response-only, and ignored: the server computes the capabilities.
+        # Accepted here so layout GET responses can round-trip into POST bodies.
+        capabilities:
+          $ref: '#/components/schemas/LayoutCapabilities'
     AutoSaveConcurrencyControl:
       title: Auto Save Concurrency Control
       type: object

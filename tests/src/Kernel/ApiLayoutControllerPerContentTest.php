@@ -622,7 +622,9 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
       'type' => $initial_get['emptySlotMarkerType'],
       'slots' => [],
     ];
-    $this->request(Request::create($url, method: 'POST', content: \json_encode($post, JSON_THROW_ON_ERROR)));
+    $response = self::decodeResponse($this->request(Request::create($url, method: 'POST', content: \json_encode($post, JSON_THROW_ON_ERROR))));
+    // The editor manages the marker: no one may remove, duplicate or copy it.
+    self::assertSame([$marker_uuid => ['remove' => FALSE, 'duplicate' => FALSE, 'copy' => FALSE]], $response['capabilities']['nodes']);
 
     // The slot field stores exactly the marker as its sole root.
     $field = $this->getAutoSaveDraft($node)->get(self::SLOT_FIELD);
@@ -1001,6 +1003,16 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     // the node's ID.
     self::assertSame(['en', 'fr'], $fr_get['translations']['available']);
     self::assertEmpty($fr_get['translations']['links']);
+
+    // The tree and the styles are shared, so the French translation may not
+    // change the slot's structure, remove or duplicate its components, or
+    // change styles. Copying reads a component, so it is allowed.
+    self::assertSame([self::SLOT_FIELD => ['structure' => FALSE]], $fr_get['capabilities']['regions']);
+    self::assertSame([$row_uuid => ['remove' => FALSE, 'duplicate' => FALSE, 'copy' => TRUE]], $fr_get['capabilities']['nodes']);
+    self::assertFalse($fr_get['capabilities']['style']['use']);
+    $en_get = self::decodeResponse($this->request(Request::create($en_url)));
+    self::assertSame([self::SLOT_FIELD => ['structure' => TRUE]], $en_get['capabilities']['regions']);
+    self::assertSame([$row_uuid => ['remove' => TRUE, 'duplicate' => TRUE, 'copy' => TRUE]], $en_get['capabilities']['nodes']);
 
     // Editing the French translation leaves the English inputs alone.
     $post = $this->postBodyFrom($fr_get);

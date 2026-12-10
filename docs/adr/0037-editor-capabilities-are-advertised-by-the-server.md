@@ -86,3 +86,4 @@ When a client decides these rules on its own, from component types and from the 
 - ADR 0027: component styles on the core Style API
 - `PageVariantHasContentMarkerConstraint`, `ComponentTreeStructureConstraint`, `ComponentTreeSymmetricalTranslationConstraint`, `ComponentTreeMeetsRequirementsConstraint`
 - `ApiLayoutController::writeSlotRegions()`, `ComponentStyles::restoreUnchangeable()`
+- `LayoutCapabilities::compute()`, which calls the extracted conditions: `LayoutCapabilities::isSlotStructureLocked()`, `ApiLayoutController::submittedPageContentMarkerUuids()` and `ComponentStyles::styleAccess()`

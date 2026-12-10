@@ -15,6 +15,7 @@ use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\SampleEntityGenerator;
+use Drupal\canvas\Style\ComponentStyles;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -34,6 +35,7 @@ use Drupal\node\Entity\NodeType;
 use Drupal\node\NodeInterface;
 use Drupal\Tests\canvas\TestSite\CanvasTestSetup;
 use Drupal\Tests\canvas\Traits\ConstraintViolationsTestTrait;
+use Drupal\Tests\canvas\Traits\OpenApiSpecTrait;
 use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -59,6 +61,7 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
   private const string LAYOUT_GET_WITH_QUERY_ARGUMENT_URI_PATTERN = '%s?%s=%s';
 
   use ConstraintViolationsTestTrait;
+  use OpenApiSpecTrait;
 
   /**
    * {@inheritdoc}
@@ -177,7 +180,7 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
     // variants render the surrounding chrome and are edited separately.
     $entity = $this->getTestEntity($entity_type);
     $admin_permission = self::getAdminPermission($entity);
-    $this->setUpCurrentUser([], [$admin_permission]);
+    $this->setUpCurrentUser([], [$admin_permission, ComponentStyles::USE_PERMISSION, ComponentStyles::CUSTOM_PERMISSION]);
 
     $this->assertRegions(1, $entity);
     /** @var \Drupal\canvas\AutoSave\AutoSaveManager $autoSave */
@@ -259,14 +262,35 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
     $this->assertSame('Content', $region['name']);
     $this->assertArrayHasKey('components', $region);
 
+    // The user may change the region's structure and all styles.
+    $this->assertDataCompliesWithApiSpecification($json['capabilities'], 'LayoutCapabilities');
+    self::assertSame([CanvasPageVariant::MAIN_CONTENT_REGION => ['structure' => TRUE]], $json['capabilities']['regions']);
+    self::assertSame(['use' => TRUE, 'custom' => TRUE], $json['capabilities']['style']);
+
     // A page variant is seeded with only the "Page content" marker; the rest
     // of this method asserts the CanvasTestSetup node tree.
     if ($entity instanceof PageVariant) {
       self::assertCount(1, $region['components']);
       self::assertSame('component', $region['components'][0]['nodeType']);
       self::assertStringStartsWith(Marker::PAGE_CONTENT_COMPONENT_ID . '@', $region['components'][0]['type']);
+      // The marker may not be removed, duplicated or copied.
+      self::assertSame([
+        $region['components'][0]['uuid'] => ['remove' => FALSE, 'duplicate' => FALSE, 'copy' => FALSE],
+      ], $json['capabilities']['nodes']);
       return $node;
     }
+
+    // Every component instance may be removed, duplicated and copied.
+    self::assertSame(\array_fill_keys([
+      CanvasTestSetup::UUID_TWO_COLUMN_UUID,
+      CanvasTestSetup::UUID_STATIC_IMAGE,
+      CanvasTestSetup::UUID_STATIC_CARD1,
+      CanvasTestSetup::UUID_CODE_COMPONENT,
+      CanvasTestSetup::UUID_ALL_SLOTS_EMPTY,
+      CanvasTestSetup::UUID_STATIC_CARD2,
+      CanvasTestSetup::UUID_STATIC_CARD3,
+      CanvasTestSetup::UUID_STATIC_IMAGE2,
+    ], ['remove' => TRUE, 'duplicate' => TRUE, 'copy' => TRUE]), $json['capabilities']['nodes']);
 
     $this->assertSame([
       [

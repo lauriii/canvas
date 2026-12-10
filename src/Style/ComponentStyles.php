@@ -668,7 +668,8 @@ final class ComponentStyles {
    * Which styles a user may change.
    *
    * Styles are shared by all translations, so in a non-default translation no
-   * style may change. ::restoreUnchangeable() enforces the result.
+   * style may change. ::restoreUnchangeable() enforces the result, and the
+   * layout API advertises it to the editor.
    *
    * @param \Drupal\Core\Session\AccountInterface $account
    *   The user.
@@ -679,6 +680,8 @@ final class ComponentStyles {
    *   `use`: whether the user may change styles at all. `custom`: whether the
    *   user may add or change custom values, which only matters when `use` is
    *   TRUE.
+   *
+   * @see \Drupal\canvas\Editor\LayoutCapabilities::compute()
    */
   public static function styleAccess(AccountInterface $account, bool $is_translation): array {
     return [

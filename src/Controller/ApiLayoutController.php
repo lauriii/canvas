@@ -169,6 +169,7 @@ final class ApiLayoutController {
       'model' => empty($model) ? new \stdClass() : $model,
       'isNew' => $is_new,
       'autoSaves' => $this->getAutoSaveHashes(self::getAutoSaveScope($entity, $this->loadSavedTemplate($per_content_template))),
+      'capabilities' => $this->layoutCapabilities->compute($entity, $layout, $per_content_template !== NULL),
     ];
     $available_translations = [];
     $links = [];
@@ -524,6 +525,7 @@ final class ApiLayoutController {
       $data['entity_form_fields'] = new \stdClass();
     }
     $data['autoSaves'] = $this->getAutoSaveHashes(self::getAutoSaveScope($entity, $saved_template));
+    $data['capabilities'] = $this->layoutCapabilities->compute($entity, $data['layout'], $per_content_template !== NULL);
     return new PreviewEnvelope(
       $this->buildPreviewRenderable($entity, $per_content_template, $preview_entity),
       additionalData: $data
@@ -604,6 +606,9 @@ final class ApiLayoutController {
         $this->buildPreviewRenderable($entity, $per_content_template, $preview_entity),
         additionalData: [
           'autoSaves' => $this->getAutoSaveHashes(self::getAutoSaveScope($entity, $saved_template)),
+          // The response has no layout, so the capabilities cover the
+          // submitted one.
+          'capabilities' => $this->layoutCapabilities->compute($entity, $layout, TRUE),
         ] + ComponentStyles::restoredForClient($styles_restored),
       );
     }
@@ -661,6 +666,9 @@ final class ApiLayoutController {
 
     $data = [
       'autoSaves' => $this->getAutoSaveHashes(self::getAutoSaveScope($entity, $saved_template)),
+      // The response has no layout, so the capabilities cover the submitted
+      // one.
+      'capabilities' => $this->layoutCapabilities->compute($entity, $layout, FALSE),
     ] + ComponentStyles::restoredForClient($styles_restored);
     // Mirror get(): exposing or detaching a slot changes which of the preview
     // entity's slot overrides the preview shows.
@@ -1013,15 +1021,19 @@ final class ApiLayoutController {
    * Walks a client-side region/component/slot node recursively. A marker is a
    * component node whose type is the marker component id (optionally suffixed
    * with a version). Returns every match so an unexpected count (zero, or more
-   * than one) also fails the identity check in ::post().
+   * than one) also fails the identity check in ::post(). The editor
+   * capabilities call it too, so a node holding the marker is not offered for
+   * removal, duplication or copying.
    *
    * @param array $node
    *   A client-side layout node (region, component, or slot).
    *
    * @return array<int, string>
    *   The marker instance UUIDs found, in encounter order.
+   *
+   * @see \Drupal\canvas\Editor\LayoutCapabilities::compute()
    */
-  private static function submittedPageContentMarkerUuids(array $node): array {
+  public static function submittedPageContentMarkerUuids(array $node): array {
     $uuids = [];
     if (($node['nodeType'] ?? NULL) === 'component'
       && \explode('@', (string) ($node['type'] ?? ''))[0] === Marker::PAGE_CONTENT_COMPONENT_ID) {
