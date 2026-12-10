@@ -8,6 +8,7 @@ use Drupal\ai\Event\PreGenerateResponseEvent;
 use Drupal\ai\OperationType\Chat\ChatInput;
 use Drupal\ai\OperationType\Chat\ChatMessage;
 use Drupal\canvas\Entity\ContentTemplate;
+use Drupal\canvas\Style\ComponentStyles;
 use Drupal\canvas_ai\CanvasAiPermissions;
 use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\canvas_ai\Controller\CanvasBuilder;
@@ -281,6 +282,47 @@ final class DrupalCanvasPageAgentEndToEndTest extends CanvasKernelTestBase {
     self::assertStringNotContainsString('Campus', $turn1_system_prompt);
     self::assertStringNotContainsString('Visit us', $turn1_system_prompt);
     self::assertSame($turn1_system_prompt, $turn2_first_input->getSystemPrompt());
+  }
+
+  /**
+   * A style edit reaches the client as the instance's full style selection.
+   *
+   * The agent sets one style and removes another. The hop that runs the edit
+   * returns component_style_updates, which holds the selection the instance
+   * has after the edit, and no component_updates, since no prop changed.
+   *
+   * @see \Drupal\canvas_ai\Plugin\AiFunctionCall\EditComponents
+   */
+  public function testStyleEdit(): void {
+    $this->enableModules(['canvas_test_styles', 'canvas_style_polyfill']);
+    $this->generateComponentConfig();
+    $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
+    $this->setUpCurrentUser(permissions: [CanvasAiPermissions::USE_CANVAS_AI, ContentTemplate::ADMIN_PERMISSION, ComponentStyles::USE_PERMISSION]);
+    // Enabling modules rebuilt the container, which lost the session state
+    // set up for the hops.
+    $this->setUpAiDevHops();
+    $teaser_uuid = '00000000-0000-4000-8000-000000000003';
+    $layout = self::emptyLayout();
+    $layout['regions']['content']['components'] = [
+      [
+        'name' => 'sdc.canvas_test_styles.teaser',
+        'uuid' => $teaser_uuid,
+        'props' => ['heading' => 'Our campus'],
+        'styles' => ['spacing' => 'small', 'title.spacing' => 'small'],
+      ],
+    ];
+
+    // fixture: tests/resources/ai_test/requests/chat/drupal-canvas-page-agent-style-edit-hop-1.yml, then -hop-2.yml.
+    $turn = $this->driveTurn([
+      'messages' => [['role' => 'user', 'text' => 'Give the teaser more room and drop the title spacing']],
+      'current_layout' => $layout,
+    ]);
+    self::assertCount(2, $turn);
+    // The edit is parked first, so the opening hop carries no updates.
+    self::assertArrayNotHasKey('component_style_updates', $turn[0]);
+    self::assertSame([$teaser_uuid => ['spacing' => 'large']], $turn[1]['component_style_updates']);
+    self::assertArrayNotHasKey('component_updates', $turn[1]);
+    self::assertSame('The teaser now has more room.', $turn[1]['message']);
   }
 
   /**
