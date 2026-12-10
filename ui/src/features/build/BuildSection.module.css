@@ -925,6 +925,18 @@
   height: 15px;
 }
 
+/* "No folder": the folder icon, quieter, as it is no folder. */
+.treeFolderIcon.treeFolderIconQuiet {
+  color: var(--gray-8);
+}
+
+/* As wide as a size 1 switch, so a count without one lines up with the
+   folders' counts. */
+.switchSpace {
+  flex-shrink: 0;
+  width: calc(var(--space-4) * 1.75);
+}
+
 /* Folders are tinted, and darker under the pointer; items show the pointer
    with the lighter tint. */
 .folderRow {

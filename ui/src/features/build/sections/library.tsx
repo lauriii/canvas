@@ -76,7 +76,10 @@ import {
   getItemFolder,
   summarizeEditorsLibrary,
 } from '@/features/build/editModeKit';
-import { useMoveToFolderAction } from '@/features/build/itemActions';
+import {
+  NO_FOLDER_LABEL,
+  useMoveToFolderAction,
+} from '@/features/build/itemActions';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import {
   getCodeComponentEditorPath,
@@ -764,6 +767,7 @@ const GroupRow = ({
   name,
   toggleLabel,
   icon,
+  isQuietIcon = false,
   note,
   cells,
   folderId,
@@ -774,8 +778,10 @@ const GroupRow = ({
   onToggle: () => void;
   name: string;
   toggleLabel: string;
-  // The folder icon, or none for the items in no folder.
+  // The folder icon.
   icon: ReactNode;
+  // Whether the icon is quieter, for the items in no folder.
+  isQuietIcon?: boolean;
   // Quiet text after the name, e.g. "Empty".
   note?: string;
   // The row's other cells.
@@ -803,7 +809,13 @@ const GroupRow = ({
     <Table.RowHeaderCell colSpan={nameColSpan}>
       <Flex align="center" gap="2" wrap="nowrap" minWidth="0">
         <TreeToggle isOpen={isOpen} label={toggleLabel} onToggle={onToggle} />
-        <span className={styles.treeFolderIcon} aria-hidden="true">
+        <span
+          className={clsx(
+            styles.treeFolderIcon,
+            isQuietIcon && styles.treeFolderIconQuiet,
+          )}
+          aria-hidden="true"
+        >
           {icon}
         </span>
         <TruncatedText size="2" weight="medium">
@@ -819,6 +831,31 @@ const GroupRow = ({
     {cells}
   </Table.Row>
 );
+
+/**
+ * How many of the items in no folder Edit offers, where a folder row has its
+ * switch and count: the count only, as each item has its own setting. It
+ * lines up with the folders' counts.
+ */
+const NoFolderInEdit = ({
+  kind,
+  items,
+  folders,
+}: {
+  kind: EditModeKitKind;
+  items: LibraryItem[];
+  folders: FolderData | undefined;
+}) => {
+  const { shown, total } = countInEditMode(kind, items, folders);
+  return (
+    <Flex align="center" gap="2" minWidth="0">
+      <span className={styles.switchSpace} aria-hidden="true" />
+      <Text size="2" color="gray" wrap="nowrap">
+        {shown} of {total} shown
+      </Text>
+    </Flex>
+  );
+};
 
 const FolderRow = ({
   kind,
@@ -1247,11 +1284,23 @@ const KindTree = ({
                 <GroupRow
                   isOpen={isOpen}
                   onToggle={() => toggle(group.id)}
-                  name="No folder"
+                  name={NO_FOLDER_LABEL}
                   toggleLabel={`${noun} in no folder`}
-                  icon={null}
+                  icon={<FolderIcon />}
+                  isQuietIcon
                   nameColSpan={kind === 'component' ? 2 : 1}
-                  cells={<Table.Cell colSpan={2} />}
+                  cells={
+                    <>
+                      <Table.Cell>
+                        <NoFolderInEdit
+                          kind={kind}
+                          items={group.all}
+                          folders={folders}
+                        />
+                      </Table.Cell>
+                      <Table.Cell />
+                    </>
+                  }
                 />
               )}
               {isOpen &&

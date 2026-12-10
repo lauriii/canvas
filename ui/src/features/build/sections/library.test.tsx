@@ -595,7 +595,9 @@ describe('EditorsLibrarySection', () => {
       screen.getByRole('button', { name: 'Expand patterns in no folder' }),
     );
     expect(within(row('Hero banner')).getByRole('switch')).not.toBeChecked();
-    expect(row('No folder')).toBeInTheDocument();
+    // Its row counts what Edit offers, as a folder's does, without a switch.
+    expect(row('No folder')).toHaveTextContent('0 of 1 shown');
+    expect(within(row('No folder')).queryByRole('switch')).toBeNull();
   });
 
   it('lists only the kinds the user manages', () => {
