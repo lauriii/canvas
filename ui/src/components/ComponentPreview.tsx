@@ -22,6 +22,9 @@ interface ComponentPreviewProps {
 
 const baseUrl = getBaseUrl();
 
+// Below this rendered height, in px, a component shows nothing to preview.
+const MIN_PREVIEW_HEIGHT = 2;
+
 // Helper to convert asset paths to absolute.
 function makeAssetPathsAbsolute(
   template: HTMLTemplateElement,
@@ -215,6 +218,15 @@ const ComponentPreview: React.FC<ComponentPreviewProps> = ({
     maxWidth: number,
     maxHeight: number,
   ) {
+    // A component that renders nothing visible, e.g. a page template with
+    // empty regions, gets a quiet "No preview" card, not an empty white bar.
+    // It may still grow once hydrated: see startHydrationInterval().
+    if (offsetHeight < MIN_PREVIEW_HEIGHT) {
+      tooltipElement.dataset.empty = 'true';
+      tooltipElement.style.visibility = 'visible';
+      return;
+    }
+    delete tooltipElement.dataset.empty;
     scalingElement.style.width = `${offsetWidth}px`;
     scalingElement.style.height = `${offsetHeight}px`;
     if (offsetWidth > maxWidth || offsetHeight > maxHeight) {
@@ -371,6 +383,7 @@ const ComponentPreview: React.FC<ComponentPreviewProps> = ({
     <div
       className={clsx(styles.wrapper, 'canvas-app', 'canvas-previewTooltip')}
     >
+      <span className={styles.empty}>No preview</span>
       <div className={clsx('canvas-scaled', styles.scaled)}>
         <iframe
           ref={iframeRef}
