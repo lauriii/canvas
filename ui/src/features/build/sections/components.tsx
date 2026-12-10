@@ -421,7 +421,7 @@ const UsageCell = ({
   result: ComponentUsageResult | undefined;
 }) => {
   if (!row.hasUsage) {
-    return <Text color="gray">—</Text>;
+    return <QuietDash reason="Never in the Library, so not used." />;
   }
   if (!result || result.status === 'loading') {
     return <Skeleton width="72px" height="12px" />;
@@ -633,11 +633,12 @@ export const CodeComponentsSection = () => {
             header: 'Folder',
             width: '12%',
             hideBelow: 860,
-            cell: (row) => (
-              <TruncatedText size="2" color={row.folder ? undefined : 'gray'}>
-                {row.folder?.name || '—'}
-              </TruncatedText>
-            ),
+            cell: (row) =>
+              row.folder?.name ? (
+                <TruncatedText size="2">{row.folder.name}</TruncatedText>
+              ) : (
+                <QuietDash reason="Not in a folder." />
+              ),
           },
           {
             id: 'library',

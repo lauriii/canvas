@@ -544,13 +544,15 @@ export const ContentTemplatesSection = () => {
             cell: (row) => {
               // Kept while disabled: it is used again once enabled.
               const name = pageTemplateName(row.template);
-              return (
+              return name ? (
                 <TruncatedText
                   size="2"
-                  color={name && row.template.status ? undefined : 'gray'}
+                  color={row.template.status ? undefined : 'gray'}
                 >
-                  {name ?? '—'}
+                  {name}
                 </TruncatedText>
+              ) : (
+                <QuietDash reason="Only full content has a page template." />
               );
             },
           },

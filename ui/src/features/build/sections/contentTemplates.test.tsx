@@ -252,6 +252,9 @@ describe('ContentTemplatesSection', () => {
     expect(teaser.getByText('Not used while disabled.')).toBeInTheDocument();
     // Not full content, so no page template either.
     expect(teaser.getAllByText('—')).toHaveLength(2);
+    expect(
+      teaser.getByText('Only full content has a page template.'),
+    ).toBeInTheDocument();
 
     const image = within(
       screen.getByRole('row', { name: 'Image · Full content' }),

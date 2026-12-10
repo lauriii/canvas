@@ -250,6 +250,10 @@ describe('CodeComponentsSection', () => {
     expect(draft.getByText('Draft')).toBeInTheDocument();
     expect(draft.getByText(/^You · /)).toBeInTheDocument();
     expect(draft.getAllByText('—')).not.toHaveLength(0);
+    // Never in the Library: not used, and the dash says so.
+    expect(
+      draft.getByText('Never in the Library, so not used.'),
+    ).toBeInTheDocument();
     // Code only: editors aren't offered it, and the dash says why.
     expect(draft.queryByRole('switch')).not.toBeInTheDocument();
     expect(draft.getByText('Add it to the Library first.')).toBeInTheDocument();

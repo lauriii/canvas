@@ -21,6 +21,7 @@ import BuildSectionPage, {
   ChangeCell,
   FilterSelect,
   FilterToggle,
+  QuietDash,
   RowName,
   TruncatedText,
   useBuildListParams,
@@ -325,11 +326,12 @@ export const PatternsSection = () => {
           id: 'folder',
           header: 'Folder',
           width: '16%',
-          cell: (row) => (
-            <TruncatedText size="2" color={row.folder ? undefined : 'gray'}>
-              {row.folder?.name || '—'}
-            </TruncatedText>
-          ),
+          cell: (row) =>
+            row.folder?.name ? (
+              <TruncatedText size="2">{row.folder.name}</TruncatedText>
+            ) : (
+              <QuietDash reason="Not in a folder." />
+            ),
         },
         {
           id: 'contains',

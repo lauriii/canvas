@@ -255,6 +255,8 @@ describe('PatternsSection', () => {
     expect(about.getByText('Published')).toBeInTheDocument();
 
     const hero = within(screen.getByRole('row', { name: 'Hero banner' }));
+    // No folder: a dash that says why.
+    expect(hero.getByText('Not in a folder.')).toBeInTheDocument();
     expect(hero.getByText('1 component')).toBeInTheDocument();
     expect(hero.getByRole('switch')).not.toBeChecked();
     expect(hero.getByText('Draft')).toBeInTheDocument();
