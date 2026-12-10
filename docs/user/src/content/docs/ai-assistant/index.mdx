@@ -219,6 +219,8 @@ history.
 To see what one chat session costs, use the AI logs. Every request a chat
 session sends to the AI provider carries the tag `canvas_ai_conversation_<ID>`,
 where `<ID>` identifies that session. AI logs record these tags, so you can
-filter the requests of one session and add up their token usage. The legacy
-chat of the Drupal Canvas AI Legacy module (`canvas_ai_legacy`) does not add
-this tag.
+filter the requests of one session and add up their token usage. The request
+that summarizes the chat history is the exception: it carries the tags
+`agent_memory_summarizer` and `short_term_memory` instead, so filter by those
+tags to see its cost. The legacy chat of the Drupal Canvas AI Legacy module
+(`canvas_ai_legacy`) does not add the session tag.
