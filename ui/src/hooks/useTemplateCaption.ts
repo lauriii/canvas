@@ -33,15 +33,10 @@ export function getViewModeLabel(
   return bundleData?.viewModes?.[viewMode]?.viewModeLabel || viewMode;
 }
 
-function getViewModeName(
-  templatesData: any,
-  entityType: string,
-  bundle: string,
-  viewMode: string,
-): string {
-  return `${getViewModeLabel(templatesData, entityType, bundle, viewMode)} template`;
-}
-
+/**
+ * Returns the content template's name, e.g. "Article · Full content", as
+ * Build's breadcrumb, list and Layers call it.
+ */
 export function useTemplateCaption(): string | undefined {
   const { isTemplateContext, isTemplatePreviewRoute } = useTemplateRef();
   const isTemplateRoute = isTemplateContext || isTemplatePreviewRoute;
@@ -50,7 +45,7 @@ export function useTemplateCaption(): string | undefined {
     skip: !isTemplateRoute,
   });
   if (isTemplateRoute && entityType && bundle && viewMode) {
-    return `${getBundleName(templatesData, entityType, bundle)} - ${getViewModeName(templatesData, entityType, bundle, viewMode)}`;
+    return `${getBundleName(templatesData, entityType, bundle)} · ${getViewModeLabel(templatesData, entityType, bundle, viewMode)}`;
   }
   return undefined;
 }

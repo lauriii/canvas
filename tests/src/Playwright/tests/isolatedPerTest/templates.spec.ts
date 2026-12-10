@@ -160,10 +160,10 @@ test.describe('Templates - General', () => {
       page.locator('[data-testid="language-options-popover-title"]').first(),
     ).toContainText('French');
     // The popover title must show the template caption (e.g.
-    // "Article - Full content template").
+    // "Article · Full content").
     await expect(
       page.locator('[data-testid="language-options-popover-title"]').first(),
-    ).toContainText('Article - Full content template');
+    ).toContainText('Article · Full content');
     await expect(
       page.locator('[data-testid="language-options-delete"]').first(),
     ).toBeVisible();
@@ -338,7 +338,7 @@ test.describe('Templates - General', () => {
     // Verify the template caption is shown in navigation on preview routes.
     await expect(
       page.locator('[data-testid="canvas-navigation-button"]'),
-    ).toHaveText('Article - Full content template');
+    ).toHaveText('Article · Full content');
 
     await page.reload();
     // Verify the Spanish translation title after reload.
@@ -352,7 +352,7 @@ test.describe('Templates - General', () => {
     // Verify the template caption is shown in navigation after reload.
     await expect(
       page.locator('[data-testid="canvas-navigation-button"]'),
-    ).toHaveText('Article - Full content template');
+    ).toHaveText('Article · Full content');
 
     // Verify that translation indicators survive a page reload on the preview
     // route.
