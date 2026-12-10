@@ -168,7 +168,12 @@ const renderAt = (location: string) => {
       },
       {
         path: '/build/components/:itemId',
-        element: withLocation(<CodeComponentItemPage />),
+        element: withLocation(
+          <>
+            <CodeComponentCrumb />
+            <CodeComponentItemPage />
+          </>,
+        ),
       },
       {
         path: '/code-editor/component/:codeComponentId',
@@ -662,11 +667,18 @@ describe('CodeComponentItemPage', () => {
   it('says when the component no longer exists', () => {
     renderAt('/build/components/gone');
     expect(
-      screen.getByText('This code component no longer exists.'),
+      screen.getByText("We couldn't find this code component."),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: 'Back to Code components' }),
     ).toHaveAttribute('href', '/build/components');
+    // The breadcrumb says so too, with no switcher for an item that isn't.
+    expect(screen.queryByTestId('canvas-build-item-crumb')).toBeNull();
+    expect(
+      screen
+        .getAllByText('Not found')
+        .some((crumb) => crumb.getAttribute('aria-current') === 'page'),
+    ).toBe(true);
   });
 
   it('says when it is not used yet, and loads its usage again after an error', () => {
@@ -697,7 +709,7 @@ describe('CodeComponentItemPage', () => {
     mocks.codeComponentsFail = true;
     try {
       renderAt('/build/components/card');
-      expect(screen.queryByText(/no longer exists/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/couldn't find/)).not.toBeInTheDocument();
       expect(
         screen.getByText("Couldn't load code components."),
       ).toBeInTheDocument();

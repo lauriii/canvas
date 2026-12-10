@@ -64,7 +64,7 @@ import styles from './BuildSection.module.css';
  * @see features/build/sections/components.tsx
  */
 
-// What an item of a section is called, for "This <kind> no longer exists."
+// What an item of a section is called, for "We couldn't find this <kind>."
 const ITEM_KINDS: Partial<Record<BuildSectionId, string>> = {
   components: 'code component',
   patterns: 'pattern',
@@ -506,8 +506,9 @@ const ItemPageSkeleton = () => (
  * A Build item's page, /build/<section>/<id>.
  *
  * While the section's items load, the page in gray. When they can't be
- * loaded, an error with "Try again". When the item isn't among them, "Not
- * found" and a way back to the section.
+ * loaded, an error with "Try again". When the item isn't among them, e.g.
+ * it was deleted or the URL is mistyped, "Not found" and a way back to the
+ * section.
  */
 const BuildItemPage = ({
   section,
@@ -542,7 +543,7 @@ const BuildItemPage = ({
           Not found
         </Heading>
         <Text as="p" size="2" color="gray">
-          This {ITEM_KINDS[section] ?? 'item'} no longer exists.
+          We couldn&apos;t find this {ITEM_KINDS[section] ?? 'item'}.
         </Text>
         {buildSection && (
           <Button asChild variant="soft" mt="1">

@@ -102,7 +102,8 @@ interface ItemCrumbProps {
  * (?from=).
  *
  * Until the items load, the crumb holds a placeholder of a name's size, not
- * a stand-in name that would then change.
+ * a stand-in name that would then change. On an item page, an item that
+ * isn't among them is "Not found", as the page says.
  *
  * The item's actions are in its "⋯" menu: next to the crumb in an editor,
  * in the header on an item page.
@@ -151,6 +152,22 @@ export const ItemCrumb = ({
     observer.observe(element);
     return () => observer.disconnect();
   }, [label, isPending]);
+
+  // On the page of an item that doesn't exist, e.g. a mistyped URL, the
+  // page says "Not found": so does the crumb, with nothing to switch.
+  if (toItemPages && !current && !list.isLoading && !list.isError) {
+    return (
+      <Text
+        as="span"
+        size="2"
+        weight="medium"
+        aria-current="page"
+        className={styles.currentCrumb}
+      >
+        Not found
+      </Text>
+    );
+  }
 
   const openItem = (item: BuildItem, alt: boolean) => {
     setIsOpen(false);
