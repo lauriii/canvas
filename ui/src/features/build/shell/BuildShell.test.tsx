@@ -459,10 +459,13 @@ describe('BuildShell', () => {
       name: 'Search Build',
     });
     fireEvent.change(search, { target: { value: 'her' } });
-    // Results of one kind need no kind badge.
     expect(
       screen.getAllByRole('option').map((option) => option.textContent),
     ).toEqual(['Hero']);
+    // The part that matches is in bold.
+    expect(
+      screen.getByRole('option').querySelector('strong'),
+    ).toHaveTextContent('Her');
 
     fireEvent.keyDown(search, { key: 'Enter' });
     expect(location()).toBe('/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7');
@@ -470,29 +473,71 @@ describe('BuildShell', () => {
 
   it('opens the item page with ⌥Enter in "Search Build"', async () => {
     mocks.permissions.push('codeComponents');
-    mocks.codeComponents = {
-      card: { machineName: 'card', name: 'Card', status: true },
-    };
+    mocks.codeComponents = Object.fromEntries(
+      ['Card', 'Footer', 'Grid', 'Header', 'Hero', 'Logo'].map((name) => [
+        name.toLowerCase(),
+        { machineName: name.toLowerCase(), name, status: true },
+      ]),
+    );
     renderBuild('/build/patterns?from=%2Feditor%2Fcanvas_page%2F7');
     fireEvent.click(screen.getByRole('button', { name: 'Search Build' }));
     const search = await screen.findByRole('combobox', {
       name: 'Search Build',
     });
-    // Without a search, items list under their kind, without badges.
-    expect(
-      within(screen.getByRole('group', { name: 'Code components' }))
+    const optionsOf = (kind: string) =>
+      within(screen.getByRole('group', { name: kind }))
         .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual(['Card']);
-    expect(screen.getByRole('group', { name: 'Patterns' })).toBeInTheDocument();
-    fireEvent.change(search, { target: { value: 'card' } });
+        .map((option) => option.textContent);
+    // Without a search, each kind lists its first 5, in the navigation's
+    // order, and counts them all.
     expect(
-      screen.getAllByRole('option').map((option) => option.textContent),
-    ).toEqual(['CardCode component', 'CardPattern']);
+      screen.getAllByRole('group').map((group) => group.textContent),
+    ).toEqual([
+      expect.stringMatching(/^Code components6/),
+      expect.stringMatching(/^Patterns2/),
+    ]);
+    expect(optionsOf('Code components')).toEqual([
+      'Card',
+      'Footer',
+      'Grid',
+      'Header',
+      'Hero',
+    ]);
+    // A search keeps the kinds.
+    fireEvent.change(search, { target: { value: 'card' } });
+    expect(optionsOf('Code components')).toEqual(['Card']);
+    expect(optionsOf('Patterns')).toEqual(['Card']);
     fireEvent.keyDown(search, { key: 'Enter', altKey: true });
     expect(location()).toBe(
       '/build/components/card?from=%2Feditor%2Fcanvas_page%2F7',
     );
+  });
+
+  it('shows the machine name of an item only it matches, and says when nothing matches', async () => {
+    mocks.permissions.push('codeComponents');
+    mocks.codeComponents = {
+      promo_banner: {
+        machineName: 'promo_banner',
+        name: 'Banner',
+        status: true,
+      },
+    };
+    renderBuild('/build/patterns');
+    fireEvent.click(screen.getByRole('button', { name: 'Search Build' }));
+    const search = await screen.findByRole('combobox', {
+      name: 'Search Build',
+    });
+    expect(screen.getByText('Open editor')).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: 'promo' } });
+    // Its machine name follows its name.
+    expect(
+      within(screen.getByRole('option')).getByText('promo_banner'),
+    ).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: 'zzz' } });
+    expect(screen.getByText('No results for “zzz”.')).toBeInTheDocument();
+    // Nothing to open: only Close is hinted.
+    expect(screen.queryByText('Open editor')).not.toBeInTheDocument();
+    expect(screen.getByText('Close')).toBeInTheDocument();
   });
 
   it.each(['/build/components', '/build/global-css'])(

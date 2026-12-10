@@ -1,14 +1,22 @@
 /* Build's item picker: the breadcrumb's item switcher and Search Build. The
    options' icons line up with the search field's magnifier. */
 
+.picker {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .list {
   position: relative;
   overflow-y: auto;
+  max-height: 320px;
   margin-top: var(--space-2);
   scroll-padding-block: var(--space-1);
   overscroll-behavior: contain;
 }
 
+/* One row of every list: 32px, as a Radix menu's size 2 item. */
 .option {
   display: flex;
   align-items: center;
@@ -22,12 +30,7 @@
   gap: var(--space-2);
 }
 
-/* Search Build: a size 3 field, taller rows. */
-.large {
-  height: var(--space-7);
-  padding-inline: var(--space-3);
-}
-
+/* The active option has the accent's fill, as in Build's menus. */
 .option[aria-selected="true"] {
   color: var(--accent-contrast);
   background: var(--accent-9);
@@ -49,6 +52,20 @@
   min-width: 0;
 }
 
+/* The part of a name that matches the search. */
+.match {
+  font-weight: var(--font-weight-bold);
+}
+
+/* The machine name, when only it matches the search. */
+.machineName {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  color: var(--gray-10);
+  font-family: var(--code-font-family);
+}
+
 .check {
   flex: none;
   color: var(--gray-11);
@@ -59,22 +76,19 @@
   color: inherit;
 }
 
-.meta {
-  display: inline-flex;
-  flex: none;
-}
-
-/* A gray badge would be lost on the active option. */
-.option[aria-selected="true"] .meta > * {
+.option[aria-selected="true"] .machineName {
+  opacity: 0.8;
   color: var(--accent-contrast);
-  background-color: var(--white-a4);
 }
 
 .groupLabel {
-  display: flex;
-  align-items: center;
   height: 24px;
   padding-inline: var(--space-2);
+}
+
+.groupCount {
+  color: var(--gray-10);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Groups after the first are set off by a rule, as in a menu. */
@@ -87,11 +101,6 @@
 .note {
   margin: 0;
   padding: var(--space-2);
-}
-
-.largeList .groupLabel,
-.largeList .note {
-  padding-inline: var(--space-3);
 }
 
 /* While the items load: rows shaped as options, an icon and a name. */
@@ -111,13 +120,76 @@
   border-radius: var(--radius-1);
 }
 
-/* Footer hints, e.g. what Enter and ⌥Enter do. */
+/* Key hints, e.g. what ⌥Enter does. */
 .hints {
   margin-top: var(--space-2);
   padding: var(--space-2) var(--space-2) 0;
   border-top: 1px solid var(--gray-a4);
 }
 
-.largeList + .hints {
+.hint {
+  display: inline-flex;
+  align-items: center;
+  color: var(--gray-11);
+  gap: var(--space-1);
+}
+
+.hintEnd {
+  margin-left: auto;
+}
+
+/* Search Build: a borderless field over a list of fixed height, so the
+   dialog never resizes, and a bar of key hints. */
+.palette .field {
+  flex: none;
+  height: 52px;
+  padding-inline: var(--space-2);
+  background: none;
+  box-shadow: none;
+}
+
+/* The caret shows focus: the field is the only control. */
+.palette .field:focus-within {
+  outline: none;
+}
+
+.palette .field :global(.rt-TextFieldSlot) {
+  color: var(--gray-10);
+}
+
+.palette .list {
+  height: min(360px, 50vh);
+  max-height: none;
+  margin: 0;
+  padding: var(--space-2);
+}
+
+.palette .option {
   padding-inline: var(--space-3);
+}
+
+.palette .groupLabel,
+.palette .note {
+  padding-inline: var(--space-3);
+}
+
+.palette .group + .group {
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+}
+
+/* No results, or nothing to list: in the middle of the list's area. */
+.palette .note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  text-align: center;
+}
+
+.palette .hints {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: none;
+  background: var(--gray-2);
 }

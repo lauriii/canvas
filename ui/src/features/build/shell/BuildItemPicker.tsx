@@ -1,7 +1,16 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { CheckIcon, MagnifyingGlassIcon } from '@radix-ui/react-icons';
-import { Button, Flex, Skeleton, Text, TextField } from '@radix-ui/themes';
+import {
+  Button,
+  Flex,
+  Kbd,
+  Separator,
+  Skeleton,
+  Strong,
+  Text,
+  TextField,
+} from '@radix-ui/themes';
 
 import GroupLabel from '@/features/build/shell/GroupLabel';
 
@@ -13,12 +22,25 @@ import styles from './BuildItemPicker.module.css';
 // How far PageUp and PageDown move.
 const PAGE = 8;
 
+/**
+ * A key hint under the list, e.g. "⌥↵ Open overview".
+ */
+export interface PickerHint {
+  // The key or keys, as a Kbd shows them, e.g. "⌥↵".
+  keys: string;
+  label: string;
+  // Whether it acts on the active item: it shows only while there is one.
+  needsItem?: boolean;
+  // Whether it sits at the bar's end, e.g. "esc Close".
+  end?: boolean;
+}
+
 interface BuildItemPickerProps<T extends BuildItem> {
   items: T[];
   // The open item: checked, and active when the picker opens.
   currentId?: string;
-  // '2' in the breadcrumb's switcher, '3' in "Search Build".
-  size: '2' | '3';
+  // 'switcher' in the breadcrumb's popover, 'palette' in "Search Build".
+  variant: 'switcher' | 'palette';
   // The search field's label, e.g. "Search patterns".
   label: string;
   placeholder: string;
@@ -31,67 +53,88 @@ interface BuildItemPickerProps<T extends BuildItem> {
   onRetry?: () => void;
   // Shown when there is nothing to list.
   emptyText: string;
-  // Whether to group the items under their `group`, until a search.
+  // Whether to group the items under their `group`. Groups are sorted by
+  // name, unless `groupOrder` sets their order.
   grouped?: boolean;
-  // Shown on the right of each item in a flat list of items of several
-  // groups, e.g. its kind in search results.
-  renderMeta?: (item: T) => ReactNode;
-  // Shown under the list, e.g. what Enter does.
-  hints?: ReactNode;
+  // The groups in the order they list, e.g. the kinds in the navigation's
+  // order. Their order is then the same with or without a search, and a
+  // search keeps the groups, each with its count of matches.
+  groupOrder?: string[];
+  // Without a search, the most items each group lists: its header counts
+  // them all.
+  groupLimit?: number;
+  hints?: PickerHint[];
   // The most items listed at a time.
   limit?: number;
-  // The list's height before it scrolls.
-  maxHeight: string;
   // Opens an item. `alt` is set by ⌥Enter and ⌥click.
   onOpen: (item: T, alt: boolean) => void;
+}
+
+interface Match<T> {
+  item: T;
+  // Where the search is in its name, or -1 when only its machine name has
+  // it.
+  at: number;
 }
 
 /**
  * Returns the items that match a search: names that start with it first,
  * then names and machine names that contain it.
  */
-const match = <T extends BuildItem>(items: T[], query: string): T[] => {
-  const term = query.trim().toLowerCase();
+const match = <T extends BuildItem>(items: T[], term: string): Match<T>[] => {
   if (!term) {
-    return items;
+    return items.map((item) => ({ item, at: -1 }));
   }
   return items
-    .filter(
-      (item) =>
-        item.label.toLowerCase().includes(term) ||
-        item.id.toLowerCase().includes(term),
-    )
+    .map((item) => ({ item, at: item.label.toLowerCase().indexOf(term) }))
+    .filter(({ item, at }) => at >= 0 || item.id.toLowerCase().includes(term))
     .sort(
       (a, b) =>
-        Number(b.label.toLowerCase().startsWith(term)) -
-          Number(a.label.toLowerCase().startsWith(term)) ||
-        a.label.localeCompare(b.label),
+        Number(b.at === 0) - Number(a.at === 0) ||
+        Number(b.at >= 0) - Number(a.at >= 0) ||
+        a.item.label.localeCompare(b.item.label),
     );
 };
 
+interface Group<T> {
+  label: string | null;
+  matches: Match<T>[];
+  // How many items it has, or matches, before `groupLimit`.
+  count: number;
+}
+
 /**
- * Returns the items in groups: by `group`, sorted by name, or one group
- * without a header. Items keep their order within a group.
+ * Returns the matches in groups: by `group`, or one group without a header.
+ * Items keep their order within a group.
  */
-const groupItems = <T extends BuildItem>(
-  items: T[],
+const groupMatches = <T extends BuildItem>(
+  matches: Match<T>[],
   grouped: boolean,
-): { label: string | null; items: T[] }[] => {
+  groupOrder?: string[],
+): Group<T>[] => {
   if (!grouped) {
-    return [{ label: null, items }];
+    return [{ label: null, matches, count: matches.length }];
   }
-  const groups = new Map<string, T[]>();
-  items.forEach((item) => {
-    const key = item.group ?? '';
-    groups.set(key, [...(groups.get(key) ?? []), item]);
+  const groups = new Map<string, Match<T>[]>();
+  matches.forEach((entry) => {
+    const key = entry.item.group ?? '';
+    groups.set(key, [...(groups.get(key) ?? []), entry]);
   });
-  // A single group needs no header.
-  if (groups.size < 2) {
-    return [{ label: null, items }];
+  // A single group of a list that has no set groups needs no header.
+  if (groups.size < 2 && !groupOrder) {
+    return [{ label: null, matches, count: matches.length }];
   }
+  const rank = (label: string) => {
+    const index = groupOrder?.indexOf(label) ?? -1;
+    return index < 0 ? Infinity : index;
+  };
   return [...groups.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([label, groupItems]) => ({ label, items: groupItems }));
+    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+    .map(([label, groupMatches]) => ({
+      label,
+      matches: groupMatches,
+      count: groupMatches.length,
+    }));
 };
 
 /**
@@ -124,6 +167,28 @@ const scrollToOption = (
 };
 
 /**
+ * An item's name, with the part that matches the search in bold.
+ */
+const Highlighted = ({
+  label,
+  at,
+  length,
+}: {
+  label: string;
+  at: number;
+  length: number;
+}) =>
+  at < 0 || length === 0 ? (
+    <>{label}</>
+  ) : (
+    <>
+      {label.slice(0, at)}
+      <Strong className={styles.match}>{label.slice(at, at + length)}</Strong>
+      {label.slice(at + length)}
+    </>
+  );
+
+/**
  * A search field over a list of Build items: the breadcrumb's item switcher
  * and "Search Build ⌘K".
  *
@@ -131,18 +196,24 @@ const scrollToOption = (
  * move the active item (wrapping around), Home and End go to the first and
  * last, PageUp and PageDown move by 8. Enter opens the active item, ⌥Enter
  * its other place (see onOpen). Items aren't tabbable: the breadcrumb's
- * switcher closes on Tab. Items show their kind's icon. The open item is
- * checked and active at first, scrolled into view.
+ * switcher closes on Tab. Every row is the same: its kind's icon, its name
+ * (in bold where it matches the search, with its machine name after it when
+ * only that matches), and a check on the open item, which is active at
+ * first, scrolled into view. The active row has the accent's fill, as in
+ * Build's menus.
  *
- * Without a search, grouped items list under their group, e.g. their folder,
- * groups after the first set off by a rule. A search lists matches flat,
- * names that start with it first, and matches machine names too. A flat
- * list of items of several groups shows each item's meta, e.g. its kind.
+ * Grouped items list under their group, e.g. their folder, groups after the
+ * first set off by a rule. In the switcher, a search lists matches flat.
+ * With a set group order, as in Search Build, a search keeps the groups, in
+ * the same order, each with its count, so rows don't jump between groups.
+ *
+ * The palette, Search Build, is a field over a list of fixed height, so the
+ * dialog keeps its size, and a bar of key hints.
  */
 const BuildItemPicker = <T extends BuildItem>({
   items,
   currentId,
-  size,
+  variant,
   label,
   placeholder,
   listLabel,
@@ -152,10 +223,10 @@ const BuildItemPicker = <T extends BuildItem>({
   onRetry,
   emptyText,
   grouped = false,
-  renderMeta,
-  hints,
+  groupOrder,
+  groupLimit,
+  hints = [],
   limit,
-  maxHeight,
   onOpen,
 }: BuildItemPickerProps<T>) => {
   const id = useId();
@@ -163,20 +234,27 @@ const BuildItemPicker = <T extends BuildItem>({
   const optionId = (index: number) => `${id}-option-${index}`;
   const listRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
-  const isSearching = query.trim() !== '';
+  const term = query.trim().toLowerCase();
+  const isSearching = term !== '';
+  const isPalette = variant === 'palette';
 
   const groups = useMemo(() => {
-    const matches = match(items, query).slice(0, limit);
-    return groupItems(matches, grouped && !isSearching);
-  }, [items, query, limit, grouped, isSearching]);
+    const keepsGroups = grouped && (!isSearching || !!groupOrder);
+    const all = groupMatches(match(items, term), keepsGroups, groupOrder);
+    // Without a search, each group lists its first few; with one, every
+    // match, up to the limit for all.
+    let room = limit ?? Infinity;
+    return all.map((group) => {
+      const max = isSearching || !groupLimit ? room : groupLimit;
+      const shown = group.matches.slice(0, Math.max(0, max));
+      room -= shown.length;
+      return { ...group, matches: shown };
+    });
+  }, [items, term, limit, grouped, groupOrder, groupLimit, isSearching]);
   const options = useMemo(
-    () => groups.flatMap((group) => group.items),
+    () => groups.flatMap((group) => group.matches.map(({ item }) => item)),
     [groups],
   );
-  const showsMeta =
-    !!renderMeta &&
-    groups[0]?.label === null &&
-    new Set(options.map((item) => item.group)).size > 1;
 
   const currentIndex = options.findIndex((item) => item.id === currentId);
   const [active, setActive] = useState(Math.max(0, currentIndex));
@@ -224,6 +302,7 @@ const BuildItemPicker = <T extends BuildItem>({
     }
   };
 
+  const hasActive = !!options[active];
   let body: ReactNode;
   if (isLoading && items.length === 0) {
     body = (
@@ -231,11 +310,7 @@ const BuildItemPicker = <T extends BuildItem>({
         {['60%', '45%', '70%', '50%'].map((width) => (
           <div
             key={width}
-            className={clsx(
-              styles.option,
-              styles.skeletonRow,
-              size === '3' && styles.large,
-            )}
+            className={clsx(styles.option, styles.skeletonRow)}
             aria-hidden
           >
             <Skeleton className={styles.skeletonIcon} />
@@ -260,21 +335,23 @@ const BuildItemPicker = <T extends BuildItem>({
   } else if (options.length === 0) {
     body = (
       <Text as="p" size="2" color="gray" className={styles.note}>
-        {isSearching ? `No matches for “${query.trim()}”.` : emptyText}
+        {isSearching ? `No results for “${query.trim()}”.` : emptyText}
       </Text>
     );
   } else {
     let index = -1;
     body = groups.map((group, groupIndex) => {
-      const groupOptions = group.items.map((item) => {
+      const groupOptions = group.matches.map(({ item, at }) => {
         index += 1;
         const optionIndex = index;
         const isActive = optionIndex === active;
         const isCurrent = item.id === currentId;
-        const optionLabel =
-          group.label !== null && item.groupLabel
-            ? item.groupLabel
-            : item.label;
+        // Under a group that names it, e.g. its content type, an item
+        // shows its short name, unless it was found by its full name.
+        const showsShortName =
+          group.label !== null && !!item.groupLabel && !isSearching;
+        const optionLabel = showsShortName ? item.groupLabel! : item.label;
+        const matchedIdOnly = isSearching && at < 0;
         return (
           <div
             key={`${item.path}:${item.id}`}
@@ -283,7 +360,7 @@ const BuildItemPicker = <T extends BuildItem>({
             role="option"
             aria-selected={isActive}
             aria-current={isCurrent || undefined}
-            className={clsx(styles.option, size === '3' && styles.large)}
+            className={styles.option}
             onMouseMove={() => setActive(optionIndex)}
             // Focus stays in the search field.
             onMouseDown={(event) => event.preventDefault()}
@@ -299,42 +376,60 @@ const BuildItemPicker = <T extends BuildItem>({
               className={styles.label}
               title={optionLabel}
             >
-              {optionLabel}
+              <Highlighted
+                label={optionLabel}
+                at={showsShortName ? -1 : at}
+                length={term.length}
+              />
             </Text>
-            {showsMeta && (
-              <span className={styles.meta}>{renderMeta!(item)}</span>
+            {matchedIdOnly && (
+              <Text size="1" truncate className={styles.machineName}>
+                {item.id}
+              </Text>
             )}
             {isCurrent && <CheckIcon className={styles.check} aria-hidden />}
           </div>
         );
       });
-      return group.label === null ? (
-        <Fragment key="">{groupOptions}</Fragment>
-      ) : (
+      if (group.label === null) {
+        return <Fragment key="">{groupOptions}</Fragment>;
+      }
+      const headerId = `${id}-group-${groupIndex}`;
+      return (
         <div
           key={group.label}
           role="group"
           className={styles.group}
-          aria-labelledby={`${id}-group-${groupIndex}`}
+          aria-labelledby={headerId}
         >
-          <GroupLabel
-            id={`${id}-group-${groupIndex}`}
-            role="presentation"
+          <Flex
+            align="center"
+            justify="between"
+            gap="2"
             className={styles.groupLabel}
+            role="presentation"
           >
-            {group.label}
-          </GroupLabel>
+            <GroupLabel id={headerId}>{group.label}</GroupLabel>
+            {groupOrder && (
+              <Text size="1" className={styles.groupCount} aria-hidden>
+                {group.count}
+              </Text>
+            )}
+          </Flex>
           {groupOptions}
         </div>
       );
     });
   }
 
+  const shownHints = hints.filter((hint) => !hint.needsItem || hasActive);
+
   return (
-    <>
+    <div className={clsx(styles.picker, isPalette && styles.palette)}>
       <TextField.Root
-        size={size}
+        size={isPalette ? '3' : '2'}
         autoFocus
+        className={styles.field}
         placeholder={placeholder}
         aria-label={label}
         value={query}
@@ -350,28 +445,43 @@ const BuildItemPicker = <T extends BuildItem>({
         aria-expanded
         aria-autocomplete="list"
         aria-controls={listId}
-        aria-activedescendant={options[active] ? optionId(active) : undefined}
+        aria-activedescendant={hasActive ? optionId(active) : undefined}
       >
         <TextField.Slot>
-          <MagnifyingGlassIcon />
+          <MagnifyingGlassIcon
+            width={isPalette ? 16 : 15}
+            height={isPalette ? 16 : 15}
+          />
         </TextField.Slot>
       </TextField.Root>
+      {isPalette && <Separator size="4" />}
       <div
         ref={listRef}
         id={listId}
         role="listbox"
         aria-label={listLabel}
-        className={clsx(styles.list, size === '3' && styles.largeList)}
-        style={{ maxHeight }}
+        className={styles.list}
       >
         {body}
       </div>
-      {hints && (
-        <Flex gap="3" wrap="wrap" className={styles.hints}>
-          {hints}
-        </Flex>
+      {shownHints.length > 0 && (
+        <>
+          {isPalette && <Separator size="4" />}
+          <Flex gap="4" wrap="wrap" className={styles.hints}>
+            {shownHints.map((hint) => (
+              <Text
+                key={hint.keys}
+                size="1"
+                className={clsx(styles.hint, hint.end && styles.hintEnd)}
+              >
+                <Kbd size="1">{hint.keys}</Kbd>
+                {hint.label}
+              </Text>
+            ))}
+          </Flex>
+        </>
       )}
-    </>
+    </div>
   );
 };
 

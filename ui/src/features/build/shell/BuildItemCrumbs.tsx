@@ -8,14 +8,7 @@ import {
   LayoutIcon,
   SectionIcon,
 } from '@radix-ui/react-icons';
-import {
-  Button,
-  Kbd,
-  Popover,
-  Skeleton,
-  Text,
-  Tooltip,
-} from '@radix-ui/themes';
+import { Button, Popover, Skeleton, Text, Tooltip } from '@radix-ui/themes';
 
 import { getItemFolder } from '@/features/build/editModeKit';
 import BuildItemPicker from '@/features/build/shell/BuildItemPicker';
@@ -241,7 +234,7 @@ export const ItemCrumb = ({
         <BuildItemPicker
           items={items}
           currentId={currentId}
-          size="2"
+          variant="switcher"
           label={`Search ${sectionLabel}`}
           placeholder={`Search ${sectionLabel}…`}
           listLabel={buildSection?.label ?? ''}
@@ -251,13 +244,13 @@ export const ItemCrumb = ({
           onRetry={list.refetch}
           emptyText={`No ${sectionLabel} yet.`}
           grouped={grouped}
-          maxHeight="320px"
-          hints={
-            <Text size="1" color="gray">
-              <Kbd>⌥ Enter</Kbd>{' '}
-              {toItemPages ? 'opens the editor' : 'opens its page'}
-            </Text>
-          }
+          hints={[
+            {
+              keys: '⌥↵',
+              label: toItemPages ? 'Open editor' : 'Open overview',
+              needsItem: true,
+            },
+          ]}
           onOpen={openItem}
         />
       </Popover.Content>

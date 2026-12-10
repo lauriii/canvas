@@ -374,12 +374,26 @@
   margin: 0;
 }
 
-.searchDialog {
+/* Search Build: the picker lays out its own field, list and hint bar,
+   edge to edge. */
+.searchDialog.searchDialog {
+  overflow: hidden;
   align-self: flex-start;
   margin-top: 10vh;
+  padding: 0;
 }
 
 /* Holds Build's dialogs, which render in a portal: out of the grid. */
 .dialogs {
   position: absolute;
+}
+
+/* A color in Search Build: its swatch, in the icon column. */
+.searchSwatch {
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin: 1.5px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--gray-a5);
 }

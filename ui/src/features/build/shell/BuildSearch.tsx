@@ -1,15 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { useNavigate } from 'react-router';
-import BrandKitIcon from '@assets/icons/brand-kit.svg?react';
 import { MagnifyingGlassIcon } from '@radix-ui/react-icons';
 import {
-  Badge,
   Button,
   Dialog,
   IconButton,
   Kbd,
-  Text,
   Tooltip,
   VisuallyHidden,
 } from '@radix-ui/themes';
@@ -30,24 +27,29 @@ import {
 import useMediaQuery from '@/hooks/useMediaQuery';
 import { BUILD_PATH } from '@/hooks/useWorkspaceMode';
 import { useGetBrandKitQuery } from '@/services/brandKit';
+import { getCssColorValue } from '@/utils/brandKitColor';
 import { getShortcutLabel, isMacPlatform } from '@/utils/shortcuts';
 
 import type {
   BuildItem,
   BuildItems,
 } from '@/features/build/shell/BuildItemCrumbs';
+import type { PickerHint } from '@/features/build/shell/BuildItemPicker';
 
 import styles from './BuildShell.module.css';
 
 // How many results show at a time.
 const MAX_RESULTS = 50;
+// Without a search, how many items each kind lists.
+const PER_KIND = 5;
 
 interface SearchResult extends BuildItem {
   // The item's kind, e.g. "Code component".
   kind: string;
 }
 
-// The kinds of items, and what a group of each is called.
+// The kinds of items, and what a group of each is called, in the
+// navigation's order.
 const KINDS: Record<string, string> = {
   'Code component': 'Code components',
   Pattern: 'Patterns',
@@ -55,6 +57,14 @@ const KINDS: Record<string, string> = {
   'Page template': 'Page templates',
   Color: 'Colors',
 };
+const KIND_ORDER = Object.values(KINDS);
+
+const HINTS: PickerHint[] = [
+  { keys: '↑↓', label: 'Move', needsItem: true },
+  { keys: '↵', label: 'Open editor', needsItem: true },
+  { keys: '⌥↵', label: 'Open overview', needsItem: true },
+  { keys: 'esc', label: 'Close', end: true },
+];
 
 /**
  * Returns every item Build can open, labeled with its kind, and whether
@@ -103,7 +113,12 @@ const useSearchResults = () => {
         (color) => ({
           id: color.id,
           label: color.name,
-          icon: <BrandKitIcon />,
+          icon: (
+            <span
+              className={styles.searchSwatch}
+              style={{ backgroundColor: getCssColorValue(color.value) }}
+            />
+          ),
           path: `${BUILD_PATH}/brand-kit`,
           kind: 'Color',
           group: KINDS.Color,
@@ -149,39 +164,24 @@ const BuildSearchResults = ({ onClose }: { onClose: () => void }) => {
   };
 
   return (
-    <>
-      <BuildItemPicker
-        items={results}
-        size="3"
-        label="Search Build"
-        placeholder="Search code components, patterns, templates and colors…"
-        listLabel="Results"
-        isLoading={isLoading}
-        isError={isError}
-        errorText="Couldn't load Build's items."
-        onRetry={refetch}
-        emptyText="Nothing to open yet."
-        limit={MAX_RESULTS}
-        maxHeight="50vh"
-        grouped
-        renderMeta={(result) => (
-          <Badge size="1" color="gray" variant="soft">
-            {result.kind}
-          </Badge>
-        )}
-        hints={
-          <>
-            <Text size="1" color="gray">
-              <Kbd>Enter</Kbd> opens the editor
-            </Text>
-            <Text size="1" color="gray">
-              <Kbd>⌥ Enter</Kbd> opens its page
-            </Text>
-          </>
-        }
-        onOpen={open}
-      />
-    </>
+    <BuildItemPicker
+      items={results}
+      variant="palette"
+      label="Search Build"
+      placeholder="Search Build…"
+      listLabel="Results"
+      isLoading={isLoading}
+      isError={isError}
+      errorText="Couldn't load Build's items."
+      onRetry={refetch}
+      emptyText="Nothing in Build yet."
+      limit={MAX_RESULTS}
+      grouped
+      groupOrder={KIND_ORDER}
+      groupLimit={PER_KIND}
+      hints={HINTS}
+      onOpen={open}
+    />
   );
 };
 
@@ -189,11 +189,13 @@ const BuildSearchResults = ({ onClose }: { onClose: () => void }) => {
  * "Search Build ⌘K": finds any item of Build and opens it.
  *
  * A dialog over every kind of Build item: code components, patterns,
- * content templates, page templates and colors, listed by kind. Search
- * results are one list, each labeled with its kind.
- * Enter opens the item's editor, ⌥Enter its item page where it has one. It
- * searches the lists Build has already loaded: there is no search request.
- * ⌘K (Ctrl K) opens it anywhere in Build.
+ * content templates, page templates and colors, listed under their kind in
+ * the navigation's order, each kind's count in its header. Without a
+ * search, each kind lists its first 5; a search lists every match, up to
+ * 50, the kinds in the same order. Enter opens the item's editor, ⌥Enter its
+ * item page ("Overview") where it has one. It searches the lists Build has
+ * already loaded: there is no search request. ⌘K (Ctrl K) opens it anywhere
+ * in Build.
  *
  * Its top bar button reads "Search Build ⌘K". Compact, in an editor or in a
  * narrow window, it is a magnifier, named with its shortcut in a tooltip.
