@@ -424,6 +424,7 @@
 }
 
 .itemIcon.isMissing {
+  align-self: center;
   margin-top: 0;
   color: var(--gray-11);
   background: var(--gray-a3);
