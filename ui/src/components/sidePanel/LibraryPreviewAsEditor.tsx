@@ -3,6 +3,7 @@ import { EyeOpenIcon } from '@radix-ui/react-icons';
 import { Button, Flex, Text, Tooltip } from '@radix-ui/themes';
 
 import { useAppDispatch } from '@/app/hooks';
+import { resolveEditReturnPath } from '@/features/build/shell/workspaceReturn';
 import { setActivePanel } from '@/features/ui/primaryPanelSlice';
 import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import useReturnTo from '@/hooks/useReturnTo';
@@ -34,7 +35,8 @@ const getSeeAsEditorsFrom = (state: unknown): string | null =>
  * (see ViewingAsEditorNotice).
  *
  * Null for users who can't reach Build, who can't preview Edit as an editor,
- * and while no page is known to return to.
+ * and while no page is known to return to: neither the Build location's
+ * ?from= nor the stored page, as Build's "← <page>" crumb resolves it.
  *
  * @see usePreviewAsEditor()
  */
@@ -43,7 +45,7 @@ export const useSeeAsEditors = (): (() => void) | null => {
   const { setPreviewAsEditor } = usePreviewAsEditor();
   const { returnTo, returnToPageWithState } = useReturnTo();
   const { pathname, search } = useLocation();
-  if (!canBuild() || !returnTo) {
+  if (!canBuild() || !resolveEditReturnPath(search, returnTo)) {
     return null;
   }
   return () => {

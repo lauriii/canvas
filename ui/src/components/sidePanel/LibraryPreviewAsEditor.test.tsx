@@ -108,4 +108,25 @@ describe('ViewingAsEditorNotice', () => {
       screen.queryByRole('button', { name: 'See as editors' }),
     ).not.toBeInTheDocument();
   });
+
+  it('offers "See as editors" for the page a Build link came from', () => {
+    const store = makeStore();
+    render(
+      <AppWrapper
+        store={store}
+        location="/pattern/hero?from=/editor/canvas_page/6"
+        path="*"
+      >
+        <SeeAsEditorsButton />
+        <Location />
+      </AppWrapper>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'See as editors' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/editor/canvas_page/6',
+    );
+    expect(selectPreviewAsEditor(store.getState())).toBe(true);
+  });
 });
