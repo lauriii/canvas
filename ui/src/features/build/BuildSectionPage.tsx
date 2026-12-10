@@ -300,9 +300,14 @@ export const BuildEmptyState = ({
  */
 export const LoadError = ({
   section,
+  message,
   onRetry,
 }: {
-  section: BuildSectionId;
+  // The section that couldn't be loaded: "Couldn't load code components."
+  section?: BuildSectionId;
+  // What couldn't be loaded, when it isn't a section's items, e.g.
+  // "Couldn't load where it's used."
+  message?: string;
   // Loads the items again. Without it, there is no "Try again".
   onRetry?: () => void;
 }) => (
@@ -318,7 +323,8 @@ export const LoadError = ({
     </Callout.Icon>
     <Flex align="center" justify="between" gap="4">
       <Callout.Text>
-        {`Couldn't load ${getBuildSection(section)?.label.toLowerCase() ?? 'it'}.`}
+        {message ??
+          `Couldn't load ${(section && getBuildSection(section)?.label.toLowerCase()) ?? 'it'}.`}
       </Callout.Text>
       {onRetry && (
         <Button size="1" variant="soft" color="red" onClick={onRetry}>

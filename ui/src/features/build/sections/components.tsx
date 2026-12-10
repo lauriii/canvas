@@ -401,6 +401,7 @@ const CodeComponentUsageSheet = ({
     data: usage,
     isFetching,
     isError,
+    refetch,
   } = useGetComponentUsageDetailsQuery(`js.${row?.id ?? ''}`, {
     skip: !row?.hasUsage || !open,
   });
@@ -413,6 +414,7 @@ const CodeComponentUsageSheet = ({
       usage={row.hasUsage ? usage : null}
       isLoading={row.hasUsage && isFetching}
       isError={row.hasUsage && isError}
+      onRetry={() => void refetch()}
     />
   ) : null;
 };

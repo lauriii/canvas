@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Cross2Icon, FileTextIcon } from '@radix-ui/react-icons';
 import {
   Box,
-  Button,
   Dialog,
   Flex,
   IconButton,
@@ -18,6 +17,7 @@ import {
   ItemRowsSkeleton,
   ShowMoreButton,
 } from '@/features/build/BuildItemPage';
+import { LoadError } from '@/features/build/BuildSectionPage';
 import { getBuildSection } from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
@@ -104,21 +104,9 @@ export const WhereUsedList = ({
   }
   if (isError) {
     return (
-      <Flex
-        direction="column"
-        align="start"
-        gap="2"
-        className={styles.usageState}
-      >
-        <Text as="p" size="2" color="red">
-          {"Couldn't load where it's used."}
-        </Text>
-        {onRetry && (
-          <Button size="1" variant="ghost" onClick={onRetry} ml="0">
-            Try again
-          </Button>
-        )}
-      </Flex>
+      <Box className={styles.usageState}>
+        <LoadError message="Couldn't load where it's used." onRetry={onRetry} />
+      </Box>
     );
   }
   const groups = groupComponentUsage(usage);
@@ -313,11 +301,14 @@ export const ColorWhereUsedSheet = ({
   uses,
   isLoading,
   isError = false,
+  onRetry,
   ...sheet
 }: SheetProps & {
   uses: ColorComponentUse[];
   isLoading: boolean;
   isError?: boolean;
+  // Asks for the usage again, after an error.
+  onRetry?: () => void;
 }) => {
   const { data: components } = useGetComponentsQuery();
   let body: ReactNode;
@@ -327,6 +318,7 @@ export const ColorWhereUsedSheet = ({
         usage={null}
         isLoading={isLoading}
         isError={isError}
+        onRetry={onRetry}
         emptyDescription="No saved page or template uses it."
       />
     );

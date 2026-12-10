@@ -382,6 +382,28 @@ describe('CodeComponentsSection', () => {
     expect(more).toHaveFocus();
   });
 
+  it('loads where a component is used again from the sheet, after an error', async () => {
+    mocks.usageFail = true;
+    try {
+      renderAt('/build/components');
+      await userEvent.click(
+        screen.getByRole('button', { name: 'More for Paragraph' }),
+      );
+      await userEvent.click(
+        screen.getByRole('menuitem', { name: /Where it's used/ }),
+      );
+      const sheet = within(screen.getByRole('dialog'));
+      mocks.refetchUsage.mockClear();
+      expect(sheet.getByRole('alert')).toHaveTextContent(
+        "Couldn't load where it's used.",
+      );
+      await userEvent.click(sheet.getByRole('button', { name: 'Try again' }));
+      expect(mocks.refetchUsage).toHaveBeenCalled();
+    } finally {
+      mocks.usageFail = false;
+    }
+  });
+
   it('makes one row a tab stop, moves between rows with the arrow keys, and opens the menu with Shift+F10', async () => {
     renderAt('/build/components');
     const row = (name: string) => screen.getByRole('row', { name });

@@ -14,6 +14,7 @@ import {
 } from '@radix-ui/react-icons';
 import {
   Badge,
+  Box,
   Button,
   DropdownMenu,
   Flex,
@@ -39,6 +40,7 @@ import BuildSectionPage, {
   ChangeCell,
   FilterSelect,
   FilterToggle,
+  LoadError,
   QuietDash,
   RowName,
   StatusCell,
@@ -604,14 +606,12 @@ const AppliesTo = ({ row }: { row: ContentTemplateRow }) => {
   }
   if (isError) {
     return (
-      <Flex direction="column" align="start" gap="2" px="4" py="3">
-        <Text as="p" size="2" color="red">
-          {"Couldn't load what it applies to."}
-        </Text>
-        <Button size="1" variant="ghost" onClick={() => void refetch()}>
-          Try again
-        </Button>
-      </Flex>
+      <Box px="4" py="3">
+        <LoadError
+          message="Couldn't load what it applies to."
+          onRetry={() => void refetch()}
+        />
+      </Box>
     );
   }
   if (!usage || isFetching) {

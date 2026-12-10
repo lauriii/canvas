@@ -48,6 +48,7 @@ const ColorRow = ({ color }: ColorRowProps) => {
     data: usageDetails,
     isLoading: isLoadingUsage,
     isError: isUsageError,
+    refetch: refetchUsage,
   } = useGetColorUsageDetailsQuery(color.id, { skip: isPending });
   const uses = useMemo(
     () => groupColorUsageByComponent(usageDetails),
@@ -418,6 +419,7 @@ const ColorRow = ({ color }: ColorRowProps) => {
         uses={uses}
         isLoading={isLoadingUsage}
         isError={isUsageError}
+        onRetry={() => void refetchUsage()}
       />
     </>
   );
