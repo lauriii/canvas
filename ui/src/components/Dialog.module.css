@@ -23,3 +23,22 @@
 .prose {
   text-wrap: pretty;
 }
+
+/* A field's validation message comes in, rather than appearing at once. */
+.fieldError {
+  animation: field-error-in 150ms ease-out;
+  text-wrap: pretty;
+}
+
+@keyframes field-error-in {
+  from {
+    transform: translateY(-2px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fieldError {
+    animation: none;
+  }
+}

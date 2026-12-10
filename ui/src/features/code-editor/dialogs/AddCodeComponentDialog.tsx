@@ -19,11 +19,20 @@ import {
 } from '@/features/ui/codeComponentDialogSlice';
 import { validateCodeMachineNameClientSide } from '@/features/validation/validation';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
-import { useCreateCodeComponentMutation } from '@/services/componentAndLayout';
+import {
+  useCreateCodeComponentMutation,
+  useGetCodeComponentsQuery,
+} from '@/services/componentAndLayout';
+
+import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
+
+/**
+ * Returns the machine name a code component's name gives.
+ */
+const toMachineName = (name: string) => name.toLowerCase().replace(/\s+/g, '_');
 
 const AddCodeComponentDialog = () => {
   const [componentName, setComponentName] = useState('');
-  const [validationError, setValidationError] = useState('');
   const [
     createCodeComponent,
     { isLoading, isSuccess, isError, error, reset, data },
@@ -35,6 +44,27 @@ const AddCodeComponentDialog = () => {
   const dispatch = useAppDispatch();
   const { isAddDialogOpen } = useAppSelector(selectDialogStates);
   const { entityId, entityType } = useParams();
+  // The code components there are: a name one of them has is taken.
+  const { data: codeComponents } = useGetCodeComponentsQuery(undefined, {
+    skip: !isAddDialogOpen,
+  });
+
+  const machineName = toMachineName(componentName.trim());
+  const taken = machineName ? codeComponents?.[machineName] : undefined;
+  // The server says a name is taken with a 409, e.g. for a component made
+  // since the list loaded.
+  const isConflict =
+    isError &&
+    !!error &&
+    'status' in error &&
+    (error as FetchBaseQueryError).status === 409;
+  // What is wrong with the name, under its field: trying again won't help.
+  let validationError = componentName.trim()
+    ? validateCodeMachineNameClientSide(componentName)
+    : '';
+  if (!validationError && (taken || isConflict)) {
+    validationError = `A code component named ${taken?.name ?? componentName.trim()} already exists.`;
+  }
 
   const handleSave = async () => {
     if (validationError) {
@@ -44,7 +74,7 @@ const AddCodeComponentDialog = () => {
     const sourceCodeJs = getStarterComponentTemplate(componentName);
     await createCodeComponent({
       name: componentName,
-      machineName: componentName.toLowerCase().replace(/\s+/g, '_'),
+      machineName: toMachineName(componentName),
       // Mark this code component as "internal": do not make it available to Content Creators yet.
       // @see docs/config-management.md, section 3.2.1
       status: false,
@@ -61,7 +91,6 @@ const AddCodeComponentDialog = () => {
   const handleOpenChange = (open: boolean) => {
     if (!open) {
       setComponentName('');
-      setValidationError('');
       reset();
       dispatch(closeAllDialogs());
     }
@@ -71,7 +100,6 @@ const AddCodeComponentDialog = () => {
     if (isSuccess && data?.machineName) {
       dispatch(setCodeComponentProperty(['name', componentName]));
       setComponentName('');
-      setValidationError('');
       dispatch(closeAllDialogs());
       navigate(withFrom(urlForCodeEditor(data.machineName), from));
       reset();
@@ -97,9 +125,10 @@ const AddCodeComponentDialog = () => {
 
   const handleOnChange = (newName: string) => {
     setComponentName(newName);
-    setValidationError(
-      newName.trim() ? validateCodeMachineNameClientSide(newName) : '',
-    );
+    // A failed request was for the name as it was.
+    if (isError) {
+      reset();
+    }
   };
 
   return (
@@ -108,9 +137,9 @@ const AddCodeComponentDialog = () => {
       onOpenChange={handleOpenChange}
       title="New code component"
       error={
-        isError
+        isError && !isConflict
           ? {
-              title: `Couldn't create ${componentName.trim()}. Try again.`,
+              title: "Couldn't create the code component. Try again.",
               // The server's validation messages say what to change.
               message: parse(extractErrorMessageFromApiResponse(error)),
             }

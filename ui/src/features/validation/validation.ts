@@ -7,11 +7,11 @@
 export const validateCodeMachineNameClientSide = (name: string) => {
   const cleanedName = name.toLowerCase().replace(/\s+/g, '_');
   if (/^\d/.test(cleanedName)) {
-    return 'Name cannot start with a number';
+    return "Name can't start with a number.";
   }
   // @see Regex from config/schema/canvas.schema.yml#canvas.js_component.*.
   if (!/^[a-z]([a-zA-Z0-9_-]*[a-zA-Z0-9])*$/.test(cleanedName)) {
-    return 'Special characters are not allowed. Name cannot start or end with a hyphen, underscore, or whitespace.';
+    return "Name can't have special characters, or start or end with a hyphen, underscore or space.";
   }
   return '';
 };
@@ -86,10 +86,10 @@ export const validateFolderNameClientSide = (name: string) => {
   const trimmedName = name.trim();
   const cleanedName = trimmedName.toLowerCase().replace(/\s+/g, '_');
   if (/^[-_]|[-_]$/.test(cleanedName)) {
-    return 'Name cannot start or end with a hyphen or underscore.';
+    return "Name can't start or end with a hyphen or underscore.";
   }
   if (/[^a-zA-Z0-9_-]/.test(cleanedName)) {
-    return 'Special characters are not allowed.';
+    return "Name can't have special characters.";
   }
   return '';
 };

@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { cloneElement, isValidElement, useId, useRef } from 'react';
 import { Cross2Icon, ExclamationTriangleIcon } from '@radix-ui/react-icons';
 import {
   Box,
@@ -282,6 +282,9 @@ const DialogFieldLabel = ({
  * A dialog field: its label 4px above the control, and its validation
  * message, if any, in red under it. Dialog stacks fields 12px apart.
  *
+ * An invalid control is marked so (aria-invalid), described by its message,
+ * and red.
+ *
  * @param optional
  *   Whether to mark the field "(optional)" after its label. It has no
  *   placeholder: the label says what it is.
@@ -298,25 +301,36 @@ const DialogField = ({
   optional?: boolean;
   error?: React.ReactNode;
   children: React.ReactNode;
-}) => (
-  <Flex direction="column" gap="1">
-    <DialogFieldLabel htmlFor={htmlFor}>
-      {label}
-      {optional && (
-        <Text size="1" weight="regular" color="gray">
-          {' '}
-          (optional)
+}) => {
+  const errorId = `${useId()}-error`;
+  const control =
+    error && isValidElement<Record<string, unknown>>(children)
+      ? cloneElement(children, {
+          'aria-invalid': true,
+          'aria-describedby': errorId,
+          color: 'red',
+        })
+      : children;
+  return (
+    <Flex direction="column" gap="1">
+      <DialogFieldLabel htmlFor={htmlFor}>
+        {label}
+        {optional && (
+          <Text size="1" weight="regular" color="gray">
+            {' '}
+            (optional)
+          </Text>
+        )}
+      </DialogFieldLabel>
+      {control}
+      {error && (
+        <Text id={errorId} size="1" color="red" className={styles.fieldError}>
+          {error}
         </Text>
       )}
-    </DialogFieldLabel>
-    {children}
-    {error && (
-      <Text size="1" color="red">
-        {error}
-      </Text>
-    )}
-  </Flex>
-);
+    </Flex>
+  );
+};
 
 export { DialogField, DialogFieldLabel };
 export default Dialog;

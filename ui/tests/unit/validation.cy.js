@@ -10,16 +10,16 @@ describe('validateCodeMachineNameClientSide', () => {
 
   it('should reject names starting with a number', () => {
     expect(validateCodeMachineNameClientSide('1invalid')).to.equal(
-      'Name cannot start with a number',
+      "Name can't start with a number.",
     );
     expect(validateCodeMachineNameClientSide('42foo')).to.equal(
-      'Name cannot start with a number',
+      "Name can't start with a number.",
     );
   });
 
   it('should reject names with invalid patterns', () => {
     const errorMsg =
-      'Special characters are not allowed. Name cannot start or end with a hyphen, underscore, or whitespace.';
+      "Name can't have special characters, or start or end with a hyphen, underscore or space.";
     expect(validateCodeMachineNameClientSide('name@with!special')).to.equal(
       errorMsg,
     );
