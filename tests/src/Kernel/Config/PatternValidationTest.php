@@ -299,6 +299,24 @@ class PatternValidationTest extends BetterConfigEntityValidationTestBase {
       ],
     ];
 
+    yield 'using HostEntityPropSource' => [
+      'component_tree' => [
+        [
+          'uuid' => '15616c29-72c6-417a-a7d9-aff329467cc4',
+          'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+          'component_version' => 'd34b93534777207a',
+          'inputs' => [
+            'heading' => [
+              'sourceType' => PropSource::HostEntity->value,
+            ],
+          ],
+        ],
+      ],
+      'expected_messages' => [
+        'component_tree' => "The 'host-entity' prop source type must be absent.",
+      ],
+    ];
+
     yield "using a disallowed Block-sourced Component" => [
       'component_tree' => [
         [

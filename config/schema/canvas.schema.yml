@@ -1038,6 +1038,7 @@ field.value.component_tree:
           - dynamic
           - entity-field
           - host-entity-url
+          - host-entity
           - adapter
         presence: ~
       tree:
@@ -1079,6 +1080,7 @@ canvas.pattern.*:
               - dynamic
               - entity-field
               - host-entity-url
+              - host-entity
               - adapter
             presence: ~
           tree:
