@@ -154,7 +154,10 @@ describe('useAutoSaveGlobalAssetLibrary', () => {
         }),
     );
     const { result, unmount } = render();
+    expect(result.current).toBe(false);
     editCss('a { color: red; }');
+    // A change waiting for its save counts as saving.
+    expect(result.current).toBe(true);
     act(() => vi.advanceTimersByTime(1000));
     expect(updateAutoSave).toHaveBeenCalledOnce();
     expect(result.current).toBe(true);

@@ -96,7 +96,7 @@ const queueSave = (save: () => unknown): Promise<unknown> => {
  *   the user's.
  *
  * @returns
- *   Whether a save is in progress.
+ *   Whether a change is waiting to be saved, or being saved.
  */
 const useAutoSaveGlobalAssetLibrary = (enabled: boolean): boolean => {
   const dispatch = useAppDispatch();
@@ -108,6 +108,8 @@ const useAutoSaveGlobalAssetLibrary = (enabled: boolean): boolean => {
   }, [buildTailwindCssFromClassNameCandidates]);
   // How many of this view's saves have not finished.
   const [savesInProgress, setSavesInProgress] = useState(0);
+  // Whether a change waits for its save to start.
+  const [hasWaitingChange, setHasWaitingChange] = useState(false);
   // The loaded library: its auto-save, or else the published library. This
   // also keeps the auto-save's cache entry, which changes are written to,
   // while it is in use.
@@ -175,12 +177,14 @@ const useAutoSaveGlobalAssetLibrary = (enabled: boolean): boolean => {
       ),
     );
     pendingRef.current = data;
+    setHasWaitingChange(true);
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
     }
     timeoutRef.current = setTimeout(() => {
       timeoutRef.current = null;
       pendingRef.current = null;
+      setHasWaitingChange(false);
       setSavesInProgress((count) => count + 1);
       void queueSave(() =>
         updateAutoSave({ id: GLOBAL_ASSET_LIBRARY_ID, data }),
@@ -258,7 +262,7 @@ const useAutoSaveGlobalAssetLibrary = (enabled: boolean): boolean => {
     [dispatch, updateAutoSave],
   );
 
-  return savesInProgress > 0;
+  return hasWaitingChange || savesInProgress > 0;
 };
 
 export default useAutoSaveGlobalAssetLibrary;

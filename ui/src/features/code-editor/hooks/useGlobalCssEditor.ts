@@ -107,11 +107,16 @@ const useCompileGlobalCss = (enabled: boolean) => {
  * The CSS is edited with GlobalCssEditor, as in the code editor.
  *
  * @returns
- *   Whether the CSS is still loading, and an error loading it, if any.
+ *   Whether the CSS is still loading, an error loading it, if any, and a
+ *   function that loads it again.
  */
-const useGlobalCssEditor = (): { isLoading: boolean; error: unknown } => {
+const useGlobalCssEditor = (): {
+  isLoading: boolean;
+  error: unknown;
+  refetch: () => void;
+} => {
   const dispatch = useAppDispatch();
-  const { data, error } = useGetGlobalCss();
+  const { data, error, refetch } = useGetGlobalCss();
   const [isLoaded, setIsLoaded] = useState(false);
 
   // Initialize once: later changes to the loaded data are this section's own.
@@ -123,7 +128,14 @@ const useGlobalCssEditor = (): { isLoading: boolean; error: unknown } => {
   }, [isLoaded, data, dispatch]);
 
   useCompileGlobalCss(isLoaded);
-  useAutoSaveGlobalAssetLibrary(isLoaded);
+  // Whether a change is waiting to be saved, or being saved, is in the
+  // status, as the code editor has it: leaving waits for it.
+  // @see useAutoSave()
+  // @see selectIsProcessing()
+  const isSaving = useAutoSaveGlobalAssetLibrary(isLoaded);
+  useEffect(() => {
+    dispatch(setStatus({ isSaving }));
+  }, [isSaving, dispatch]);
 
   // Reset the code editor's state when the section closes.
   useEffect(
@@ -133,7 +145,7 @@ const useGlobalCssEditor = (): { isLoading: boolean; error: unknown } => {
     [dispatch],
   );
 
-  return { isLoading: !isLoaded, error };
+  return { isLoading: !isLoaded, error, refetch };
 };
 
 export default useGlobalCssEditor;

@@ -19,6 +19,7 @@ import { getBuildSectionPath } from '@/features/build/shell/buildSections';
 import {
   selectGlobalAssetLibraryProperty,
   selectIsProcessing,
+  selectStatus,
 } from '@/features/code-editor/codeEditorSlice';
 import GlobalCssEditor from '@/features/code-editor/editors/GlobalCssEditor';
 import useCompileJavaScript from '@/features/code-editor/hooks/useCompileJavaScript';
@@ -323,12 +324,22 @@ const GlobalCssPreview = () => {
 };
 
 /**
- * Whether the CSS is saved: "Saving…" while it is compiled and saved.
+ * Whether the CSS is saved, once it has been edited: "Saving…" while a
+ * change is compiled and saved, then "Saved". Before the first edit it says
+ * nothing: the header says whether the CSS is published.
  *
  * It keeps its width, so the bar doesn't shift.
  */
 const SaveState = () => {
   const isProcessing = useAppSelector(selectIsProcessing);
+  const { isSaving } = useAppSelector(selectStatus);
+  const [hasEdited, setHasEdited] = useState(false);
+  // An edit is saved; compiling the loaded CSS is not an edit.
+  useEffect(() => {
+    if (isSaving) {
+      setHasEdited(true);
+    }
+  }, [isSaving]);
   return (
     <Flex
       align="center"
@@ -337,10 +348,14 @@ const SaveState = () => {
       className={styles.saveState}
       role="status"
     >
-      {isProcessing && <Spinner size="1" />}
-      <Text size="1" color="gray">
-        {isProcessing ? 'Saving…' : 'Saved'}
-      </Text>
+      {hasEdited && (
+        <>
+          {isProcessing && <Spinner size="1" />}
+          <Text size="1" color="gray">
+            {isProcessing ? 'Saving…' : 'Saved'}
+          </Text>
+        </>
+      )}
     </Flex>
   );
 };
@@ -401,7 +416,7 @@ const SplitHandle = ({
  * this browser.
  */
 export const GlobalCssSection = () => {
-  const { isLoading, error } = useGlobalCssEditor();
+  const { isLoading, error, refetch } = useGlobalCssEditor();
   const change = usePendingChanges('asset_library')[GLOBAL_ASSET_LIBRARY_ID];
   const [defaultSizes] = useState(readSplit);
   const splitRef = useRef<AllotmentHandle>(null);
@@ -417,7 +432,7 @@ export const GlobalCssSection = () => {
         <Box px="6" pt="5" width="100%">
           <LoadError
             message="Couldn't load the global CSS."
-            onRetry={() => window.location.reload()}
+            onRetry={refetch}
           />
         </Box>
       ) : (

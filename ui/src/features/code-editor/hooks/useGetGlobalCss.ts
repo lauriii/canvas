@@ -10,7 +10,7 @@
  * @see features/build/sections/globalCss.tsx
  */
 
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import {
   useGetAssetLibraryQuery,
@@ -30,6 +30,8 @@ interface GlobalCss {
   isLoading: boolean;
   isSuccess: boolean;
   error: unknown;
+  // Loads it again, e.g. after an error.
+  refetch: () => void;
 }
 
 const useGetGlobalCss = (
@@ -41,6 +43,7 @@ const useGetGlobalCss = (
     error: autoSaveError,
     isFetching: isFetchingAutoSave,
     isSuccess: isAutoSaveSuccess,
+    refetch: refetchAutoSave,
   } = useGetAutoSaveQuery(GLOBAL_ASSET_LIBRARY_ID, { skip });
   const autoSaveData =
     autoSave && 'data' in autoSave ? autoSave.data : autoSave;
@@ -51,17 +54,29 @@ const useGetGlobalCss = (
     error: publishedError,
     isFetching: isFetchingPublished,
     isSuccess: isPublishedSuccess,
+    refetch: refetchPublished,
   } = useGetAssetLibraryQuery(GLOBAL_ASSET_LIBRARY_ID, {
     skip: skip || isFetchingAutoSave || (isAutoSaveSuccess && !!autoSaveData),
   });
 
   const data = (autoSaveData || published) as AssetLibrary | undefined;
+  const refetch = useCallback(() => {
+    [refetchAutoSave, refetchPublished].forEach((refetchQuery) => {
+      try {
+        void refetchQuery();
+      } catch {
+        // A skipped query, e.g. the published library while there is an
+        // auto-save, has nothing to load again.
+      }
+    });
+  }, [refetchAutoSave, refetchPublished]);
   return useMemo(
     () => ({
       data,
       isLoading: isFetchingAutoSave || isFetchingPublished,
       isSuccess: isAutoSaveSuccess || isPublishedSuccess,
       error: autoSaveError || publishedError,
+      refetch,
     }),
     [
       data,
@@ -71,6 +86,7 @@ const useGetGlobalCss = (
       isPublishedSuccess,
       autoSaveError,
       publishedError,
+      refetch,
     ],
   );
 };
