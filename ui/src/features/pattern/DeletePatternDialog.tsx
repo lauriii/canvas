@@ -84,7 +84,7 @@ const DeletePatternDialog = () => {
       error={
         isError
           ? {
-              title: `Couldn't delete ${name}. Try again.`,
+              title: "Couldn't delete it. Try again.",
             }
           : undefined
       }

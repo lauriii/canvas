@@ -95,7 +95,7 @@ const RenameCodeComponentDialog = () => {
       error={
         isError
           ? {
-              title: `Couldn't rename ${selectedComponent?.name}. Try again.`,
+              title: "Couldn't rename it. Try again.",
             }
           : undefined
       }

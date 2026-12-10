@@ -310,7 +310,7 @@ const usePageTemplateActions = ({
               ? extractErrorMessageFromApiResponse(updateError)
               : undefined
           }
-          errorTitle={`Couldn't rename ${renameTarget.label || renameTarget.id}. Try again.`}
+          errorTitle="Couldn't rename it. Try again."
           onSubmit={handleRename}
           onOpenChange={(open) => {
             if (!open) {
@@ -338,7 +338,7 @@ const usePageTemplateActions = ({
           }
           error={
             deleteError
-              ? { title: `Couldn't delete ${deleteName}. Try again.` }
+              ? { title: "Couldn't delete it. Try again." }
               : undefined
           }
           footer={{

@@ -28,13 +28,15 @@ export interface DialogProps {
   // A request that failed, shown in a red callout above the buttons. The
   // confirm button tries again.
   error?: {
-    // One sentence, e.g. "Couldn't rename Card. Try again."
+    // One sentence, e.g. "Couldn't rename it. Try again." The dialog
+    // already names the item: a toast, which doesn't, names it.
     title: string;
     // (optional) What the server said, when people can act on it, e.g. a
     // validation message.
     message?: React.ReactNode;
   };
   headerClose?: boolean;
+  // Defaults to DIALOG_WIDTH, never wider than the window.
   width?: string;
   // What takes focus when the dialog closes. Without it, what had focus as
   // it opened takes it back, or the trigger of the menu it was opened from.
@@ -71,8 +73,8 @@ const DialogWrap = ({
   return (
     <Parts.Root open={open} onOpenChange={handleOpenChange}>
       <Parts.Content
-        width={width ?? '287px'}
-        maxWidth={width}
+        width={width ?? DIALOG_WIDTH}
+        maxWidth={width ?? 'calc(100vw - 32px)'}
         className={styles.dialogContent}
         onOpenAutoFocus={() => {
           // Focus is still where it was: Radix moves it after this.
@@ -103,6 +105,9 @@ const DialogWrap = ({
     </Parts.Root>
   );
 };
+
+// Wide enough for a name and a sentence about it on one or two lines.
+export const DIALOG_WIDTH = '400px';
 
 const DraggableDialogWrap = ({
   handleOpenChange,
@@ -185,7 +190,11 @@ const Dialog = ({
 
       <Box className={styles.dialogScrollableInner}>
         {description && (
-          <Parts.Description size="2" mb={children ? '3' : undefined}>
+          <Parts.Description
+            size="2"
+            mb={children ? '3' : undefined}
+            className={styles.prose}
+          >
             {description}
           </Parts.Description>
         )}
@@ -201,9 +210,11 @@ const Dialog = ({
             <Callout.Icon>
               <ExclamationTriangleIcon />
             </Callout.Icon>
-            <Callout.Text>{error.title}</Callout.Text>
+            <Callout.Text className={styles.prose}>{error.title}</Callout.Text>
             {error.message && (
-              <Callout.Text size="1">{error.message}</Callout.Text>
+              <Callout.Text size="1" className={styles.prose}>
+                {error.message}
+              </Callout.Text>
             )}
           </Callout.Root>
         )}

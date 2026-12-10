@@ -112,7 +112,7 @@ const RemoveFromComponentsDialog = () => {
       error={
         isError
           ? {
-              title: `Couldn't remove ${selectedComponent?.name} from the Library. Try again.`,
+              title: "Couldn't remove it from the Library. Try again.",
             }
           : undefined
       }

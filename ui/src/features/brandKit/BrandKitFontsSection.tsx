@@ -329,7 +329,6 @@ const BrandKitFontsSection = () => {
 
       {/* As a color's deletion: a confirmation, then saved as a draft. */}
       <Dialog
-        width="320px"
         open={familyToDelete !== null}
         onOpenChange={(open) => !open && setFamilyToDelete(null)}
         title={

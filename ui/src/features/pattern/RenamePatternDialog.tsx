@@ -58,7 +58,7 @@ const RenamePatternDialog = () => {
       error={
         isError
           ? {
-              title: `Couldn't rename ${name}. Try again.`,
+              title: "Couldn't rename it. Try again.",
             }
           : undefined
       }

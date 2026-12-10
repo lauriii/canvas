@@ -138,7 +138,6 @@ const DeleteColorDialog = () => {
   );
   return (
     <Dialog
-      width="320px"
       open={isDeleteDialogOpen}
       onOpenChange={handleOpenChange}
       title={
@@ -150,7 +149,7 @@ const DeleteColorDialog = () => {
       error={
         isError
           ? {
-              title: `Couldn't delete ${colorName}. Try again.`,
+              title: "Couldn't delete it. Try again.",
               message: errorMessage,
             }
           : undefined

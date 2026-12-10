@@ -18,3 +18,8 @@
 .fieldLabel {
   color: var(--gray-11);
 }
+
+/* Sentences wrap without leaving a word alone on their last line. */
+.prose {
+  text-wrap: pretty;
+}

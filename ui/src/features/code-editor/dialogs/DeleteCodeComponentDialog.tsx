@@ -169,7 +169,7 @@ const DeleteCodeComponentDialog = () => {
 
   let dialogError: { title: string } | undefined;
   if (isError) {
-    dialogError = { title: `Couldn't delete ${name}. Try again.` };
+    dialogError = { title: "Couldn't delete it. Try again." };
   } else if (formImpactingErrors) {
     dialogError = {
       title: `Couldn't check where ${name} is used. Close this and try again.`,

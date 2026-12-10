@@ -86,7 +86,7 @@ const AddToComponentsDialog = () => {
       error={
         isError
           ? {
-              title: `Couldn't add ${selectedComponent?.name} to the Library. Try again.`,
+              title: "Couldn't add it to the Library. Try again.",
             }
           : undefined
       }

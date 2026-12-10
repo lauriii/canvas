@@ -220,9 +220,6 @@ const ExposeSlotDialog = () => {
   return (
     <Dialog
       open={open}
-      // Wider than the default so slot-field options ("Label (machine_name) —
-      // N with content") fit without truncating.
-      width={isEditMode ? undefined : '380px'}
       onOpenChange={(isOpen) => {
         if (!isOpen) {
           close();

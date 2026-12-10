@@ -157,7 +157,7 @@ const useContentTemplateActions = ({
       error={
         isError
           ? {
-              title: `Couldn't delete ${deleteName ?? deleteTarget.label}. Try again.`,
+              title: "Couldn't delete it. Try again.",
             }
           : undefined
       }
