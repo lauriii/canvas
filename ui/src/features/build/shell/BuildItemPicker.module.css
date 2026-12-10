@@ -159,9 +159,14 @@
   margin-left: auto;
 }
 
-/* A hint for the active row, while there is none: it keeps its place. */
+/* A hint for the active row, while there is none: it keeps its place,
+   dimmed, as it does nothing. */
 .hintIdle {
-  visibility: hidden;
+  color: var(--gray-a8);
+}
+
+.hintIdle kbd {
+  opacity: 0.6;
 }
 
 /* Without a search field, the list has focus: its active row shows it. */

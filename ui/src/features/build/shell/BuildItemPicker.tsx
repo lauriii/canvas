@@ -296,7 +296,8 @@ const Highlighted = ({
  *
  * The palette, Search Build, is a field over a list of fixed height, so the
  * dialog keeps its size, and a bar of key hints. A hint for the active row
- * keeps its place while there is none, so the bar doesn't come and go.
+ * keeps its place, dimmed, while there is none, so the bar doesn't come and
+ * go.
  *
  * A switcher of a few items has no search field (see `searchable`): the
  * listbox takes focus and the same keys.
@@ -673,8 +674,8 @@ const BuildItemPicker = <T extends BuildItem>({
     </div>
   );
 
-  // A hint for the active row keeps its place while there is none, e.g. with
-  // no results, so the picker keeps its height.
+  // A hint for the active row keeps its place, dimmed, while there is none,
+  // e.g. with no results, so the picker keeps its height.
   const shownHints = (
     typeof hints === 'function'
       ? hints(
