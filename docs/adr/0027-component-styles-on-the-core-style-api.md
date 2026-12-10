@@ -67,8 +67,23 @@ stores per-node selections in the same shape: a map of style ID to option ID.
    `ComponentStyles::degraded()` reports or `restoreUnchangeable()` would
    drop, with the reason and the options the component offers, so the model
    can correct itself. They judge against the draft brand kit, as the Style
-   tab does. Storage stays lenient: the layout API and the config API do not
-   change.
+   tab does. Storage stays lenient for the entries a write does not change.
+   **Write-time judgment (2026-12-09).** The layout API and the config API
+   judge each entry that a write adds or changes, with
+   `ComponentStyles::degradedChanges()`: against the component's active
+   version and the draft brand kit, as the Style tab and the AI tools do. Only
+   the breakpoint values that changed are judged. An entry it reports, except
+   one that renders through a `fallback`, gets its previous value back, or is
+   removed when it is new, after the style permissions are applied. The
+   response lists the instance in `stylesRestored` with the reason
+   `unavailable_choice`, and the editor says that a choice is no longer
+   available. Unchanged entries keep the lenient rule, so a theme switch or a
+   brand kit edit still never blocks or changes a save. A value that moves
+   between the root and a part (ADR 0033 decision 6) keeps its style ID and
+   value, so it is not judged as a new choice. Every entry of a new instance,
+   such as a pattern insert or a duplicate, is judged. Stripping and reporting,
+   rather than a 422, keeps auto-saves working: they POST without validation,
+   and the editor shows a failed POST poorly.
 5. **Rendering.** For SDCs and blocks, Canvas merges each option into
    `#attributes` itself, with core's algorithm
    (`StyleDefinition::applyOrBubbleOnArray()` for local targets), instead of
