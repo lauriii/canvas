@@ -3,7 +3,6 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import {
   CodeIcon,
-  ComponentInstanceIcon,
   CursorTextIcon,
   FileTextIcon,
   InfoCircledIcon,
@@ -945,7 +944,7 @@ export const CodeComponentItemPage = () => {
   return (
     <BuildItemPage
       section="components"
-      icon={row.inLibrary ? <ComponentInstanceIcon /> : <CodeIcon />}
+      icon={<CodeIcon />}
       name={row.name}
       machineName={row.id}
       badges={

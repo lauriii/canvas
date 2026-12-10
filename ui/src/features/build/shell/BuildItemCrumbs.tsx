@@ -5,7 +5,6 @@ import TemplateIcon from '@assets/icons/template.svg?react';
 import {
   ChevronDownIcon,
   CodeIcon,
-  ComponentInstanceIcon,
   LayoutIcon,
   SectionIcon,
 } from '@radix-ui/react-icons';
@@ -45,8 +44,7 @@ import styles from './BuildShell.module.css';
 export interface BuildItem {
   id: string;
   label: string;
-  // Its kind, or its state within its kind, e.g. a code component in the
-  // Library or code only.
+  // Its section's icon, as Build's sidebar shows it.
   icon: ReactNode;
   // The item's editor.
   path: string;
@@ -285,7 +283,9 @@ export const useCodeComponentItems = ({
           return {
             id,
             label: component.name,
-            icon: inLibrary ? <ComponentInstanceIcon /> : <CodeIcon />,
+            // Code components' icon, as in Build's sidebar and list, in the
+            // Library or not: the Library is a fact on its page.
+            icon: <CodeIcon />,
             path: `/code-editor/component/${id}`,
             itemPath: `/build/components/${id}`,
             group: folder?.name || NO_FOLDER,
