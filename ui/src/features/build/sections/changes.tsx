@@ -5,6 +5,7 @@ import GlobalCssIcon from '@assets/icons/global-css.svg?react';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
   ArrowRightIcon,
+  CheckCircledIcon,
   CodeIcon,
   Component1Icon,
   InfoCircledIcon,
@@ -324,7 +325,10 @@ export const UnpublishedChangesSection = () => {
       getItemPath={(row) => row.itemPath}
       getEditorPath={(row) => row.editorPath}
       rowActions={rowActions}
-      empty="Nothing to publish. Changes to code components, Global CSS, layouts and the brand kit show here until they are published."
+      itemNoun="changes"
+      empty="Changes made in Build show here until they're published."
+      emptyTitle="Everything is published"
+      emptyIcon={<CheckCircledIcon />}
     />
   );
 };

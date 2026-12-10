@@ -380,6 +380,7 @@ export const PageTemplatesSection = () => {
         getItemPath={getItemPath}
         getEditorPath={getEditorPath}
         rowActions={rowActions}
+        itemNoun="page templates"
         empty="Page templates hold the header, footer and sidebars around each page. Make one to give pages a frame."
         columns={[
           {

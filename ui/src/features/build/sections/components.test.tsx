@@ -406,7 +406,13 @@ describe('CodeComponentsSection', () => {
       },
     );
     expect(location()).toContain('q=zzz');
-    expect(screen.getByText('Nothing matches.')).toBeInTheDocument();
+    expect(screen.getByText('No code components match')).toBeInTheDocument();
+
+    // "Clear filters" clears the search and every filter at once.
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(location()).not.toContain('q=');
+    expect(location()).not.toContain('show=');
+    expect(rowNames()).toHaveLength(4);
   });
 });
 

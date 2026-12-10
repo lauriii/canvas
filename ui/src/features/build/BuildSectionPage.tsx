@@ -119,6 +119,9 @@ const ON_PARAM = 'on';
 const ON_PAGE = 'page';
 const ON_ALL = 'all';
 
+// The query parameters of the lists' search and filters.
+const FILTER_PARAMS = ['q', 'folder', 'show', 'type', 'status', 'unpublished'];
+
 /**
  * Returns the list's query string parameters, and a function to set one.
  *
@@ -144,7 +147,21 @@ export const useBuildListParams = () => {
     },
     [setSearchParams],
   );
-  return { searchParams, setParam };
+  // Clears the search and every filter, the "On <page>" chip's included.
+  const clearParams = useCallback(() => {
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        FILTER_PARAMS.forEach((name) => next.delete(name));
+        if (next.has('from') || next.get(ON_PARAM) === ON_PAGE) {
+          next.set(ON_PARAM, ON_ALL);
+        }
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
+  return { searchParams, setParam, clearParams };
 };
 
 /**
@@ -227,6 +244,42 @@ export const BuildSectionHeader = ({
       </Text>
     </Box>
     {action && <Flex flexShrink="0">{action}</Flex>}
+  </Flex>
+);
+
+/**
+ * A section with nothing to list, or an item page's card with nothing to
+ * show: the section's icon, a title, a sentence and, if any, the action that
+ * makes the first one.
+ */
+export const BuildEmptyState = ({
+  icon,
+  title,
+  description,
+  action,
+}: {
+  icon: ReactNode;
+  title: string;
+  description: ReactNode;
+  action?: ReactNode;
+}) => (
+  <Flex
+    direction="column"
+    align="center"
+    justify="center"
+    gap="2"
+    className={styles.empty}
+  >
+    <span className={styles.emptyIcon} aria-hidden="true">
+      {icon}
+    </span>
+    <Heading as="h2" size="3">
+      {title}
+    </Heading>
+    <Text as="p" size="2" color="gray" className={styles.emptyText}>
+      {description}
+    </Text>
+    {action && <Flex mt="2">{action}</Flex>}
   </Flex>
 );
 
@@ -369,9 +422,16 @@ interface BuildSectionPageProps<T> {
   rowActions?: (row: T) => BuildItemAction[];
   // Called with the ids of rows as they scroll into view.
   onRowSeen?: (ids: string[]) => void;
+  // What the section lists, in the plural, e.g. "code components": "No code
+  // components yet", "No code components match".
+  itemNoun: string;
   // Shown when the section has no items: one sentence that says what they
   // are.
   empty: ReactNode;
+  // The empty state's title and icon, instead of "No <items> yet" and the
+  // section's icon.
+  emptyTitle?: string;
+  emptyIcon?: ReactNode;
   // A last row, e.g. "Not on Services · 8 more · Show all".
   footer?: ReactNode;
 }
@@ -404,13 +464,16 @@ const BuildSectionPage = <T,>({
   editorIcon = <Pencil1Icon />,
   rowActions,
   onRowSeen,
+  itemNoun,
   empty,
+  emptyTitle,
+  emptyIcon,
   footer,
 }: BuildSectionPageProps<T>) => {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const { from } = useWorkspaceReturn();
-  const { searchParams, setParam } = useBuildListParams();
+  const { searchParams, setParam, clearParams } = useBuildListParams();
   const scrollRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableSectionElement>(null);
   const query = searchParams.get('q') ?? '';
@@ -559,18 +622,12 @@ const BuildSectionPage = <T,>({
     );
   } else if (total === 0) {
     body = (
-      <Flex
-        direction="column"
-        align="center"
-        gap="3"
-        py="8"
-        className={styles.empty}
-      >
-        <Text size="2" color="gray">
-          {empty}
-        </Text>
-        {action}
-      </Flex>
+      <BuildEmptyState
+        icon={emptyIcon ?? getBuildSection(section)?.icon}
+        title={emptyTitle ?? `No ${itemNoun} yet`}
+        description={empty}
+        action={action}
+      />
     );
   } else {
     body = (
@@ -657,9 +714,30 @@ const BuildSectionPage = <T,>({
           {rows.length === 0 && (
             <Table.Row>
               <Table.Cell colSpan={columns.length + 1}>
-                <Text size="2" color="gray">
-                  Nothing matches.
-                </Text>
+                <Flex
+                  direction="column"
+                  align="center"
+                  justify="center"
+                  gap="2"
+                  className={styles.noMatch}
+                >
+                  <MagnifyingGlassIcon
+                    width="20"
+                    height="20"
+                    aria-hidden="true"
+                  />
+                  <Text size="2" weight="medium">
+                    No {itemNoun} match
+                  </Text>
+                  <Button
+                    size="1"
+                    variant="soft"
+                    color="gray"
+                    onClick={clearParams}
+                  >
+                    Clear filters
+                  </Button>
+                </Flex>
               </Table.Cell>
             </Table.Row>
           )}

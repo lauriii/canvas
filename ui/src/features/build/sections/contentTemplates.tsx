@@ -536,6 +536,7 @@ export const ContentTemplatesSection = () => {
         getEditorPath={(row) => urlForTemplateEditor(row.template)}
         onRowSeen={markSeen}
         rowActions={rowActions}
+        itemNoun="content templates"
         empty="Content templates lay out each type of content, such as every Article. Make one to choose how its items look."
         columns={[
           {

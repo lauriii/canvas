@@ -202,6 +202,8 @@ describe('UnpublishedChangesSection', () => {
     pending.isEmpty = true;
     renderAt('/build/changes');
     expect(screen.queryByText(/Review 0 changes/)).toBeNull();
-    expect(screen.getByText(/^Nothing to publish\./)).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Everything is published' }),
+    ).toBeInTheDocument();
   });
 });

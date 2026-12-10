@@ -313,6 +313,7 @@ export const PatternsSection = () => {
       getItemPath={getItemPath}
       getEditorPath={getEditorPath}
       rowActions={rowActions}
+      itemNoun="patterns"
       empty="Patterns are groups of components editors add as a starting point. To make one, select components on a page and choose Save as pattern."
       columns={[
         {

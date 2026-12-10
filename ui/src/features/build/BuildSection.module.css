@@ -42,10 +42,44 @@
   grid-column: 2;
 }
 
+/* A section with nothing to list. */
 .empty {
-  border: 1px dashed var(--gray-6);
+  min-height: 220px;
+  padding: var(--space-6);
+  text-align: center;
+  border: 1px solid var(--gray-a5);
   border-radius: var(--radius-3);
-  background: var(--color-background);
+  background: var(--color-panel-solid);
+}
+
+.emptyIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--space-1);
+  color: var(--gray-11);
+  border-radius: 50%;
+  background: var(--gray-a3);
+}
+
+.emptyIcon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.emptyText {
+  max-width: 420px;
+}
+
+/* A search or filters that match nothing, in place of the rows. */
+.noMatch {
+  height: 160px;
+}
+
+.noMatch > svg {
+  color: var(--gray-9);
 }
 
 .table {
