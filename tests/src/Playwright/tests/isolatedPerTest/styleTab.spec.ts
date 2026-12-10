@@ -288,6 +288,26 @@ test.describe('Style tab', () => {
     await expect(
       alignment.getByRole('radio', { name: 'Start' }),
     ).toHaveAttribute('data-state', 'on');
+
+    // An option that shows only on hover is previewed by forcing the state.
+    const previewState = page.getByTestId('canvas-style-preview-state');
+    await page
+      .getByTestId('canvas-style-highlight')
+      .getByRole('radio', { name: 'On hover' })
+      .click();
+    await canvas.testInPreviewFrame('.styled-section', async (section) => {
+      await expect(section).toHaveClass(/\bhover:is-highlighted\b/);
+      await expect(section).toHaveCSS('outline-style', 'none');
+    });
+    await previewState.getByRole('radio', { name: 'Hover' }).click();
+    await canvas.testInPreviewFrame('.styled-section', async (section) => {
+      await expect(section).toHaveCSS('outline-style', 'solid');
+    });
+    await previewState.getByRole('radio', { name: 'None' }).click();
+    await canvas.testInPreviewFrame('.styled-section', async (section) => {
+      await expect(section).toHaveCSS('outline-style', 'none');
+      await expect(section).not.toHaveAttribute('data-canvas-force-state');
+    });
   });
 
   test('A value for a size the style no longer varies by can be removed', async ({

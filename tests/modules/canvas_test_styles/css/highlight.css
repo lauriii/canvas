@@ -4,3 +4,4 @@
 .p-2 { padding: .5rem; } .p-4 { padding: 1rem; } .p-8 { padding: 2rem; }
 .rounded-lg { border-radius: .5rem; }
 .text-left { text-align: left; } .text-center { text-align: center; } .text-right { text-align: right; }
+@media (hover: hover) { .hover\:is-highlighted:hover { outline: 3px solid gold; } }

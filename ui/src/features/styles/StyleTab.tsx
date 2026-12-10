@@ -11,6 +11,7 @@ import {
   DropdownMenu,
   Flex,
   IconButton,
+  SegmentedControl,
   Select,
   Text,
 } from '@radix-ui/themes';
@@ -18,6 +19,7 @@ import {
 import { useAppSelector } from '@/app/hooks';
 import { BRAND_KIT_ID } from '@/features/brandKit/constants';
 import { selectStyleCapability } from '@/features/layout/layoutModelSlice';
+import { useForcedState } from '@/features/styles/forceState';
 import StyleControl from '@/features/styles/StyleControl';
 import { useStyleDecorations } from '@/features/styles/styleDecorations';
 import { useStylePartFocus } from '@/features/styles/stylePartFocus';
@@ -45,6 +47,7 @@ import {
 import { useGetBrandKitQuery } from '@/services/brandKit';
 import { useGetStylesQuery } from '@/services/styles';
 
+import type { ForcedState } from '@/features/styles/forceState';
 import type {
   StyleDefinition,
   StyleSelection,
@@ -52,6 +55,17 @@ import type {
 } from '@/types/Styles';
 
 import styles from './StyleTab.module.css';
+
+/** The states the preview can show, and the pseudo-classes each forces. */
+const PREVIEW_STATES: Record<string, ForcedState[]> = {
+  none: [],
+  hover: ['hover'],
+  focus: ['focus', 'focus-visible'],
+};
+
+/** Whether a class list has a hover or focus variant, such as `hover:p-4`. */
+const hasStateVariant = (value: string) =>
+  /(^|[\s:])(group-)?(hover|focus|focus-visible):/.test(value);
 
 /**
  * Focuses a style row's control, unless it is a list, which opens itself:
@@ -260,6 +274,26 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
     [offered, degraded],
   );
   const groups = useMemo(() => groupByCategory(listed), [listed]);
+  // Hover and focus looks show only once forced: offered when an option has
+  // one. Nothing is stored.
+  const [previewState, setPreviewState] = useState('none');
+  const partNames = useMemo(
+    () => partGroups.map(({ part }) => part),
+    [partGroups],
+  );
+  const hasStates = [
+    ...listed,
+    ...partGroups.flatMap(
+      ({ definitions: partDefinitions }) => partDefinitions,
+    ),
+  ].some((definition) =>
+    definition.options.some((option) => hasStateVariant(option.value)),
+  );
+  useForcedState(
+    uuid,
+    partNames,
+    hasStates ? PREVIEW_STATES[previewState] : PREVIEW_STATES.none,
+  );
   // Advanced styles added from their group's menu, or cleared, while this
   // component is selected: their rows stay. The last one added opens its
   // list, or takes focus, as it appears.
@@ -413,6 +447,24 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
             Style is shared with all languages. Change it in {lockedToLanguage}.
           </Callout.Text>
         </Callout.Root>
+      )}
+      {hasStates && (
+        <Flex align="center" justify="between" gap="2">
+          <Text size="1" color="gray" id="canvas-style-preview-state-label">
+            Preview state
+          </Text>
+          <SegmentedControl.Root
+            size="1"
+            value={previewState}
+            aria-labelledby="canvas-style-preview-state-label"
+            data-testid="canvas-style-preview-state"
+            onValueChange={setPreviewState}
+          >
+            <SegmentedControl.Item value="none">None</SegmentedControl.Item>
+            <SegmentedControl.Item value="hover">Hover</SegmentedControl.Item>
+            <SegmentedControl.Item value="focus">Focus</SegmentedControl.Item>
+          </SegmentedControl.Root>
+        </Flex>
       )}
       {!canEdit && !lockedToLanguage && (
         <Text size="1" color="gray">
