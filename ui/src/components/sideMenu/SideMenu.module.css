@@ -31,7 +31,6 @@
   outline: 1px solid var(--accent-8);
 }
 
-
 .separator {
   width: 24px;
   margin: 1px 0;
@@ -63,23 +62,24 @@
   background: none;
 }
 
-/* Styled like Build's rail entries around them: 32px targets with 16px
-   icons. An open panel shows as pressed, gray: the accent marks the current
-   section only. */
+/* Styled like Build's rail entries around them: 28px targets with Radix's
+   15px icons at their own size. An open panel shows as pressed, gray: the
+   accent marks the current section only. */
+/* 5px apart: Layers sits where it does in Edit's side menu too. */
 .panelsOnly {
-  gap: var(--space-1);
+  gap: 5px;
 }
 
 .panelsOnly .menuItem.menuItem {
-  width: var(--space-6);
-  height: var(--space-6);
+  width: 28px;
+  height: 28px;
   color: var(--gray-11);
   border-radius: var(--radius-2);
 }
 
 .panelsOnly .menuItem.menuItem svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
 
 .panelsOnly .menuItem.menuItem:hover {

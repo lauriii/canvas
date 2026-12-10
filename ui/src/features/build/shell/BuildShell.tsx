@@ -33,8 +33,11 @@ import type { CSSProperties } from 'react';
 
 import styles from './BuildShell.module.css';
 
-// The width of the rail that replaces the navigation in an editor.
-const RAIL_WIDTH = '48px';
+// The width of the rail that replaces the navigation in an editor: Edit's
+// side menu's (--side-menu-width in styles/tokens/layout.css), so the canvas
+// doesn't move between Edit and Build. A literal, as the shell sets the
+// variable itself.
+const RAIL_WIDTH = '40px';
 
 /**
  * Whether the current user may open Build at all.

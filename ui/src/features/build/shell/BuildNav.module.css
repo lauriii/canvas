@@ -61,10 +61,12 @@
   color: var(--gray-11);
 }
 
+/* Radix icons are drawn on a 15px grid: at that size their 1px strokes stay
+   sharp. Build's own icons are drawn to match. */
 .entry .icon svg,
 .railEntry svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
 
 .label {
@@ -106,7 +108,9 @@
   border-top: 1px solid var(--gray-a5);
 }
 
-/* The rail: 32px targets with 16px icons, like Radix size 2 icon buttons. */
+/* The rail: as wide as Edit's side menu, with 28px targets. Add and Layers
+   sit where they do in Edit: centered 20px from the left edge and 20px below
+   the top bar, so the canvas doesn't move between Edit and Build. */
 .rail {
   position: relative;
   z-index: 1; /* Above the primary panel, which slides underneath. */
@@ -116,7 +120,7 @@
   align-items: center;
   width: var(--side-menu-width);
   height: 100%;
-  padding: var(--space-2) 0;
+  padding: 6px 0 var(--space-2);
   border-right: 1px solid var(--gray-5);
   background: var(--gray-2);
   gap: var(--space-1);
@@ -137,8 +141,8 @@
 /* Ghost buttons pull out by their padding: the rail keeps its own gaps. */
 .railEntry.railEntry {
   box-sizing: border-box;
-  width: var(--space-6);
-  height: var(--space-6);
+  width: 28px;
+  height: 28px;
   margin: 0;
 }
 
@@ -161,7 +165,7 @@
 /* Between the editor's tools and the sections: wider, and with more room,
    so tools read apart from navigation. */
 .separator.toolsSeparator {
-  width: var(--space-6);
+  width: 28px;
   margin: var(--space-2) 0;
 }
 
@@ -187,8 +191,8 @@
 
 .maskIcon {
   display: block;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   background-color: currentColor;
   mask-size: contain;
   mask-repeat: no-repeat;
