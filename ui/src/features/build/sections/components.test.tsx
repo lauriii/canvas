@@ -595,7 +595,15 @@ describe('CodeComponentItemPage', () => {
   it('shows where it is used, grouped, its props and its facts', () => {
     mocks.usages = {
       'js.paragraph': {
-        content: [{ id: '6', type: 'canvas_page', title: 'Services' }],
+        content: [
+          {
+            id: '6',
+            type: 'canvas_page',
+            title: 'Services',
+            path: '/services',
+            changed: Math.floor(Date.now() / 1000) - 2 * 86400,
+          },
+        ],
         pattern: [{ id: 'about', title: 'About layout' }],
       },
     };
@@ -612,6 +620,10 @@ describe('CodeComponentItemPage', () => {
         name: 'Open Services in Edit',
       }),
     ).toHaveAttribute('href', '/editor/canvas_page/6');
+    // A page shows where it is and when it was edited, as titles repeat.
+    const pages = within(usage.getByRole('group', { name: 'Pages' }));
+    expect(pages.getByText('/services')).toBeInTheDocument();
+    expect(pages.getByText('Edited 2d ago')).toBeInTheDocument();
     expect(
       within(usage.getByRole('group', { name: 'Patterns' })).getByRole('link'),
     ).toHaveAttribute(

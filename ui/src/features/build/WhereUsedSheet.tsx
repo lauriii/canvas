@@ -4,6 +4,7 @@ import { FileTextIcon, InfoCircledIcon } from '@radix-ui/react-icons';
 import { Box, Button, Flex, Text } from '@radix-ui/themes';
 
 import EmptyStateCallout from '@/components/EmptyStateCallout';
+import { getTimeAgo } from '@/components/review/utils';
 import {
   ItemRow,
   ItemRows,
@@ -85,7 +86,8 @@ export const summarizeWhereUsed = (
  * Where an item is used, grouped as the usage response lists it.
  *
  * Each entry is a row that links: pages open in Edit, templates and patterns
- * in Build. Long groups show their first entries and "Show N more". The item
+ * in Build. A page shows its path after its title, and when it was last
+ * edited on the right, so pages with the same title can be told apart. Long groups show their first entries and "Show N more". The item
  * page's card and the sheet show the same list, with the same loading, error
  * and empty states.
  *
@@ -160,6 +162,14 @@ export const WhereUsedList = ({
                   key={`${item.type ?? ''}:${item.id}`}
                   icon={GROUP_ICONS[group.key]}
                   title={title}
+                  // Pages may share a title, e.g. "Untitled page": where
+                  // each is, and when it was changed, tell them apart.
+                  meta={isPage ? (item.path ?? undefined) : undefined}
+                  trailing={
+                    isPage && item.changed
+                      ? `Edited ${getTimeAgo(item.changed)}`
+                      : undefined
+                  }
                   // Pages leave Build. Build's items keep the page Build was
                   // entered from.
                   to={path ? (isPage ? path : withFrom(path, from)) : undefined}

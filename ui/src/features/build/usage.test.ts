@@ -82,8 +82,8 @@ describe('groupComponentUsage', () => {
   it('labels each group and lists each entity once', () => {
     const groups = groupComponentUsage({
       content: [
-        { id: '3', type: 'node', title: 'Services' },
-        { id: '3', type: 'node', title: 'Services' },
+        { id: '3', type: 'node', title: 'Services', changed: 100 },
+        { id: '3', type: 'node', title: 'Services', changed: 300 },
         { id: '3', type: 'canvas_page', title: 'Home' },
       ],
       content_template: [{ id: 'node.article.full', title: 'Article' }],
@@ -96,6 +96,8 @@ describe('groupComponentUsage', () => {
       'Services',
       'Home',
     ]);
+    // As its latest revision changed it.
+    expect(groups[0].items[0].changed).toBe(300);
   });
 });
 

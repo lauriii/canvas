@@ -44,6 +44,10 @@ export interface UsageGroup {
     title: string;
     // Content only: the entity type, e.g. "node".
     type?: string;
+    // Content only: the entity's URL, e.g. its path alias.
+    path?: string | null;
+    // Content only: when it was last changed, as a Unix timestamp.
+    changed?: number | null;
   }>;
 }
 
@@ -79,23 +83,23 @@ const USAGE_GROUPS: Array<Omit<UsageGroup, 'items'>> = [
 /**
  * Groups a component's usage as the usage response lists it.
  *
- * Saved content is listed once per entity, whatever its number of revisions.
- * Groups with nothing in them are left out.
+ * Saved content is listed once per entity, whatever its number of revisions,
+ * as changed last by any of them. Groups with nothing in them are left out.
  */
 export const groupComponentUsage = (
   usage: ComponentUsageDetailsResponse | null | undefined,
 ): UsageGroup[] =>
   USAGE_GROUPS.map((group) => {
-    const seen = new Set<string>();
-    const items = (usage?.[group.key] ?? []).filter((item) => {
+    const byKey = new Map<string, UsageGroup['items'][number]>();
+    (usage?.[group.key] ?? []).forEach((item) => {
       const key = `${item.type ?? ''}:${item.id}`;
-      if (seen.has(key)) {
-        return false;
+      const seen = byKey.get(key);
+      // A later revision takes the place of the one seen, in its place.
+      if (!seen || (item.changed ?? 0) > (seen.changed ?? 0)) {
+        byKey.set(key, item);
       }
-      seen.add(key);
-      return true;
     });
-    return { ...group, items };
+    return { ...group, items: [...byKey.values()] };
   }).filter((group) => group.items.length > 0);
 
 /**
