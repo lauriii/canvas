@@ -482,6 +482,17 @@ describe('CodeComponentsSection', () => {
     expect(screen.queryByText(/ of 4$/)).not.toBeInTheDocument();
   });
 
+  it('names the way out when only the search matches nothing', () => {
+    renderAt('/build/components?q=zzz');
+    const table = within(screen.getByRole('table'));
+    expect(
+      table.getByText('Check the spelling, or try another name.'),
+    ).toBeInTheDocument();
+    fireEvent.click(table.getByRole('button', { name: 'Clear search' }));
+    expect(location()).not.toContain('q=');
+    expect(rowNames()).toHaveLength(4);
+  });
+
   it('clears the search with its button or Escape', () => {
     renderAt('/build/components?q=card');
     const search = screen.getByRole('textbox', { name: 'Search components' });

@@ -159,15 +159,13 @@ export const useBuildListParams = () => {
     },
     [setSearchParams],
   );
-  // Clears the search and every filter, the "On <page>" chip's included.
+  // Clears the search and every filter. The "On <page>" chip stays as it
+  // is: it is on by default when Build was entered from the page.
   const clearParams = useCallback(() => {
     setSearchParams(
       (current) => {
         const next = new URLSearchParams(current);
         FILTER_PARAMS.forEach((name) => next.delete(name));
-        if (next.has('from') || next.get(ON_PARAM) === ON_PAGE) {
-          next.set(ON_PARAM, ON_ALL);
-        }
         return next;
       },
       { replace: true },
@@ -640,6 +638,10 @@ const BuildSectionPage = <T,>({
   const sectionLabel = getBuildSection(section)?.label;
   const query = searchParams.get('q') ?? '';
   const isFiltered = FILTER_PARAMS.some((name) => searchParams.get(name));
+  const hasFilters = FILTER_PARAMS.some(
+    (name) => name !== 'q' && searchParams.get(name),
+  );
+  const onPage = useOnPageFilter();
 
   // Remember the list's query string for the breadcrumb.
   useEffect(() => {
@@ -965,7 +967,8 @@ const BuildSectionPage = <T,>({
               </Fragment>
             );
           })}
-          {rows.length === 0 && (
+          {/* Not while rows are still being added: they may match. */}
+          {rows.length === 0 && !isSettling && (
             <Table.Row>
               <Table.Cell colSpan={columns.length + 1}>
                 <Flex
@@ -983,13 +986,31 @@ const BuildSectionPage = <T,>({
                   <Text size="2" weight="medium">
                     No {itemNoun} match
                   </Text>
+                  {/* The way out names what hides the rows: filters, the
+                      search, or else only the "On <page>" chip. */}
+                  <Text size="2" color="gray">
+                    {hasFilters
+                      ? `Try ${query ? 'another search or ' : ''}fewer filters.`
+                      : query
+                        ? 'Check the spelling, or try another name.'
+                        : `None are on ${onPage?.label ?? 'this page'}.`}
+                  </Text>
                   <Button
                     size="1"
                     variant="soft"
                     color="gray"
-                    onClick={clearParams}
+                    mt="1"
+                    onClick={
+                      hasFilters || query
+                        ? clearParams
+                        : () => onPage?.setSelected(false)
+                    }
                   >
-                    Clear filters
+                    {hasFilters
+                      ? 'Clear filters'
+                      : query
+                        ? 'Clear search'
+                        : `Show all ${total}`}
                   </Button>
                 </Flex>
               </Table.Cell>

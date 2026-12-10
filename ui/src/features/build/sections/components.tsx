@@ -590,7 +590,9 @@ export const CodeComponentsSection = () => {
         itemNoun="code components"
         empty="Write the first one in the code editor."
         footer={
-          onPage?.isSelected && (notShown > 0 || isCounting) ? (
+          // With no row on the page, the list says so itself.
+          onPage?.isSelected &&
+          (isCounting || (notShown > 0 && shown.length > 0)) ? (
             <Flex align="center" gap="2">
               {isCounting ? (
                 <>
