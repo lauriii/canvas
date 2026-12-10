@@ -609,7 +609,7 @@ export const CodeComponentsSection = () => {
                       : `${notShown} more components aren't on ${onPage.label}.`}
                   </Text>
                   <Button
-                    size="1"
+                    size="2"
                     variant="ghost"
                     className={styles.footerButton}
                     onClick={() => onPage.setSelected(false)}
