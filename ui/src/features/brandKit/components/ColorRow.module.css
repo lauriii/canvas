@@ -1,8 +1,13 @@
 /* A brand kit color, in the Brand kit panel's list. The row pulls out by its
    padding, so its swatch lines up with the panel's other content and its
-   hover fill bleeds past it. */
+   hover fill bleeds past it.
+
+   It isolates its layers: the name and the controls, raised over the
+   row's button, stay under what is stacked over the list, e.g. the
+   panel's sticky tabs. */
 .colorRow {
   position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   box-sizing: border-box;
@@ -18,6 +23,7 @@
 }
 
 .colorRow:has([data-state="open"]),
+.colorRow[data-state="open"],
 .colorRow[data-popover-open] {
   background-color: var(--accent-a3);
 }
@@ -87,8 +93,13 @@
   font-family: inherit;
 }
 
-.value {
+/* A column of its own, right-aligned and a little wider than a hex value,
+   so every row's name is cut off at the same place. A longer value, e.g.
+   hsl(), ends in "…" and shows in full on hover. */
+.value.value {
   flex-shrink: 0;
+  width: 10ch;
+  text-align: right;
   color: var(--gray-11);
   font-family: var(--code-font-family);
   font-variant-numeric: tabular-nums;

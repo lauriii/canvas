@@ -393,13 +393,13 @@ const ColorRow = ({ color }: ColorRowProps) => {
         )}
       </Flex>
       {!isRenaming && (
-        <Text
+        <TruncatedText
           size="1"
           className={styles.value}
           data-testid="canvas-color-row-value"
         >
           {formatColorValue(color)}
-        </Text>
+        </TruncatedText>
       )}
       {!isRenaming && (
         <DropdownMenu.Root
