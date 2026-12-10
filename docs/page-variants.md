@@ -30,6 +30,12 @@ Variants are managed and edited entirely in the editor:
 - While editing a page, the resolved variant renders the chrome read-only. The
   Layers tree nests the page's content under the variant's layer, and both that
   layer and the topbar chip jump to editing the variant.
+- A slot's menu in the Layers panel, and the "Slots" submenu of a component's
+  menu, expose the slot to content templates ("Let content templates fill"),
+  relabel it, and detach it ("Stop content templates filling"). Exposing asks
+  for a label and a machine name. Deleting a component that hosts an exposed
+  slot asks for confirmation. The slot that holds the "Page content" marker
+  cannot be exposed.
 
 ## Selecting
 
@@ -44,9 +50,20 @@ Variants are managed and edited entirely in the editor:
 ## Concepts
 
 - **`page_variant` config entity** (`\Drupal\canvas\Entity\PageVariant`): id,
-  label, description, and a component tree. Deployed through configuration
-  management like any Canvas config entity. Has no `theme` dependency, so a
-  variant survives a theme switch.
+  label, description, a component tree, and exposed slots. Deployed through
+  configuration management like any Canvas config entity. Has no `theme`
+  dependency, so a variant survives a theme switch.
+- **Exposed slots** (`exposed_slots`, ADR 0038): slots of the variant's
+  components that content templates fill. Each entry is keyed by a slot machine
+  name and holds `component_uuid`, `slot_name` and `label`, the shape of a
+  content template's exposed slots (ADR 0022). No field backs them. The
+  components already in an exposed slot are its default content. Validation
+  shares the content template rules (the component and slot exist, no slot is
+  exposed twice, exposed slots do not nest), and rejects an exposed slot whose
+  subtree contains the "Page content" marker, because a fill would replace it.
+  Saving drops an exposed slot whose host component is gone. The config HTTP
+  API and the layout API (`exposedSlots` on GET, `exposed_slots` on POST) carry
+  them as for content templates.
 - **The "Page content" marker**: a component of the dedicated `marker`
   ComponentSource (`marker.page_content`). It is intrinsic to every variant,
   never listed in the component library, and cannot be deleted (only
@@ -104,6 +121,18 @@ Add the marker to that variant in the editor to fix it. A marker in a slot that
 its parent component never prints still counts as received, so this fallback
 does not cover it. The variant editor's own preview renders the variant itself,
 not a route's main content, so the fallback never applies there.
+
+### Exposed slots
+
+`PageVariant::getFilledComponentTree()` returns the variant's tree with fills
+injected into its exposed slots, keyed by slot machine name. A fill replaces
+the slot's default content. A slot without a fill, or with an empty fill,
+keeps its default. A fill for a slot the variant does not expose renders
+nothing. A fill whose component instance UUIDs collide with the variant's tree
+is not merged: the slot keeps its default and an error is logged on the
+`canvas` channel. Only content templates that select the variant explicitly
+will fill its slots (ADR 0038). Content templates cannot store fills yet, so
+pages render each exposed slot's default content.
 
 ### The route's entity
 

@@ -51,3 +51,7 @@ Corrections to match the implementation merged in #3591817; no decisions were ch
 #3592443 changed when a `canvas_slot_`-prefixed field gets symmetric `translation_sync`: no longer only at creation or when Content Translation is installed later, but on every save, and a config import without it is rejected. The decision that exposed slot content is translated symmetrically did not change.
 
 #3592458 limited re-use to `canvas_slot_`-prefixed fields: Canvas keeps only their trees shared by all translations. Content template validation enforces the prefix.
+
+### 2026-12-09: Page variants expose slots too
+
+The last consequence above no longer holds: a page variant may expose slots of its components, with the same entry shape. No field backs a variant's exposed slot: content templates that select the variant fill it by its machine name, so variant slot names and content template slot field names are separate namespaces. The shared validation rules (an existing component and slot, no duplicate target, no nesting) apply to both. ADR 0038 records the decision in full.
