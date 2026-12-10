@@ -123,9 +123,13 @@ const CodeEditorUi = (
   <PermissionCheck
     hasPermission="codeComponents"
     denied={
-      // As Build's sections say it.
+      // As Build's sections say it, on their background.
       <Theme asChild accentColor="violet">
-        <Box width="100%" overflowY="auto">
+        <Box
+          width="100%"
+          overflowY="auto"
+          style={{ background: 'var(--gray-1)' }}
+        >
           <NoSectionAccess section="components" what="the code editor" />
         </Box>
       </Theme>
