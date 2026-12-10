@@ -735,6 +735,9 @@ const TreeToggle = ({
 /**
  * A group's row: its chevron, a folder icon and its name. A click anywhere
  * but on a control opens or closes it.
+ *
+ * On the Components tab, the name also takes the Source column, which a
+ * folder has none of, before it ends in "…".
  */
 const GroupRow = ({
   isOpen,
@@ -745,6 +748,7 @@ const GroupRow = ({
   note,
   cells,
   folderId,
+  nameColSpan = 1,
 }: {
   isOpen: boolean;
   onToggle: () => void;
@@ -757,6 +761,8 @@ const GroupRow = ({
   // The row's other cells.
   cells: ReactNode;
   folderId?: string;
+  // How many columns the name takes.
+  nameColSpan?: number;
 }) => (
   <Table.Row
     align="center"
@@ -772,7 +778,7 @@ const GroupRow = ({
       }
     }}
   >
-    <Table.RowHeaderCell>
+    <Table.RowHeaderCell colSpan={nameColSpan}>
       <Flex align="center" gap="2" wrap="nowrap" minWidth="0">
         <TreeToggle isOpen={isOpen} label={toggleLabel} onToggle={onToggle} />
         <span className={styles.treeFolderIcon} aria-hidden="true">
@@ -823,9 +829,9 @@ const FolderRow = ({
       icon={<FolderIcon />}
       note={isEmpty ? 'Empty' : undefined}
       folderId={folder.id}
+      nameColSpan={kind === 'component' ? 2 : 1}
       cells={
         <>
-          {kind === 'component' && <Table.Cell />}
           <Table.Cell>
             <FolderInEditSwitch folder={folder} items={items} />
           </Table.Cell>
@@ -1169,7 +1175,8 @@ const KindTree = ({
                   name="No folder"
                   toggleLabel={`${noun} in no folder`}
                   icon={null}
-                  cells={<Table.Cell colSpan={columnCount - 1} />}
+                  nameColSpan={kind === 'component' ? 2 : 1}
+                  cells={<Table.Cell colSpan={2} />}
                 />
               )}
               {isOpen &&
