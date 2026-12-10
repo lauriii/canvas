@@ -348,7 +348,9 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
    * Requests and responses are validated against openapi.yml whenever
    * assertions are on, so this covers part keys, custom values, and brand kit
    * color references end to end. The test component accepts none of them:
-   * they save as degraded entries, which is enough to check their shape.
+   * they are stored before the POST, which leaves them unchanged, so they are
+   * kept as degraded entries whether or not a style source judges new ones.
+   * That is enough to check their shape.
    */
   public function testStyleSelectionShapes(): void {
     $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
@@ -364,6 +366,8 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
       'gap' => '=24px',
       'background' => 'canvas-color:5b7e2a4c-1d3f-4e8a-9b2c-0f1e2d3c4b5a',
     ];
+    $this->container->get(ComponentTreeLoader::class)->load($entity)->getComponentTreeItemByUuid($this->getFirstComponentUuid($entity))?->setStyles($styles);
+    $entity->save();
     self::assertEquals($styles, $this->postFirstComponentStyles($entity, $styles));
   }
 
@@ -425,7 +429,8 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
   public function testStylePermissionsEnforced(): void {
     $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
     $entity = $this->getTestEntity('node');
-    $stored = ['spacing' => 'large', 'gap' => '=24px'];
+    $this->acceptStylesOnFirstComponent($entity);
+    $stored = ['size' => 'xl', 'spacing' => '=24px'];
     $this->setUpCurrentUser([], [
       self::getAdminPermission($entity),
       ComponentStyles::USE_PERMISSION,
@@ -436,7 +441,7 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
 
     // Without "use component styles", nothing changes.
     $this->setUpCurrentUser([], [self::getAdminPermission($entity)]);
-    self::assertEquals($stored, $this->postFirstComponentStyles($entity, ['spacing' => 'small'], $restored));
+    self::assertEquals($stored, $this->postFirstComponentStyles($entity, ['size' => 'xs'], $restored));
     $uuid = $this->getFirstComponentUuid($entity);
     self::assertEquals([$uuid => ['styles' => $stored, 'reason' => 'permission']], $restored);
 
@@ -450,7 +455,7 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
         'uuid' => $new_uuid,
         'type' => 'sdc.canvas_test_sdc.heading@8c01a2bdb897a810',
         'slots' => [],
-        'styles' => ['spacing' => 'large'],
+        'styles' => ['size' => 'xl'],
       ];
     });
     self::assertSame([$new_uuid => ['styles' => [], 'reason' => 'new_instance']], $post['stylesRestored']);
@@ -464,10 +469,10 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
       self::getAdminPermission($entity),
       ComponentStyles::USE_PERMISSION,
     ]);
-    $expected = ['spacing' => 'small', 'gap' => '=24px'];
+    $expected = ['size' => 'xs', 'spacing' => '=24px'];
     self::assertEquals(
       $expected,
-      $this->postFirstComponentStyles($entity, ['spacing' => 'small', 'gap' => '=99px', 'padding' => '=8px'], $restored),
+      $this->postFirstComponentStyles($entity, ['size' => 'xs', 'spacing' => '=40px', 'title.spacing' => '=8px'], $restored),
     );
     self::assertEquals([$uuid => ['styles' => $expected, 'reason' => 'custom_permission']], $restored);
   }
@@ -492,6 +497,24 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
     $entity->save();
     self::assertEquals(['spacing' => 'large'], $this->postFirstComponentStyles($entity, ['spacing' => 'large', 'gap' => 'loose'], $restored));
     self::assertEquals([$uuid => ['styles' => ['spacing' => 'large'], 'reason' => 'unavailable_choice']], $restored);
+  }
+
+  /**
+   * Installs a style source and lets the first component accept styles.
+   *
+   * The component's new active version accepts `size` and `spacing`, which
+   * takes custom values, at its root and `spacing` on a `title` part. Write
+   * time judgment then keeps the entries that the tests post.
+   */
+  private function acceptStylesOnFirstComponent(FieldableEntityInterface $entity): void {
+    $this->container->get(ModuleInstallerInterface::class)->install(['canvas_style_polyfill', 'canvas_test_styles']);
+    $component = $this->container->get(ComponentTreeLoader::class)->load($entity)->getComponentTreeItemByUuid($this->getFirstComponentUuid($entity))?->getComponent();
+    \assert($component instanceof Component);
+    $settings = [
+      'styles' => ['size', 'spacing'],
+      'style_parts' => ['title' => ['label' => 'Title', 'styles' => ['spacing']]],
+    ] + $component->getSettings();
+    $component->createVersion($component->setSettings($settings)->getComponentSource()->generateVersionHash())->setSettings($settings)->save();
   }
 
   /**
