@@ -6,6 +6,7 @@ import { setupListeners } from '@reduxjs/toolkit/query';
 import {
   currentUndoGroup,
   styleUndoGroup,
+  takePageDataFollowUp,
   undoGroupLabel,
 } from '@/app/undoGroup';
 import { publishReviewSlice } from '@/components/review/PublishReview.slice';
@@ -31,6 +32,7 @@ import {
   pageDataReducer,
   resetPageData,
   setInitialPageData,
+  setPageData,
 } from '@/features/pageData/pageDataSlice';
 import { previewSlice } from '@/features/pagePreview/previewSlice';
 import { personalizationSlice } from '@/features/personalization/personalizationSlice';
@@ -119,6 +121,11 @@ const historyEraser = <T>(
   };
 };
 
+// Consecutive changes in one undo group merge into one undo step.
+// @see undoRedoActionIdMiddleware
+const groupByUndoGroup = (action: Action) =>
+  (action as Action & { meta?: UndoGroupMeta }).meta?.undoGroup ?? null;
+
 // `combineSlices` automatically combines the reducers using
 // their `reducerPath`s, therefore we no longer need to call `combineReducers`.
 const rootReducer = combineSlices(
@@ -137,10 +144,7 @@ const rootReducer = combineSlices(
           action.type !== setPreviewSlotOverrides.type &&
           action.type !== restoreServerStyles.type &&
           action.type !== setUpdatePreview.type,
-        // Consecutive changes in one undo group merge into one undo step.
-        // @see undoRedoActionIdMiddleware
-        groupBy: (action) =>
-          (action as Action & { meta?: UndoGroupMeta }).meta?.undoGroup ?? null,
+        groupBy: groupByUndoGroup,
         // A filtered action still changes the present state. Without syncing,
         // the next action of any slice is stored as a duplicate history entry
         // that the undo/redo stack in the ui slice does not track, so undo
@@ -173,6 +177,7 @@ const rootReducer = combineSlices(
         // filtered action, so undo and redo would restore a cleared
         // externalUpdates flag, and the field would then clear it again.
         syncFilter: true,
+        groupBy: groupByUndoGroup,
       }),
       'pageData',
     ),
@@ -263,9 +268,8 @@ const undoRedoActionIdMiddleware: Middleware<{}, RootState> =
     // when that step has the same group, so it adds no undo stack entry.
     // The group comes from the action's meta, from runInUndoGroup(), or, for
     // rapid changes to the same style, from styleUndoGroup().
-    // Only layoutModel actions are grouped: the pageData history has no
-    // groupBy, so redux-undo adds an entry for every pageData change, and each
-    // needs its own undo stack entry to keep the two in step.
+    // Only layoutModel actions join these groups. A pageData change, such as
+    // a title the assistant set, stays its own undo step.
     // @see app/undoGroup.ts
     if (slice === 'layoutModel') {
       const historyGroup = store.getState().layoutModel.group;
@@ -286,10 +290,30 @@ const undoRedoActionIdMiddleware: Middleware<{}, RootState> =
       }
     }
     if (slice === 'pageData') {
-      const { present } = store.getState().pageData;
+      const { present, group: historyGroup } = store.getState().pageData;
+      const typedAction = action as Action & {
+        meta?: UndoGroupMeta;
+        payload?: Record<string, unknown>;
+      };
+      const followUp =
+        type === setPageData.type &&
+        takePageDataFollowUp(typedAction.payload ?? {});
       // redux-undo stores no step for an action that leaves the state
       // unchanged, such as a field writing the value it already has.
       if (pageDataReducer(present, action as UnknownAction) === present) {
+        return next(action);
+      }
+      // Each pageData change gets a group of its own, so that a follow-up
+      // value, such as the path alias generated from a changed title, can
+      // join its step. After an undo or redo the history has no group, and a
+      // follow-up value is a step of its own.
+      const group =
+        followUp && historyGroup ? historyGroup : `pageData:${uuidv4()}`;
+      action = {
+        ...typedAction,
+        meta: { ...typedAction.meta, undoGroup: group },
+      };
+      if (group === historyGroup) {
         return next(action);
       }
     }

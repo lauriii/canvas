@@ -11,8 +11,13 @@
  * example "Undo assistant changes". It comes from `meta.undoLabel`, or from
  * the label passed to runInUndoGroup() for the step's group.
  *
+ * Each pageData change is its own undo step, except a value marked with
+ * markPageDataFollowUp(), which joins the previous pageData change's step.
+ *
  * @see app/store.ts undoRedoActionIdMiddleware
  */
+import { isEqual } from 'lodash';
+
 import { setComponentStyles } from '@/features/layout/layoutModelSlice';
 
 import type { Action } from '@reduxjs/toolkit';
@@ -123,6 +128,43 @@ export function styleUndoGroup(
     ? { key: mergeKey, at: now, group: `styles:${sequence}` }
     : null;
   return { group: `styles:${sequence}`, merges: false };
+}
+
+// Page data values that follow from the previous page data change.
+const pageDataFollowUps = new Map<string, unknown>();
+
+/**
+ * Marks a page data value that follows from the previous page data change.
+ *
+ * The next write of the field joins the undo step of the previous pageData
+ * change when it writes this value, so one Undo reverts both. For example, the
+ * path alias generated from a changed title.
+ *
+ * @param fieldName - The page data field name, for example `path[0][alias]`.
+ * @param value - The value that follows.
+ */
+export function markPageDataFollowUp(fieldName: string, value: unknown): void {
+  pageDataFollowUps.set(fieldName, value);
+}
+
+/**
+ * Returns whether a page data write only writes marked follow-up values.
+ *
+ * The marks of the written fields are removed, whether they match or not.
+ *
+ * @param values - The page data values the write sets.
+ */
+export function takePageDataFollowUp(values: Record<string, unknown>): boolean {
+  const entries = Object.entries(values);
+  const follows =
+    entries.length > 0 &&
+    entries.every(
+      ([fieldName, value]) =>
+        pageDataFollowUps.has(fieldName) &&
+        isEqual(pageDataFollowUps.get(fieldName), value),
+    );
+  entries.forEach(([fieldName]) => pageDataFollowUps.delete(fieldName));
+  return follows;
 }
 
 /** Resets the merge state, for tests. */

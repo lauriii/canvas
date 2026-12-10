@@ -4,7 +4,7 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
 import { makeStore } from '@/app/store';
-import { runInUndoGroup } from '@/app/undoGroup';
+import { markPageDataFollowUp, runInUndoGroup } from '@/app/undoGroup';
 import { DEBOUNCE_TIMEOUT } from '@/components/form/react-hook-form/fields/componentFormData';
 import {
   createComponentFormStateHandler,
@@ -920,6 +920,25 @@ describe('Undo groups', () => {
       store.getState().ui.redoStack.map((item) => item.targetSlice),
     ).to.deep.equal(['pageData']);
     expect(selectPageDataHistory(store.getState()).future).to.have.lengthOf(1);
+  });
+
+  it('makes a marked follow-up page data value join the previous step', () => {
+    const pageDataPresent = () =>
+      selectPageDataHistory(store.getState()).present;
+    store.dispatch(setPageData({ title: [{ value: 'New' }] }));
+    // The path widget generates the alias from the changed title.
+    markPageDataFollowUp('path', '/new');
+    store.dispatch(setPageData({ path: '/new' }));
+    expect(undoSlices()).to.deep.equal(['pageData']);
+    expect(selectPageDataHistory(store.getState()).past).to.have.lengthOf(1);
+
+    undo();
+    expect(pageDataPresent()).to.deep.equal(pageData);
+    // A value other than the marked one is a step of its own.
+    store.dispatch(setPageData({ title: [{ value: 'Other' }] }));
+    markPageDataFollowUp('path', '/other');
+    store.dispatch(setPageData({ path: '/typed' }));
+    expect(undoSlices()).to.deep.equal(['pageData', 'pageData']);
   });
 });
 

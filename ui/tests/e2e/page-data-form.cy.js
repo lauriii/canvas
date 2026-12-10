@@ -41,10 +41,8 @@ describe('Page data form', () => {
     cy.wait('@updatePreview');
     cy.get('button[aria-label="Undo"]').should('be.enabled');
     cy.get('button[aria-label="Redo"]').should('be.disabled');
-    cy.realPress(['Meta', 'Z']);
 
-    // Undo twice to first revert the page alias and then to revert the page title.
-    // @todo find a way to bundle the two undo actions into one.
+    // One undo reverts the page title and the alias generated from it.
     cy.realPress(['Meta', 'Z']);
     cy.get('@titleField').should(
       'have.value',

@@ -372,6 +372,11 @@ form fields with a simpler flow than `ComponentFormField`.
   pending write first, whether it waits for the debounce timeout or for
   `drupalAjaxStop`, so the external value is not overwritten. Pending writes of
   other fields are kept.
+- **Undo steps**: Each page data write that changes a value is one undo step. A
+  write that changes no value adds none, and neither does
+  `externalUpdateComplete`. The path alias that `DrupalPathWidget` generates
+  from a changed title is marked with `markPageDataFollowUp()`, so it joins the
+  title change's step.
 
 ### On Change Flow
 

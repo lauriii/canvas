@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 import { skipToken } from '@reduxjs/toolkit/query';
 
+import { markPageDataFollowUp } from '@/app/undoGroup';
 import TextField from '@/components/form/components/TextField';
 import { useFieldContext } from '@/components/form/contexts/FieldContext';
 import { withRHF } from '@/components/form/react-hook-form/withRHF';
@@ -154,6 +155,10 @@ const DrupalPathWidget = ({
 
     if (shouldGenerate) {
       setLastGeneratedPath(generatedPath);
+      // The generated alias joins the title change's undo step.
+      if (fieldContext) {
+        markPageDataFollowUp(fieldContext.fieldName, generatedPath);
+      }
       const syntheticEvent = {
         target: {
           value: generatedPath,
@@ -172,6 +177,7 @@ const DrupalPathWidget = ({
     isInitialized,
     handleChange,
     attributes.name,
+    fieldContext,
   ]);
 
   const processedAttrs = a2p(attributes, {
