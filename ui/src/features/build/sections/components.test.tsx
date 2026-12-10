@@ -399,6 +399,9 @@ describe('CodeComponentsSection', () => {
       expect(
         screen.getByRole('textbox', { name: 'Search components' }),
       ).toBeDisabled();
+      expect(
+        screen.getByRole('button', { name: 'Unpublished only' }),
+      ).toBeDisabled();
       const table = screen.getByRole('table');
       expect(table.closest('[aria-busy="true"]')).not.toBeNull();
       expect(

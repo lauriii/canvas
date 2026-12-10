@@ -520,7 +520,7 @@ export const ContentTemplatesSection = () => {
           {
             id: 'name',
             header: 'Template',
-            width: '30%',
+            width: '26%',
             cell: (row) => (
               <RowName
                 icon={<TemplateIcon />}
@@ -557,7 +557,7 @@ export const ContentTemplatesSection = () => {
           {
             id: 'used-by',
             header: 'Used by',
-            width: '18%',
+            width: '22%',
             cell: (row) => <UsedByCell row={row} isSeen={seen.has(row.id)} />,
           },
           {

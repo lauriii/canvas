@@ -12,12 +12,21 @@
   container-type: inline-size;
 }
 
-/* The toolbar is a fieldset, to disable its controls while the list loads. */
+/* The toolbar is a fieldset, to disable its controls while the list loads.
+   It stays on one line, the search giving way first, until the list is too
+   narrow for that. */
 .toolbar {
+  flex-wrap: nowrap;
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+@container (max-width: 760px) {
+  .toolbar {
+    flex-wrap: wrap;
+  }
 }
 
 /* The search gives way before the toolbar wraps. */

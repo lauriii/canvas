@@ -1,6 +1,8 @@
 import {
+  createContext,
   Fragment,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -382,6 +384,10 @@ export const TruncatedText = ({
   );
 };
 
+// Whether the toolbar is disabled, while the list loads: the toolbar's
+// fieldset disables its native controls, and toggles read this to look it.
+const ToolbarDisabledContext = createContext(false);
+
 // The filter value that filters nothing: a select item can't have an empty
 // value.
 const ALL = '_all';
@@ -456,27 +462,31 @@ export const FilterToggle = ({
   // Quiet text after the label, e.g. a count.
   count?: ReactNode;
   testId?: string;
-}) => (
-  <Button
-    size="2"
-    variant={isOn ? 'soft' : 'surface'}
-    color={isOn ? undefined : 'gray'}
-    aria-pressed={isOn}
-    onClick={() => onChange(!isOn)}
-    className={styles.filterToggle}
-    data-testid={testId}
-  >
-    {isOn ? <CheckIcon /> : icon}
-    {label}
-    {/* A space, so the count is read apart from the label. */}
-    {count !== undefined && (
-      <>
-        {' '}
-        <span className={styles.count}>{count}</span>
-      </>
-    )}
-  </Button>
-);
+}) => {
+  const isDisabled = useContext(ToolbarDisabledContext);
+  return (
+    <Button
+      size="2"
+      disabled={isDisabled}
+      variant={isOn ? 'soft' : 'surface'}
+      color={isOn ? undefined : 'gray'}
+      aria-pressed={isOn}
+      onClick={() => onChange(!isOn)}
+      className={styles.filterToggle}
+      data-testid={testId}
+    >
+      {isOn ? <CheckIcon /> : icon}
+      {label}
+      {/* A space, so the count is read apart from the label. */}
+      {count !== undefined && (
+        <>
+          {' '}
+          <span className={styles.count}>{count}</span>
+        </>
+      )}
+    </Button>
+  );
+};
 
 /**
  * The "On <page>" chip: narrows the list to the items the page uses. Its
@@ -986,7 +996,7 @@ const BuildSectionPage = <T,>({
         />
         {hasList && (
           // Disabled while the list loads, in its place.
-          <Flex asChild align="center" gap="2" wrap="wrap" mb="3">
+          <Flex asChild align="center" gap="2" mb="3">
             <fieldset disabled={isLoading} className={styles.toolbar}>
               <TextField.Root
                 ref={searchRef}
@@ -1024,7 +1034,9 @@ const BuildSectionPage = <T,>({
                   </TextField.Slot>
                 )}
               </TextField.Root>
-              {filters}
+              <ToolbarDisabledContext.Provider value={isLoading}>
+                {filters}
+              </ToolbarDisabledContext.Provider>
               {/* How many show, when some don't. */}
               {!isLoading && rows.length < total && (
                 <Text size="1" color="gray" className={styles.shown}>

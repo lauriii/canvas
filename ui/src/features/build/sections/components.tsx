@@ -510,10 +510,11 @@ export const CodeComponentsSection = () => {
   const onPageCount = rows.filter(isOnPage).length;
   const isCounting =
     !!onPage &&
-    rows.some(
-      (row) =>
-        row.hasUsage && (!usageOf(row) || usageOf(row)?.status === 'loading'),
-    );
+    (isLoading ||
+      rows.some(
+        (row) =>
+          row.hasUsage && (!usageOf(row) || usageOf(row)?.status === 'loading'),
+      ));
   const shown = onPage?.isSelected ? filtered.filter(isOnPage) : filtered;
   const notShown = filtered.length - shown.length;
 
@@ -641,7 +642,7 @@ export const CodeComponentsSection = () => {
           {
             id: 'library',
             header: 'Library',
-            width: '12%',
+            width: '10%',
             // The usual state in words, the exception as a badge.
             cell: (row) =>
               row.inLibrary ? (
@@ -667,7 +668,7 @@ export const CodeComponentsSection = () => {
           {
             id: 'changes',
             header: 'Changes',
-            width: '16%',
+            width: '18%',
             cell: (row) => <ChangeCell change={row.change} />,
           },
         ]}
