@@ -533,12 +533,12 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
       $this->assertSame($expected, $place_as($all_permissions, $styles_yaml), $case);
     }
 
-    // The brand kit does not offer `large`, and has no fallback for it once
-    // the draft drops the fallback: the draft brand kit applies.
+    // The published brand kit does not offer `large`, the draft does: the
+    // draft brand kit applies, as in the Style tab.
     $draft = clone $brand_kit;
-    $draft->set('styles', ['spacing' => ['options' => ['small', 'medium']]]);
+    $draft->set('styles', ['spacing' => ['options' => ['small', 'medium', 'large']]]);
     $this->container->get(AutoSaveManager::class)->saveEntity($draft);
-    $this->assertSame($error('spacing', "\"large\" for style `spacing` is not offered on this site; offered: $offered."), $place_as($all_permissions, '      spacing: large'));
+    $this->assertStringStartsWith('Components placed successfully.', $place_as($all_permissions, '      spacing: large'));
     $this->container->get(AutoSaveManager::class)->delete($draft);
 
     // Custom values need their own permission, and styles need theirs.
