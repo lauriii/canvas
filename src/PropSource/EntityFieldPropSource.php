@@ -10,14 +10,20 @@ use Drupal\canvas\Plugin\AdapterManager;
 use Drupal\canvas\PropExpressions\StructuredData\EntityFieldBasedPropExpressionInterface;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\canvas\PropExpressions\StructuredData\Evaluator;
+use Drupal\canvas\PropExpressions\StructuredData\FieldObjectPropsExpression;
+use Drupal\canvas\PropExpressions\StructuredData\FieldPropExpression;
 use Drupal\canvas\PropExpressions\StructuredData\Labeler;
 use Drupal\canvas\PropExpressions\StructuredData\NegotiatedLanguage;
+use Drupal\canvas\PropExpressions\StructuredData\ReferencedBundleSpecificBranches;
+use Drupal\canvas\PropExpressions\StructuredData\ReferenceFieldPropExpression;
 use Drupal\canvas\PropExpressions\StructuredData\StructuredDataPropExpression;
 use Drupal\Component\Plugin\Definition\PluginDefinitionInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Entity\TypedData\EntityDataDefinitionInterface;
+use Drupal\Core\Field\FieldDefinitionInterface;
 use Drupal\Core\Field\FieldItemListInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\Core\TypedData\DataDefinitionInterface;
 
 /**
  * Describes structured data to map to 1 explicit input of a component instance.
@@ -131,6 +137,60 @@ final class EntityFieldPropSource extends PropSourceBase implements LinkableProp
 
   public function asChoice(): string {
     return (string) $this->expression;
+  }
+
+  /**
+   * Generates prop sources that evaluate to what a StaticPropSource stores.
+   *
+   * Evaluating this prop source can project what a field stores onto something
+   * that cannot be stored again: an image field, or a media reference field,
+   * evaluates to the URL, alt text, width and height of the image, whereas a
+   * StaticPropSource stores the file or media reference.
+   *
+   * This walks the fields this prop source reads: the field on the host entity,
+   * then the field on each entity it references, in that order. For each field
+   * powered by the same field type, targeting the same entity type if any, as
+   * the StaticPropSource, a prop source is generated that reads everything that
+   * the field stores, reaching it through the same entities as this one.
+   * Multi-bundle reference branches are not walked.
+   *
+   * @param \Drupal\canvas\PropSource\StaticPropSource $static_prop_source
+   *   The StaticPropSource whose stored value to match.
+   *
+   * @return \Generator<\Drupal\canvas\PropSource\EntityFieldPropSource>
+   *   Prop sources, from the host entity's field to the deepest referenced one.
+   */
+  public function generateStoredValuePropSources(StaticPropSource $static_prop_source): \Generator {
+    $static_storage = $static_prop_source->fieldItemList->getFieldDefinition()->getFieldStorageDefinition();
+    $referencers = [];
+    $level = $this->expression;
+    while (TRUE) {
+      $host_definition = $level->getHostEntityDataDefinition();
+      $field_definition = $host_definition->getPropertyDefinition($level->getFieldName());
+      $storage = $field_definition instanceof FieldDefinitionInterface ? $field_definition->getFieldStorageDefinition() : NULL;
+      if ($storage !== NULL && $storage->getType() === $static_storage->getType() && $storage->getSetting('target_type') === $static_storage->getSetting('target_type')) {
+        $stored_properties = \array_keys(\array_filter(
+          $storage->getPropertyDefinitions(),
+          static fn (DataDefinitionInterface $property): bool => !$property->isComputed(),
+        ));
+        $object_props = [];
+        foreach ($stored_properties as $property) {
+          $object_props[$property] = new FieldPropExpression($host_definition, $level->getFieldName(), $level->getDelta(), $property);
+        }
+        \assert($object_props !== []);
+        $stored_expression = new FieldObjectPropsExpression($host_definition, $level->getFieldName(), $level->getDelta(), $object_props);
+        foreach (\array_reverse($referencers) as $referencer) {
+          $stored_expression = new ReferenceFieldPropExpression($referencer, $stored_expression);
+        }
+        yield new EntityFieldPropSource($stored_expression);
+      }
+
+      if (!$level instanceof ReferenceFieldPropExpression || $level->referenced instanceof ReferencedBundleSpecificBranches) {
+        return;
+      }
+      $referencers[] = $level->referencer;
+      $level = $level->referenced;
+    }
   }
 
   /**

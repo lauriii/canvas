@@ -19,6 +19,7 @@ use Drupal\canvas\Entity\PageRegion;
 use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Exception\SubtreeInjectionException;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemListInstantiatorTrait;
@@ -37,6 +38,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\TypedData\TypedDataManagerInterface;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\file\Entity\File;
+use Drupal\media\Entity\Media;
 use Drupal\node\Entity\Node;
 use Drupal\node\Entity\NodeType;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
@@ -48,6 +51,8 @@ use Drupal\Tests\canvas\Traits\CreateTestJsComponentTrait;
 use Drupal\Tests\canvas\Traits\DataProviderWithComponentTreeTrait;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
 use Drupal\Tests\canvas\Traits\TextWithSummaryModuleTrait;
+use Drupal\Tests\media\Traits\MediaTypeCreationTrait;
+use Drupal\Tests\TestFileCreationTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -74,6 +79,8 @@ class ComponentTreeItemListTest extends CanvasKernelTestBase {
   use ComponentTreeItemListInstantiatorTrait;
   use ViteAssetManifestTrait;
   use DataProviderWithComponentTreeTrait;
+  use MediaTypeCreationTrait;
+  use TestFileCreationTrait;
 
   /**
    * {@inheritdoc}
@@ -1968,6 +1975,170 @@ HTML,
     ]);
     $list->replaceLinkedInputsWithStaticValues($host);
     self::assertSame(['heading' => 'There goes my hero'], $inputs_of($list, $nested_child));
+
+    // Linked image and media inputs: the evaluated value is the URL, alt text,
+    // width and height of the image, which none of the field types powering an
+    // image prop can store. Instead, the value of the field that is read gets
+    // copied, if that field has the same field type, and if it is an entity
+    // reference, targets the same entity type.
+    $this->setUpCurrentUser(permissions: ['access content', 'view media']);
+    $this->installEntitySchema('file');
+    $this->installEntitySchema('media');
+    $this->installSchema('file', ['file_usage']);
+    $this->createMediaType('image', ['id' => 'image']);
+    foreach ([
+      'field_image' => ['image', 1],
+      'field_images' => ['image', FieldStorageDefinitionInterface::CARDINALITY_UNLIMITED],
+      'field_media' => ['entity_reference', 1],
+      'field_medias' => ['entity_reference', FieldStorageDefinitionInterface::CARDINALITY_UNLIMITED],
+    ] as $field_name => [$field_type, $cardinality]) {
+      $is_reference = $field_type === 'entity_reference';
+      FieldStorageConfig::create([
+        'field_name' => $field_name,
+        'type' => $field_type,
+        'entity_type' => 'node',
+        'cardinality' => $cardinality,
+        'settings' => $is_reference ? ['target_type' => 'media'] : [],
+      ])->save();
+      FieldConfig::create([
+        'field_name' => $field_name,
+        'entity_type' => 'node',
+        'bundle' => 'article',
+        'label' => $field_name,
+        'settings' => $is_reference ? [
+          'handler' => 'default:media',
+          'handler_settings' => ['target_bundles' => ['image' => 'image']],
+        ] : [],
+      ])->save();
+    }
+    $files = [];
+    $media = [];
+    $test_files = $this->getTestFiles('image');
+    foreach ([0, 1, 2] as $i) {
+      $files[$i] = File::create([
+        // @phpstan-ignore-next-line
+        'uri' => $test_files[$i]->uri,
+      ]);
+      $files[$i]->save();
+      $media[$i] = Media::create([
+        'bundle' => 'image',
+        'name' => "Image $i",
+        'field_media_image' => [['target_id' => $files[$i]->id(), 'alt' => "Alt $i"]],
+      ]);
+      $media[$i]->save();
+    }
+    $image_props = '{src↠src_with_alternate_widths,alt↠alt,width↠width,height↠height}';
+    $link = static fn (string $expression): array => [
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => $expression,
+    ];
+    $image_field_link = $link("ℹ︎␜entity:node:article␝field_image␞␟$image_props");
+    $images_field_link = $link("ℹ︎␜entity:node:article␝field_images␞␟$image_props");
+    $media_link = $link("ℹ︎␜entity:node:article␝field_media␞␟entity␜␜entity:media:image␝field_media_image␞␟$image_props");
+    $medias_link = $link("ℹ︎␜entity:node:article␝field_medias␞␟entity␜␜entity:media:image␝field_media_image␞␟$image_props");
+    $second_media_link = $link("ℹ︎␜entity:node:article␝field_medias␞1␟entity␜␜entity:media:image␝field_media_image␞␟$image_props");
+    $image_host_values = [
+      'type' => 'article',
+      'title' => 'Image host',
+      'field_image' => [['target_id' => $files[0]->id(), 'alt' => 'Image field alt']],
+      'field_images' => [
+        ['target_id' => $files[0]->id(), 'alt' => 'First image field alt'],
+        ['target_id' => $files[1]->id(), 'alt' => 'Second image field alt'],
+      ],
+      'field_media' => [['target_id' => $media[0]->id()]],
+      'field_medias' => [['target_id' => $media[1]->id()], ['target_id' => $media[2]->id()]],
+    ];
+    $image_host = Node::create($image_host_values);
+    $image_component = 'sdc.canvas_test_sdc.image-required-with-example';
+    $gallery_component = 'sdc.canvas_test_sdc.image-gallery';
+    // Replaces a linked input and returns what is stored instead. A stored
+    // value must evaluate to what the linked input evaluated to, and replacing
+    // again must not change anything.
+    $replace = function (string $component_id, string $prop_name, array $linked_input, Node $host_entity) use ($row, $create_list, $inputs_of): mixed {
+      $uuid = '2a5b1f0e-3e68-4b0a-8d57-1b4a7a6f3c08';
+      $list = $create_list([$row($uuid, $component_id, [$prop_name => $linked_input])]);
+      $list->replaceLinkedInputsWithStaticValues($host_entity);
+      $replaced = $list->getValue();
+      $list->replaceLinkedInputsWithStaticValues($host_entity);
+      self::assertSame($replaced, $list->getValue());
+      $stored_input = $inputs_of($list, $uuid)[$prop_name];
+      if (!isset($stored_input['sourceType'])) {
+        /** @var array{sourceType: string, expression: string} $linked_input */
+        $linked_source = PropSource::parse($linked_input);
+        $component_source = Component::load($component_id)?->getComponentSource();
+        self::assertInstanceOf(JsonSchemaPropsComponentSourceBase::class, $component_source);
+        self::assertSame(
+          $linked_source->evaluate($host_entity, is_required: FALSE)->value,
+          $component_source->getDefaultStaticPropSource($prop_name, validate_prop_name: FALSE)->withValue($stored_input)->evaluate($host_entity, is_required: FALSE)->value,
+        );
+      }
+      return $stored_input;
+    };
+    $file_id = static fn (int $i): int => (int) $files[$i]->id();
+    $media_id = static fn (int $i): int => (int) $media[$i]->id();
+
+    // The image components were generated when no media type existed: an image
+    // prop is stored in an `image` field, which references a file.
+    // - An image field stores the same.
+    self::assertSame(
+      ['target_id' => $file_id(0), 'alt' => 'Image field alt', 'width' => NULL, 'height' => NULL],
+      $replace($image_component, 'image', $image_field_link, $image_host),
+    );
+    // - A media reference field leads to an image field, which stores the same.
+    self::assertSame(
+      ['target_id' => $file_id(0), 'alt' => 'Alt 0', 'width' => 40, 'height' => 20],
+      $replace($image_component, 'image', $media_link, $image_host),
+    );
+    // - A single item of a multiple-cardinality media reference field leads to
+    //   that media's image field.
+    self::assertSame($file_id(2), $replace($image_component, 'image', $second_media_link, $image_host)['target_id']);
+    // - An image URI prop is stored in an `image` field too: an image field
+    //   linked through its URL stores the same.
+    self::assertSame(
+      ['target_id' => $file_id(0), 'alt' => 'Image field alt'],
+      $replace('sdc.canvas_test_sdc.card-with-local-image', 'src', $link('ℹ︎␜entity:node:article␝field_image␞␟src_with_alternate_widths'), $image_host),
+    );
+    // - A multiple-cardinality image field gets copied item by item.
+    self::assertSame(
+      [
+        ['target_id' => $file_id(0), 'alt' => 'First image field alt', 'width' => NULL, 'height' => NULL],
+        ['target_id' => $file_id(1), 'alt' => 'Second image field alt', 'width' => NULL, 'height' => NULL],
+      ],
+      $replace($gallery_component, 'images', $images_field_link, $image_host),
+    );
+
+    // Regenerating the components now that a media type exists: an image prop
+    // is stored in a media reference field.
+    $this->generateComponentConfig();
+    // - A media reference field stores the same.
+    self::assertSame(['target_id' => $media_id(0)], $replace($image_component, 'image', $media_link, $image_host));
+    // - A single item of a multiple-cardinality media reference field too.
+    self::assertSame(['target_id' => $media_id(2)], $replace($image_component, 'image', $second_media_link, $image_host));
+    // - A multiple-cardinality media reference field gets copied item by item.
+    self::assertSame(
+      [['target_id' => $media_id(1)], ['target_id' => $media_id(2)]],
+      $replace($gallery_component, 'images', $medias_link, $image_host),
+    );
+    // - An image field references a file, not media: it falls back.
+    self::assertSame(
+      PropSource::DefaultRelativeUrl->value,
+      $replace($image_component, 'image', $image_field_link, $image_host)['sourceType'],
+    );
+    // A user who may not access the referenced media never gets it copied.
+    $this->setUpCurrentUser(permissions: ['access content']);
+    self::assertSame(
+      PropSource::DefaultRelativeUrl->value,
+      $replace($image_component, 'image', $media_link, $image_host)['sourceType'],
+    );
+    // - A list in which one media the user may not access is not copied at all:
+    //   evaluating the linked input is denied, so it falls back.
+    $this->setUpCurrentUser(permissions: ['access content', 'view media']);
+    $media[2]->setUnpublished()->save();
+    $image_host = Node::create($image_host_values);
+    self::assertSame(
+      PropSource::DefaultRelativeUrl->value,
+      $replace($gallery_component, 'images', $medias_link, $image_host)['sourceType'],
+    );
   }
 
   /**
