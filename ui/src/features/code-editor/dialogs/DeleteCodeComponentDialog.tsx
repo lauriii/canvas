@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { Flex, Spinner, Strong, Text } from '@radix-ui/themes';
+import { Strong, Text } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog from '@/components/Dialog';
@@ -186,8 +186,8 @@ const DeleteCodeComponentDialog = () => {
         cancelText: 'Cancel',
         confirmText: (!formImpactingErrors && 'Delete') || undefined,
         onConfirm: (!formImpactingErrors && handleDelete) || undefined,
-        // It opens at once, and can be confirmed once the usage check is
-        // done.
+        // It opens at once. Delete shows a spinner until the usage check is
+        // done: a spinner in the body would resize the dialog.
         isConfirmDisabled: false,
         isConfirmLoading: isLoading || !isUsageChecked,
         isDanger: true,
@@ -200,11 +200,6 @@ const DeleteCodeComponentDialog = () => {
         )
       }
     >
-      {!isUsageChecked && (
-        <Flex justify="center" py="4" role="status" aria-label="Loading">
-          <Spinner />
-        </Flex>
-      )}
       {isUsageChecked && pastVersions > 0 && (
         <Text as="p" size="2" color="gray">
           {pastVersions === 1
