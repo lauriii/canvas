@@ -7,7 +7,7 @@ description: Studies existing Drupal Canvas pages through Drush and writes a pag
 
 Study existing Canvas pages on the site and write one guideline document per page type. Each document becomes one AI context item that the Drupal Canvas page agent lists and loads when it builds a page.
 
-The page agent sees only a text catalog: component IDs, names, descriptions, props, enums and slots. It never sees a rendered page, so it cannot tell what a combination looks like, which prop values belong together, how many items a layout holds before it breaks, or which of several ways to show the same content suits a brief. You can read the templates, styles and pages; turn what they produce into words the page agent can act on.
+The page agent sees only a text catalog: component IDs, names, descriptions, props, enums, slots and the styles each component offers. It never sees a rendered page, so it cannot tell what a combination looks like, which prop values belong together, how many items a layout holds before it breaks, or which of several ways to show the same content suits a brief. You can read the templates, styles and pages; turn what they produce into words the page agent can act on.
 
 The reference pages are evidence, not templates. Extract the patterns behind them: which component trees serve which content purpose, the patterns for each purpose, and the visual rules that hold across pages. The agent should build varied pages that fit the design system, not copies of the references.
 
@@ -50,7 +50,7 @@ The component catalog the page agent chooses from:
 drush php:eval '\Drupal::service("account_switcher")->switchTo(\Drupal\user\Entity\User::load(1)); echo \Drupal::service("canvas_ai.component_context_helper")->getComponentCatalog();'
 ```
 
-The props (type, default, enum, required) and slots of the components on the reference pages, in one call:
+The props (type, default, enum, required), slots and styles of the components on the reference pages, in one call. `styles` lists the styles uid 1 may set, with the option labels of the draft brand kit, as the editor's Style tab shows them:
 
 ```bash
 drush php:eval '\Drupal::service("account_switcher")->switchTo(\Drupal\user\Entity\User::load(1)); echo \Drupal::service("canvas_ai.component_context_helper")->getComponentDetails(["<component_id>", "<component_id>"]);'
