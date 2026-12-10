@@ -270,6 +270,12 @@
   height: 15px;
 }
 
+/* Holds a disabled button's tooltip: disabled buttons get no pointer
+   events. */
+.tooltipWrapper {
+  display: inline-flex;
+}
+
 /* A line of a tooltip, e.g. a name, then its description. */
 .tooltipLine {
   display: block;

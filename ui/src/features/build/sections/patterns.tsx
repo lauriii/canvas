@@ -274,7 +274,7 @@ export const PatternsSection = () => {
   return (
     <BuildSectionPage<PatternRow>
       section="patterns"
-      description="Groups of components editors add as a starting point. Pages get a copy, so changes here don't update pages already using one."
+      description="Groups of components editors add as a starting point. Make one on a page: select components, then choose Save as pattern."
       searchLabel="Search patterns"
       filters={
         <>
@@ -293,9 +293,6 @@ export const PatternsSection = () => {
             isOn={unpublishedOnly}
             onChange={(isOn) => setParam('unpublished', isOn ? '1' : null)}
           />
-          <Text size="1" color="gray">
-            To make one, select components on a page and choose Save as pattern.
-          </Text>
         </>
       }
       rows={shown}

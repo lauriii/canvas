@@ -236,8 +236,11 @@ export const UnpublishedChangesSection = () => {
           {changeCount > 0 && (
             <>
               {' '}
-              Publish them with &quot;Review{' '}
-              {count(changeCount, 'change', 'changes')}&quot; in the top bar.
+              Publish them with{' '}
+              <Text weight="medium">
+                Review {count(changeCount, 'change', 'changes')}
+              </Text>{' '}
+              in the top bar.
             </>
           )}
         </>

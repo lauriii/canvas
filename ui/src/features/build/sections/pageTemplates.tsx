@@ -13,7 +13,7 @@ import {
   StarIcon,
   TrashIcon,
 } from '@radix-ui/react-icons';
-import { Badge, Button, Flex, Switch, Text } from '@radix-ui/themes';
+import { Badge, Button, Flex, Switch, Text, Tooltip } from '@radix-ui/themes';
 
 import BuildItemPage, {
   Fact,
@@ -347,20 +347,32 @@ export const PageTemplatesSection = () => {
       (!unpublishedOnly || !!row.change),
   );
 
+  const newButton = (
+    <Button
+      disabled={!actions.canCreate}
+      onClick={actions.openCreate}
+      data-testid="canvas-page-variant-new-button"
+    >
+      <PlusIcon />
+      New page template
+    </Button>
+  );
+
   return (
     <>
       <BuildSectionPage<PageTemplateRow>
         section="page-templates"
         description="The header, footer and sidebars around each page."
         action={
-          <Button
-            disabled={!actions.canCreate}
-            onClick={actions.openCreate}
-            data-testid="canvas-page-variant-new-button"
-          >
-            <PlusIcon />
-            New page template
-          </Button>
+          actions.canCreate ? (
+            newButton
+          ) : (
+            // A disabled button gets no pointer events: the tooltip is on a
+            // wrapper.
+            <Tooltip content="Available once components load.">
+              <span className={styles.tooltipWrapper}>{newButton}</span>
+            </Tooltip>
+          )
         }
         searchLabel="Search page templates"
         filters={
