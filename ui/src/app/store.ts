@@ -3,7 +3,11 @@ import { v4 as uuidv4 } from 'uuid';
 import { combineSlices, configureStore } from '@reduxjs/toolkit';
 import { setupListeners } from '@reduxjs/toolkit/query';
 
-import { currentUndoGroup, styleUndoGroup } from '@/app/undoGroup';
+import {
+  currentUndoGroup,
+  styleUndoGroup,
+  undoGroupLabel,
+} from '@/app/undoGroup';
 import { publishReviewSlice } from '@/components/review/PublishReview.slice';
 import codeEditorSlice from '@/features/code-editor/codeEditorSlice';
 import { configurationSlice } from '@/features/configuration/configurationSlice';
@@ -244,6 +248,8 @@ const undoRedoActionIdMiddleware: Middleware<{}, RootState> =
       return next(action);
     }
     const [slice] = type.split('/');
+    // The undo step's label, shown on the Undo and Redo buttons.
+    let label = (action as Action & { meta?: UndoGroupMeta }).meta?.undoLabel;
     // A layoutModel change in an undo group merges into the previous undo step
     // when that step has the same group, so it adds no undo stack entry.
     // The group comes from the action's meta, from runInUndoGroup(), or, for
@@ -267,6 +273,7 @@ const undoRedoActionIdMiddleware: Middleware<{}, RootState> =
         if (group === historyGroup) {
           return next(action);
         }
+        label ??= undoGroupLabel(group);
       }
     }
     if (slice === 'layoutModel' || slice === 'pageData') {
@@ -277,6 +284,7 @@ const undoRedoActionIdMiddleware: Middleware<{}, RootState> =
         pushUndo({
           targetSlice: slice as UndoRedoType,
           routeSnapshot: currentRoute,
+          ...(label && { label }),
           ...(import.meta.env.DEV &&
             import.meta.env.TEST === false && {
               // Add debug info for the action that triggered the undo/redo,

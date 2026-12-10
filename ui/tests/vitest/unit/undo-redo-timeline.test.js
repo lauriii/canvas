@@ -842,6 +842,39 @@ describe('Undo groups', () => {
     expect(modelKeys()).to.deep.equal(['static-static-card1ab']);
   });
 
+  it('keeps the label of a step when undo and redo move it', () => {
+    const labels = (stack) =>
+      store.getState().ui[stack].map((item) => item.label);
+    const redo = () =>
+      store.dispatch(
+        UndoRedoActionCreators.redo(
+          selectRedoItem(store.getState()).targetSlice,
+        ),
+      );
+    runInUndoGroup('ai:4', () => store.dispatch(insert('one', [0, 1])), 'AI');
+    // The response to a request sent inside the group gets the group's label.
+    store.dispatch(deleteNode('static-static-card1ab'));
+    const { present } = selectLayoutHistory(store.getState());
+    store.dispatch({
+      ...setLayoutModel({ ...present, updatePreview: false }),
+      meta: { undoGroup: 'ai:4' },
+    });
+    store.dispatch({
+      ...updatePageDataExternally({ title: [{ value: 'AI' }] }),
+      meta: { undoLabel: 'title' },
+    });
+    expect(labels('undoStack')).to.deep.equal(['AI', undefined, 'AI', 'title']);
+
+    undo();
+    undo();
+    expect(labels('undoStack')).to.deep.equal(['AI', undefined]);
+    expect(labels('redoStack')).to.deep.equal(['AI', 'title']);
+    redo();
+    redo();
+    expect(labels('undoStack')).to.deep.equal(['AI', undefined, 'AI', 'title']);
+    expect(labels('redoStack')).to.deep.equal([]);
+  });
+
   it('keeps each page data change in a group as its own undo step', () => {
     runInUndoGroup('ai:3', () => {
       store.dispatch(insert('one', [0, 1]));

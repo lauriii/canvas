@@ -1,14 +1,22 @@
 import { useEffect } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { ResetIcon } from '@radix-ui/react-icons';
-import { Button } from '@radix-ui/themes';
+import { Button, Tooltip } from '@radix-ui/themes';
 
+import { useAppSelector } from '@/app/hooks';
+import { selectRedoItem, selectUndoItem } from '@/features/ui/uiSlice';
 import { useUndoRedo } from '@/hooks/useUndoRedo';
 
 import styles from '@/components/topbar/Topbar.module.css';
 
 const UndoRedo = () => {
   const { isUndoable, isRedoable, dispatchUndo, dispatchRedo } = useUndoRedo();
+  // The label of the step each button reverts or reapplies, if it has one.
+  // @see app/undoGroup.ts
+  const undoLabel = useAppSelector(selectUndoItem)?.label;
+  const redoLabel = useAppSelector(selectRedoItem)?.label;
+  const undoText = undoLabel ? `Undo ${undoLabel}` : 'Undo';
+  const redoText = redoLabel ? `Redo ${redoLabel}` : 'Redo';
 
   // The useHotKeys hook listens to the parent document.
   // 'mod' listens for cmd on Mac and ctrl on Windows.
@@ -56,32 +64,36 @@ const UndoRedo = () => {
 
   return (
     <>
-      <Button
-        variant="ghost"
-        color="gray"
-        size="1"
-        className={styles.topBarButton}
-        onClick={() => dispatchUndo()}
-        disabled={!isUndoable}
-        aria-label="Undo"
-      >
-        <ResetIcon height="16" width="auto" />
-      </Button>
-      <Button
-        variant="ghost"
-        color="gray"
-        size="1"
-        className={styles.topBarButton}
-        onClick={() => dispatchRedo()}
-        disabled={!isRedoable}
-        aria-label="Redo"
-      >
-        <ResetIcon
-          height="16"
-          width="auto"
-          style={{ transform: 'scaleX(-1)' }}
-        />
-      </Button>
+      <Tooltip content={undoText}>
+        <Button
+          variant="ghost"
+          color="gray"
+          size="1"
+          className={styles.topBarButton}
+          onClick={() => dispatchUndo()}
+          disabled={!isUndoable}
+          aria-label={undoText}
+        >
+          <ResetIcon height="16" width="auto" />
+        </Button>
+      </Tooltip>
+      <Tooltip content={redoText}>
+        <Button
+          variant="ghost"
+          color="gray"
+          size="1"
+          className={styles.topBarButton}
+          onClick={() => dispatchRedo()}
+          disabled={!isRedoable}
+          aria-label={redoText}
+        >
+          <ResetIcon
+            height="16"
+            width="auto"
+            style={{ transform: 'scaleX(-1)' }}
+          />
+        </Button>
+      </Tooltip>
     </>
   );
 };

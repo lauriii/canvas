@@ -7,6 +7,10 @@
  * - runInUndoGroup(), for every action dispatched synchronously inside it.
  * - styleUndoGroup(), for rapid changes to the same style.
  *
+ * An undo step can have a label, which the Undo and Redo buttons show, for
+ * example "Undo assistant changes". It comes from `meta.undoLabel`, or from
+ * the label passed to runInUndoGroup() for the step's group.
+ *
  * @see app/store.ts undoRedoActionIdMiddleware
  */
 import { setComponentStyles } from '@/features/layout/layoutModelSlice';
@@ -14,9 +18,10 @@ import { setComponentStyles } from '@/features/layout/layoutModelSlice';
 import type { Action } from '@reduxjs/toolkit';
 import type { SetComponentStylesPayload } from '@/features/layout/layoutModelSlice';
 
-/** The action meta that carries an undo group. */
+/** The action meta that carries an undo group and an undo step label. */
 export interface UndoGroupMeta {
   undoGroup?: string;
+  undoLabel?: string;
 }
 
 /** Changes to the same style on the same instance within this time merge. */
@@ -25,6 +30,10 @@ export const STYLE_UNDO_MERGE_MS = 800;
 let last: { key: string; at: number; group: string } | null = null;
 let sequence = 0;
 let activeGroup: string | null = null;
+// The labels of recent groups, so a change that joins a group after an await
+// gets the group's label too. Only the most recent groups are kept.
+const groupLabels = new Map<string, string>();
+const MAX_GROUP_LABELS = 20;
 
 /**
  * Runs a function with an active undo group.
@@ -35,10 +44,23 @@ let activeGroup: string | null = null;
  *
  * @param group - The undo group, unique to one undo step.
  * @param fn - The function that dispatches the actions.
+ * @param label - The undo step's label, for example "assistant changes".
+ *   Changes that join the group later, through `meta.undoGroup`, get it too.
  *
  * @returns The return value of `fn`.
  */
-export function runInUndoGroup<T>(group: string, fn: () => T): T {
+export function runInUndoGroup<T>(
+  group: string,
+  fn: () => T,
+  label?: string,
+): T {
+  if (label) {
+    groupLabels.delete(group);
+    groupLabels.set(group, label);
+    if (groupLabels.size > MAX_GROUP_LABELS) {
+      groupLabels.delete(groupLabels.keys().next().value as string);
+    }
+  }
   const previous = activeGroup;
   activeGroup = group;
   try {
@@ -53,6 +75,15 @@ export function runInUndoGroup<T>(group: string, fn: () => T): T {
  */
 export function currentUndoGroup(): string | null {
   return activeGroup;
+}
+
+/**
+ * Returns the label that runInUndoGroup() was given for a group, if any.
+ *
+ * @param group - The undo group.
+ */
+export function undoGroupLabel(group: string): string | undefined {
+  return groupLabels.get(group);
 }
 
 /**

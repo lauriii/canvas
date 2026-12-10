@@ -56,6 +56,9 @@ export interface RouteSnapshot {
 export interface UndoRedoStackItem {
   targetSlice: UndoRedoType;
   routeSnapshot: RouteSnapshot;
+  // What the step changed, shown on the Undo and Redo buttons, for example
+  // "assistant changes". @see app/undoGroup.ts
+  label?: string;
   debugInfoAction?: Action;
 }
 
