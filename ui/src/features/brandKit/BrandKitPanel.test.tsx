@@ -11,17 +11,17 @@ vi.mock('@/features/brandKit/BrandKitFontsSection', () => ({
   default: () => null,
 }));
 
-const renderPanel = () =>
+const renderPanel = (focusOnOpen = false) =>
   render(
     <Theme>
       <input aria-label="Elsewhere" />
-      <BrandKitPanel />
+      <BrandKitPanel focusOnOpen={focusOnOpen} />
     </Theme>,
   );
 
 describe('BrandKitPanel', () => {
-  it('takes focus when it was lost, e.g. after the color picker closed', async () => {
-    renderPanel();
+  it('takes focus when opened from the color picker, which is gone', async () => {
+    renderPanel(true);
     await waitFor(() =>
       expect(
         screen.getByTestId('canvas-brand-kit-colors-tab-select'),
@@ -29,17 +29,16 @@ describe('BrandKitPanel', () => {
     );
   });
 
-  it('leaves focus where it is otherwise', async () => {
+  it('leaves focus alone on a plain load of the section', async () => {
     renderPanel();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(document.body).toHaveFocus();
+  });
+
+  it('leaves focus where it is otherwise', async () => {
+    renderPanel(true);
     screen.getByRole('textbox', { name: 'Elsewhere' }).focus();
     await new Promise((resolve) => setTimeout(resolve));
     expect(screen.getByRole('textbox', { name: 'Elsewhere' })).toHaveFocus();
-  });
-
-  it('says color changes are not drafts', () => {
-    renderPanel();
-    expect(
-      screen.getByText('Color changes are published right away.'),
-    ).toBeVisible();
   });
 });

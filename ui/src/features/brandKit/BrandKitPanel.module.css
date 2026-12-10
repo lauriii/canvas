@@ -1,9 +1,11 @@
-.tabContent {
-  width: 100%;
-}
-
-.tabWrapper {
-  width: 100%;
+/* At the top of the panel while it scrolls. The first tab's label lines up
+   with the content under it: the triggers pad their labels by 16px. */
+.tabList {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding-inline: calc(var(--space-6) - 16px);
+  background: var(--color-background);
 }
 
 .familyList {

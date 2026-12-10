@@ -1,18 +1,33 @@
 import { useEffect, useRef } from 'react';
-import { Flex, Tabs, Text } from '@radix-ui/themes';
+import { Box, Tabs } from '@radix-ui/themes';
 
 import BrandKitColorsSection from '@/features/brandKit/BrandKitColorsSection';
 import BrandKitFontsSection from '@/features/brandKit/BrandKitFontsSection';
 
 import styles from './BrandKitPanel.module.css';
 
-const BrandKitPanel = () => {
+/**
+ * The brand kit's colors and fonts, in tabs: Build's Brand kit section's
+ * panel.
+ *
+ * The tabs stay at the top while a long list scrolls.
+ */
+const BrandKitPanel = ({
+  focusOnOpen = false,
+}: {
+  // Whether to focus the active tab: when the brand kit was opened from
+  // Edit's color picker, which is gone, so focus fell to the document.
+  // @see FOCUS_BRAND_KIT_STATE
+  focusOnOpen?: boolean;
+}) => {
   const tabsRef = useRef<HTMLDivElement>(null);
 
-  // Opened from the color picker, the picker closes and the page under the
-  // brand kit becomes read-only (inert), so focus falls to the document. Move
-  // it into the panel. Radix returns focus on close in a timeout: run after it.
+  // Radix returns focus on close in a timeout: run after it. Focus moved on
+  // meanwhile, e.g. by a click, stays where it is.
   useEffect(() => {
+    if (!focusOnOpen) {
+      return;
+    }
     const timeout = window.setTimeout(() => {
       const active = document.activeElement;
       if (!active || active === document.body || active.closest('[inert]')) {
@@ -22,11 +37,11 @@ const BrandKitPanel = () => {
       }
     });
     return () => window.clearTimeout(timeout);
-  }, []);
+  }, [focusOnOpen]);
 
   return (
     <Tabs.Root defaultValue="colors" ref={tabsRef}>
-      <Tabs.List justify="start" mt="-2" size="1">
+      <Tabs.List justify="start" size="2" className={styles.tabList}>
         <Tabs.Trigger
           value="colors"
           data-testid="canvas-brand-kit-colors-tab-select"
@@ -40,26 +55,20 @@ const BrandKitPanel = () => {
           Fonts
         </Tabs.Trigger>
       </Tabs.List>
-      <Flex py="2" className={styles.tabWrapper}>
+      <Box px="6" pt="4" pb="5">
         <Tabs.Content
           value="colors"
-          className={styles.tabContent}
           data-testid="canvas-brand-kit-colors-tab-content"
         >
-          {/* Colors are config entities saved as they change, not drafts. */}
-          <Text as="p" size="1" color="gray" mb="2">
-            Color changes are published right away.
-          </Text>
           <BrandKitColorsSection />
         </Tabs.Content>
         <Tabs.Content
           value="fonts"
-          className={styles.tabContent}
           data-testid="canvas-brand-kit-fonts-tab-content"
         >
           <BrandKitFontsSection />
         </Tabs.Content>
-      </Flex>
+      </Box>
     </Tabs.Root>
   );
 };

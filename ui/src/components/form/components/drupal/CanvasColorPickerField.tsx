@@ -15,7 +15,10 @@ import {
   sortFolderList,
 } from '@/components/list/FolderList';
 import { useBrandKitColors } from '@/features/brandKit/hooks/useBrandKitColors';
-import { brandKitLocation } from '@/features/brandKit/useBrandKitTask';
+import {
+  brandKitLocation,
+  FOCUS_BRAND_KIT_STATE,
+} from '@/features/brandKit/useBrandKitTask';
 import { CHANGE_FOR_ALL_PAGES } from '@/hooks/useOpenSharedPart';
 import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import { useGetFoldersQuery } from '@/services/componentAndLayout';
@@ -636,10 +639,12 @@ const CanvasColorPickerField = ({
                   className={styles.editButton}
                   onClick={() => {
                     // Opens the brand kit in Build, from this page: Build
-                    // leads back to it.
+                    // leads back to it, and focus moves into its panel.
                     // @see brandKitLocation()
                     setPopoverOpen(false);
-                    navigate(brandKitLocation(pathname, search));
+                    navigate(brandKitLocation(pathname, search), {
+                      state: FOCUS_BRAND_KIT_STATE,
+                    });
                   }}
                 >
                   Edit brand kit

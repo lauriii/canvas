@@ -21,6 +21,15 @@ import type { LabeledLocation } from '@/features/ui/uiSlice';
 export const BRAND_KIT_PATH = '/build/brand-kit';
 
 /**
+ * The navigation state that opens the brand kit from Edit's color picker:
+ * focus then moves into its panel, as the picker it came from is gone. A
+ * plain load of the section leaves focus alone.
+ *
+ * @see BrandKitPanel
+ */
+export const FOCUS_BRAND_KIT_STATE = { focusBrandKit: true };
+
+/**
  * Whether a route shows no page to preview the brand kit on.
  */
 export const showsNoPage = (pathname: string): boolean =>
