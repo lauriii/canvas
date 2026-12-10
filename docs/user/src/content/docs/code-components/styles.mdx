@@ -459,7 +459,8 @@ export const cn = extendCn({
 Commit `.canvas/` like a lockfile. A headless front end imports
 `.canvas/styles.css` into its Tailwind entry so option classes from YAML are
 built. `canvas push` validates libraries locally and pushes them before
-components. Libraries follow the brand kit option: with
+components. It skips `brand_kit.utilities.yml` unless you pass
+`--include-brand-kit-library`. Libraries follow the brand kit option: with
 `CANVAS_INCLUDE_BRAND_KIT=false`, they are not pushed. Push never deletes a
 library. `canvas validate` reports rule errors with file and line, unknown
 styles, reserved prop names, components that never reference `className`,
