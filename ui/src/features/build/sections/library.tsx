@@ -24,6 +24,7 @@ import {
   Dialog,
   Flex,
   IconButton,
+  Link as RadixLink,
   Spinner,
   Table,
   Tabs,
@@ -307,9 +308,9 @@ const SourceCell = ({
   const section = kind === 'pattern' ? 'patterns' : 'components';
   if (path && isPermitted(section)) {
     return (
-      <Link to={withFrom(path, from)} className={styles.outlineLink}>
-        {label}
-      </Link>
+      <RadixLink asChild size="2" underline="hover">
+        <Link to={withFrom(path, from)}>{label}</Link>
+      </RadixLink>
     );
   }
   if (path) {
