@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { combineSlices, configureStore } from '@reduxjs/toolkit';
 import { setupListeners } from '@reduxjs/toolkit/query';
 
+import { currentUndoGroup, styleUndoGroup } from '@/app/undoGroup';
 import { publishReviewSlice } from '@/components/review/PublishReview.slice';
 import codeEditorSlice from '@/features/code-editor/codeEditorSlice';
 import { configurationSlice } from '@/features/configuration/configurationSlice';
@@ -28,7 +29,6 @@ import {
 } from '@/features/pageData/pageDataSlice';
 import { previewSlice } from '@/features/pagePreview/previewSlice';
 import { personalizationSlice } from '@/features/personalization/personalizationSlice';
-import { styleUndoGroup } from '@/features/styles/styleUndo';
 import { codeComponentDialogSlice } from '@/features/ui/codeComponentDialogSlice';
 import { dialogSlice } from '@/features/ui/dialogSlice';
 import { primaryPanelSlice } from '@/features/ui/primaryPanelSlice';
@@ -61,6 +61,7 @@ import { rtkQueryErrorHandler } from '@/utils/rtkQuery-error';
 
 import type { Action, Middleware, ThunkAction } from '@reduxjs/toolkit';
 import type { UnknownAction } from 'redux';
+import type { UndoGroupMeta } from '@/app/undoGroup';
 import type { LayoutModelSliceState } from '@/features/layout/layoutModelSlice';
 import type { PageDataState } from '@/features/pageData/pageDataSlice';
 import type { UndoRedoStackItem, UndoRedoType } from '@/features/ui/uiSlice';
@@ -131,11 +132,10 @@ const rootReducer = combineSlices(
           action.type !== setPreviewSlotOverrides.type &&
           action.type !== restoreServerStyles.type &&
           action.type !== setUpdatePreview.type,
-        // Rapid changes to the same style merge into one undo step.
+        // Consecutive changes in one undo group merge into one undo step.
         // @see undoRedoActionIdMiddleware
         groupBy: (action) =>
-          (action as Action & { meta?: { styleUndoGroup?: string } }).meta
-            ?.styleUndoGroup ?? null,
+          (action as Action & { meta?: UndoGroupMeta }).meta?.undoGroup ?? null,
         // A filtered action still changes the present state. Without syncing,
         // the next action of any slice is stored as a duplicate history entry
         // that the undo/redo stack in the ui slice does not track, so undo
@@ -243,21 +243,32 @@ const undoRedoActionIdMiddleware: Middleware<{}, RootState> =
       // layoutModel `filter` above.
       return next(action);
     }
-    // Style changes carry their undo group; merged ones add no undo entry.
-    const styleGroup = styleUndoGroup(
-      action as Action,
-      store.getState().layoutModel.group,
-    );
-    if (styleGroup) {
-      action = {
-        ...(action as Action),
-        meta: { styleUndoGroup: styleGroup.group },
-      };
-      if (styleGroup.merges) {
-        return next(action);
+    const [slice] = type.split('/');
+    // A layoutModel change in an undo group merges into the previous undo step
+    // when that step has the same group, so it adds no undo stack entry.
+    // The group comes from the action's meta, from runInUndoGroup(), or, for
+    // rapid changes to the same style, from styleUndoGroup().
+    // Only layoutModel actions are grouped: the pageData history has no
+    // groupBy, so redux-undo adds an entry for every pageData change, and each
+    // needs its own undo stack entry to keep the two in step.
+    // @see app/undoGroup.ts
+    if (slice === 'layoutModel') {
+      const historyGroup = store.getState().layoutModel.group;
+      const typedAction = action as Action & { meta?: UndoGroupMeta };
+      const group =
+        typedAction.meta?.undoGroup ??
+        currentUndoGroup() ??
+        styleUndoGroup(typedAction, historyGroup)?.group;
+      if (group) {
+        action = {
+          ...typedAction,
+          meta: { ...typedAction.meta, undoGroup: group },
+        };
+        if (group === historyGroup) {
+          return next(action);
+        }
       }
     }
-    const [slice] = type.split('/');
     if (slice === 'layoutModel' || slice === 'pageData') {
       // Get current route from state and push undo with route snapshot.
       const state = store.getState();

@@ -1,13 +1,59 @@
+/**
+ * Undo groups: layoutModel changes that share a group form one undo step.
+ *
+ * A layoutModel action joins a group in one of three ways, in this order:
+ * - `meta.undoGroup` set by its dispatcher, for example an action dispatched
+ *   after an asynchronous request that started inside a group.
+ * - runInUndoGroup(), for every action dispatched synchronously inside it.
+ * - styleUndoGroup(), for rapid changes to the same style.
+ *
+ * @see app/store.ts undoRedoActionIdMiddleware
+ */
 import { setComponentStyles } from '@/features/layout/layoutModelSlice';
 
 import type { Action } from '@reduxjs/toolkit';
 import type { SetComponentStylesPayload } from '@/features/layout/layoutModelSlice';
+
+/** The action meta that carries an undo group. */
+export interface UndoGroupMeta {
+  undoGroup?: string;
+}
 
 /** Changes to the same style on the same instance within this time merge. */
 export const STYLE_UNDO_MERGE_MS = 800;
 
 let last: { key: string; at: number; group: string } | null = null;
 let sequence = 0;
+let activeGroup: string | null = null;
+
+/**
+ * Runs a function with an active undo group.
+ *
+ * Every layoutModel action dispatched synchronously inside `fn` joins the
+ * group. Actions dispatched later, for example after an `await`, do not; pass
+ * the group in their `meta.undoGroup` instead.
+ *
+ * @param group - The undo group, unique to one undo step.
+ * @param fn - The function that dispatches the actions.
+ *
+ * @returns The return value of `fn`.
+ */
+export function runInUndoGroup<T>(group: string, fn: () => T): T {
+  const previous = activeGroup;
+  activeGroup = group;
+  try {
+    return fn();
+  } finally {
+    activeGroup = previous;
+  }
+}
+
+/**
+ * Returns the undo group of the runInUndoGroup() call in progress, if any.
+ */
+export function currentUndoGroup(): string | null {
+  return activeGroup;
+}
 
 /**
  * Decides whether a style change merges into the previous undo step.

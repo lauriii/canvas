@@ -73,7 +73,7 @@ export interface SetComponentStylesPayload {
    * Changes with the same key within a short time merge into one undo step,
    * for example `uuid:styleId` while arrowing through a segmented control.
    *
-   * @see app/store.ts styleUndoMiddleware
+   * @see app/undoGroup.ts styleUndoGroup
    */
   mergeKey?: string;
 }

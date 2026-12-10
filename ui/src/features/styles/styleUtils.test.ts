@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { STYLE_UNDO_MERGE_MS, styleUndoGroup } from '@/app/undoGroup';
 import { setComponentStyles } from '@/features/layout/layoutModelSlice';
-import {
-  STYLE_UNDO_MERGE_MS,
-  styleUndoGroup,
-} from '@/features/styles/styleUndo';
 import {
   acceptedKeys,
   accessibleName,

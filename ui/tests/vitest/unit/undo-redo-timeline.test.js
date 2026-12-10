@@ -4,6 +4,7 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
 import { makeStore } from '@/app/store';
+import { runInUndoGroup } from '@/app/undoGroup';
 import { DEBOUNCE_TIMEOUT } from '@/components/form/react-hook-form/fields/componentFormData';
 import {
   createComponentFormStateHandler,
@@ -22,6 +23,7 @@ import {
 import {
   selectPageDataHistory,
   setPageData,
+  updatePageDataExternally,
 } from '@/features/pageData/pageDataSlice';
 import {
   selectRedoItem,
@@ -765,6 +767,96 @@ describe('Undo/redo timeline works across slices', () => {
     expect(layoutState.present.layout[0].components).to.have.lengthOf(0);
     expect(store.getState().ui.undoStack).to.have.lengthOf(0);
     expect(store.getState().ui.redoStack).to.have.lengthOf(1);
+  });
+});
+
+describe('Undo groups', () => {
+  const insert = (uuid, to) =>
+    insertNodes({
+      to,
+      layoutModel: {
+        layout: [
+          { slots: [], nodeType: 'component', type: 'some.block', uuid },
+        ],
+        model: { [uuid]: { title: uuid } },
+      },
+      useUUID: uuid,
+    });
+  const modelKeys = () =>
+    Object.keys(selectLayoutHistory(store.getState()).present.model);
+  const undoSlices = () =>
+    store.getState().ui.undoStack.map((item) => item.targetSlice);
+  const undo = () =>
+    store.dispatch(
+      UndoRedoActionCreators.undo(selectUndoItem(store.getState()).targetSlice),
+    );
+  let store;
+
+  beforeEach(() => {
+    store = makeStore({
+      pageData: { present: pageData, past: [], future: [] },
+      layoutModel: { present: layout, past: [], future: [] },
+    });
+  });
+
+  it('merges the layout changes of one group into one undo step', () => {
+    runInUndoGroup('ai:1', () => {
+      store.dispatch(insert('one', [0, 1]));
+      store.dispatch(insert('two', [0, 2]));
+    });
+    // The response to a request sent inside the group arrives later.
+    const { present } = selectLayoutHistory(store.getState());
+    store.dispatch({
+      ...setLayoutModel({
+        layout: present.layout,
+        model: { ...present.model, two: { title: 'Edited' } },
+        updatePreview: false,
+      }),
+      meta: { undoGroup: 'ai:1' },
+    });
+    expect(modelKeys()).to.deep.equal(['static-static-card1ab', 'one', 'two']);
+    expect(undoSlices()).to.deep.equal(['layoutModel']);
+    expect(selectLayoutHistory(store.getState()).past).to.have.lengthOf(1);
+
+    undo();
+    expect(modelKeys()).to.deep.equal(['static-static-card1ab']);
+    expect(undoSlices()).to.deep.equal([]);
+  });
+
+  it('starts a new undo step after a change outside the group', () => {
+    runInUndoGroup('ai:2', () => store.dispatch(insert('one', [0, 1])));
+    // A user change between two hops of the same turn.
+    store.dispatch(deleteNode('static-static-card1ab'));
+    runInUndoGroup('ai:2', () => store.dispatch(insert('two', [0, 1])));
+    expect(undoSlices()).to.deep.equal([
+      'layoutModel',
+      'layoutModel',
+      'layoutModel',
+    ]);
+
+    undo();
+    expect(modelKeys()).to.deep.equal(['one']);
+    undo();
+    expect(modelKeys()).to.deep.equal(['static-static-card1ab', 'one']);
+    undo();
+    expect(modelKeys()).to.deep.equal(['static-static-card1ab']);
+  });
+
+  it('keeps each page data change in a group as its own undo step', () => {
+    runInUndoGroup('ai:3', () => {
+      store.dispatch(insert('one', [0, 1]));
+      store.dispatch(updatePageDataExternally({ title: [{ value: 'AI' }] }));
+    });
+    expect(undoSlices()).to.deep.equal(['layoutModel', 'pageData']);
+
+    undo();
+    expect(selectPageDataHistory(store.getState()).present.title).to.deep.equal(
+      pageData.title,
+    );
+    expect(modelKeys()).to.deep.equal(['static-static-card1ab', 'one']);
+    undo();
+    expect(modelKeys()).to.deep.equal(['static-static-card1ab']);
+    expect(undoSlices()).to.deep.equal([]);
   });
 });
 
