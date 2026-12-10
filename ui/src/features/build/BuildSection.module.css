@@ -52,8 +52,14 @@
 }
 
 .filterSelect,
-.filterToggle {
+.filterToggle,
+.toolbarAction {
   flex-shrink: 0;
+}
+
+/* A tab's count, e.g. "14 of 18" after "Components". */
+.tabCount {
+  font-variant-numeric: tabular-nums;
 }
 
 /* While the list loads, the search and the selects look as disabled as the
@@ -671,8 +677,7 @@
 /* "Show 7 more pages": its text starts at the rows' titles. Radix's ghost
    button pulls out by its padding. */
 .showMoreRow {
-  padding: var(--space-2) var(--space-2) var(--space-1)
-    calc(var(--space-2) + 16px + var(--space-2));
+  padding: var(--space-2) var(--space-2) var(--space-1) calc(var(--space-2) + 16px + var(--space-2));
 }
 
 .showMoreRow.noIcons {

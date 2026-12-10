@@ -12,20 +12,18 @@ import {
   CursorTextIcon,
   EyeOpenIcon,
   LockClosedIcon,
-  MagnifyingGlassIcon,
   SectionIcon,
   TrashIcon,
 } from '@radix-ui/react-icons';
 import {
   AlertDialog,
-  Badge,
   Box,
   Button,
   Dialog,
   Flex,
   IconButton,
   Link as RadixLink,
-  Spinner,
+  Skeleton,
   Table,
   Tabs,
   Text,
@@ -46,9 +44,13 @@ import {
 } from '@/components/list/FolderList';
 import { usesOnlyComponents } from '@/components/list/PatternList';
 import Library from '@/components/sidePanel/Library';
-import { useSeeAsEditors } from '@/components/sidePanel/LibraryPreviewAsEditor';
+import {
+  SEE_AS_EDITORS_TOOLTIP,
+  useSeeAsEditors,
+} from '@/components/sidePanel/LibraryPreviewAsEditor';
 import {
   BuildEmptyState,
+  BuildSearchField,
   BuildSectionHeader,
   FilterSelect,
   INTERACTIVE,
@@ -68,11 +70,15 @@ import { useMoveToFolderAction } from '@/features/build/itemActions';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import { getCodeComponentItemPath } from '@/features/build/sections/components';
 import { getPatternItemPath } from '@/features/build/sections/patterns';
-import { useBuildSectionAccess } from '@/features/build/shell/buildSections';
+import {
+  getBuildSection,
+  useBuildSectionAccess,
+} from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
   withFrom,
 } from '@/features/build/shell/workspaceReturn';
+import { count } from '@/features/build/usage';
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
 import { validateFolderNameClientSide } from '@/features/validation/validation';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
@@ -777,6 +783,34 @@ const ItemRow = ({
 const NO_FOLDER = '';
 
 /**
+ * Whether an item matches the search (its name or id) and the Show filter.
+ */
+const matchesFilters = (
+  kind: EditModeKitKind,
+  item: LibraryItem,
+  folders: FolderData | undefined,
+  query: string,
+  show: ShowFilter,
+) => {
+  if (
+    query &&
+    !item.name.toLowerCase().includes(query) &&
+    !item.id.toLowerCase().includes(query)
+  ) {
+    return false;
+  }
+  if (show === 'all') {
+    return true;
+  }
+  return (
+    describeItemInEditMode(kind, item, folders).hidden === (show === 'hidden')
+  );
+};
+
+// How many rows a loading tree shows.
+const SKELETON_ROWS = 4;
+
+/**
  * One kind of item, components or patterns, as a tree: each folder, then its
  * items when it is open. An item's icon starts where its folder's name does.
  *
@@ -794,6 +828,7 @@ const KindTree = ({
   show,
   onRenameFolder,
   onDeleteFolder,
+  isLoading = false,
 }: {
   kind: EditModeKitKind;
   items: LibraryItem[];
@@ -802,6 +837,9 @@ const KindTree = ({
   show: ShowFilter;
   onRenameFolder: (folder: FolderInList) => void;
   onDeleteFolder: (folder: FolderInList) => void;
+  // Whether the items are loading: the table shows, with rows of bars, so
+  // nothing moves when they arrive.
+  isLoading?: boolean;
 }) => {
   const isFiltering = !!query || show !== 'all';
   const noun = KIND_TABS[kind].toLowerCase();
@@ -823,21 +861,8 @@ const KindTree = ({
     };
   }, [items, folders, kind]);
 
-  const matches = (item: LibraryItem) => {
-    if (
-      query &&
-      !item.name.toLowerCase().includes(query) &&
-      !item.id.toLowerCase().includes(query)
-    ) {
-      return false;
-    }
-    if (show === 'all') {
-      return true;
-    }
-    return (
-      describeItemInEditMode(kind, item, folders).hidden === (show === 'hidden')
-    );
-  };
+  const matches = (item: LibraryItem) =>
+    matchesFilters(kind, item, folders, query, show);
   const byName = (a: LibraryItem, b: LibraryItem) =>
     a.name.localeCompare(b.name);
 
@@ -892,6 +917,41 @@ const KindTree = ({
       </Table.Row>
     </Table.Header>
   );
+
+  if (isLoading) {
+    return (
+      <Table.Root
+        size="1"
+        variant="surface"
+        className={clsx(styles.table, styles.fixedTable, styles.tree)}
+        aria-busy="true"
+      >
+        {header}
+        <Table.Body>
+          {Array.from({ length: SKELETON_ROWS }, (_, index) => (
+            <Table.Row key={index} align="center">
+              <Table.Cell>
+                <Flex align="center" gap="2">
+                  <span className={styles.treeToggle} />
+                  <Skeleton width="16px" height="16px" />
+                  <Skeleton width="160px" height="12px" />
+                </Flex>
+              </Table.Cell>
+              {kind === 'component' && (
+                <Table.Cell>
+                  <Skeleton width="80px" height="12px" />
+                </Table.Cell>
+              )}
+              <Table.Cell>
+                <Skeleton width="120px" height="12px" />
+              </Table.Cell>
+              <Table.Cell />
+            </Table.Row>
+          ))}
+        </Table.Body>
+      </Table.Root>
+    );
+  }
 
   if (groups.length === 0 && !isFiltering) {
     return (
@@ -1006,16 +1066,20 @@ export const EditorsLibrarySection = () => {
   const current =
     kinds.find(({ kind }) => TAB_PARAM[kind] === tabParam) ?? kinds[0];
 
-  const summary = useMemo(
+  const counts = useMemo(
     () =>
-      summarizeEditorsLibrary(
-        kinds.map(({ kind, items }) => ({
-          kind,
-          ...countInEditMode(kind, items, folders),
-        })),
-      ),
+      kinds.map(({ kind, items }) => ({
+        kind,
+        ...countInEditMode(kind, items, folders),
+      })),
     [kinds, folders],
   );
+  const isFiltering = !!query || show !== 'all';
+  const matched = current
+    ? current.items.filter((item) =>
+        matchesFilters(current.kind, item, folders, query, show),
+      ).length
+    : 0;
 
   const header = (
     <BuildSectionHeader
@@ -1023,24 +1087,12 @@ export const EditorsLibrarySection = () => {
       description="Choose what editors can add to pages. Who can use what is still set by permissions."
       action={
         kinds.length > 0 && (
-          <Flex gap="2">
-            {hasPermission('folders') && current && (
-              <Button
-                variant="outline"
-                color="gray"
-                onClick={() =>
-                  setDialog({ mode: 'create', type: current.kind })
-                }
-              >
-                <FolderIcon width="15" height="15" aria-hidden="true" />
-                New folder
-              </Button>
-            )}
+          <Tooltip content={SEE_AS_EDITORS_TOOLTIP}>
             <Button variant="soft" onClick={() => setIsSheetOpen(true)}>
               <EyeOpenIcon />
               See as editors
             </Button>
-          </Flex>
+          </Tooltip>
         )
       }
     />
@@ -1049,81 +1101,114 @@ export const EditorsLibrarySection = () => {
   let body: ReactNode;
   if (kinds.length === 0) {
     body = (
-      <Text as="p" size="2" color="gray">
-        Choosing what editors can add needs permission to manage components or
-        patterns.
-      </Text>
+      <BuildEmptyState
+        icon={getBuildSection('library')?.icon}
+        title="Nothing to choose here"
+        description="Choosing what editors can add needs permission to manage components or patterns."
+      />
     );
   } else if (isError) {
     body = <LoadError section="library" onRetry={refetch} />;
-  } else if (isLoading || !current) {
-    body = (
-      <Flex justify="center" py="8">
-        <Spinner />
-      </Flex>
-    );
-  } else {
+  } else if (current) {
+    const noun = KIND_TABS[current.kind].toLowerCase();
     body = (
       <>
-        <Text as="p" size="2" mt="-3" mb="4">
-          <Badge
-            size="2"
-            variant="soft"
-            data-testid="canvas-editors-library-summary"
-          >
-            {summary}
-          </Badge>
-        </Text>
+        {/* Read out as switches change what editors can add. */}
+        <VisuallyHidden
+          role="status"
+          aria-live="polite"
+          data-testid="canvas-editors-library-summary"
+        >
+          {isLoading ? '' : summarizeEditorsLibrary(counts)}
+        </VisuallyHidden>
         <Tabs.Root
           value={TAB_PARAM[current.kind]}
           onValueChange={(value) => setParam('tab', value)}
         >
-          <Tabs.List>
-            {kinds.map(({ kind }) => (
+          <Tabs.List size="2">
+            {counts.map(({ kind, shown, total }) => (
               <Tabs.Trigger key={kind} value={TAB_PARAM[kind]}>
                 {KIND_TABS[kind]}
+                <Skeleton loading={isLoading}>
+                  <Text
+                    size="1"
+                    color="gray"
+                    ml="2"
+                    className={styles.tabCount}
+                  >
+                    {isLoading ? '00 of 00' : `${shown} of ${total}`}
+                  </Text>
+                </Skeleton>
               </Tabs.Trigger>
             ))}
           </Tabs.List>
+          <Tabs.Content value={TAB_PARAM[current.kind]}>
+            {/* Disabled while the items load. */}
+            <Flex asChild align="center" gap="2" mt="3" mb="3">
+              <fieldset
+                disabled={isLoading}
+                aria-label="Filters"
+                className={styles.toolbar}
+              >
+                <BuildSearchField
+                  label={`Search ${noun}`}
+                  disabled={isLoading}
+                />
+                <FilterSelect
+                  label="Show"
+                  value={show === 'all' ? null : show}
+                  options={[
+                    { value: 'shown', label: 'In Edit' },
+                    { value: 'hidden', label: 'Hidden in Edit' },
+                  ]}
+                  allLabel={`All ${noun}`}
+                  onChange={(value) => setParam('show', value)}
+                />
+                {/* How many match, while searching or filtering. Mounted
+                    while empty too, so it is announced as it changes. */}
+                <Text
+                  size="1"
+                  color="gray"
+                  role="status"
+                  className={styles.shown}
+                >
+                  {!isLoading &&
+                    isFiltering &&
+                    count(matched, 'match', 'matches')}
+                </Text>
+                {hasPermission('folders') && (
+                  <Button
+                    variant="soft"
+                    color="gray"
+                    disabled={isLoading}
+                    className={styles.toolbarAction}
+                    onClick={() =>
+                      setDialog({ mode: 'create', type: current.kind })
+                    }
+                  >
+                    <FolderIcon width="15" height="15" aria-hidden="true" />
+                    New folder
+                  </Button>
+                )}
+              </fieldset>
+            </Flex>
+            <KindTree
+              key={current.kind}
+              kind={current.kind}
+              items={current.items}
+              folders={folders}
+              query={query}
+              show={show}
+              isLoading={isLoading}
+              onRenameFolder={(folder) =>
+                setDialog({ mode: 'rename', id: folder.id, name: folder.name })
+              }
+              onDeleteFolder={(folder) =>
+                setDialog({ mode: 'delete', id: folder.id, name: folder.name })
+              }
+            />
+          </Tabs.Content>
         </Tabs.Root>
-        <Flex align="center" gap="2" wrap="wrap" my="3">
-          <TextField.Root
-            size="2"
-            placeholder="Search…"
-            aria-label={`Search ${KIND_TABS[current.kind].toLowerCase()}`}
-            value={searchParams.get('q') ?? ''}
-            onChange={(event) => setParam('q', event.target.value)}
-            className={styles.search}
-          >
-            <TextField.Slot>
-              <MagnifyingGlassIcon />
-            </TextField.Slot>
-          </TextField.Root>
-          <FilterSelect
-            label="Show"
-            value={show === 'all' ? null : show}
-            options={[
-              { value: 'shown', label: 'Shown in Edit' },
-              { value: 'hidden', label: 'Hidden in Edit' },
-            ]}
-            allLabel={`All ${KIND_TABS[current.kind].toLowerCase()}`}
-            onChange={(value) => setParam('show', value)}
-          />
-        </Flex>
-        <KindTree
-          key={current.kind}
-          kind={current.kind}
-          items={current.items}
-          folders={folders}
-          query={query}
-          show={show}
-          onRenameFolder={(folder) =>
-            setDialog({ mode: 'rename', id: folder.id, name: folder.name })
-          }
-          onDeleteFolder={(folder) =>
-            setDialog({ mode: 'delete', id: folder.id, name: folder.name })
-          }
-        />
       </>
     );
   }

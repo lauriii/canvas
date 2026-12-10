@@ -295,6 +295,13 @@ describe('EditorsLibrarySection', () => {
     ).toHaveTextContent(
       /^Editors can add 1 of 4 components and 1 of 2 patterns\.$/,
     );
+    // Each tab counts its own.
+    expect(screen.getByRole('tab', { name: /Components/ })).toHaveTextContent(
+      'Components1 of 4',
+    );
+    expect(screen.getByRole('tab', { name: /Patterns/ })).toHaveTextContent(
+      'Patterns1 of 2',
+    );
   });
 
   it('lists the folders closed, with how many of their items Edit offers', () => {
@@ -448,6 +455,23 @@ describe('EditorsLibrarySection', () => {
     expect(screen.getByText('Breadcrumbs')).toBeInTheDocument();
     expect(screen.queryByText('Messages')).not.toBeInTheDocument();
     expect(screen.queryByText('Other')).not.toBeInTheDocument();
+    expect(screen.getByText('1 match')).toBeInTheDocument();
+  });
+
+  it('keeps the table when nothing matches, with a way out', async () => {
+    renderAt('/build/library?q=zzz&show=hidden');
+
+    expect(
+      screen.getByRole('columnheader', { name: 'Shown in Edit' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('No components match')).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Clear filters' }),
+    );
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/build\/library$/,
+    );
+    expect(screen.getByText('Other')).toBeInTheDocument();
   });
 
   it('lists only hidden items with "Show: Hidden in Edit"', () => {
