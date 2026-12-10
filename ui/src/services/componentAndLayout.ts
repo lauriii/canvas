@@ -180,6 +180,10 @@ export type ComponentUsageDetailsResponse = Partial<
       type?: string;
       bundle?: string;
       revision_id?: string;
+      // Content only: the entity's URL, e.g. its path alias, and when the
+      // revision was changed, as a Unix timestamp.
+      path?: string | null;
+      changed?: number | null;
     }>
   >
 >;

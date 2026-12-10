@@ -4615,6 +4615,42 @@ paths:
                 type: object
                 additionalProperties: true
                 properties:
+                  content:
+                    type: array
+                    description: Content entity revisions that use the component.
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                        - title
+                        - type
+                        - bundle
+                        - id
+                        - revision_id
+                        - path
+                        - changed
+                      properties:
+                        title:
+                          type: string
+                          description: Label of the entity.
+                        type:
+                          type: string
+                          description: Entity type ID.
+                        bundle:
+                          type: string
+                          description: Bundle of the entity.
+                        id:
+                          type: string
+                          description: Entity ID.
+                        revision_id:
+                          type: string
+                          description: Revision ID.
+                        path:
+                          type: [string, 'null']
+                          description: The entity's canonical URL, e.g. its path alias, or null when it has none.
+                        changed:
+                          type: [integer, 'null']
+                          description: When the revision was changed, as a Unix timestamp, or null when the entity type does not track it.
                   configEntityId:
                     type: array
                     items:

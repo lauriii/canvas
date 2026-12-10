@@ -108,6 +108,8 @@ class ApiUsageControllersTest extends HttpApiTestBase {
             'bundle' => 'canvas_page',
             'id' => '1',
             'revision_id' => '1',
+            'path' => base_path() . 'page/1',
+            'changed' => (int) Page::load(1)?->getChangedTime(),
           ],
         ],
       ], $json);

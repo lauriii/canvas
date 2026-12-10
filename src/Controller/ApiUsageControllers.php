@@ -10,6 +10,7 @@ use Drupal\canvas\Entity\Color;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
 use Drupal\Core\Config\Entity\ConfigEntityTypeInterface;
+use Drupal\Core\Entity\EntityChangedInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Pager\PagerManagerInterface;
@@ -60,6 +61,14 @@ final class ApiUsageControllers extends ApiControllerBase {
             'bundle' => $content_dependent->bundle(),
             'id' => $content_dependent->id(),
             'revision_id' => $content_dependent->getRevisionId(),
+            // Where the entity is, e.g. its path alias, and when the revision
+            // was changed: they tell apart entities with the same title.
+            'path' => $content_dependent->hasLinkTemplate('canonical')
+              ? $content_dependent->toUrl()->toString(TRUE)->getGeneratedUrl()
+              : NULL,
+            'changed' => $content_dependent instanceof EntityChangedInterface
+              ? (int) $content_dependent->getChangedTime()
+              : NULL,
           ];
         }
       }
