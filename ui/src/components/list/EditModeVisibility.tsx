@@ -2,7 +2,6 @@ import { useId } from 'react';
 import { EyeNoneIcon, EyeOpenIcon } from '@radix-ui/react-icons';
 import {
   Box,
-  Button,
   Flex,
   IconButton,
   Switch,
@@ -38,6 +37,8 @@ import type {
   ItemInEditMode,
 } from '@/features/build/editModeKit';
 import type { FolderInList } from '@/types/Component';
+
+import styles from './EditModeVisibility.module.css';
 
 interface EditModeVisibilityProps {
   kind: EditModeKitKind;
@@ -195,13 +196,38 @@ export const FolderInEditModeToggle: React.FC<{
 };
 
 /**
- * A folder's "N of M in Edit" in Build's Editors' library, with a switch.
+ * A disabled switch, with why in a tooltip. The tooltip is on a wrapper that
+ * takes focus: a disabled switch gets no pointer events or focus.
+ */
+const WithDisabledReason = ({
+  reason,
+  children,
+}: {
+  // Why the switch is disabled, or null when it isn't.
+  reason: string | null;
+  children: React.ReactElement;
+}) =>
+  reason ? (
+    <Tooltip content={reason}>
+      <span tabIndex={0} className={styles.disabledSwitch}>
+        {children}
+      </span>
+    </Tooltip>
+  ) : (
+    children
+  );
+
+/**
+ * A folder's switch in Build's Editors' library: "12 of 12 shown", or for a
+ * folder whose items are all hidden only by their own default, "0 of 4 shown
+ * by default".
  *
  * The switch shows or hides the folder's items in Edit, except those with a
  * setting of their own, and items put in the folder later follow it. Each
- * change says so in a toast with Undo. A hidden folder with nothing Edit can
- * offer says that items added later follow it. The switch is only enabled for users
- * who may change folders.
+ * change says so in a toast with Undo. Items that are only in page templates
+ * are not counted. A folder with nothing Edit can offer says "Shown", or
+ * "Hidden" and that new items follow. The switch is only enabled for users
+ * who may change folders; otherwise its tooltip says why.
  *
  * @see describeFolderInEditMode()
  */
@@ -210,42 +236,64 @@ export const FolderInEditSwitch: React.FC<{
   items: EditModeKitItem[];
 }> = ({ folder, items }) => {
   const countId = useId();
+  const provenanceId = useId();
   const setFolderHiddenInEditMode = useSetFolderHiddenInEditMode();
   const inEditMode = describeFolderInEditMode(folder, items);
+  const mayChange = canChooseFolderInEditMode();
   const change = async () => {
     const previous = folder.hiddenInEditMode ?? null;
     if (await setFolderHiddenInEditMode(folder.id, inEditMode.next)) {
       toastInEditModeChange(
-        folder.name,
+        `${folder.name} folder`,
         !inEditMode.hidden,
         () => void setFolderHiddenInEditMode(folder.id, previous),
       );
     }
   };
+  let state: string;
+  let provenance: string | null = null;
+  if (inEditMode.total > 0) {
+    state = `${inEditMode.shown} of ${inEditMode.total} shown`;
+    // Unchanged, and hiding its items only because each is hidden by
+    // default, such as Drupal's System blocks.
+    if (folder.hiddenInEditMode == null && inEditMode.hidden) {
+      provenance = 'by default';
+    }
+  } else {
+    state = inEditMode.hidden ? 'Hidden' : 'Shown';
+    if (inEditMode.hidden) {
+      provenance = 'new items follow';
+    }
+  }
   return (
-    <Flex align="center" gap="2">
-      <Switch
-        size="1"
-        aria-label={`Show ${folder.name} folder in Edit`}
-        aria-describedby={countId}
-        checked={!inEditMode.hidden}
-        disabled={!canChooseFolderInEditMode()}
-        onCheckedChange={() => void change()}
-      />
+    <Flex align="center" gap="2" minWidth="0">
+      <WithDisabledReason
+        reason={mayChange ? null : "You can't change folders."}
+      >
+        <Switch
+          size="1"
+          aria-label={`Show ${folder.name} folder in Edit`}
+          aria-describedby={provenance ? `${countId} ${provenanceId}` : countId}
+          checked={!inEditMode.hidden}
+          disabled={!mayChange}
+          onCheckedChange={() => void change()}
+        />
+      </WithDisabledReason>
       <Text
         size="2"
-        weight={inEditMode.total > 0 ? 'medium' : undefined}
-        color={inEditMode.total > 0 ? undefined : 'gray'}
+        weight="medium"
         id={countId}
         wrap="nowrap"
+        className={styles.state}
         data-testid="canvas-folder-in-edit-mode"
       >
-        {inEditMode.total > 0
-          ? `${inEditMode.shown} of ${inEditMode.total} in Edit`
-          : inEditMode.hidden
-            ? 'Hidden · items added later follow the folder'
-            : 'Shown'}
+        {state}
       </Text>
+      {provenance && (
+        <Text size="1" color="gray" id={provenanceId} truncate>
+          {provenance}
+        </Text>
+      )}
     </Flex>
   );
 };
@@ -317,28 +365,37 @@ export const ShownInEditSwitch: React.FC<{
   const { from } = resolveInEditMode(kind, item, folders);
   const mayChange = !inEditMode.never && canChooseEditModeKit(kind);
   const reset = inEditMode.overrides && mayChange && (
-    <Button
-      size="1"
-      variant="ghost"
-      style={{ flexShrink: 0 }}
+    <button
+      type="button"
+      className={styles.linkButton}
       onClick={() => void change(null)}
       aria-label={`Reset ${name} to ${inEditMode.overrides}`}
     >
       Reset to {inEditMode.overrides}
-    </Button>
+    </button>
   );
+  let disabledReason: string | null = null;
+  if (inEditMode.never) {
+    disabledReason = `${NEVER_IN_EDIT_MODE}. Editors can't add it.`;
+  } else if (!mayChange) {
+    disabledReason = `You can't change ${kind === 'pattern' ? 'patterns' : 'components'}.`;
+  }
   const toggle = (
     <Text as="label" size="2">
       <Flex gap="2" align="center">
-        <Switch
-          size="1"
-          aria-label={`Show ${name} in Edit`}
-          aria-describedby={provenanceId}
-          checked={!inEditMode.hidden}
-          disabled={!mayChange}
-          onCheckedChange={() => void change(inEditMode.next)}
-        />
-        {inEditMode.hidden ? 'Hidden' : 'Shown'}
+        <WithDisabledReason reason={disabledReason}>
+          <Switch
+            size="1"
+            aria-label={`Show ${name} in Edit`}
+            aria-describedby={provenanceId}
+            checked={!inEditMode.hidden}
+            disabled={!mayChange}
+            onCheckedChange={() => void change(inEditMode.next)}
+          />
+        </WithDisabledReason>
+        <span className={styles.state}>
+          {inEditMode.hidden ? 'Hidden' : 'Shown'}
+        </span>
       </Flex>
     </Text>
   );
@@ -379,11 +436,15 @@ export const ShownInEditSwitch: React.FC<{
     );
   }
 
+  // A clause after "Shown" or "Hidden", in lowercase: "Hidden overrides
+  // folder". The wording is Edit's, from the same constants.
   let provenance: string;
   if (inEditMode.never) {
-    provenance = NEVER_IN_EDIT_MODE;
-  } else if (inEditMode.overrides) {
-    provenance = `overrides ${inEditMode.overrides}`;
+    provenance = NEVER_IN_EDIT_MODE.toLowerCase();
+  } else if (inEditMode.overrides === 'folder') {
+    provenance = OVERRIDES_FOLDER.toLowerCase();
+  } else if (inEditMode.overrides === 'default') {
+    provenance = OVERRIDES_DEFAULT.toLowerCase();
   } else if (from === 'folder' && folder) {
     provenance = 'from folder';
   } else {

@@ -1,0 +1,47 @@
+/* Whether Edit offers an item, in Build's lists: the switch, its state and
+   where that comes from. */
+
+/* "Shown" and "Hidden" take the same width, so where it comes from starts at
+   the same place on every row. */
+.state {
+  display: inline-block;
+  min-width: 3.5em;
+}
+
+/* "Reset to folder": a quiet link-like button, as small as the text beside
+   it. */
+.linkButton {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  color: var(--accent-11);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: none;
+  font: inherit;
+  font-size: var(--font-size-1);
+  line-height: var(--line-height-1);
+}
+
+.linkButton:hover {
+  text-decoration: underline;
+}
+
+.linkButton:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: 2px;
+}
+
+/* Holds a disabled switch's tooltip: disabled buttons get no pointer
+   events. */
+.disabledSwitch {
+  display: inline-flex;
+  border-radius: var(--radius-thumb, 9999px);
+}
+
+.disabledSwitch:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: 2px;
+}

@@ -306,21 +306,20 @@ describe('EditorsLibrarySection', () => {
         name: 'Show Other folder in Edit',
       }),
     ).toBeChecked();
+    expect(within(row('Other')).getByText('1 of 2 shown')).toBeInTheDocument();
     expect(
-      within(row('Other')).getByText('1 of 2 in Edit'),
-    ).toBeInTheDocument();
+      within(row('Other')).queryByText('by default'),
+    ).not.toBeInTheDocument();
     // Unchanged, its blocks hidden by default.
-    expect(
-      within(row('System')).getByText('Hidden by default'),
-    ).toBeInTheDocument();
     expect(within(row('System')).getByRole('switch')).not.toBeChecked();
+    expect(within(row('System')).getByText('0 of 2 shown')).toBeInTheDocument();
     expect(
-      within(row('System')).getByText('0 of 2 in Edit'),
-    ).toBeInTheDocument();
+      within(row('System')).getByRole('switch'),
+    ).toHaveAccessibleDescription('0 of 2 shown by default');
+    // Nothing to count: items added later follow it.
+    expect(within(row('Empty')).getByText('Hidden')).toBeInTheDocument();
     expect(
-      within(row('Empty')).getByText(
-        'Hidden · items added later follow the folder',
-      ),
+      within(row('Empty')).getByText('new items follow'),
     ).toBeInTheDocument();
     expect(screen.queryByText('Card')).not.toBeInTheDocument();
     expect(screen.queryByText('Page content')).not.toBeInTheDocument();
@@ -338,7 +337,7 @@ describe('EditorsLibrarySection', () => {
       expect.objectContaining({ id: 'system', hidden: false }),
     );
     expect(mocks.toast).toHaveBeenCalledWith(
-      'System shown to editors',
+      'System folder shown to editors',
       expect.objectContaining({
         action: expect.objectContaining({ label: 'Undo' }),
       }),
@@ -428,7 +427,7 @@ describe('EditorsLibrarySection', () => {
       }),
     ).toBeDisabled();
     expect(
-      within(row('Page title')).getByText('Only in page templates'),
+      within(row('Page title')).getByText('only in page templates'),
     ).toBeInTheDocument();
   });
 

@@ -56,7 +56,6 @@ import {
 import {
   canChooseEditModeKit,
   countInEditMode,
-  describeFolderInEditMode,
   describeItemInEditMode,
   getItemFolder,
   summarizeEditorsLibrary,
@@ -567,11 +566,6 @@ const FolderRow = ({
   // The folder's own record says whether it is empty: the listing may leave
   // out some of its items.
   const isEmpty = (folders?.folders[folder.id]?.items ?? []).length === 0;
-  // Unchanged, and hiding its items only because each is hidden by default,
-  // such as Drupal's System blocks.
-  const isHiddenByDefault =
-    folder.hiddenInEditMode == null &&
-    describeFolderInEditMode(folder, items).hidden;
   return (
     <Table.Row
       align="center"
@@ -606,11 +600,6 @@ const FolderRow = ({
           <Text size="2" color="gray">
             {count(items.length, 'item', 'items')}
           </Text>
-          {isHiddenByDefault && (
-            <Badge size="1" color="gray">
-              Hidden by default
-            </Badge>
-          )}
         </Flex>
       </Table.RowHeaderCell>
       <Table.Cell />
@@ -812,7 +801,7 @@ const KindTree = ({
         <Table.Row>
           <Table.ColumnHeaderCell width="34%">Name</Table.ColumnHeaderCell>
           <Table.ColumnHeaderCell width="18%">Source</Table.ColumnHeaderCell>
-          <Table.ColumnHeaderCell>In Edit</Table.ColumnHeaderCell>
+          <Table.ColumnHeaderCell>Shown in Edit</Table.ColumnHeaderCell>
           <Table.ColumnHeaderCell width="16%">Folder</Table.ColumnHeaderCell>
           <Table.ColumnHeaderCell width="1%">
             <VisuallyHidden>Actions</VisuallyHidden>
