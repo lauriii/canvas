@@ -183,6 +183,14 @@
   max-height: none;
   margin: 0;
   padding: var(--space-2);
+  /* A shadow at an edge the list scrolls past, so a list that ends at a
+     group's end still shows there is more: the covers scroll with the
+     content and hide the shadows at its ends. */
+  background:
+    linear-gradient(var(--color-panel-solid) 30%, transparent) top / 100% var(--space-6) no-repeat local,
+    linear-gradient(transparent, var(--color-panel-solid) 70%) bottom / 100% var(--space-6) no-repeat local,
+    radial-gradient(farthest-side at 50% 0, var(--gray-a5), transparent) top / 100% var(--space-2) no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, var(--gray-a5), transparent) bottom / 100% var(--space-2) no-repeat scroll;
 }
 
 .palette .option {
