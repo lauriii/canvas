@@ -119,26 +119,23 @@ class AiResponseValidator {
         $componentPath = \sprintf('%s.%d.[%s]', $pathPrefix, $groupIndex, $componentId);
         $pathMapping[$componentUuid] = $componentPath;
 
-        // The printed layout shows each component's UUID, so a copied subtree
-        // may carry one. Placement would keep it and duplicate a component
-        // already on the page.
+        // The printed layout shows each component's `uuid` and `linked` keys,
+        // so a copied subtree may carry them. Placement would keep a UUID and
+        // duplicate a component already on the page, and does not copy prop
+        // links. Props written directly under the component ID would
+        // otherwise be dropped, and the component placed with its default
+        // values.
         // @see \Drupal\canvas_ai\CanvasAiPageBuilderHelper::printLayoutForAgent()
         // @see \Drupal\canvas_ai\CanvasAiPageBuilderHelper::addUuidToAllComponents()
-        if (\is_array($componentData) && \array_key_exists('uuid', $componentData)) {
-          $this->addGarbageInputViolation(
-            $outOfBandViolations,
-            \sprintf('Component `%s`: `uuid` is read-only in the layout; omit it — placed components get new UUIDs.', $componentId),
-            \sprintf('%s.uuid', $componentPath),
-            $componentData['uuid'],
-          );
-        }
-        // Props written directly under the component ID would otherwise be
-        // dropped, and the component placed with its default values.
         if (\is_array($componentData)) {
-          foreach (\array_diff_key($componentData, \array_flip(['props', 'slots', 'uuid'])) as $key => $value) {
+          foreach (\array_diff_key($componentData, \array_flip(['props', 'slots'])) as $key => $value) {
             $this->addGarbageInputViolation(
               $outOfBandViolations,
-              \sprintf('Component `%s`: `%s` is not a key a component takes — put prop values under `props:`.', $componentId, $key),
+              match ($key) {
+                'uuid' => \sprintf('Component `%s`: `uuid` is read-only in the layout; omit it — placed components get new UUIDs.', $componentId),
+                'linked' => \sprintf('Component `%s`: `linked` is read-only in the layout; omit it — placed components do not copy prop links.', $componentId),
+                default => \sprintf('Component `%s`: `%s` is not a key a component takes — put prop values under `props:`.', $componentId, $key),
+              },
               \sprintf('%s.%s', $componentPath, $key),
               $value,
             );
