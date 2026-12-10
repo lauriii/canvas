@@ -80,7 +80,7 @@ stores per-node selections in the same shape: a map of style ID to option ID.
    available. Unchanged entries keep the lenient rule, so a theme switch or a
    brand kit edit still never blocks or changes a save. A value that moves
    between the root and a part (ADR 0033 decision 6) keeps its style ID and
-   value, so it is not judged as a new choice. Every entry of a new instance,
+   value and leaves its old key, so it is not judged as a new choice. Every entry of a new instance,
    such as a pattern insert or a duplicate, is judged. Stripping and reporting,
    rather than a 422, keeps auto-saves working: they POST without validation,
    and the editor shows a failed POST poorly.

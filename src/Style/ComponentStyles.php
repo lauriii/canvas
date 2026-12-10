@@ -739,9 +739,9 @@ final class ComponentStyles {
    * renders, and the draft brand kit, as the Style tab offers. Only the
    * breakpoint values that changed are judged, so a degraded value the write
    * keeps is not reported. An entry is not judged when the instance stored
-   * the same value for the same style under another key: a component version
-   * moved it between the root and a part. A fallback renders, so it is not
-   * reported.
+   * the same value for the same style under another key that the write
+   * removes: a component version moved it between the root and a part. A
+   * fallback renders, so it is not reported.
    *
    * @param \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList $list
    *   The updated component tree.
@@ -765,9 +765,10 @@ final class ComponentStyles {
         $uuid = $item->getUuid();
         $old = $previous[$uuid] ?? [];
         $changed = [];
-        foreach ($item->getStyles() as $key => $value) {
+        $styles = $item->getStyles();
+        foreach ($styles as $key => $value) {
           $key = (string) $key;
-          if (!self::isMovedValue($key, $value, $old)) {
+          if (!self::isMovedValue($key, $value, $old, $styles)) {
             $changed_value = self::changedValue($value, $old[$key] ?? NULL);
             if ($changed_value !== NULL) {
               $changed[$key] = $changed_value;
@@ -836,20 +837,25 @@ final class ComponentStyles {
   }
 
   /**
-   * Whether the instance stored the same value for the same style elsewhere.
+   * Whether the value moved here from another key of the same style.
+   *
+   * The instance stored the same value for the same style under another key,
+   * and the update removes that key, as a version upgrade does.
    *
    * @param array<string, mixed> $old
    *   The instance's selection before the update.
+   * @param array<string, mixed> $new
+   *   The instance's selection after the update.
    *
    * @see \Drupal\canvas\Style\StyleDeclaration::migrateSelection()
    */
-  private static function isMovedValue(string $key, mixed $value, array $old): bool {
+  private static function isMovedValue(string $key, mixed $value, array $old, array $new): bool {
     if (\array_key_exists($key, $old)) {
       return FALSE;
     }
     [, $style_id] = self::splitKey($key);
     foreach ($old as $old_key => $old_value) {
-      if (self::splitKey((string) $old_key)[1] === $style_id && $old_value === $value) {
+      if (!\array_key_exists($old_key, $new) && self::splitKey((string) $old_key)[1] === $style_id && $old_value === $value) {
         return TRUE;
       }
     }

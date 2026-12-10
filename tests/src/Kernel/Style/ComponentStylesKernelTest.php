@@ -283,6 +283,9 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     // A value that moved to a part keeps its style and value: not a new choice.
     $item->setStyles(['title.spacing' => 'large', 'gap' => 'loose', 'alignment' => $alignment]);
     self::assertSame([], $this->styles->degradedChanges($tree, $previous));
+    // Added next to the key it would have moved from, it is a new choice.
+    $item->setStyles(['spacing' => 'large', 'title.spacing' => 'large', 'gap' => 'loose', 'alignment' => $alignment]);
+    self::assertSame([$uuid => ['title.spacing' => 'not_accepted']], $this->styles->degradedChanges($tree, $previous));
     // A judged entry gets its previous value back, or is removed when new.
     $item->setStyles(['spacing' => 'small', 'gap' => 'tight', 'rounded' => 'on', 'alignment' => $alignment]);
     $expected = ['spacing' => 'large', 'gap' => 'tight', 'alignment' => $alignment];
