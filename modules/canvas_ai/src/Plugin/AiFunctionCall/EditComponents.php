@@ -159,7 +159,9 @@ final class EditComponents extends FunctionCallBase implements ExecutableFunctio
           }
         }
 
-        if (\is_array($props) && \is_string($uuid) && isset($components_by_uuid[$uuid])) {
+        // A props value whose shape is wrong is not validated against the
+        // component, which would only repeat the error in other words.
+        if ($errors === [] && \is_array($props) && \is_string($uuid) && isset($components_by_uuid[$uuid])) {
           $component = $components_by_uuid[$uuid];
           // Merges the edit's props over the component's existing props.
           $merged_props = $props + $component['props'];
@@ -231,6 +233,11 @@ final class EditComponents extends FunctionCallBase implements ExecutableFunctio
     }
     if ($props === []) {
       return ['The edit must contain at least one prop change.'];
+    }
+    // A `props:` key that holds a mapping repeats the wrapper the edit's
+    // `props` value already is.
+    if (\is_array($props['props'] ?? NULL)) {
+      return ['The props value holds a nested `props:` key; send prop_name: value pairs directly.'];
     }
     return [];
   }

@@ -364,6 +364,12 @@ final class EditComponentsTest extends CanvasKernelTestBase {
         ],
         'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 1 - Component validation errors: components.0.[sdc.canvas_test_sdc.my-hero].props.nonexistent_prop: Component `sdc.canvas_test_sdc.my-hero`: the `nonexistent_prop` prop is not defined. (code garbage)',
       ],
+      'nested_props_key' => [
+        'edits' => [
+          ['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => "props:\n  text: \"Updated heading\""],
+        ],
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The props value holds a nested `props:` key; send prop_name: value pairs directly.',
+      ],
       'a_different_error_kind_in_each_edit' => [
         'edits' => [
           ['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => 'text: 2233-33-33'],
