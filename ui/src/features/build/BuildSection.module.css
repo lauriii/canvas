@@ -589,11 +589,23 @@
   min-width: 4ch;
 }
 
-.itemRowTrailing {
-  display: inline-flex;
+/* The row's right end: its quiet text, and in the same place, "Open ›",
+   right-aligned, so rows with and without a link end at the same edge. */
+.itemRowEnd {
+  display: grid;
   flex-shrink: 0;
   align-items: center;
+  justify-items: end;
   margin-left: auto;
+}
+
+.itemRowEnd > * {
+  grid-area: 1 / 1;
+}
+
+.itemRowTrailing {
+  display: inline-flex;
+  align-items: center;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   gap: var(--space-2);
@@ -612,11 +624,11 @@
   outline-offset: -2px;
 }
 
-/* "Open in Edit ›": shows on the row with the pointer or focus. */
+/* "Open in Edit ›": takes the quiet text's place on the row with the
+   pointer or focus. */
 .itemRowGo {
   display: inline-flex;
   visibility: hidden;
-  flex-shrink: 0;
   align-items: center;
   white-space: nowrap;
   gap: 2px;
@@ -627,8 +639,15 @@
   visibility: visible;
 }
 
+.itemRowLink:hover .itemRowTrailing,
+.itemRowLink:focus-visible .itemRowTrailing {
+  visibility: hidden;
+}
+
+/* Without hover, e.g. on a touch screen, "Open ›" shows where there is no
+   quiet text. */
 @media (hover: none) {
-  .itemRowGo {
+  .itemRowGo:only-child {
     visibility: visible;
   }
 }

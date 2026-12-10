@@ -347,13 +347,13 @@ describe('PatternItemPage', () => {
     const contains = within(screen.getByTestId('canvas-build-item-contains'));
     expect(contains.getByText('Grid')).toBeInTheDocument();
     expect(contains.getByText('column_one')).toBeInTheDocument();
-    expect(contains.getByRole('link', { name: 'Card' })).toHaveAttribute(
+    expect(contains.getByRole('link', { name: 'Open Card' })).toHaveAttribute(
       'href',
       '/build/components/card?from=%2Feditor%2Fcanvas_page%2F6',
     );
     // A component the Library doesn't list keeps its id.
     expect(
-      contains.getByRole('link', { name: 'js.heading' }),
+      contains.getByRole('link', { name: 'Open js.heading' }),
     ).toBeInTheDocument();
     expect(
       contains.getByText(

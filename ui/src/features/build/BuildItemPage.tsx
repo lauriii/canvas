@@ -164,9 +164,11 @@ export const ItemRows = ({
  * A row of an item page's card: a 16px icon, a title (with a machine name
  * after it) and quiet text or a badge on the right.
  *
- * With `to`, the whole row is the link. Its `go` label, e.g. "Open in Edit",
- * shows with a chevron on the right while the row has the pointer or focus,
- * like a list row's "Edit", so nothing shifts.
+ * With `to`, the whole row is the link. Its `go` label, "Open" or "Open in
+ * Edit", shows with a chevron on the right while the row has the pointer or
+ * focus, like a list row's "Edit". It takes the place of the quiet text, in
+ * the same right-aligned slot, so nothing shifts and every row's right edge
+ * lines up.
  */
 export const ItemRow = ({
   icon,
@@ -174,7 +176,7 @@ export const ItemRow = ({
   meta,
   trailing,
   to,
-  go,
+  go = 'Open',
   label,
 }: {
   // A 15px icon, in a 16px box. Rows of a card either all have one or none.
@@ -186,9 +188,9 @@ export const ItemRow = ({
   trailing?: ReactNode;
   // Where the row leads.
   to?: string;
-  // What following the row does, e.g. "Open in Edit": shown on hover. An
-  // empty string shows the chevron only.
-  go?: string;
+  // What following the row does, shown on hover: "Open" for Build's items,
+  // "Open in Edit" for pages.
+  go?: 'Open' | 'Open in Edit';
   // The link's accessible name, when its text isn't enough, e.g. "Open Home
   // in Edit".
   label?: string;
@@ -213,17 +215,23 @@ export const ItemRow = ({
           </Text>
         )}
       </span>
-      {trailing && <span className={styles.itemRowTrailing}>{trailing}</span>}
-      {to && go !== undefined && (
-        <Text
-          size="1"
-          color="gray"
-          className={styles.itemRowGo}
-          aria-hidden="true"
-        >
-          {go}
-          <ChevronRightIcon />
-        </Text>
+      {(trailing || to) && (
+        <span className={styles.itemRowEnd}>
+          {trailing && (
+            <span className={styles.itemRowTrailing}>{trailing}</span>
+          )}
+          {to && (
+            <Text
+              size="1"
+              color="gray"
+              className={styles.itemRowGo}
+              aria-hidden="true"
+            >
+              {go}
+              <ChevronRightIcon />
+            </Text>
+          )}
+        </span>
       )}
     </>
   );

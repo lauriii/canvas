@@ -673,7 +673,6 @@ export const PageTemplateItemPage = () => {
                   icon={<TemplateIcon />}
                   title={template.name}
                   to={withFrom(getContentTemplateItemPath(template.id), from)}
-                  go="Open"
                   label={`Open ${template.name}`}
                 />
               ))}

@@ -781,7 +781,6 @@ export const ContentTemplateItemPage = () => {
                     ? withFrom(getPageTemplateItemPath(pageTemplateId), from)
                     : undefined
                 }
-                go=""
                 label={`Open ${pageTemplate}`}
               />
             </ItemRows>

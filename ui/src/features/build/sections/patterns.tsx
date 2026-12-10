@@ -372,7 +372,7 @@ export const PatternsSection = () => {
  *
  * Every component reads the same. Code components link to their item pages,
  * for users who may use Code components: those rows fill on hover and show
- * a chevron. Slots are named as their component names them.
+ * "Open ›". Slots are named as their component names them.
  */
 const ComponentOutline = ({ nodes }: { nodes: ComponentNode[] }) => {
   const { data: components } = useGetComponentsQuery();
@@ -400,7 +400,7 @@ const ComponentOutline = ({ nodes }: { nodes: ComponentNode[] }) => {
                   ? withFrom(getCodeComponentItemPath(machineName), from)
                   : undefined
               }
-              go=""
+              label={machineName ? `Open ${name}` : undefined}
             />
             {node.slots
               .filter((slot) => slot.components.length > 0)
