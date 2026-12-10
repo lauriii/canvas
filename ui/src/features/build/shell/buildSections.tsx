@@ -11,6 +11,7 @@ import {
   SectionIcon,
 } from '@radix-ui/react-icons';
 
+import { canChooseEditModeKit } from '@/features/build/editModeKit';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import { BUILD_PATH, canBuild } from '@/hooks/useWorkspaceMode';
 import { getCanvasSettings } from '@/utils/drupal-globals';
@@ -112,7 +113,9 @@ export const getBuildSection = (id: string | null | undefined) =>
  *
  * Each section needs the permission for what it lists: code components,
  * patterns, content templates, page templates or the brand kit. Unpublished
- * changes and Editors' library need only access to Build. Global CSS is the
+ * changes need only access to Build. Editors' library also needs permission
+ * to manage components or patterns, the kinds of items it chooses: others
+ * could change nothing there. Global CSS is the
  * code editor's "Global CSS" tab, so it is gated as code components are.
  * Both are off while a headless frontend is set: its components come from
  * the frontend. The server enforces every permission; this only hides what
@@ -125,8 +128,13 @@ export const useBuildSectionAccess = () => {
     (id: BuildSectionId): boolean => {
       switch (id) {
         case 'changes':
-        case 'library':
           return canBuild();
+        case 'library':
+          return (
+            canBuild() &&
+            (canChooseEditModeKit('component') ||
+              canChooseEditModeKit('pattern'))
+          );
         case 'components':
         case 'global-css':
           return hasPermission('codeComponents') && !externalComponentsOnly;

@@ -282,10 +282,15 @@ describe('BuildShell', () => {
     window.sessionStorage.clear();
   });
 
-  it('sends users who may not build to the Edit home', () => {
+  it('sends users who may not build to the Edit home, and says why once', () => {
+    const info = vi.spyOn(toast, 'info');
     mocks.permissions = [];
     renderBuild('/build/patterns');
     expect(location()).toBe('/editor');
+    expect(info).toHaveBeenCalledWith(
+      "You don't have access to Build.",
+      expect.objectContaining({ id: 'canvas-build-no-access' }),
+    );
   });
 
   it('sends users who may not build back to the page they came from', () => {
@@ -303,14 +308,17 @@ describe('BuildShell', () => {
     expect(location()).toBe('/build/patterns?from=%2Feditor%2Fcanvas_page%2F7');
   });
 
-  it("skips Editors' library at /build for users who may only see it", () => {
-    mocks.permissions = ['brandKit'];
+  it("leaves Editors' library out for users who may change nothing in it", () => {
+    mocks.permissions = ['brandKit', 'folders'];
     renderBuild('/build');
     expect(location()).toBe('/build/brand-kit');
+    expect(
+      within(nav()).queryByRole('link', { name: /Editors' library/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("opens Editors' library at /build for users who may change it", () => {
-    mocks.permissions = ['brandKit', 'folders'];
+    mocks.permissions = ['brandKit', 'components'];
     renderBuild('/build');
     expect(location()).toBe('/build/library');
   });
@@ -396,7 +404,7 @@ describe('BuildShell', () => {
     renderBuild('/build/page-templates');
     expect(
       screen.getByRole('heading', {
-        name: "Page templates isn't available to you",
+        name: "You don't have access to Page templates.",
       }),
     ).toBeInTheDocument();
     // With the way to a section they may use.

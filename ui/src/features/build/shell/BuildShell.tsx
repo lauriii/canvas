@@ -1,15 +1,10 @@
 import { useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
-import { toast } from 'sonner';
 import { Theme } from '@radix-ui/themes';
 
 import Dialogs from '@/app/Dialogs';
 import SideMenu from '@/components/sideMenu/SideMenu';
 import PrimaryPanel from '@/components/sidePanel/PrimaryPanel';
-import {
-  canChooseEditModeKit,
-  canChooseFolderInEditMode,
-} from '@/features/build/editModeKit';
 import { CodeComponentsOffRedirect } from '@/features/build/sections/components';
 import BuildNav from '@/features/build/shell/BuildNav';
 import { useBuildRoute } from '@/features/build/shell/buildRoute';
@@ -24,6 +19,7 @@ import {
   useRecordBuildLocation,
   useWorkspaceReturn,
 } from '@/features/build/shell/workspaceReturn';
+import { buildToastInfo } from '@/features/build/toast';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import { EDIT_HOME_PATH } from '@/hooks/useReturnTo';
 import { canBuild, useHasModeExtensions } from '@/hooks/useWorkspaceMode';
@@ -50,21 +46,30 @@ export const canOpenBuild = (): boolean =>
   canBuild() || hasPermission('patterns');
 
 /**
- * Whether the current user may change anything in Editors' library.
+ * Says, once, that the user can't open Build, as a link to it goes elsewhere.
  *
- * Others only see it.
+ * The toast's id keeps it to one when the redirect runs twice, as in React's
+ * strict mode, or when the user follows several links to Build.
+ *
+ * @param denied
+ *   Whether the user is being sent away.
  */
-const canChangeEditorsLibrary = (): boolean =>
-  canChooseEditModeKit('component') ||
-  canChooseEditModeKit('pattern') ||
-  canChooseFolderInEditMode();
+const useNoBuildAccessNotice = (denied: boolean) => {
+  useEffect(() => {
+    if (denied) {
+      buildToastInfo(
+        "You don't have access to Build.",
+        'canvas-build-no-access',
+      );
+    }
+  }, [denied]);
+};
 
 /**
  * /build: goes to the last section, or else the first one the user may use.
  *
- * Editors' library is skipped as a first section for users who may only see
- * it, unless it is the only one. A user who may use no section goes to the
- * Edit home, with a message, and never back to /build.
+ * A user who may use no section goes to the Edit home, with a message, and
+ * never back to /build.
  */
 export const BuildIndexRedirect = () => {
   const { search } = useLocation();
@@ -72,15 +77,8 @@ export const BuildIndexRedirect = () => {
   const isPermitted = useBuildSectionAccess();
   const permitted = BUILD_FALLBACK_ORDER.filter(isPermitted);
   const target =
-    permitted.find((id) => id === lastBuildSection) ??
-    permitted.find((id) => id !== 'library' || canChangeEditorsLibrary()) ??
-    permitted[0];
-
-  useEffect(() => {
-    if (!target) {
-      toast.info("You don't have access to any part of Build.");
-    }
-  }, [target]);
+    permitted.find((id) => id === lastBuildSection) ?? permitted[0];
+  useNoBuildAccessNotice(!target);
 
   if (!target) {
     return <Navigate to={EDIT_HOME_PATH} replace />;
@@ -121,6 +119,7 @@ const BuildShell = () => {
   const headlessSettings = useCanvasHeadlessSettings();
   const mayOpenBuild = canOpenBuild();
   useRecordBuildLocation(section ?? null, mayOpenBuild);
+  useNoBuildAccessNotice(!mayOpenBuild);
 
   if (!mayOpenBuild) {
     // Back to the page the link came from, if any.

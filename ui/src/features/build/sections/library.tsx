@@ -83,10 +83,7 @@ import {
   getCodeComponentItemPath,
 } from '@/features/build/sections/components';
 import { getPatternItemPath } from '@/features/build/sections/patterns';
-import {
-  getBuildSection,
-  useBuildSectionAccess,
-} from '@/features/build/shell/buildSections';
+import { useBuildSectionAccess } from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
   withFrom,
@@ -1369,9 +1366,9 @@ export const EditorsLibrarySection = () => {
   if (kinds.length === 0) {
     body = (
       <BuildEmptyState
-        icon={getBuildSection('library')?.icon}
-        title="Nothing to choose here"
-        description="Choosing what editors can add needs permission to manage components or patterns."
+        icon={<LockClosedIcon />}
+        title="You can't change what editors can add."
+        description="Ask a site administrator for permission to manage components or patterns."
       />
     );
   } else if (current) {
