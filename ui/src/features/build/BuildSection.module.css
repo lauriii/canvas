@@ -48,6 +48,19 @@
   flex-shrink: 0;
 }
 
+/* While the list loads, the search and the selects look as disabled as the
+   toggles: Radix dims a disabled select and text field only slightly. */
+.toolbar:disabled .filterSelect,
+.toolbar:disabled .filterSelect *,
+.toolbar:disabled .search,
+.toolbar:disabled .search input::placeholder {
+  color: var(--gray-a8);
+}
+
+.toolbar:disabled .search {
+  background-color: var(--gray-a2);
+}
+
 /* A set filter is the color of a pressed toggle: its name and value. */
 .filterSelect.isSet {
   color: var(--accent-a11);
