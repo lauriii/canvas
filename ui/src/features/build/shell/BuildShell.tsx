@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { Theme } from '@radix-ui/themes';
 
@@ -19,7 +18,7 @@ import {
   useRecordBuildLocation,
   useWorkspaceReturn,
 } from '@/features/build/shell/workspaceReturn';
-import { buildToastInfo } from '@/features/build/toast';
+import { useBuildNotice } from '@/features/build/toast';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import { EDIT_HOME_PATH } from '@/hooks/useReturnTo';
 import { canBuild, useHasModeExtensions } from '@/hooks/useWorkspaceMode';
@@ -48,22 +47,15 @@ export const canOpenBuild = (): boolean =>
 /**
  * Says, once, that the user can't open Build, as a link to it goes elsewhere.
  *
- * The toast's id keeps it to one when the redirect runs twice, as in React's
- * strict mode, or when the user follows several links to Build.
- *
  * @param denied
  *   Whether the user is being sent away.
  */
-const useNoBuildAccessNotice = (denied: boolean) => {
-  useEffect(() => {
-    if (denied) {
-      buildToastInfo(
-        "You don't have access to Build.",
-        'canvas-build-no-access',
-      );
-    }
-  }, [denied]);
-};
+const useNoBuildAccessNotice = (denied: boolean) =>
+  useBuildNotice(
+    "You don't have access to Build.",
+    'canvas-build-no-access',
+    denied,
+  );
 
 /**
  * /build: goes to the last section, or else the first one the user may use.

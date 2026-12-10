@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import {
   BoxIcon,
@@ -62,7 +62,7 @@ import {
   useWorkspaceReturn,
   withFrom,
 } from '@/features/build/shell/workspaceReturn';
-import { buildToastInfo } from '@/features/build/toast';
+import { useBuildNotice } from '@/features/build/toast';
 import {
   groupComponentUsage,
   isUsedOnEntity,
@@ -1146,11 +1146,9 @@ export const CodeComponentEditorActions = () => {
  * @see useBuildSectionAccess()
  */
 export const CodeComponentsOffRedirect = () => {
-  useEffect(() => {
-    buildToastInfo(
-      'Code components and Global CSS are off while a headless frontend is set.',
-      'canvas-build-code-components-off',
-    );
-  }, []);
+  useBuildNotice(
+    'Code components and Global CSS are off while a headless frontend is set.',
+    'canvas-build-code-components-off',
+  );
   return <Navigate to={`${BUILD_PATH}/headless`} replace />;
 };

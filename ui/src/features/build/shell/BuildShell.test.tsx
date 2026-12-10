@@ -282,14 +282,17 @@ describe('BuildShell', () => {
     window.sessionStorage.clear();
   });
 
-  it('sends users who may not build to the Edit home, and says why once', () => {
+  it('sends users who may not build to the Edit home, and says why once', async () => {
     const info = vi.spyOn(toast, 'info');
     mocks.permissions = [];
     renderBuild('/build/patterns');
     expect(location()).toBe('/editor');
-    expect(info).toHaveBeenCalledWith(
-      "You don't have access to Build.",
-      expect.objectContaining({ id: 'canvas-build-no-access' }),
+    // Once the page has mounted, and its toaster with it.
+    await waitFor(() =>
+      expect(info).toHaveBeenCalledWith(
+        "You don't have access to Build.",
+        expect.objectContaining({ id: 'canvas-build-no-access' }),
+      ),
     );
   });
 
@@ -542,16 +545,18 @@ describe('BuildShell', () => {
 
   it.each(['/build/components', '/build/global-css'])(
     'sends a link to %s to Headless frontends while a headless frontend is set',
-    (path) => {
+    async (path) => {
       const info = vi.spyOn(toast, 'info');
       mocks.permissions.push('codeComponents');
       mocks.settings = { canAdministerHeadlessFrontends: true };
       mocks.headless = { frontends: [{ id: 'next' }] };
       renderBuild(path);
       expect(location()).toBe('/build/headless');
-      expect(info).toHaveBeenCalledWith(
-        'Code components and Global CSS are off while a headless frontend is set.',
-        expect.anything(),
+      await waitFor(() =>
+        expect(info).toHaveBeenCalledWith(
+          'Code components and Global CSS are off while a headless frontend is set.',
+          expect.anything(),
+        ),
       );
       expect(within(nav()).queryByText('Global CSS')).not.toBeInTheDocument();
     },

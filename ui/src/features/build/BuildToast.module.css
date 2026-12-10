@@ -18,11 +18,12 @@
   overflow-wrap: anywhere;
 }
 
-/* An error's warning icon, at the size of Build's other icons. */
+/* An error's warning icon, at the size of Build's other icons, 8px from
+   its message: the toast's gap is for the message and its action. */
 .icon.icon {
   width: 15px;
   height: 15px;
-  margin: 0;
+  margin: 0 calc(var(--space-2) - var(--space-3)) 0 0;
 }
 
 .action.action {

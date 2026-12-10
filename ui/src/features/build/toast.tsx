@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { ExclamationTriangleIcon } from '@radix-ui/react-icons';
 
@@ -115,3 +116,29 @@ export const buildToastInfo = (message: string, id?: string) =>
     ...(id && { id }),
     duration: LONG_DURATION,
   });
+
+/**
+ * Says something once when a component mounts, e.g. why a redirect went
+ * where it did.
+ *
+ * It waits for the mount to finish: on a page's first load, the toaster is
+ * mounted after the routes, and a toast fired before it is lost.
+ *
+ * @param message
+ *   What to say.
+ * @param id
+ *   Shows the toast once, however often it is asked for, e.g. by a redirect
+ *   that runs twice in React's strict mode.
+ * @param show
+ *   (optional) Whether to say it. Defaults to true.
+ */
+export const useBuildNotice = (message: string, id: string, show = true) => {
+  useEffect(() => {
+    if (!show) {
+      return;
+    }
+    // Not cancelled on unmount: a redirect unmounts it straight away. The
+    // id keeps a second call, e.g. in strict mode, to the same toast.
+    window.setTimeout(() => buildToastInfo(message, id));
+  }, [message, id, show]);
+};
