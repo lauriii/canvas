@@ -32,6 +32,19 @@ test.describe('Component styles', () => {
   test('Style tab: set, remove, and undo', async ({ page, drupal, canvas }) => {
     await drupal.loginAsAdmin();
     await installStylePolyfill(page);
+    // A brand kit color with a description is a choice for Background color.
+    const token = await (await page.request.get('/session/token')).text();
+    const color = await page.request.post('/canvas/api/v0/config/color', {
+      headers: { 'X-CSRF-Token': token },
+      data: {
+        name: 'Navy',
+        description: 'Primary: one per section.',
+        cssVariable: '--navy',
+        value: { colorSpace: 'srgb', components: [0, 0.12, 0.38] },
+        weight: 0,
+      },
+    });
+    expect(color.ok(), await color.text()).toBe(true);
     await canvas.openCanvas(await canvas.createCanvas());
     await canvas.openLibraryPanel();
     await canvas.addComponent({ id: NARROW_CARD });
@@ -88,6 +101,22 @@ test.describe('Component styles', () => {
     // Undo restores the removed style.
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(spacing).toHaveAttribute('data-style-set', 'true');
+
+    // A brand kit color shows its description under its name, with its
+    // swatch level with the name. The select then shows the name only.
+    const background = page.getByTestId('canvas-style-background_color');
+    await background.getByRole('combobox').click();
+    const navy = page.getByRole('option', { name: /^Navy/ });
+    await expect(navy).toContainText('Primary: one per section.');
+    const swatch = await navy.locator('span[aria-hidden="true"]').boundingBox();
+    const name = await navy.getByText('Navy', { exact: true }).boundingBox();
+    expect(
+      Math.abs(swatch!.y + swatch!.height / 2 - (name!.y + name!.height / 2)),
+    ).toBeLessThan(2);
+    await navy.click();
+    await expect(background.getByRole('combobox')).toHaveText('Navy', {
+      useInnerText: true,
+    });
   });
 
   test('Copy and paste styles skips unsupported styles', async ({
