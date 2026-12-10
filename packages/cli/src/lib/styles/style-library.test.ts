@@ -1,16 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { brandKitStylesHash } from './brand-kit-styles';
 import {
   findStyleLibraryCollisions,
   parseStyleLibrary,
   serializeStyleLibrary,
   STYLE_SCHEMA_URL,
   styleLibrariesEqual,
+  styleLibraryHash,
 } from './style-library';
 import {
   collectStyleLibraryErrors,
+  CONFLICT_MESSAGE,
   planStyleLibraryPush,
+  planThreeWay,
   prepareStyleLibraryPush,
+  pushStyleLibraries,
+  SITE_CHANGED_DETAIL,
 } from './style-library-push';
 
 const FILE = '/project/styles/brand.utilities.yml';
@@ -290,6 +296,96 @@ describe('style library files', () => {
         .operation,
     ).toBe('update');
     expect(planStyleLibraryPush([local], [])[0].operation).toBe('create');
+  });
+
+  it('plans a three-way push against the base recorded at pull, and sends conflicts only with --force', async () => {
+    const base = {
+      id: 'brand',
+      label: 'Brand',
+      styles: {
+        gap: { label: 'Gap', options: { sm: { label: 'S', value: 'gap-2' } } },
+      },
+    };
+    const edited = {
+      ...base,
+      styles: {
+        gap: { label: 'Gap', options: { sm: { label: 'S', value: 'gap-3' } } },
+      },
+    };
+    const siteEdit = { ...base, label: 'Brand (site)' };
+    const pulled = { brand: styleLibraryHash(base) };
+    const plan = (local: typeof base, remote: (typeof base)[], bases = {}) =>
+      planStyleLibraryPush(
+        [parse(serializeStyleLibrary(local))],
+        remote,
+        bases,
+      )[0].operation;
+
+    expect(plan(base, [], pulled)).toBe('create');
+    expect(plan(base, [base], pulled)).toBe('unchanged');
+    expect(plan(edited, [base], pulled)).toBe('update');
+    expect(plan(base, [siteEdit], pulled)).toBe('site-changed');
+    expect(plan(edited, [siteEdit], pulled)).toBe('conflict');
+    // Without a base, any difference is an update.
+    expect(plan(base, [siteEdit])).toBe('update');
+    expect(plan(edited, [siteEdit])).toBe('update');
+
+    const conflict = planStyleLibraryPush(
+      [parse(serializeStyleLibrary(edited))],
+      [siteEdit],
+      pulled,
+    );
+    const siteChanged = planStyleLibraryPush(
+      [
+        parse(
+          serializeStyleLibrary(base),
+          '/project/styles/brand.utilities.yml',
+        ),
+      ],
+      [siteEdit],
+      pulled,
+    );
+    const api = {
+      createStyleLibrary: vi.fn(),
+      updateStyleLibrary: vi.fn(),
+    };
+    const refused = await pushStyleLibraries(
+      [...conflict, ...siteChanged],
+      api,
+    );
+    expect(api.updateStyleLibrary).not.toHaveBeenCalled();
+    expect(refused.bases).toEqual({});
+    expect(refused.results.map((r) => [r.success, r.details])).toEqual([
+      [false, [{ content: CONFLICT_MESSAGE }]],
+      [true, [{ content: SITE_CHANGED_DETAIL }]],
+    ]);
+
+    const forced = await pushStyleLibraries(conflict, api, true);
+    expect(api.updateStyleLibrary).toHaveBeenCalledWith(edited);
+    expect(forced.results[0].details).toEqual([
+      { content: 'Updated (forced)' },
+    ]);
+    // The pushed file is the new base.
+    expect(forced.bases).toEqual({ brand: styleLibraryHash(edited) });
+
+    // Brand kit style options use the same comparison; none equals empty.
+    expect(brandKitStylesHash(null)).toBe(brandKitStylesHash({}));
+    const options = { gap: { options: ['sm'] } };
+    const siteOptions = { gap: { options: ['sm', 'lg'] } };
+    expect(
+      planThreeWay(
+        brandKitStylesHash({ gap: { options: ['lg'] } }),
+        brandKitStylesHash(siteOptions),
+        brandKitStylesHash(options),
+      ),
+    ).toBe('conflict');
+    expect(
+      planThreeWay(
+        brandKitStylesHash(options),
+        brandKitStylesHash(siteOptions),
+        brandKitStylesHash(options),
+      ),
+    ).toBe('site-changed');
   });
 
   it('skips the brand kit library unless it is included explicitly', () => {

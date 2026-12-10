@@ -419,6 +419,13 @@ Style API:
 - Push skips `styles/brand_kit.utilities.yml` by default. Brand kit > Styles
   edits that library on the site, and pull only mirrors it. Pass
   `--include-brand-kit-library` to push it.
+- Pull records a hash of each library and of the brand kit style options in
+  `.canvas/pulled.json`. Push compares the local file, the site, and that base.
+  It skips a library that changed only on the site since the last pull, and
+  stops before pushing anything when a library or the style options changed both
+  locally and on the site. Run `canvas pull` and merge, or pass `--force` to
+  overwrite the site. Without a base, push compares the file with the site only.
+  Push updates the base after a successful push.
 - A component opts in with `styles` in `component.yml`: a list of style IDs, or
   `'*'` for every style that sets a class or inline style. It then applies the
   `className` and `style` props on its root element.
@@ -695,6 +702,9 @@ npx canvas push [options]
 - `--no-page-templates`: Exclude page templates from the push operation
 - `--include-brand-kit-library`: Push `styles/brand_kit.utilities.yml` too. Push
   skips it by default, because Brand kit > Styles edits it on the site.
+- `--force`: Push style libraries and brand kit style options that changed on
+  the site since the last pull (as recorded in `.canvas/pulled.json`),
+  overwriting those changes.
 - `--prune-colors`: Delete colors from the site that are absent from
   `canvas.brand-kit.json`.
 - `-y, --yes`: Skip confirmation prompts (non-interactive mode)

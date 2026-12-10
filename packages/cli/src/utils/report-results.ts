@@ -114,6 +114,8 @@ function getResourceGroup(type: string): ResourceGroup {
         unitPlural: 'font variants',
         order: 70,
       };
+    case 'Brand kit style options':
+      return { label: 'brand kit style options', order: 72 };
     default:
       return { label: pluralize(2, type), order: 100 };
   }

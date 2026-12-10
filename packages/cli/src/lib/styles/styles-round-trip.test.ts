@@ -233,9 +233,16 @@ describe('styles pull and push round trip', () => {
     expect(planStyleLibraryPush(local!, [library])).toEqual([
       expect.objectContaining({ operation: 'unchanged' }),
     ]);
-    // Pull records the base for a three-way push.
+    // Pull records the base, so a site edit since the pull is not reverted.
     const { styleLibraries } = await readPulledBases(tmpDir);
     expect(styleLibraries).toEqual({ brand: styleLibraryHash(library) });
+    expect(
+      planStyleLibraryPush(
+        local!,
+        [{ ...library, label: 'Brand (site)' }],
+        styleLibraries,
+      ),
+    ).toEqual([expect.objectContaining({ operation: 'site-changed' })]);
 
     const canvasDir = path.join(tmpDir, '.canvas');
     expect(

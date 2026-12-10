@@ -4,16 +4,53 @@ import { formatFilePathForOutput } from '../../utils/utils';
 import {
   findStyleLibraryCollisions,
   formatStyleLibraryDiagnostic,
-  styleLibrariesEqual,
+  styleLibraryHash,
 } from './style-library';
 
 import type { ApiService } from '../../services/api';
 import type { Result } from '../../types/Result';
 import type { LocalStyleLibrary, StyleLibraryPayload } from './style-library';
 
+/**
+ * How a local file relates to the site and to the base recorded at the last
+ * pull:
+ * - `conflict`: the file and the site both changed since the last pull;
+ * - `site-changed`: only the site changed, so pushing the file would revert
+ *   the site's edit.
+ * Push sends neither without `--force`.
+ */
+export type ThreeWayOperation =
+  'update' | 'unchanged' | 'conflict' | 'site-changed';
+
 export interface StyleLibraryPushPlanEntry {
   local: LocalStyleLibrary;
-  operation: 'create' | 'update' | 'unchanged';
+  operation: 'create' | ThreeWayOperation;
+}
+
+export const SITE_CHANGED_DETAIL =
+  'Skipped (changed on the site since the last pull)';
+export const SITE_CHANGED_HINT =
+  'Run canvas pull to get changes made on the site since the last pull, or push with --force to overwrite them.';
+export const CONFLICT_MESSAGE =
+  'Changed locally and on the site since the last pull. Run canvas pull and merge your changes, or push with --force to overwrite the site.';
+
+/**
+ * Compares hashes of the local and site versions with the base recorded at the
+ * last pull. Without a base, any difference is an update, as in a two-way
+ * comparison.
+ */
+export function planThreeWay(
+  local: string,
+  remote: string,
+  base: string | null | undefined,
+): ThreeWayOperation {
+  if (local === remote) {
+    return 'unchanged';
+  }
+  if (!base || base === remote) {
+    return 'update';
+  }
+  return local === base ? 'site-changed' : 'conflict';
 }
 
 /**
@@ -79,10 +116,15 @@ export function collectStyleLibraryErrors(
     .filter((result): result is Result => result !== null);
 }
 
-/** Plans which local libraries to create or update. */
+/**
+ * Plans which local libraries to create or update. `bases` holds the library
+ * hashes from `.canvas/pulled.json`; a library without one is compared with
+ * the site only.
+ */
 export function planStyleLibraryPush(
   libraries: LocalStyleLibrary[],
   remote: StyleLibraryPayload[],
+  bases: Record<string, string> = {},
 ): StyleLibraryPushPlanEntry[] {
   const remoteById = new Map(remote.map((library) => [library.id, library]));
   return libraries.map((local) => {
@@ -91,31 +133,57 @@ export function planStyleLibraryPush(
       local,
       operation: !existing
         ? 'create'
-        : styleLibrariesEqual(local.library, existing)
-          ? 'unchanged'
-          : 'update',
+        : planThreeWay(
+            styleLibraryHash(local.library),
+            styleLibraryHash(existing),
+            bases[local.library.id],
+          ),
     };
   });
 }
 
 /**
  * Pushes planned libraries one by one. Unchanged libraries are not sent, so
- * a push right after a pull changes nothing on the site. Canvas validation
- * errors name the offending style or option in their source pointer.
+ * a push right after a pull changes nothing on the site. Conflicts and
+ * libraries changed only on the site are sent only with `force`. Canvas
+ * validation errors name the offending style or option in their source
+ * pointer.
+ *
+ * Returns a result per library, and the hashes of the libraries that now
+ * match the site, for `.canvas/pulled.json`.
  */
 export async function pushStyleLibraries(
   plan: StyleLibraryPushPlanEntry[],
   apiService: Pick<ApiService, 'createStyleLibrary' | 'updateStyleLibrary'>,
-): Promise<Result[]> {
+  force = false,
+): Promise<{ results: Result[]; bases: Record<string, string> }> {
   const results: Result[] = [];
+  const bases: Record<string, string> = {};
   for (const { local, operation } of plan) {
     const itemName = path.basename(local.filePath);
+    if (!force && operation === 'site-changed') {
+      results.push({
+        itemName,
+        success: true,
+        details: [{ content: SITE_CHANGED_DETAIL }],
+      });
+      continue;
+    }
+    if (!force && operation === 'conflict') {
+      results.push({
+        itemName,
+        success: false,
+        details: [{ content: CONFLICT_MESSAGE }],
+      });
+      continue;
+    }
     try {
       if (operation === 'create') {
         await apiService.createStyleLibrary(local.library);
-      } else if (operation === 'update') {
+      } else if (operation !== 'unchanged') {
         await apiService.updateStyleLibrary(local.library);
       }
+      bases[local.library.id] = styleLibraryHash(local.library);
       results.push({
         itemName,
         success: true,
@@ -124,9 +192,11 @@ export async function pushStyleLibraries(
             content:
               operation === 'create'
                 ? 'Created'
-                : operation === 'update'
-                  ? 'Updated'
-                  : 'Unchanged',
+                : operation === 'unchanged'
+                  ? 'Unchanged'
+                  : operation === 'update'
+                    ? 'Updated'
+                    : 'Updated (forced)',
           },
         ],
       });
@@ -140,5 +210,5 @@ export async function pushStyleLibraries(
       });
     }
   }
-  return results;
+  return { results, bases };
 }

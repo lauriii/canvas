@@ -24,13 +24,22 @@ import {
   buildFontPushPlannedResults,
   pushFonts,
 } from '../lib/fonts/font-push.js';
+import { brandKitStylesHash } from '../lib/styles/brand-kit-styles';
 import { readLocalStyleLibraries } from '../lib/styles/style-library';
 import {
   collectStyleLibraryErrors,
+  CONFLICT_MESSAGE,
   planStyleLibraryPush,
+  planThreeWay,
   prepareStyleLibraryPush,
   pushStyleLibraries,
+  SITE_CHANGED_DETAIL,
+  SITE_CHANGED_HINT,
 } from '../lib/styles/style-library-push';
+import {
+  readPulledBases,
+  updatePulledBases,
+} from '../lib/styles/style-outputs';
 import {
   createApiService,
   ensureAuthConfig,
@@ -85,7 +94,10 @@ import { validatePageTemplates } from '../utils/validate-page-variant';
 import type { DiscoveryWarning } from '@drupal-canvas/discovery';
 import type { Command } from 'commander';
 import type { ColorPushOutcome } from '../lib/colors/color-push.js';
-import type { StyleLibraryPushPlanEntry } from '../lib/styles/style-library-push';
+import type {
+  StyleLibraryPushPlanEntry,
+  ThreeWayOperation,
+} from '../lib/styles/style-library-push';
 import type { ApiService } from '../services/api.js';
 import type {
   AssetLibrary,
@@ -112,6 +124,7 @@ interface PushOptions {
   pageTemplates?: boolean;
   includeBrandKit?: boolean;
   includeBrandKitLibrary?: boolean;
+  force?: boolean;
   pruneColors?: boolean;
   dir?: string;
   yes?: boolean;
@@ -769,6 +782,10 @@ export function pushCommand(program: Command): void {
       '--include-brand-kit-library',
       'Push styles/brand_kit.utilities.yml, which the brand kit edits on the site and push skips by default',
     )
+    .option(
+      '--force',
+      'Push style libraries and brand kit style options that changed on the site since the last pull, overwriting those changes',
+    )
     .option('-d, --dir <directory>', 'Component directory')
     .option('-y, --yes', 'Skip confirmation prompts')
     .action(async (options: PushOptions) => {
@@ -978,6 +995,10 @@ export function pushCommand(program: Command): void {
           components.length > 0 ? await apiService.listComponents() : {};
         const remoteNames = new Set(Object.keys(existingComponents));
         const localNames = new Set(components.map((c) => c.name));
+        // Hashes of what the site had at the last pull or push, so pushing a
+        // file nobody edited since does not revert an edit made on the site.
+        const pulledBases = await readPulledBases(process.cwd());
+        const force = options.force ?? false;
 
         // Style libraries are pushed only where component styles are active,
         // and never deleted: removing a style would orphan instances using it.
@@ -1003,17 +1024,26 @@ export function pushCommand(program: Command): void {
             styleLibraryPlan = planStyleLibraryPush(
               localStyleLibraries,
               await apiService.listStyleLibraries(),
+              pulledBases.styleLibraries,
             );
           }
         }
 
         let remoteBrandKitFonts: BrandKitFontEntry[] = [];
         let remoteBrandKitColors: BrandKitColorEntry[] = [];
+        let brandKitStylesOperation: ThreeWayOperation | undefined;
         if (includesBrandKit && hasBrandKitConfig) {
           try {
             const brandKit = await apiService.getBrandKit();
             remoteBrandKitFonts = brandKit.fonts ?? [];
             remoteBrandKitColors = brandKit.colors ?? [];
+            if (hasBrandKitStylesConfig) {
+              brandKitStylesOperation = planThreeWay(
+                brandKitStylesHash(config.brandKitStyles),
+                brandKitStylesHash(brandKit.styles),
+                pulledBases.brandKitStyles,
+              );
+            }
           } catch {
             remoteBrandKitFonts = [];
             remoteBrandKitColors = [];
@@ -1115,6 +1145,8 @@ export function pushCommand(program: Command): void {
           update: 'update',
           unchanged: 'unchanged',
           delete: 'delete',
+          conflict: 'conflict',
+          'site-changed': 'changed on the site',
         };
         const plannedResults: Result[] = [
           ...styleLibraryPlan.map((entry) => ({
@@ -1201,6 +1233,18 @@ export function pushCommand(program: Command): void {
                 delete: operationLabels.delete,
               })
             : []),
+          ...(brandKitStylesOperation
+            ? [
+                {
+                  itemName: 'canvas.brand-kit.json styles',
+                  itemType: 'Brand kit style options',
+                  success: true,
+                  details: [
+                    { content: operationLabels[brandKitStylesOperation] },
+                  ],
+                },
+              ]
+            : []),
           ...(includesBrandKit && config.colors !== undefined
             ? buildColorPushPlannedResults(
                 config.colors,
@@ -1220,6 +1264,38 @@ export function pushCommand(program: Command): void {
           reportResults(plannedResults, 'Plan', 'Item', {
             preview: true,
           });
+        }
+
+        // Without --force, a style library or the brand kit style options
+        // changed both locally and on the site stop the push before it starts.
+        if (!force) {
+          const conflicts: Result[] = [
+            ...styleLibraryPlan
+              .filter((entry) => entry.operation === 'conflict')
+              .map((entry) => ({
+                itemName: path.relative(process.cwd(), entry.local.filePath),
+                itemType: 'Style library',
+                success: false,
+                details: [{ content: CONFLICT_MESSAGE }],
+              })),
+            ...(brandKitStylesOperation === 'conflict'
+              ? [
+                  {
+                    itemName: 'canvas.brand-kit.json styles',
+                    itemType: 'Brand kit style options',
+                    success: false,
+                    details: [{ content: CONFLICT_MESSAGE }],
+                  },
+                ]
+              : []),
+          ];
+          if (conflicts.length > 0) {
+            throw new PushPhaseError(
+              'Style conflict',
+              'Styles changed locally and on the site since the last pull. Nothing was pushed.',
+              conflicts,
+            );
+          }
         }
 
         for (const warning of immediateDiscoveryWarnings) {
@@ -1282,10 +1358,12 @@ export function pushCommand(program: Command): void {
           removeNotStartedResource(notStartedResources, 'style-libraries');
           const styleSpinner = p.spinner();
           styleSpinner.start('Pushing style libraries');
-          const styleResults = await pushStyleLibraries(
+          const { results: styleResults, bases } = await pushStyleLibraries(
             styleLibraryPlan,
             apiService,
+            force,
           );
+          await updatePulledBases(process.cwd(), { styleLibraries: bases });
           const styleFailed = styleResults.some((result) => !result.success);
           if (styleFailed) {
             styleSpinner.error('Style library push failed');
@@ -1298,6 +1376,12 @@ export function pushCommand(program: Command): void {
             'Style library',
             PUSH_REPORT_OPTIONS,
           );
+          if (
+            !force &&
+            styleLibraryPlan.some((entry) => entry.operation === 'site-changed')
+          ) {
+            p.log.info(SITE_CHANGED_HINT);
+          }
           if (styleFailed) {
             throw new ReportedPushError(
               'Style library push failed',
@@ -1555,13 +1639,30 @@ export function pushCommand(program: Command): void {
               Object.keys(config.brandKitStyles).length > 0
                 ? config.brandKitStyles
                 : null;
-            if (JSON.stringify(remote) === JSON.stringify(local)) {
+            const operation = planThreeWay(
+              brandKitStylesHash(local),
+              brandKitStylesHash(remote),
+              pulledBases.brandKitStyles,
+            );
+            if (operation === 'unchanged') {
               stylesSpinner.stop(
                 chalk.dim('Brand kit style options unchanged'),
               );
+            } else if (operation === 'site-changed' && !force) {
+              stylesSpinner.stop(
+                chalk.dim(`Brand kit style options: ${SITE_CHANGED_DETAIL}`),
+              );
+              p.log.info(SITE_CHANGED_HINT);
+            } else if (operation === 'conflict' && !force) {
+              throw new Error(CONFLICT_MESSAGE);
             } else {
               await apiService.updateBrandKitStyles(local);
               stylesSpinner.stop(chalk.cyan('Updated brand kit style options'));
+            }
+            if (operation !== 'site-changed' || force) {
+              await updatePulledBases(process.cwd(), {
+                brandKitStyles: brandKitStylesHash(local),
+              });
             }
           } catch (error) {
             stylesSpinner.error(
