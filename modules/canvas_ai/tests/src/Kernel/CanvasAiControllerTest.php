@@ -27,6 +27,8 @@ use Drupal\Core\Asset\AttachedAssets;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
+use Drupal\entity_test\Entity\EntityTestMul;
+use Drupal\language\Entity\ConfigurableLanguage;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
@@ -551,6 +553,48 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
     ]);
 
     self::assertSame([Json::encode($layout), 'No layout currently stored.'], $outputs);
+  }
+
+  /**
+   * A hop records whether it edits a non-default translation.
+   *
+   * The client sends no language: the entity loads in the negotiated content
+   * language, English here, as the layout API loads it.
+   *
+   * @see \Drupal\canvas_ai\AiResponseValidator::collectStyleViolations()
+   */
+  public function testHopRecordsWhetherItEditsATranslation(): void {
+    $this->enableModules(['entity_test', 'language']);
+    $this->installEntitySchema('entity_test_mul');
+    $this->installConfig(['language']);
+    ConfigurableLanguage::createFromLangcode('fr')->save();
+    $this->setUpAiDevHops();
+
+    $edits_translation = [];
+    $agent = $this->createMock(AiAgentEntityWrapper::class);
+    $agent->method('determineSolvability')->willReturnCallback(function () use (&$edits_translation): int {
+      $edits_translation[] = $this->container->get(CanvasAiTempStore::class)->editsTranslation();
+      return AiAgentInterface::JOB_SOLVABLE;
+    });
+    $agent->method('isFinished')->willReturn(TRUE);
+    $agent->method('toArray')->willReturn(['looped' => 1, 'context_tools' => []]);
+    $agent->method('solve')->willReturn('Done.');
+    $this->useMockedAgent($agent);
+
+    // One entity written in English and one in French, each translated into
+    // the other language.
+    foreach (['en' => 'fr', 'fr' => 'en'] as $original => $translation) {
+      $entity = EntityTestMul::create(['name' => $original, 'langcode' => $original]);
+      $entity->save();
+      $entity->addTranslation($translation, ['name' => $translation])->save();
+      $this->hop([
+        'messages' => [['role' => 'user', 'text' => 'Add a hero']],
+        'entity_type' => $entity->getEntityTypeId(),
+        'entity_id' => $entity->id(),
+      ]);
+    }
+
+    self::assertSame([FALSE, TRUE], $edits_translation);
   }
 
   /**
