@@ -278,12 +278,25 @@ describe('postPreview stylesRestored', () => {
     setStyles({ spacing: 'small' });
     vi.mocked(toast).mockClear();
     await (
-      await render('unavailable_choice')
+      await render('future_reason')
     )();
     expect(styles()).toEqual({ spacing: 'large' });
     expect(toast).toHaveBeenCalledOnce();
     expect(vi.mocked(toast).mock.calls[0][0]).toBe(
       'Some styles were not saved.',
+    );
+  });
+
+  it('says when a choice that would not render was not saved', async () => {
+    const { styles, setStyles, render } = setup();
+    setStyles({ spacing: 'small' });
+    vi.mocked(toast).mockClear();
+    await (
+      await render('unavailable_choice')
+    )();
+    expect(styles()).toEqual({ spacing: 'large' });
+    expect(vi.mocked(toast).mock.calls[0][0]).toBe(
+      'Some style choices were not saved: they are not available for this component.',
     );
   });
 

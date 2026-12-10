@@ -14,7 +14,11 @@ import type { StyleSelection } from '@/types/Styles';
 import type { UUID } from '@/types/UUID';
 
 export type StylesRestoredReason =
-  'permission' | 'new_instance' | 'translation' | 'custom_permission';
+  | 'permission'
+  | 'new_instance'
+  | 'translation'
+  | 'custom_permission'
+  | 'unavailable_choice';
 
 /**
  * The `stylesRestored` key of a layout POST response.
@@ -39,6 +43,8 @@ const NOTICES: Record<StylesRestoredReason, string> = {
     'Styles are shared by all translations. Change them in the default language.',
   custom_permission:
     'Custom style values were not saved: you do not have permission to use them.',
+  unavailable_choice:
+    'Some style choices were not saved: they are not available for this component.',
 };
 
 /** The notice for a reason this UI does not know yet. */
