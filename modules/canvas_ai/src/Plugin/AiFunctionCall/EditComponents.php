@@ -21,12 +21,15 @@ use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * Tool that lets the agent update the props of components already on the page.
+ * Tool that lets the agent update the props and styles of components on a page.
  *
  * Companion to \Drupal\canvas_ai\Plugin\AiFunctionCall\PlaceComponents: place
- * puts a component on the page, edit tweaks the props of one already there,
- * addressed by UUID. The drupal_canvas_page_agent lists it; the frontend
- * applies the returned component_updates on the next hop.
+ * puts a component on the page, edit tweaks the props and styles of one
+ * already there, addressed by UUID. The drupal_canvas_page_agent lists it; the
+ * frontend applies the returned component_updates, the changed props keyed by
+ * UUID, and component_style_updates, the full style selection of each instance
+ * whose styles changed, keyed by UUID, on the next hop. component_style_updates
+ * is present only when an edit changed styles.
  *
  * @see \Drupal\canvas_ai\Controller\CanvasBuilder::render()
  * @see \Drupal\canvas_ai\Plugin\AiFunctionCall\PlaceComponents
@@ -35,7 +38,7 @@ use Symfony\Component\Yaml\Yaml;
   id: 'canvas_ai:edit_components',
   function_name: 'edit_components',
   name: 'Edit Components',
-  description: "Updates the props of one or more components already on the page. Provide a list of edits; each edit targets one component by its 'component_uuid' and carries a 'props' YAML block of 'prop_name: value' pairs to set on it. Include only the props being changed. May return validation errors if a UUID is not on the page or a prop value is invalid.",
+  description: "Updates the props and styles of one or more components already on the page. Provide a list of edits; each edit targets one component by its 'component_uuid' and carries a 'props' YAML block of 'prop_name: value' pairs, a 'styles' YAML block of 'style_key: option_id' pairs, or both, to set on it. Include only the props and styles being changed. May return validation errors if a UUID is not on the page or a prop or style value is invalid.",
   group: 'modification_tools',
   context_definitions: [
     'component_edits' => new ContextDefinition(
@@ -131,42 +134,33 @@ final class EditComponents extends FunctionCallBase implements ExecutableFunctio
       // Validates and applies each edit, accumulating every edit's errors
       // instead of stopping at the first invalid one.
       $component_updates = [];
+      $component_style_updates = [];
       $all_errors = [];
       foreach ($this->getContextValue('component_edits') as $index => $edit) {
         $uuid = $edit['component_uuid'] ?? NULL;
         $errors = self::validateComponentUuid($uuid, $components_by_uuid);
-        $props = NULL;
-        $props_yaml = $edit['props'] ?? '';
-        // The schema types props as a string, but ComplexToolItems does not
-        // check a record's fields, so a model that sends the mapping as JSON
-        // gets there too; Yaml::parse() would throw a TypeError on it.
-        if (!\is_string($props_yaml)) {
-          $errors[] = 'The props value must be a string containing a YAML mapping of prop names to values.';
+        $props = self::parseMapping($edit['props'] ?? NULL, 'props', 'prop names to values', 'prop_name: value', $errors);
+        if (\is_array($props) && \is_array($props['props'] ?? NULL)) {
+          // A `props:` key that holds a mapping repeats the wrapper the edit's
+          // `props` value already is.
+          $errors[] = 'The props value holds a nested `props:` key; send prop_name: value pairs directly.';
         }
-        else {
-          try {
-            // Not core's Yaml::decode(): its flags also parse PHP constants and
-            // custom tags, which YAML from the model must not use.
-            // @phpstan-ignore drupal.symfonyYamlParse
-            $props = Yaml::parse($props_yaml);
-            // A block that did not parse is reported below; its shape is only
-            // checked once it has.
-            $errors = \array_merge($errors, self::validateProps($props));
-          }
-          catch (ParseException $e) {
-            // Replaces the raw YAML parse error with instructions to quote string values.
-            $errors[] = \sprintf("The props value is not valid YAML: %s Rewrite it with every string value quoted — unquoted dash-separated values such as 2233-33-33 are read as invalid dates, and HTML or multi-line text must be quoted too.", $e->getMessage());
-          }
+        $styles = self::parseMapping($edit['styles'] ?? NULL, 'styles', 'style keys to option IDs', 'style_key: option_id', $errors);
+        if ($props === [] && $styles === []) {
+          $errors[] = 'The edit must contain at least one prop or style change.';
         }
 
-        // A props value whose shape is wrong is not validated against the
+        // A value whose shape is wrong is not validated against the
         // component, which would only repeat the error in other words.
-        if ($errors === [] && \is_array($props) && \is_string($uuid) && isset($components_by_uuid[$uuid])) {
+        if ($errors === [] && \is_array($props) && \is_array($styles) && \is_string($uuid) && isset($components_by_uuid[$uuid])) {
           $component = $components_by_uuid[$uuid];
           // Merges the edit's props over the component's existing props.
-          $merged_props = $props + $component['props'];
+          $component_data = ['props' => $props + $component['props']];
+          if ($styles !== []) {
+            $component_data['styles'] = $styles;
+          }
           try {
-            $this->responseValidator->validateComponentStructure([[$component['component_id'] => ['props' => $merged_props]]]);
+            $this->responseValidator->validateComponentStructure([[$component['component_id'] => $component_data]], acceptStyles: TRUE, currentStyles: $component['styles']);
           }
           catch (\Exception $e) {
             $errors[] = $e->getMessage();
@@ -177,7 +171,14 @@ final class EditComponents extends FunctionCallBase implements ExecutableFunctio
           $all_errors['Edit ' . $index] = $errors;
           continue;
         }
-        $component_updates[$uuid] = $props;
+        if ($props !== []) {
+          $component_updates[$uuid] = $props;
+        }
+        if ($styles !== []) {
+          // The instance's full selection after the edit: the changed styles
+          // over its current ones, without the removed ones.
+          $component_style_updates[$uuid] = \array_filter($styles + $component['styles'], static fn (mixed $value): bool => $value !== NULL);
+        }
       }
 
       if ($all_errors !== []) {
@@ -187,9 +188,20 @@ final class EditComponents extends FunctionCallBase implements ExecutableFunctio
         return;
       }
 
-      // The frontend applies these updates to the page on the next hop.
-      $this->setStructuredOutput(['component_updates' => $component_updates]);
-      $this->setOutput(self::SUCCESS_MESSAGE . "\n" . Yaml::dump($component_updates));
+      // The frontend applies these updates to the page on the next hop. Each
+      // key is present only when an edit changed what it holds.
+      $this->setStructuredOutput(\array_filter([
+        'component_updates' => $component_updates,
+        'component_style_updates' => $component_style_updates,
+      ]));
+      $output = self::SUCCESS_MESSAGE . "\n";
+      if ($component_updates !== []) {
+        $output .= Yaml::dump($component_updates);
+      }
+      if ($component_style_updates !== []) {
+        $output .= "The styles of the edited components are now:\n" . Yaml::dump($component_style_updates);
+      }
+      $this->setOutput($output);
     }
     catch (\Exception $e) {
       $this->loggerFactory->get('canvas_ai')->error($e->getMessage());
@@ -219,27 +231,50 @@ final class EditComponents extends FunctionCallBase implements ExecutableFunctio
   }
 
   /**
-   * Validates the parsed props of a single edit.
+   * Parses the props or styles YAML block of a single edit.
    *
-   * @param mixed $props
-   *   The edit's parsed props value.
+   * @param mixed $yaml
+   *   The edit's value: a YAML string, or NULL when the edit leaves it out.
+   * @param string $name
+   *   The key of the value in the edit: `props` or `styles`.
+   * @param string $contents
+   *   What the mapping maps, for example "prop names to values".
+   * @param string $pair
+   *   One example pair, for example "prop_name: value".
+   * @param list<string> $errors
+   *   The edit's errors, which errors found here are added to.
    *
-   * @return list<string>
-   *   The validation errors found, or an empty list if the props are valid.
+   * @return array|null
+   *   The mapping, an empty array when the edit leaves the value out, or NULL
+   *   when it is not a valid YAML mapping.
    */
-  private static function validateProps(mixed $props): array {
-    if (!\is_array($props)) {
-      return ['The props value must be a YAML mapping of prop names to values, one "prop_name: value" pair per line.'];
+  private static function parseMapping(mixed $yaml, string $name, string $contents, string $pair, array &$errors): ?array {
+    if ($yaml === NULL || $yaml === '') {
+      return [];
     }
-    if ($props === []) {
-      return ['The edit must contain at least one prop change.'];
+    // The schema types the value as a string, but ComplexToolItems does not
+    // check a record's fields, so a model that sends the mapping as JSON gets
+    // here too; Yaml::parse() would throw a TypeError on it.
+    if (!\is_string($yaml)) {
+      $errors[] = \sprintf('The %s value must be a string containing a YAML mapping of %s.', $name, $contents);
+      return NULL;
     }
-    // A `props:` key that holds a mapping repeats the wrapper the edit's
-    // `props` value already is.
-    if (\is_array($props['props'] ?? NULL)) {
-      return ['The props value holds a nested `props:` key; send prop_name: value pairs directly.'];
+    try {
+      // Not core's Yaml::decode(): its flags also parse PHP constants and
+      // custom tags, which YAML from the model must not use.
+      // @phpstan-ignore drupal.symfonyYamlParse
+      $parsed = Yaml::parse($yaml);
     }
-    return [];
+    catch (ParseException $e) {
+      // Replaces the raw YAML parse error with instructions to quote string values.
+      $errors[] = \sprintf("The %s value is not valid YAML: %s Rewrite it with every string value quoted — unquoted dash-separated values such as 2233-33-33 are read as invalid dates, and HTML or multi-line text must be quoted too.", $name, $e->getMessage());
+      return NULL;
+    }
+    if (!\is_array($parsed)) {
+      $errors[] = \sprintf('The %s value must be a YAML mapping of %s, one "%s" pair per line.', $name, $contents, $pair);
+      return NULL;
+    }
+    return $parsed;
   }
 
 }

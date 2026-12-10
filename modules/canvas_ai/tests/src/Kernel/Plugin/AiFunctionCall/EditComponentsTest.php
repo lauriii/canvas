@@ -7,6 +7,7 @@ namespace Drupal\Tests\canvas_ai\Kernel\Plugin\AiFunctionCall;
 use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\Page;
+use Drupal\canvas\Style\ComponentStyles;
 use Drupal\canvas_ai\CanvasAiPermissions;
 use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\canvas_ai\Plugin\AiFunctionCall\EditComponents;
@@ -118,13 +119,79 @@ final class EditComponentsTest extends CanvasKernelTestBase {
     $tool->setContextValue('component_edits', $edits);
     $tool->execute();
 
+    // Props-only edits keep the flat shape, without style updates.
     self::assertEquals([
       'component_updates' => [
         '72384115-a8ee-44bc-9a13-de1c7a4d9b96' => ['text' => 'Updated heading'],
         '43bb2ace-34cf-42d6-b43b-86d665309290' => ['heading' => 'Updated hero', 'cta1' => 'Learn more'],
       ],
     ], $tool->getStructuredOutput());
+    $this->assertArrayNotHasKey('component_style_updates', $tool->getStructuredOutput());
     $this->assertStringContainsString('The updates were applied successfully.', $tool->getReadableOutput());
+  }
+
+  /**
+   * Tests style edits: the full selection after each edit is returned.
+   *
+   * @see \Drupal\canvas_ai\AiResponseValidator::collectStyleViolations()
+   */
+  public function testEditComponentStyles(): void {
+    $this->enableModules(['canvas_test_styles', 'canvas_style_polyfill']);
+    $this->container->get(ComponentSourceManager::class)->generateComponents();
+    $teaser_uuid = 'f0c4a1d2-5b6e-4c7d-8e9f-0a1b2c3d4e5f';
+    $this->container->get(CanvasAiTempStore::class)->setCurrentLayout(json_encode([
+      'regions' => [
+        'content' => [
+          'nodePathPrefix' => [0],
+          'components' => [
+            [
+              'name' => 'sdc.canvas_test_styles.teaser',
+              'uuid' => $teaser_uuid,
+              'props' => ['heading' => 'A teaser'],
+              'styles' => ['spacing' => '=12px', 'title.spacing' => 'small'],
+            ],
+          ],
+        ],
+      ],
+    ], JSON_THROW_ON_ERROR));
+    $edit_as = function (array $permissions, array $edit) use ($teaser_uuid): EditComponents {
+      $user = $this->createUser([CanvasAiPermissions::USE_CANVAS_AI, ...$permissions]);
+      $this->assertInstanceOf(User::class, $user);
+      $this->container->get(AccountProxyInterface::class)->setAccount($user);
+      $tool = $this->functionCallManager->createInstance('canvas_ai:edit_components');
+      $this->assertInstanceOf(EditComponents::class, $tool);
+      $tool->setContextValue('component_edits', [['component_uuid' => $teaser_uuid, ...$edit]]);
+      $tool->execute();
+      return $tool;
+    };
+    $error = static fn (string $key, string $message): string => \sprintf('Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - Component validation errors: components.0.[sdc.canvas_test_styles.teaser].styles%s: Component `sdc.canvas_test_styles.teaser`: %s (code garbage)', $key === '' ? '' : ".$key", $message);
+
+    // While styles are inactive, they are refused.
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], ['styles' => 'spacing: small']);
+    $this->assertSame($error('', 'styles are not available on this site; omit `styles`.'), self::normalizeErrorString($tool->getReadableOutput()));
+    $this->assertSame([], $tool->getStructuredOutput());
+
+    $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
+
+    // A styles-only edit returns the full selection, without removed styles,
+    // and no prop updates.
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], ['styles' => "spacing: medium\ntitle.spacing: null"]);
+    $this->assertSame(['component_style_updates' => [$teaser_uuid => ['spacing' => 'medium']]], $tool->getStructuredOutput());
+    $this->assertStringContainsString("The styles of the edited components are now:\n$teaser_uuid:\n    spacing: medium\n", $tool->getReadableOutput());
+
+    // A custom value the instance already has may stay without the custom
+    // permission; a new one may not.
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], ['props' => 'heading: "Changed"', 'styles' => "spacing: '=12px'\ntitle.spacing: medium"]);
+    $this->assertSame([
+      'component_updates' => [$teaser_uuid => ['heading' => 'Changed']],
+      'component_style_updates' => [$teaser_uuid => ['spacing' => '=12px', 'title.spacing' => 'medium']],
+    ], $tool->getStructuredOutput());
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], ['styles' => "spacing: '=16px'"]);
+    $this->assertSame($error('spacing', 'you may not set custom values; "=16px" for style `spacing` is a custom value. Pick one of: `small`, `medium`, `large`.'), self::normalizeErrorString($tool->getReadableOutput()));
+
+    // Without the permission to use styles, even a removal is refused.
+    $tool = $edit_as([], ['styles' => 'spacing: null']);
+    $this->assertSame($error('', 'you may not set styles; omit `styles`.'), self::normalizeErrorString($tool->getReadableOutput()));
   }
 
   /**
@@ -296,13 +363,13 @@ final class EditComponentsTest extends CanvasKernelTestBase {
         'edits' => [['props' => 'text: "x"']],
         'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The component_uuid key is missing in the edit.',
       ],
-      'missing_props' => [
+      'missing_props_and_styles' => [
         'edits' => [['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96']],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The props value must be a YAML mapping of prop names to values, one "prop_name: value" pair per line.',
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The edit must contain at least one prop or style change.',
       ],
       'empty_props_map' => [
         'edits' => [['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => '{}']],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The edit must contain at least one prop change.',
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The edit must contain at least one prop or style change.',
       ],
       // The model sent the mapping as JSON instead of as a YAML string.
       'props_not_a_string' => [
@@ -319,7 +386,16 @@ final class EditComponentsTest extends CanvasKernelTestBase {
       ],
       'component_uuid_and_props_both_missing' => [
         'edits' => [[]],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The component_uuid key is missing in the edit. - The props value must be a YAML mapping of prop names to values, one "prop_name: value" pair per line.',
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The component_uuid key is missing in the edit. - The edit must contain at least one prop or style change.',
+      ],
+      // The model sent the style mapping as JSON instead of as a YAML string.
+      'styles_not_a_string' => [
+        'edits' => [['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'styles' => ['spacing' => 'small']]],
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The styles value must be a string containing a YAML mapping of style keys to option IDs.',
+      ],
+      'scalar_styles' => [
+        'edits' => [['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'styles' => 'small']],
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The styles value must be a YAML mapping of style keys to option IDs, one "style_key: option_id" pair per line.',
       ],
     ];
   }

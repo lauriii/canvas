@@ -1783,8 +1783,8 @@ class CanvasAiPageBuilderHelper {
    * an entity field, is left out of `props` and named under `linked`. An
    * instance's style selection prints under `styles`, only when styles are
    * active and the current user may use them, as get_component_details lists
-   * the styles a component offers. place_components takes `styles` in the
-   * same shape.
+   * the styles a component offers. place_components and edit_components take
+   * `styles` in the same shape.
    *
    * The page agent gets this from the per-turn context, not a tool, and
    * \Drupal\canvas_ai\Plugin\AiFunctionCall\GetCurrentLayout keeps returning

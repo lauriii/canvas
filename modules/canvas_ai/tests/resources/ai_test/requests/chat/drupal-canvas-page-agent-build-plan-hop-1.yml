@@ -67,7 +67,7 @@ request:
   - type: function
     function:
       name: edit_components
-      description: 'Updates the props of one or more components already on the page. Provide a list of edits; each edit targets one component by its ''component_uuid'' and carries a ''props'' YAML block of ''prop_name: value'' pairs to set on it. Include only the props being changed. May return validation errors if a UUID is not on the page or a prop value is invalid.'
+      description: 'Updates the props and styles of one or more components already on the page. Provide a list of edits; each edit targets one component by its ''component_uuid'' and carries a ''props'' YAML block of ''prop_name: value'' pairs, a ''styles'' YAML block of ''style_key: option_id'' pairs, or both, to set on it. Include only the props and styles being changed. May return validation errors if a UUID is not on the page or a prop or style value is invalid.'
       parameters:
         type: object
         properties:
@@ -87,9 +87,12 @@ request:
                   name: props
                   type: string
                   description: 'Prop changes A YAML block of ''prop_name: value'' pairs to set on this component. Include only the props being changed; nested values (e.g. an image object) are allowed.'
+                styles:
+                  name: styles
+                  type: string
+                  description: 'Style changes A YAML block of ''style_key: option_id'' pairs to set on this component, using only the styles get_component_details lists. Include only the styles being changed; a null value removes a style.'
               required:
               - component_uuid
-              - props
         required:
         - component_edits
   - type: function
