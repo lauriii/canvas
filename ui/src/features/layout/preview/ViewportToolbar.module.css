@@ -30,3 +30,14 @@
   margin-right: 5px;
   border-radius: 4px;
 }
+
+/* In a bar (see ViewportSelector's "bar" variant): as wide as its longest
+   size, "Large Desktop", its chevron at the end. */
+.barTrigger.barTrigger {
+  justify-content: flex-start;
+  min-width: 136px;
+}
+
+.barTrigger.barTrigger > :last-child {
+  margin-left: auto;
+}
