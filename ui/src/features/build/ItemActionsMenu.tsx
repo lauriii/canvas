@@ -195,6 +195,11 @@ const ItemActionsMenu = ({
       : [go, manage, danger]
   ).filter((group) => group.length > 0);
   const side = trigger === 'crumb' ? 'right' : 'left';
+  const handleOpenChange = (open: boolean) => {
+    setIsOpen(open);
+    setIsTipOpen(false);
+    isTipSuppressed.current = !open;
+  };
 
   const button = (
     <DropdownMenu.Trigger disabled={disabled}>
@@ -215,14 +220,7 @@ const ItemActionsMenu = ({
   );
 
   return (
-    <DropdownMenu.Root
-      open={isOpen}
-      onOpenChange={(open) => {
-        setIsOpen(open);
-        setIsTipOpen(false);
-        isTipSuppressed.current = !open;
-      }}
-    >
+    <DropdownMenu.Root open={isOpen} onOpenChange={handleOpenChange}>
       {/* A row's bare "⋯" says what it is, while its menu is closed. */}
       {trigger === 'row' ? (
         <Tooltip
@@ -256,7 +254,9 @@ const ItemActionsMenu = ({
                 key={action.id}
                 action={action}
                 side={side}
-                onEscape={() => setIsOpen(false)}
+                // Closes as Escape does anywhere else in the menu, so the
+                // tooltip stays closed as focus comes back.
+                onEscape={() => handleOpenChange(false)}
               />
             ))}
           </Fragment>
