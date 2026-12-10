@@ -12,7 +12,10 @@ import { Button, Popover, Skeleton, Text, Tooltip } from '@radix-ui/themes';
 
 import { getItemFolder } from '@/features/build/editModeKit';
 import BuildItemPicker from '@/features/build/shell/BuildItemPicker';
-import { getBuildSection } from '@/features/build/shell/buildSections';
+import {
+  getBuildSection,
+  getBuildSectionNoun,
+} from '@/features/build/shell/buildSections';
 import {
   getEditReturnFrom,
   withFrom,
@@ -126,7 +129,7 @@ export const ItemCrumb = ({
   const label = current?.label || fallbackLabel;
   const isPending = !current && list.isLoading;
   const buildSection = getBuildSection(section);
-  const sectionLabel = (buildSection?.label ?? '').toLowerCase();
+  const sectionLabel = getBuildSectionNoun(section) ?? '';
   const noun = ITEM_NOUNS[section] ?? 'item';
   const items = useMemo(
     () => [...list.items].sort((a, b) => a.label.localeCompare(b.label)),

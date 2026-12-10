@@ -17,6 +17,7 @@ import { PatternsSection } from '@/features/build/sections/patterns';
 import {
   BUILD_FALLBACK_ORDER,
   getBuildSection,
+  getBuildSectionNoun,
   useBuildSectionAccess,
 } from '@/features/build/shell/buildSections';
 import {
@@ -58,7 +59,7 @@ export const NoSectionAccess = ({
 }) => {
   const isPermitted = useBuildSectionAccess();
   const { from } = useWorkspaceReturn();
-  const label = what ?? getBuildSection(section)?.label;
+  const label = what ?? getBuildSectionNoun(section);
   const next = getBuildSection(
     BUILD_FALLBACK_ORDER.find((id) => id !== section && isPermitted(id)),
   );

@@ -41,6 +41,7 @@ import { getTimeAgo } from '@/components/review/utils';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import {
   getBuildSection,
+  getBuildSectionNoun,
   getBuildSectionPath,
 } from '@/features/build/shell/buildSections';
 import {
@@ -386,8 +387,7 @@ export const LoadError = ({
     </Callout.Icon>
     <Flex align="center" justify="between" gap="4">
       <Callout.Text>
-        {message ??
-          `Couldn't load ${(section && getBuildSection(section)?.label.toLowerCase()) ?? 'it'}.`}
+        {message ?? `Couldn't load ${getBuildSectionNoun(section) ?? 'it'}.`}
       </Callout.Text>
       {onRetry && (
         <Button size="1" variant="soft" color="red" onClick={onRetry}>

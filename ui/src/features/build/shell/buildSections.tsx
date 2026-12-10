@@ -109,6 +109,16 @@ export const getBuildSection = (id: string | null | undefined) =>
   BUILD_SECTIONS.find((buildSection) => buildSection.id === id) ?? null;
 
 /**
+ * Returns a Build section's name as it reads inside a sentence: each word
+ * lowercased but abbreviations, e.g. "global CSS", "page templates".
+ */
+export const getBuildSectionNoun = (id: string | null | undefined) =>
+  getBuildSection(id)
+    ?.label.split(' ')
+    .map((word) => (word === word.toUpperCase() ? word : word.toLowerCase()))
+    .join(' ') ?? null;
+
+/**
  * Returns whether the current user may use each Build section.
  *
  * Each section needs the permission for what it lists: code components,
