@@ -588,7 +588,7 @@ export const CodeComponentsSection = () => {
           })
         }
         itemNoun="code components"
-        empty="Code components are React components written in Canvas. Make one, then add it to the Library so editors can use it."
+        empty="Write the first one in the code editor."
         footer={
           onPage?.isSelected && (notShown > 0 || isCounting) ? (
             <Flex align="center" gap="2">

@@ -515,11 +515,11 @@ export const ContentTemplatesSection = () => {
         // A click on the row opens the item page: no Overview.
         rowActions={(row) => rowActions(row, { overview: false })}
         itemNoun="content templates"
-        empty="Content templates lay out each type of content, such as every Article. Make one to choose how its items look."
+        empty="Make one to choose how a type of content, such as Article, looks."
         columns={[
           {
             id: 'name',
-            header: 'Template',
+            header: 'Name',
             width: '26%',
             cell: (row) => (
               <RowName

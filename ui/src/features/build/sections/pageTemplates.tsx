@@ -394,7 +394,7 @@ export const PageTemplatesSection = () => {
         // A click on the row opens the item page: no Overview.
         rowActions={(row) => rowActions(row, { overview: false })}
         itemNoun="page templates"
-        empty="Page templates hold the header, footer and sidebars around each page. Make one to give pages a frame."
+        empty="Make one, then set it as the default or choose it for a content template."
         columns={[
           {
             id: 'name',

@@ -580,8 +580,8 @@ interface BuildSectionPageProps<T> {
   // What the section lists, in the plural, e.g. "code components": "No code
   // components yet", "No code components match".
   itemNoun: string;
-  // Shown when the section has no items: one sentence that says what they
-  // are.
+  // Shown when the section has no items: one sentence the header's doesn't
+  // say, e.g. how to make the first one.
   empty: ReactNode;
   // The empty state's title and icon, instead of "No <items> yet" and the
   // section's icon.

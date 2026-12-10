@@ -308,7 +308,7 @@ export const PatternsSection = () => {
       // A click on the row opens the item page: no Overview.
       rowActions={(row) => rowActions(row, { overview: false })}
       itemNoun="patterns"
-      empty="Patterns are groups of components editors add as a starting point. To make one, select components on a page and choose Save as pattern."
+      empty="Open a page in Edit to make the first one."
       columns={[
         {
           id: 'name',
