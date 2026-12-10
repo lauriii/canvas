@@ -104,7 +104,7 @@ final class CanvasAiAgentsUpdateTest extends CanvasKernelTestBase {
       self::assertFalse($agent->isNew(), $agent_id);
       $agent->delete();
     }
-    $this->config('canvas_ai.settings')->clear('keep_tool_calls_in_history')->save();
+    $this->config('canvas_ai.settings')->clear('keep_tool_calls_in_history')->clear('history_token_budget')->save();
     self::assertNull($this->config('canvas_ai.settings')->get('main_agent'));
 
     canvas_ai_post_update_0016_install_chat_agents();
@@ -118,6 +118,11 @@ final class CanvasAiAgentsUpdateTest extends CanvasKernelTestBase {
     self::assertSame('canvas_agent', $settings->get('main_agent'));
     self::assertSame(['canvas_component_agent', 'drupal_canvas_page_agent'], $settings->get('tools'));
     self::assertFalse($settings->get('keep_tool_calls_in_history'));
+
+    // A later update adds the kept history token budget, off.
+    self::assertNull($settings->get('history_token_budget'));
+    canvas_ai_post_update_0020_history_token_budget();
+    self::assertSame(0, $this->config('canvas_ai.settings')->get('history_token_budget'));
 
     // A later update re-imports the Canvas agent's system prompt only.
     $agent = $this->config('ai_agents.ai_agent.canvas_agent');

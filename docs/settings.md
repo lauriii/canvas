@@ -36,6 +36,7 @@ Module: `canvas_ai`. Defaults: `modules/canvas_ai/config/install/canvas_ai.setti
 | `main_agent` | The `ai_agent` that answers a chat turn when no Tool is active. | `/admin/config/ai/canvas-ai-agent-selection` (permission: `use Drupal Canvas AI`). | No |
 | `tools` | The `ai_agent` IDs offered as Tools in the chat. | `/admin/config/ai/canvas-ai-agent-selection`. | No |
 | `keep_tool_calls_in_history` | Keeps tool calls and results in the history of the next turn. `chat_history_max_messages` has no effect while this is on. | `/admin/config/ai/canvas-ai-agent-selection`. | No |
+| `history_token_budget` | While `keep_tool_calls_in_history` is on: the estimated number of tokens the kept history may hold. A turn that ends over it compacts the history: the chat with structured response provider summarizes it, or, without that provider or when that fails, the oldest messages are dropped. `0` never compacts. | `/admin/config/ai/canvas-ai-agent-selection`. | No |
 
 ## `canvas_ai.component_description.settings`
 

@@ -100,16 +100,27 @@ final class CanvasAiChatHelperTest extends CanvasKernelTestBase {
   }
 
   /**
-   * Tests that setting chat_history_max_messages below -1 fails schema validation.
+   * Tests that a chat history setting below its minimum fails schema validation.
    */
-  public function testMaxMessagesBelowMinimumFailsSchemaValidation(): void {
+  #[DataProvider('providerHistorySettingBelowMinimum')]
+  public function testHistorySettingBelowMinimumFailsSchemaValidation(string $key, int $value, string $message_pattern): void {
     $this->expectException(SchemaIncompleteException::class);
-    $this->expectExceptionMessageMatches('/-1.*or more/');
+    $this->expectExceptionMessageMatches($message_pattern);
 
     $this->container->get(ConfigFactoryInterface::class)
       ->getEditable('canvas_ai.settings')
-      ->set('chat_history_max_messages', -5)
+      ->set($key, $value)
       ->save();
+  }
+
+  /**
+   * Data provider for testHistorySettingBelowMinimumFailsSchemaValidation().
+   */
+  public static function providerHistorySettingBelowMinimum(): array {
+    return [
+      'chat_history_max_messages below -1' => ['chat_history_max_messages', -5, '/-1.*or more/'],
+      'history_token_budget below 0' => ['history_token_budget', -1, '/\[history_token_budget\].*0.*or more/'],
+    ];
   }
 
   /**

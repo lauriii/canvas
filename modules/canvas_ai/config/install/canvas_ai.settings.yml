@@ -3,3 +3,4 @@ http_client_options:
 file_upload_size: 2
 chat_history_max_messages: 10
 keep_tool_calls_in_history: false
+history_token_budget: 0

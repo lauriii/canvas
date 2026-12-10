@@ -89,8 +89,22 @@ final class CanvasAiAgentSelectionForm extends ConfigFormBase {
     $form['keep_tool_calls_in_history'] = [
       '#type' => 'checkbox',
       '#title' => $this->t('Keep tool calls and results in the chat history'),
-      '#description' => $this->t('The agent normally remembers only the text of past messages. With this on it also remembers which tools it ran and what they returned, so it repeats less work on follow-up requests, at a higher token cost per request. When this is enabled, the <strong>Maximum chat history messages</strong> setting has no effect.'),
+      '#description' => $this->t('The agent normally remembers only the text of past messages. With this on it also remembers which tools it ran and what they returned, so it repeats less work on follow-up requests, at a higher token cost per request. When this is enabled, the <strong>Maximum chat history messages</strong> setting has no effect, and the <strong>Chat history token budget</strong> below bounds the kept history instead.'),
       '#default_value' => (bool) $config->get('keep_tool_calls_in_history'),
+    ];
+
+    $form['history_token_budget'] = [
+      '#type' => 'number',
+      '#title' => $this->t('Chat history token budget'),
+      '#description' => $this->t('When the kept chat history grows past this estimated number of tokens, it is compacted at the end of the turn: the AI provider set for chat with structured response summarizes the older messages, which costs one extra request. Without that provider, or when summarizing fails, the oldest messages are dropped instead. Set it well below the context window of your model. 0 never compacts the history.'),
+      '#min' => 0,
+      '#step' => 1,
+      '#default_value' => (int) $config->get('history_token_budget'),
+      '#states' => [
+        'visible' => [
+          ':input[name="keep_tool_calls_in_history"]' => ['checked' => TRUE],
+        ],
+      ],
     ];
 
     return parent::buildForm($form, $form_state);
@@ -117,6 +131,7 @@ final class CanvasAiAgentSelectionForm extends ConfigFormBase {
       ->set('main_agent', $form_state->getValue('main_agent'))
       ->set('tools', $tools)
       ->set('keep_tool_calls_in_history', (bool) $form_state->getValue('keep_tool_calls_in_history'))
+      ->set('history_token_budget', (int) $form_state->getValue('history_token_budget'))
       ->save();
     parent::submitForm($form, $form_state);
   }

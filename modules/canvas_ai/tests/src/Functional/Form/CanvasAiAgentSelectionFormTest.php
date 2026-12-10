@@ -73,6 +73,8 @@ final class CanvasAiAgentSelectionFormTest extends BrowserTestBase {
     // Keeping tool calls and results between turns costs tokens, so it is
     // off until a site turns it on here.
     $this->assertSession()->checkboxNotChecked('keep_tool_calls_in_history');
+    // Compacting the kept history is off until a site sets a budget.
+    $this->assertSession()->fieldValueEquals('history_token_budget', '0');
 
     $this->submitForm([
       'main_agent' => 'drupal_canvas_page_agent',
@@ -80,6 +82,7 @@ final class CanvasAiAgentSelectionFormTest extends BrowserTestBase {
       'tools[canvas_component_agent]' => TRUE,
       'tools[drupal_canvas_page_agent]' => FALSE,
       'keep_tool_calls_in_history' => TRUE,
+      'history_token_budget' => 30000,
     ], 'Save configuration');
 
     $this->assertSession()->pageTextContains('The configuration options have been saved.');
@@ -89,6 +92,8 @@ final class CanvasAiAgentSelectionFormTest extends BrowserTestBase {
     $this->assertSame(['canvas_component_agent'], $config->get('tools'));
     $this->assertTrue($config->get('keep_tool_calls_in_history'));
     $this->assertSession()->checkboxChecked('keep_tool_calls_in_history');
+    $this->assertSame(30000, $config->get('history_token_budget'));
+    $this->assertSession()->fieldValueEquals('history_token_budget', '30000');
   }
 
   /**

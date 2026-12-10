@@ -522,3 +522,15 @@ function canvas_ai_post_update_0019_stable_page_agent_prompt(): void {
   $config->save();
   \Drupal::logger('canvas_ai')->warning('The Drupal Canvas Page Agent system prompt and default information tools have been updated. If you had customized them directly, those changes have been overwritten. The recommended way to extend or alter agent behavior is through the Context Control Center or custom event subscribers.');
 }
+
+/**
+ * Add the kept chat history token budget, off, to the Canvas AI settings.
+ *
+ * @see \Drupal\canvas_ai\Form\CanvasAiAgentSelectionForm
+ */
+function canvas_ai_post_update_0020_history_token_budget(): void {
+  $config = \Drupal::configFactory()->getEditable('canvas_ai.settings');
+  if (!$config->isNew() && $config->get('history_token_budget') === NULL) {
+    $config->set('history_token_budget', 0)->save(TRUE);
+  }
+}
