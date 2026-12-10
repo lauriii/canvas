@@ -636,11 +636,13 @@ final class CanvasBuilder extends ControllerBase {
    * The agent_memory_summarizer short-term memory plugin replaces the older
    * messages with a summary, keeping the first message and the latest tool
    * loops. It runs on the provider set for chat with structured response,
-   * which costs one extra request. Without that provider, when summarizing
-   * fails, or when the summary still exceeds the budget, the history keeps its
-   * first message and as many of its latest tool loops as fit in half the
-   * budget instead. Either way the compacted history is within the budget, so
-   * this runs when the history crosses the budget, not on every turn.
+   * which costs one extra request. The compacted history must fit in half the
+   * budget, so the next turns have room to grow before this runs again. A
+   * summarized history that does not fit keeps its first message, the summary
+   * and the latest turns that fit. Without that provider, when summarizing
+   * fails, or when the first message and the summary alone do not fit, the
+   * history keeps its first message and its latest turns that fit instead.
+   * Only a first message larger than half the budget is kept past it.
    *
    * Tokens are counted as the kept history stores them, with the ai module's
    * tokenizer for the default chat model. That is an estimate of what the
@@ -669,9 +671,11 @@ final class CanvasBuilder extends ControllerBase {
       if (!$this->exceedsBudget($history, $budget)) {
         return $state;
       }
-      $compacted = $this->summarizeHistory($history, $agent, $prompt);
-      if ($compacted === NULL || $this->exceedsBudget($compacted, $budget)) {
-        $compacted = $this->sliceHistory($history, intdiv($budget, 2));
+      $limit = intdiv($budget, 2);
+      $summarized = $this->summarizeHistory($history, $agent, $prompt);
+      $compacted = $summarized === NULL ? NULL : $this->sliceHistory($summarized, $limit);
+      if ($compacted === NULL || $this->exceedsBudget($compacted, $limit)) {
+        $compacted = $this->sliceHistory($history, $limit);
       }
       $agent->setChatHistory($compacted);
       $compacted_state = self::trimKeptHistory($agent->toArray());
@@ -715,7 +719,7 @@ final class CanvasBuilder extends ControllerBase {
   }
 
   /**
-   * Keeps the first message and the latest turns that fit in a limit.
+   * Keeps the first message, any summary, and the latest turns that fit.
    *
    * @param \Drupal\ai\OperationType\Chat\ChatMessage[] $history
    *   The chat history.
@@ -723,21 +727,30 @@ final class CanvasBuilder extends ControllerBase {
    *   The number of tokens the sliced history may hold.
    *
    * @return \Drupal\ai\OperationType\Chat\ChatMessage[]
-   *   The first message, when it stands on its own, followed by the latest
-   *   turns that fit. A kept turn starts at its user message, so every kept
-   *   answer and tool loop keeps the request it answers. No tool call is split
-   *   from its results.
+   *   The first message, when it stands on its own, and the summary of the
+   *   agent_memory_summarizer plugin that follows it, if any, followed by the
+   *   latest turns that fit. A kept turn starts at its user message, so every
+   *   kept answer and tool loop keeps the request it answers. No tool call is
+   *   split from its results.
    */
   private function sliceHistory(array $history, int $limit): array {
     $history = array_values($history);
     $first = [];
     if ($history !== [] && ChatHistorySlicer::isStandalone($history[0])) {
-      $first = [array_shift($history)];
-      $limit -= $this->countTokens(self::getKeptText($first[0]));
+      $first[] = array_shift($history);
+    }
+    // The summary stands for the turns before the kept tail.
+    // @see \Drupal\ai\Plugin\AiShortTermMemory\AgentMemorySummarizer::doProcess()
+    if ($history !== [] && $history[0]->getRole() === 'assistant' && str_starts_with($history[0]->getText(), '<SummaryOfConversation>')) {
+      $first[] = array_shift($history);
+    }
+    foreach ($first as $message) {
+      $limit -= $this->countTokens(self::getKeptText($message));
     }
     // Leave out the tool calls and results that cannot be sent to a provider.
     $rest = ChatHistorySlicer::sliceLastToolLoops($history, \count($history));
-    // The kept tail starts right after the first message, or at a user message.
+    // The kept tail starts right after the first message and the summary, or
+    // at a user message.
     $start = \count($rest);
     for ($i = $start - 1; $i >= 0; $i--) {
       $limit -= $this->countTokens(self::getKeptText($rest[$i]));

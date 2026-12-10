@@ -295,9 +295,10 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
    * The turn's own state is gone, since the turn is over. The checkpoint the
    * next turn resumes from, keyed by this turn's request ID, is the agent as
    * it finished. Once its history holds more tokens than the site's budget,
-   * the history is compacted: summarized when a provider is set for chat with
-   * structured response, otherwise cut to its first message and the latest
-   * tool loops that fit in half the budget. A failure while compacting keeps
+   * the history is compacted to half the budget: summarized when a provider
+   * is set for chat with structured response, with the summarized history's
+   * oldest turns dropped when it does not fit, otherwise cut to its first
+   * message and the latest turns that fit. A failure while compacting keeps
    * the history whole, and the turn still succeeds.
    *
    * @param int $budget
@@ -305,8 +306,10 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
    * @param bool $structured_provider
    *   Whether a provider is set for chat with structured response.
    * @param string $summarizer
-   *   What the summarizer does: 'summarizes', 'skips' (returns the history as
-   *   given) or 'throws'.
+   *   What the summarizer does: 'summarizes' (to fit in half the budget),
+   *   'keeps too much' (fits in the budget, not in half of it), 'summarizes at
+   *   length' (the first message and the summary alone exceed half the
+   *   budget), 'skips' (returns the history as given) or 'throws'.
    * @param bool $tokenizer_throws
    *   Whether counting tokens throws.
    * @param string[]|null $expected_history
@@ -352,8 +355,9 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
       'footer result' => $footer_result,
       'footer answer' => new ChatMessage('assistant', 'The footer is placed.'),
       'summary' => new ChatMessage('assistant', "<SummaryOfConversation>\nA hero was placed.\n</SummaryOfConversation>"),
+      'long summary' => new ChatMessage('assistant', "<SummaryOfConversation>\nA hero with a large heading and an image was placed in the first region of the page, above the main content.\n</SummaryOfConversation>"),
     ];
-    $original_history = \array_values(\array_diff_key($messages, ['summary' => TRUE]));
+    $original_history = \array_values(\array_diff_key($messages, ['summary' => TRUE, 'long summary' => TRUE]));
     $serialize = static fn (array $history): array => \array_map(static fn (ChatMessage $message): array => $message->toArray(), \array_values($history));
     // The footer turn resumes the hero turn's checkpoint, so the agent's
     // history is not seeded from the transcript.
@@ -410,9 +414,14 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
         throw new \RuntimeException('The provider exploded.');
       }
     });
-    $memory->method('getChatHistory')->willReturn($summarizer === 'summarizes'
-      ? [$messages['hero request'], $messages['summary'], $messages['footer call'], $messages['footer result'], $messages['footer answer']]
-      : $original_history);
+    // The summarizer keeps the first message, the summary and the latest tool
+    // loops it chose.
+    $memory->method('getChatHistory')->willReturn(\array_map(static fn (string $key): ChatMessage => $messages[$key], match ($summarizer) {
+      'summarizes' => ['hero request', 'summary', 'footer call', 'footer result', 'footer answer'],
+      'keeps too much' => ['hero request', 'summary', 'footer request', 'footer call', 'footer result', 'footer answer'],
+      'summarizes at length' => ['hero request', 'long summary', 'footer answer'],
+      default => \array_keys(\array_diff_key($messages, ['summary' => TRUE, 'long summary' => TRUE])),
+    }));
     $this->container->set('plugin.manager.ai.short_term_memory', $memory_manager);
 
     $http_response = $this->request($this->hopRequest([
@@ -464,6 +473,10 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
       'no budget' => [0, TRUE, 'none', FALSE, NULL],
       'under budget' => [100, TRUE, 'none', FALSE, NULL],
       'over budget, summarized' => [40, TRUE, 'summarizes', FALSE, ['hero request', 'summary', 'footer call', 'footer result', 'footer answer']],
+      // The summarized history holds 21 tokens: within the budget, but not
+      // within half of it. Its footer turn does not fit next to the summary.
+      'over budget, the summary exceeds half the budget' => [40, TRUE, 'keeps too much', FALSE, ['hero request', 'summary']],
+      'over budget, the summary alone exceeds half the budget' => [40, TRUE, 'summarizes at length', FALSE, $sliced],
       'over budget, the summarizer skips' => [40, TRUE, 'skips', FALSE, $sliced],
       'over budget, the summarizer throws' => [40, TRUE, 'throws', FALSE, $sliced],
       'over budget, no structured response provider' => [40, FALSE, 'none', FALSE, $sliced],
