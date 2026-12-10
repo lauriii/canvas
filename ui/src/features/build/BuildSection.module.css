@@ -153,14 +153,41 @@
   cursor: pointer;
 }
 
+/* A row whose control has focus, e.g. its switch or "Edit", is tinted, so the
+   control reads as the row's. */
+.row:focus-within > td {
+  background-color: var(--gray-a2);
+}
+
 .row:hover > td,
 .row:focus-visible > td {
   background-color: var(--gray-a3);
 }
 
+/* The focus ring is drawn on the cells: the sticky actions cell would paint
+   over a ring on the row. */
 .row:focus-visible {
-  outline: 2px solid var(--focus-8);
-  outline-offset: -2px;
+  outline: none;
+}
+
+.row:focus-visible > td {
+  box-shadow:
+    inset 0 2px var(--focus-8),
+    inset 0 -2px var(--focus-8);
+}
+
+.row:focus-visible > td:first-child {
+  box-shadow:
+    inset 2px 0 var(--focus-8),
+    inset 0 2px var(--focus-8),
+    inset 0 -2px var(--focus-8);
+}
+
+.row:focus-visible > td:last-child {
+  box-shadow:
+    inset -2px 0 var(--focus-8),
+    inset 0 2px var(--focus-8),
+    inset 0 -2px var(--focus-8);
 }
 
 /* "Edit" shows on the row the pointer or focus is on. Doubled to win over
@@ -246,8 +273,12 @@
   background: linear-gradient(var(--gray-a2), var(--gray-a2)), var(--color-background);
 }
 
-/* The sticky cell is opaque: the row's translucent hover is laid over the
+/* The sticky cell is opaque: the row's translucent tint is laid over the
    page's color. */
+.table .row:focus-within > .actionsCell {
+  background: linear-gradient(var(--gray-a2), var(--gray-a2)), var(--color-background);
+}
+
 .table .row:hover > .actionsCell,
 .table .row:focus-visible > .actionsCell,
 .table .row:has([aria-haspopup="menu"][aria-expanded="true"]) > .actionsCell {
