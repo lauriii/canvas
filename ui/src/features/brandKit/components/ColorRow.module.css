@@ -24,7 +24,8 @@
 
 .colorRow:has([data-state="open"]),
 .colorRow[data-state="open"],
-.colorRow[data-popover-open] {
+.colorRow[data-popover-open],
+.colorRow[data-pointed-at] {
   background-color: var(--accent-a3);
 }
 

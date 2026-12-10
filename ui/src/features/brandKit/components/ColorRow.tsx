@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import parse from 'html-react-parser';
+import { useSearchParams } from 'react-router';
 import FolderIcon from '@assets/icons/folder.svg?react';
 import { useDraggable } from '@dnd-kit/core';
 import {
@@ -25,6 +26,7 @@ import { useAppDispatch } from '@/app/hooks';
 import UnifiedMenu from '@/components/UnifiedMenu';
 import { groupColorUsageByComponent } from '@/features/brandKit/colorUsage';
 import ColorFormPopover from '@/features/brandKit/components/ColorFormPopover';
+import { COLOR_PARAM } from '@/features/brandKit/constants';
 import { TruncatedText } from '@/features/build/BuildSectionPage';
 import { NO_FOLDER_LABEL, useMoveToFolder } from '@/features/build/itemActions';
 import { count } from '@/features/build/usage';
@@ -81,8 +83,46 @@ const formatColorValue = (color: BrandKitColor): string => {
  * "Move to folder", which does with the keyboard what dragging the row
  * does with the pointer.
  */
+/**
+ * Returns a ref for a color's row, and whether the row is pointed at.
+ *
+ * A link to Brand kit with ?color=<id>, e.g. from Search Build, scrolls to
+ * that color's row and lights it up for a second. The parameter is then
+ * dropped, so going back doesn't do it again.
+ */
+const usePointedAtRow = (id: string) => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const ref = useRef<HTMLDivElement>(null);
+  const [isPointedAt, setIsPointedAt] = useState(false);
+  const isTarget = searchParams.get(COLOR_PARAM) === id;
+  useEffect(() => {
+    if (!isTarget) {
+      return;
+    }
+    ref.current?.scrollIntoView({ block: 'nearest' });
+    setIsPointedAt(true);
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete(COLOR_PARAM);
+        return next;
+      },
+      { replace: true },
+    );
+  }, [isTarget, setSearchParams]);
+  useEffect(() => {
+    if (!isPointedAt) {
+      return;
+    }
+    const timer = window.setTimeout(() => setIsPointedAt(false), 1000);
+    return () => window.clearTimeout(timer);
+  }, [isPointedAt]);
+  return { ref, isPointedAt };
+};
+
 const ColorRow = ({ color }: ColorRowProps) => {
   const dispatch = useAppDispatch();
+  const pointedAt = usePointedAtRow(color.id);
   // A color being added has no usage yet.
   const isPending = color.id.startsWith('pending-');
   const {
@@ -382,9 +422,11 @@ const ColorRow = ({ color }: ColorRowProps) => {
 
   const row = (
     <div
+      ref={pointedAt.ref}
       className={clsx(styles.colorRow, {
         [styles.isDragging]: isDragging,
       })}
+      data-pointed-at={pointedAt.isPointedAt || undefined}
       data-popover-open={isEditPopoverOpen ? true : undefined}
       data-is-renaming={isRenaming ? true : undefined}
       data-has-inline-error={renameErrorMessage ? true : undefined}

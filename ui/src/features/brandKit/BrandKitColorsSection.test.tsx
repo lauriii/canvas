@@ -100,7 +100,7 @@ afterEach(() => {
   mocks.colors = [];
 });
 
-const renderSection = () =>
+const renderSection = (location = '/') =>
   render(
     <Provider
       store={makeStore({
@@ -110,7 +110,7 @@ const renderSection = () =>
         },
       })}
     >
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[location]}>
         <Theme>
           <BrandKitColorsSection />
         </Theme>
@@ -250,5 +250,20 @@ describe('BrandKitColorsSection color usage', () => {
     ).toHaveTextContent(/1 page.*Services/);
     // The row's edit popover stays closed.
     expect(screen.queryByTestId('canvas-color-save-button')).toBeNull();
+  });
+
+  it('lights up the row of the color a link points at', async () => {
+    mocks.colors = [PRIMARY];
+    renderSection(`/build/brand-kit?color=${PRIMARY.id}`);
+    expect(
+      await screen.findByTestId('canvas-color-row-Primary'),
+    ).toHaveAttribute('data-pointed-at', 'true');
+    await vi.waitFor(
+      () =>
+        expect(
+          screen.getByTestId('canvas-color-row-Primary'),
+        ).not.toHaveAttribute('data-pointed-at'),
+      { timeout: 2000 },
+    );
   });
 });

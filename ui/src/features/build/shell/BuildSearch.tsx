@@ -11,7 +11,7 @@ import {
   VisuallyHidden,
 } from '@radix-ui/themes';
 
-import { BRAND_KIT_ID } from '@/features/brandKit/constants';
+import { BRAND_KIT_ID, COLOR_PARAM } from '@/features/brandKit/constants';
 import {
   useCodeComponentItems,
   useContentTemplateItems,
@@ -119,7 +119,8 @@ const useSearchResults = () => {
               style={{ backgroundColor: getCssColorValue(color.value) }}
             />
           ),
-          path: `${BUILD_PATH}/brand-kit`,
+          // Brand kit scrolls to its row.
+          path: `${BUILD_PATH}/brand-kit?${COLOR_PARAM}=${encodeURIComponent(color.id)}`,
           kind: 'Color',
           group: KINDS.Color,
         }),
