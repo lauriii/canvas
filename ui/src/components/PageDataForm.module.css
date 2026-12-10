@@ -3,6 +3,25 @@
   padding-inline: 0;
 }
 
+/* "Change for all pages" over "Edit page template", as ChangeForAllPages
+   lays them out elsewhere in Edit: 8px under the select, whose form item
+   ends in a 16px margin, and 16px clear of the next section. */
+.pageDataForm :global(.canvas-page-template-shortcut) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: calc(var(--space-2) - var(--space-4));
+  padding-bottom: var(--space-3);
+  gap: var(--space-1);
+}
+
+.pageDataForm :global(.canvas-page-template-shortcut-heading) {
+  color: var(--gray-11);
+  font-size: var(--font-size-1);
+  font-weight: 500;
+  line-height: var(--line-height-1);
+}
+
 /* "Edit page template" leads elsewhere: it looks like Radix's soft size 1
    button, as Edit's other ways to shared parts do, left-aligned under the
    select, not a second full-width control. */
@@ -11,7 +30,6 @@
   align-items: center;
   width: auto;
   height: var(--space-5);
-  margin-top: var(--space-2);
   padding: 0 var(--space-2);
   text-decoration: none;
   color: var(--accent-11);
@@ -32,6 +50,6 @@
 
 /* Editors don't get the shortcut: hide it while builders preview Edit as an
    editor. */
-.previewAsEditor .pageDataForm :global(a.canvas-page-template-edit) {
+.previewAsEditor .pageDataForm :global(.canvas-page-template-shortcut) {
   display: none;
 }

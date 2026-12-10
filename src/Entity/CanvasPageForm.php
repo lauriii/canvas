@@ -147,6 +147,11 @@ final class CanvasPageForm extends ContentEntityForm {
           'data-testid' => 'canvas-page-template-edit',
         ],
         '#weight' => 10,
+        // A quiet heading over the link, as Canvas's other ways to a part that
+        // many pages share say it.
+        // @see ui/src/components/ChangeForAllPages.tsx
+        '#prefix' => '<div class="canvas-page-template-shortcut" role="group" aria-labelledby="canvas-page-template-shortcut-heading"><div class="canvas-page-template-shortcut-heading" id="canvas-page-template-shortcut-heading">' . $this->t('Change for all pages') . '</div>',
+        '#suffix' => '</div>',
       ];
     }
   }
