@@ -69,8 +69,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * @see \Drupal\Core\Block\MessagesBlockPluginInterface
  *
  * The route's entity, when the route has one, is passed in as the
- * ::ROUTE_ENTITY_CONTEXT context. It is the host entity of the page variant's
- * tree, so `host-entity-url` links to the page being viewed.
+ * ::ROUTE_ENTITY_CONTEXT context. Host prop sources in the page variant's tree
+ * evaluate against it, so `host-entity-url` links to the page being viewed.
  *
  * @see \Drupal\Core\Display\ContextAwareVariantInterface
  */
@@ -181,29 +181,23 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
    * language's LanguageConfigOverride is never applied to them. When
    * previewing in a language that has a translation override, merge it in, so
    * the preview chrome matches what the front end serves for that language.
-   *
-   * @param \Drupal\canvas\Entity\ComponentTreeConfigEntityBase $entity
-   *   The page variant or page region to preview.
-   * @param \Drupal\Core\Entity\FieldableEntityInterface|null $host_entity
-   *   The page variant tree's host entity, if any. Page regions have none.
    */
-  private function getPreviewComponentTree(ComponentTreeConfigEntityBase $entity, ?FieldableEntityInterface $host_entity = NULL): ComponentTreeItemList {
+  private function getPreviewComponentTree(ComponentTreeConfigEntityBase $entity): ComponentTreeItemList {
     // ::getTranslationLanguages() already excludes the site default language
     // and any language without a stored override, so membership alone decides
     // whether an override applies.
     $langcode = $this->languageManager->getCurrentLanguage()->getId();
     if (\array_key_exists($langcode, $entity->getTranslationLanguages(include_default: FALSE))) {
-      return $entity->getTranslatedComponentTree($langcode, $host_entity);
+      return $entity->getTranslatedComponentTree($langcode);
     }
-    return $entity instanceof PageVariant ? $entity->getComponentTree($host_entity) : $entity->getComponentTree();
+    return $entity->getComponentTree();
   }
 
   /**
    * Returns the route's entity, passed in as context, if any.
    *
-   * It is the host entity of the page variant's tree: host prop sources such
-   * as `host-entity-url` evaluate against it. In previews, it is the auto-saved
-   * draft.
+   * Host prop sources in the page variant's tree, such as `host-entity-url`,
+   * evaluate against it. In previews, it is the auto-saved draft.
    *
    * @see \Drupal\canvas\EventSubscriber\PageVariantSelectorSubscriber::onSelectPageDisplayVariant()
    */
@@ -314,18 +308,15 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
       'main_content' => $this->mainContent,
     ];
 
-    // The route's entity is the host of the variant's tree. Without one (for
-    // example on /user/login), host prop sources resolve to nothing.
-    // @see \Drupal\canvas\Entity\PageVariant::isRenderedWithoutHost()
-    $host_entity = $this->getRouteEntity();
     $content = self::renderComponentTree(
-      $is_preview ? $this->getPreviewComponentTree($variant, $host_entity) : $variant->getComponentTree($host_entity),
+      $is_preview ? $this->getPreviewComponentTree($variant) : $variant->getComponentTree(),
       $variant,
       $is_preview,
       $messages_block_displayed,
       $main_content,
       $this->title,
       $main_content_injected,
+      $this->getRouteEntity(),
     );
     if (!$main_content_injected) {
       $content = self::appendMissedMainContent($content, $main_content, $variant, $this->logger);
@@ -434,6 +425,10 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
    *   Set to TRUE when a "Page content" marker received the main content, and
    *   to FALSE otherwise. When it is FALSE, callers that must render the main
    *   content call ::appendMissedMainContent().
+   * @param \Drupal\Core\Entity\FieldableEntityInterface|null $host_entity
+   *   The entity of the route the page variant renders for, if any. Host prop
+   *   sources such as `host-entity-url` evaluate against it. Without one (for
+   *   example on /user/login), they resolve to nothing.
    *
    * @return array
    *   The render array of the component tree.
@@ -444,10 +439,11 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
    * @see \Drupal\canvas\ComponentSource\ComponentSourceInterface::renderComponent()
    * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent::renderComponent()
    * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\Marker::renderComponent()
+   * @see \Drupal\canvas\Entity\PageVariant::isVariantTree()
    */
-  public static function renderComponentTree(ComponentTreeItemList $component_tree, ComponentTreeEntityInterface $entity, bool $is_preview, bool &$messages_block_displayed, array $main_content, mixed $title, bool &$main_content_injected = FALSE): array {
+  public static function renderComponentTree(ComponentTreeItemList $component_tree, ComponentTreeEntityInterface $entity, bool $is_preview, bool &$messages_block_displayed, array $main_content, mixed $title, bool &$main_content_injected = FALSE, ?FieldableEntityInterface $host_entity = NULL): array {
     $main_content_injected = FALSE;
-    $fiber = new \Fiber(fn() => $component_tree->toRenderable($entity, $is_preview));
+    $fiber = new \Fiber(fn() => $component_tree->toRenderable($entity, $is_preview, hostEntity: $host_entity));
     $component_instance = $fiber->start();
     while ($fiber->isSuspended()) {
       $component_instance = match (TRUE) {

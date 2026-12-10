@@ -716,11 +716,7 @@ final class ApiLayoutController {
       $renderable = $per_content_template->build($entity, isPreview: TRUE, suppressAnnotationsFor: self::collectTemplateOwnedUuids($per_content_template));
     }
     else {
-      // A page variant tree renders with the same host entity as its client
-      // model, so `host-entity-url` previews the front page URL.
-      // @see ::resolveHostEntity()
-      $host_entity = $entity instanceof PageVariant ? self::resolveHostEntity($entity, $preview_entity) : NULL;
-      $tree = $entity instanceof PageVariant ? $entity->getComponentTree($host_entity) : $this->componentTreeLoader->load($entity);
+      $tree = $this->componentTreeLoader->load($entity);
       // Render the preview in the negotiated language: when this request is
       // for a non-default language that has a translation override, preview
       // the merged (base + override) tree, exactly what the front end will
@@ -735,7 +731,7 @@ final class ApiLayoutController {
         // alone decides whether an override applies.
         $preview_langcode = $this->languageManager->getCurrentLanguage()->getId();
         if (\array_key_exists($preview_langcode, $entity->getTranslationLanguages(include_default: FALSE))) {
-          $tree = $entity->getTranslatedComponentTree($preview_langcode, $host_entity);
+          $tree = $entity->getTranslatedComponentTree($preview_langcode);
           // The preview now varies by interface language. The override needs
           // no cache tag of its own: it shares the base config object's tag,
           // which the rendered tree already carries.
@@ -743,7 +739,10 @@ final class ApiLayoutController {
           $varies_by_language = TRUE;
         }
       }
-      $renderable = $tree->toRenderable($entity, isPreview: TRUE);
+      // A page variant tree renders with the same host entity as its client
+      // model, so `host-entity-url` previews the front page URL.
+      // @see ::resolveHostEntity()
+      $renderable = $tree->toRenderable($entity, isPreview: TRUE, hostEntity: $entity instanceof PageVariant ? self::resolveHostEntity($entity, $preview_entity) : NULL);
     }
 
     $build = [];

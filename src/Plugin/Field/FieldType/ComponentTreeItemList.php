@@ -349,8 +349,13 @@ final class ComponentTreeItemList extends FieldItemList implements RenderableInt
    * @param array<string, true> $suppressAnnotationsFor
    *   Component instance UUIDs, keyed by UUID, to render in preview without
    *   the client-side annotation comments.
+   * @param \Drupal\Core\Entity\FieldableEntityInterface|null $hostEntity
+   *   The host entity that prop sources evaluate against, when it is not the
+   *   tree's parent: for a page variant tree, the route's entity.
+   *
+   * @see \Drupal\canvas\Entity\PageVariant::isVariantTree()
    */
-  public function toRenderable(ComponentTreeEntityInterface|FieldableEntityInterface|null $entity = NULL, bool $isPreview = FALSE, array $suppressAnnotationsFor = []): array {
+  public function toRenderable(ComponentTreeEntityInterface|FieldableEntityInterface|null $entity = NULL, bool $isPreview = FALSE, array $suppressAnnotationsFor = [], ?FieldableEntityInterface $hostEntity = NULL): array {
     // We have to allow NULL for the entity argument here for co-variance with
     // the parent interface, but we don't support it.
     \assert(!\is_null($entity));
@@ -360,14 +365,14 @@ final class ComponentTreeItemList extends FieldItemList implements RenderableInt
     if ($isPreview) {
       $component_styles = \Drupal::service(ComponentStyles::class);
       if (!$component_styles->isPreview()) {
-        return $component_styles->runInPreview(fn (): array => $this->toRenderable($entity, $isPreview, $suppressAnnotationsFor));
+        return $component_styles->runInPreview(fn (): array => $this->toRenderable($entity, $isPreview, $suppressAnnotationsFor, $hostEntity));
       }
     }
     // ⚠️ We *could* convert to a render array directly. But that should not be
     // the source of truth. So we start from a Drupal Render API-agnostic point,
     // and map that into a render array. This guarantees none of this will ever
     // rely on Render API specifics.
-    $renderable_component_tree = $this->getHydratedTree();
+    $renderable_component_tree = $this->getHydratedTree($hostEntity);
     $hydrated = $renderable_component_tree->getTree();
 
     \assert(\array_keys($hydrated) === [self::ROOT_UUID]);
@@ -590,10 +595,13 @@ final class ComponentTreeItemList extends FieldItemList implements RenderableInt
 
   /**
    * Gets the tree as a hydrated tree value object.
+   *
+   * @param \Drupal\Core\Entity\FieldableEntityInterface|null $host_entity
+   *   The host entity, if it is not the tree's parent.
    */
-  private function getHydratedTree(): HydratedTree {
+  private function getHydratedTree(?FieldableEntityInterface $host_entity = NULL): HydratedTree {
     return new HydratedTree(
-      $this->getHydratedValue(),
+      $this->getHydratedValue($host_entity),
       $this->getCacheability(),
     );
   }
@@ -663,7 +671,7 @@ final class ComponentTreeItemList extends FieldItemList implements RenderableInt
     }
   }
 
-  private function getHydratedValue(): array {
+  private function getHydratedValue(?FieldableEntityInterface $host_entity = NULL): array {
     $hydrated = [];
 
     // Load and bulk set all unique Components used in this tree in a single
@@ -694,14 +702,14 @@ final class ComponentTreeItemList extends FieldItemList implements RenderableInt
 
       $source = $component->getComponentSource();
       try {
-        $explicit_input = $source->getExplicitInput($uuid, $item);
+        $explicit_input = $source->getExplicitInput($uuid, $item, $host_entity);
       }
       catch (\Throwable $e) {
         // A required prop populated by a host prop source, in a page variant
         // rendered on a route without an entity: omit the component instance
         // and its descendants, like a child that cannot be placed below.
         // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::getExplicitInput()
-        if ($e instanceof MissingHostEntityException && PageVariant::isRenderedWithoutHost($this)) {
+        if ($e instanceof MissingHostEntityException && PageVariant::isVariantTree($this)) {
           continue;
         }
         $hydrated[$uuid] = [

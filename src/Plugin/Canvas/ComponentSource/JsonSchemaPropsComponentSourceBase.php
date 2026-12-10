@@ -469,6 +469,36 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     };
   }
 
+  /**
+   * Resolves the entity whose language static inputs are evaluated in.
+   *
+   * This is the fieldable host entity, except in a page variant tree. There,
+   * the host entity is the route's entity, and only host prop sources evaluate
+   * against it. A variant is chrome around the route's main content: its
+   * static inputs (and the entities they reference) are evaluated in the
+   * negotiated content language, like the rest of the page, not in the
+   * language of the route's entity.
+   *
+   * @param \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem $item
+   *   The component instance.
+   * @param \Drupal\Core\Entity\FieldableEntityInterface|null $host_entity
+   *   The host entity provided by the caller, if any.
+   *
+   * @return \Drupal\Core\Entity\FieldableEntityInterface|null
+   *   The entity whose language to use, or NULL to use the negotiated content
+   *   language.
+   *
+   * @see \Drupal\canvas\Entity\PageVariant::isVariantTree()
+   * @see \Drupal\canvas\PropSource\StaticPropSource::evaluate()
+   * @see \Drupal\canvas\PropExpressions\StructuredData\NegotiatedLanguage::forReferenceHost()
+   */
+  protected function getLanguageHostEntity(ComponentTreeItem $item, ?FieldableEntityInterface $host_entity): ?FieldableEntityInterface {
+    $tree = $item->getParent();
+    return $tree instanceof ComponentTreeItemList && PageVariant::isVariantTree($tree)
+      ? NULL
+      : $this->getFieldableHostEntity($item, $host_entity);
+  }
+
   public function getExplicitInput(string $uuid, ComponentTreeItem $item, ?FieldableEntityInterface $host_entity = NULL): array {
     if (!$this->requiresExplicitInput()) {
       return [
@@ -478,6 +508,7 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     }
 
     $fieldable_host_entity = $this->getFieldableHostEntity($item, $host_entity);
+    $language_host_entity = $this->getLanguageHostEntity($item, $host_entity);
 
     $values = $item->getInputs() ?? [];
 
@@ -502,8 +533,9 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     foreach ($values as $prop => $input) {
       $values[$prop] = $this->uncollapse($input, $prop)->toArray();
       try {
-        $resolved_values[$prop] = PropSource::parse($values[$prop])
-          ->evaluate($fieldable_host_entity, is_required: FALSE);
+        $source = PropSource::parse($values[$prop]);
+        // A static prop source only uses its host entity for its language.
+        $resolved_values[$prop] = $source->evaluate($source instanceof StaticPropSource ? $language_host_entity : $fieldable_host_entity, is_required: FALSE);
       }
       catch (CacheableAccessDeniedHttpException $e) {
         $this->logger->warning('Access denied when evaluating prop source for prop %prop of component instance %uuid with input `%input`. Original error: %error', [
@@ -518,11 +550,11 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
         // A page variant renders on routes without an entity too. There, an
         // optional prop populated by a host prop source is omitted. Required
         // props keep the exception, so the component instance is not rendered.
-        // @see \Drupal\canvas\Entity\PageVariant::isRenderedWithoutHost()
+        // @see \Drupal\canvas\Entity\PageVariant::isVariantTree()
         // @see \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList::getHydratedValue()
         $tree = $item->getParent();
         $is_required = $this->configuration['prop_field_definitions'][$prop]['required'] ?? FALSE;
-        if ($is_required || !$tree instanceof ComponentTreeItemList || !PageVariant::isRenderedWithoutHost($tree)) {
+        if ($is_required || !$tree instanceof ComponentTreeItemList || !PageVariant::isVariantTree($tree)) {
           throw $e;
         }
         $resolved_values[$prop] = new EvaluationResult(NULL);

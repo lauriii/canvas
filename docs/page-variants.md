@@ -110,7 +110,8 @@ not a route's main content, so the fallback never applies there.
 When the route has an entity (a node, a Canvas page, a user and so on), the
 `canvas` display variant receives it as its `entity` context. In a preview, it
 is the entity's auto-saved draft. The headless content API uses the entity it
-renders. The entity is the host of the variant's tree.
+renders. Host prop sources in the variant's tree evaluate against the entity.
+The variant itself stays the tree's parent.
 
 A variant's tree can link a URL prop to `host-entity-url`, offered as
 "Absolute URL" or "Relative URL" in the editor's link menu. It evaluates to the
@@ -132,9 +133,10 @@ In the variant editor, the host is an unsaved, empty Canvas page, so the URL is
 the front page URL.
 
 The URL carries its own cacheability, as in content templates. The variant
-adds no cache tag for the route's entity. Static prop values read referenced
-entities in the language of a translatable route entity, as content templates
-do.
+adds no cache tag for the route's entity. Static prop values, and the entities
+they reference, use the negotiated content language, like the rest of the page.
+They do not use the language of the route's entity, which differs when the
+entity has no translation in that language.
 
 ## The `canvas_page_template_component` module
 

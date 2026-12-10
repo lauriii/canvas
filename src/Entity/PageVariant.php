@@ -19,7 +19,6 @@ use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Entity\Plugin\DataType\EntityAdapter;
 use Drupal\Core\Entity\Query\QueryInterface;
 use Drupal\Core\Field\FieldStorageDefinitionInterface;
-use Drupal\Core\Language\LanguageInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 
 /**
@@ -38,7 +37,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  * A variant renders on routes of any entity type and on routes without an
  * entity, so its tree may only use prop sources that work for every host
  * entity: `host-entity-url` (the URL of the route's entity) is allowed, field
- * sources are not. The route's entity is the tree's host when it renders.
+ * sources are not. The route's entity is the host of `host-entity-url` when
+ * the variant renders.
  *
  * @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant
  * @see `type: canvas.page_variant.*`
@@ -103,23 +103,22 @@ final class PageVariant extends ComponentTreeConfigEntityBase implements CanvasH
 
   /**
    * {@inheritdoc}
-   *
-   * @param \Drupal\Core\Entity\FieldableEntityInterface|null $parent
-   *   The host entity that prop sources evaluate against: the route's entity
-   *   when rendering a page, or an empty stand-in entity in the editor. NULL
-   *   makes this variant the tree's parent, so host prop sources resolve to
-   *   nothing.
-   *
-   * @see ::isRenderedWithoutHost()
    */
-  public function getComponentTree(?FieldableEntityInterface $parent = NULL): ComponentTreeItemList {
-    $field_items = $this->createDanglingComponentTreeItemList($parent ?? $this);
+  public function getComponentTree(): ComponentTreeItemList {
+    $field_items = $this->createDanglingComponentTreeItemList($this);
     $field_items->setValue(\array_values($this->component_tree ?? []));
     return $field_items;
   }
 
   /**
-   * Whether a component tree is a page variant tree without a host entity.
+   * Whether a component tree belongs to a page variant.
+   *
+   * A page variant tree is always the variant's own tree: the route's entity
+   * is passed separately as the host entity, and only host prop sources such
+   * as `host-entity-url` evaluate against it. Static prop sources evaluate in
+   * the negotiated content language, like the rest of the page around the
+   * variant, and the tree carries the variant's cacheability, not the route
+   * entity's.
    *
    * A page variant renders on every route, including routes without an entity
    * (such as /user/login). There, a host prop source cannot evaluate: an
@@ -132,13 +131,13 @@ final class PageVariant extends ComponentTreeConfigEntityBase implements CanvasH
    *   A component tree.
    *
    * @return bool
-   *   TRUE when the tree's parent is a page variant rather than a host entity.
+   *   TRUE when the tree's parent is a page variant.
    *
-   * @see ::getComponentTree()
+   * @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant::renderComponentTree()
    * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::getExplicitInput()
    * @see \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList::getHydratedValue()
    */
-  public static function isRenderedWithoutHost(ComponentTreeItemList $tree): bool {
+  public static function isVariantTree(ComponentTreeItemList $tree): bool {
     $parent = $tree->getParent();
     return $parent instanceof EntityAdapter && $parent->getEntity() instanceof self;
   }
@@ -231,23 +230,17 @@ final class PageVariant extends ComponentTreeConfigEntityBase implements CanvasH
   /**
    * {@inheritdoc}
    *
-   * A page variant has no host entity of its own: the route's entity is its
-   * host when a page renders. Its trees allow no field prop sources, so any
-   * fieldable entity satisfies the field widgets. Use an empty canvas page,
-   * which is always available. It is also the host in the editor, where it
-   * is unsaved, so `host-entity-url` evaluates to the front page URL.
-   *
-   * Static prop sources evaluate in a translatable host entity's language, so
-   * it gets the negotiated content language, like the route's entity on a
-   * page.
+   * A page variant has no host entity of its own: the route's entity is the
+   * host of its host prop sources when a page renders. Its trees allow no
+   * field prop sources, so any fieldable entity satisfies the field widgets.
+   * Use an empty canvas page, which is always available. It is also the host
+   * in the editor, where it is unsaved, so `host-entity-url` evaluates to the
+   * front page URL.
    *
    * @see \Drupal\canvas\PropSource\HostEntityUrlPropSource::evaluate()
-   * @see \Drupal\canvas\PropSource\StaticPropSource::evaluate()
    */
   public function createEmptyTargetEntity(): FieldableEntityInterface {
-    $entity = \Drupal::entityTypeManager()->getStorage(Page::ENTITY_TYPE_ID)->create([
-      'langcode' => \Drupal::languageManager()->getCurrentLanguage(LanguageInterface::TYPE_CONTENT)->getId(),
-    ]);
+    $entity = \Drupal::entityTypeManager()->getStorage(Page::ENTITY_TYPE_ID)->create([]);
     \assert($entity instanceof FieldableEntityInterface);
     return $entity;
   }

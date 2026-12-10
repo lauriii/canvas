@@ -19,7 +19,6 @@ use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
-use Drupal\Core\Entity\FieldableEntityInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -116,17 +115,18 @@ final class CanvasContentEntityRenderer {
       : $build;
     $messages_block_displayed = FALSE;
     $main_content_injected = FALSE;
-    // The entity is the host of the variant's tree, as in the coupled display
-    // variant.
+    // Host prop sources in the variant's tree evaluate against the entity, as
+    // in the coupled display variant.
     // @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant::buildPageVariant()
     $build = CanvasPageVariant::renderComponentTree(
-      $is_preview ? self::previewComponentTree($variant, $preview_language, $entity) : $variant->getComponentTree($entity),
+      $is_preview ? self::previewComponentTree($variant, $preview_language) : $variant->getComponentTree(),
       $variant,
       $is_preview,
       $messages_block_displayed,
       $main_content,
       (string) $entity->label(),
       $main_content_injected,
+      $entity,
     );
     // Like the coupled display variant, never drop the entity content when no
     // "Page content" marker received it. In preview, the appended content
@@ -281,10 +281,9 @@ final class CanvasContentEntityRenderer {
     // The edited variant has no route entity: use the same empty stand-in
     // host as the coupled editor preview.
     // @see \Drupal\canvas\Entity\PageVariant::createEmptyTargetEntity()
-    $host_entity = $variant->createEmptyTargetEntity();
     return [
-      'build' => ($use_auto_save ? self::previewComponentTree($variant, $preview_language, $host_entity) : $variant->getComponentTree($host_entity))
-        ->toRenderable($variant, isPreview: $use_auto_save),
+      'build' => ($use_auto_save ? self::previewComponentTree($variant, $preview_language) : $variant->getComponentTree())
+        ->toRenderable($variant, isPreview: $use_auto_save, hostEntity: $variant->createEmptyTargetEntity()),
       'cacheability' => $cacheability,
     ];
   }
@@ -339,11 +338,11 @@ final class CanvasContentEntityRenderer {
    *
    * @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant::getPreviewComponentTree()
    */
-  private static function previewComponentTree(ComponentTreeConfigEntityBase $entity, ?string $language, ?FieldableEntityInterface $host_entity = NULL): ComponentTreeItemList {
+  private static function previewComponentTree(ComponentTreeConfigEntityBase $entity, ?string $language): ComponentTreeItemList {
     if ($language !== NULL && \array_key_exists($language, $entity->getTranslationLanguages(include_default: FALSE))) {
-      return $entity->getTranslatedComponentTree($language, $host_entity);
+      return $entity->getTranslatedComponentTree($language);
     }
-    return $entity instanceof PageVariant ? $entity->getComponentTree($host_entity) : $entity->getComponentTree();
+    return $entity->getComponentTree();
   }
 
   /**

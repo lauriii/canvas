@@ -236,8 +236,9 @@ final class JsComponent extends JsonSchemaPropsComponentSourceBase implements Ur
 
     // The referenced entities must be read in the same language as the rest of
     // this component instance's props: the resolved host entity's language (or
-    // the negotiated content language when there is no fieldable host).
-    $language = NegotiatedLanguage::forReferenceHost($this->getFieldableHostEntity($item, $host_entity));
+    // the negotiated content language when there is no fieldable host, and in
+    // page variant trees).
+    $language = NegotiatedLanguage::forReferenceHost($this->getLanguageHostEntity($item, $host_entity));
 
     // Resolve all content-entity-reference props, by evaluating their entity
     // field expressions on the referenced entities. The parent already parsed

@@ -882,13 +882,15 @@ final class PageVariantTest extends CanvasKernelTestBase {
   /**
    * Tests that a variant tree evaluates `host-entity-url` against the route.
    *
-   * The route's entity, passed as context, is the host entity of the variant's
-   * tree. On a route without an entity, an optional prop populated by
-   * `host-entity-url` is omitted, and a component instance whose required prop
-   * it populates is not rendered.
+   * Host prop sources in the variant's tree evaluate against the route's
+   * entity, passed as context. The variant stays the tree's parent, so the
+   * tree carries the variant's cacheability, not the route entity's. On a
+   * route without an entity, an optional prop populated by `host-entity-url`
+   * is omitted, and a component instance whose required prop it populates is
+   * not rendered.
    *
    * @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant::getRouteEntity()
-   * @see \Drupal\canvas\Entity\PageVariant::isRenderedWithoutHost()
+   * @see \Drupal\canvas\Entity\PageVariant::isVariantTree()
    */
   public function testRouteEntityContext(): void {
     $logger = new TestLogger();
@@ -970,9 +972,12 @@ final class PageVariantTest extends CanvasKernelTestBase {
     self::assertStringContainsString('<p class="my-hero__subheading">' . $relative_url . '</p>', $html);
     self::assertStringContainsString('href="' . $absolute_url . '"', $html);
     self::assertStringContainsString('Share this page', $html);
-    // The absolute URL's bubbled cacheability, and the variant's own.
+    // The absolute URL's bubbled cacheability, and the variant's own. The
+    // route's entity adds no cache tag: only what reads it bubbles its
+    // cacheability.
     self::assertContains('url.site', $cacheability->getCacheContexts());
     self::assertContains('config:canvas.page_variant.linked', $cacheability->getCacheTags());
+    self::assertNotContains('node:' . $node->id(), $cacheability->getCacheTags());
 
     // On a route without an entity, the optional prop is omitted and the
     // component instance with the required prop is not rendered. Nothing
