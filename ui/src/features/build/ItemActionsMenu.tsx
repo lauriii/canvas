@@ -16,11 +16,11 @@ import styles from './ItemActionsMenu.module.css';
 
 type Trigger = 'row' | 'header' | 'crumb';
 
-// A quiet button in a row, a bordered one in a header, and a soft gray chip
-// joined to the breadcrumb's item.
+// A quiet button in a row, and a soft gray one in a header and joined to the
+// breadcrumb's item.
 const TRIGGER_VARIANTS = {
   row: 'ghost',
-  header: 'surface',
+  header: 'soft',
   crumb: 'soft',
 } as const;
 
@@ -221,8 +221,9 @@ const ItemActionsMenu = ({
 
   return (
     <DropdownMenu.Root open={isOpen} onOpenChange={handleOpenChange}>
-      {/* A row's bare "⋯" says what it is, while its menu is closed. */}
-      {trigger === 'row' ? (
+      {/* A row's or a header's "⋯" says what it is, while its menu is
+          closed. */}
+      {trigger !== 'crumb' ? (
         <Tooltip
           content="More actions"
           delayDuration={400}
