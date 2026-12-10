@@ -24,7 +24,7 @@
         "drupal/jsonapi_menu_items": "^1.2.8",
         "drupal/metatag": "^2.1",
         "drupal/pathauto": "^1.13",
-        "drupal/search_api": "^1",
+        "drupal/search_api": "^1.44",
         "drupal/simple_oauth": "^6.1.0",
         "drupal/tmgmt": "^1.18",
         "jangregor/phpstan-prophecy": "2.3.0",

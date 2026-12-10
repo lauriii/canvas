@@ -180,9 +180,9 @@ RUN_TESTS_ARGS=(
 PHPUNIT_CONFIGURATION="$(pwd)"
 # Some tests need contrib projects that don't support Drupal 12 yet: the
 # canvas_ai, canvas_headless and canvas_oauth submodules, which declare only
-# Drupal 11 compatibility, and the TMGMT and Search API integrations. On
-# Drupal 12, a copy of the PHPUnit configuration excludes their test groups.
-# The copy is in this directory, so its relative paths work.
+# Drupal 11 compatibility, and the TMGMT integration. On Drupal 12, a copy of
+# the PHPUnit configuration excludes their test groups. The copy is in this
+# directory, so its relative paths work.
 # @todo Remove each group once its contrib dependencies support Drupal 12.
 if [[ "$DRUPAL_MAJOR" -ge 12 ]]; then
   SOURCE_CONFIGURATION="phpunit.xml"
@@ -196,7 +196,6 @@ if [[ "$DRUPAL_MAJOR" -ge 12 ]]; then
       '            <group>canvas_ai</group>' \
       '            <group>canvas_headless</group>' \
       '            <group>canvas_oauth</group>' \
-      '            <group>canvas_search_api</group>' \
       '            <group>canvas_tmgmt</group>' \
       '        </exclude>' \
       '    </groups>' \
