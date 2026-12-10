@@ -825,7 +825,7 @@ test.describe('brand kit colors', () => {
     await page.locator(SEL.row('Brand Red')).hover();
     await page.locator(SEL.rowMenu('Brand Red')).click();
     await assertWhereUsedSheetThenReopenMenu(page, 'Brand Red', [
-      'Used in 1 component.',
+      'Used in 1 component',
       '1 page',
     ]);
     await page.locator(SEL.menu.delete).click();

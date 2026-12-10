@@ -241,7 +241,7 @@ describe('BrandKitColorsSection color usage', () => {
     const sheet = await screen.findByRole('dialog', {
       name: 'Where Primary is used',
     });
-    expect(sheet).toHaveTextContent('Used in 2 components.');
+    expect(sheet).toHaveTextContent(/Used in 2 components(?!\.)/);
     expect(
       within(sheet).getByRole('group', { name: 'Card' }),
     ).toHaveTextContent(/1 page · 1 page template.*Services.*Default/);

@@ -60,6 +60,9 @@ interface WhereUsedListProps {
 interface WhereUsedListOptions {
   // How many entries of a group show before "Show N more".
   maxEntries?: number;
+  // Whether a lone group goes without its label, e.g. "Pages", when what is
+  // over the list already says it, e.g. a color's "Card · 1 page".
+  hideLoneGroupLabel?: boolean;
 }
 
 /**
@@ -95,6 +98,7 @@ export const WhereUsedList = ({
   onRetry,
   emptyDescription = 'No saved page, template or pattern uses it.',
   maxEntries = MAX_ENTRIES,
+  hideLoneGroupLabel = false,
 }: WhereUsedListProps & WhereUsedListOptions) => {
   const { from } = useWorkspaceReturn();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -136,15 +140,17 @@ export const WhereUsedList = ({
             aria-label={group.label}
             className={styles.usageGroup}
           >
-            <Text
-              as="div"
-              size="1"
-              weight="medium"
-              color="gray"
-              className={styles.usageGroupLabel}
-            >
-              {group.label}
-            </Text>
+            {!(hideLoneGroupLabel && groups.length === 1) && (
+              <Text
+                as="div"
+                size="1"
+                weight="medium"
+                color="gray"
+                className={styles.usageGroupLabel}
+              >
+                {group.label}
+              </Text>
+            )}
             {shown.map((item) => {
               const path = getUsageItemPath(group.key, item);
               const title = item.title || item.id;
@@ -324,6 +330,7 @@ export const ColorWhereUsedSheet = ({
             usage={usage}
             isLoading={false}
             maxEntries={MAX_SHEET_ENTRIES}
+            hideLoneGroupLabel
           />
         </Box>
       );
@@ -336,7 +343,7 @@ export const ColorWhereUsedSheet = ({
         !isLoading &&
         !isError &&
         uses.length > 0 &&
-        `Used in ${count(uses.length, 'component', 'components')}.`
+        `Used in ${count(uses.length, 'component', 'components')}`
       }
     >
       {body}
