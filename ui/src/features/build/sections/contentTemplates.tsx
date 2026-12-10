@@ -259,8 +259,11 @@ const usePageTemplateChoice = (
           }),
         ),
       ],
-      onChange: (value: string) =>
-        void setPageTemplate(template, value === SITE_DEFAULT ? null : value),
+      onChange: (value) =>
+        void setPageTemplate(
+          template,
+          !value || value === SITE_DEFAULT ? null : value,
+        ),
     }),
     [pageTemplateName, siteDefault, pageTemplateOptions, setPageTemplate],
   );

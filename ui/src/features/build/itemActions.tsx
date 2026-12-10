@@ -59,13 +59,17 @@ export interface BuildItemAction {
  * The values an action chooses from, e.g. the folders of Move to folder.
  */
 export interface BuildItemChoice {
-  // The current value's label, e.g. "Forms".
+  // The current value's label, e.g. "Forms", or noneLabel.
   label: string;
   // The current value, or null when there is none.
   value: string | null;
   // The values, in the order the submenu lists them.
   options: { value: string; label: string }[];
-  onChange: (value: string) => void;
+  // The label of choosing none, e.g. "No folder": listed first, apart from
+  // the values. Without it, none can't be chosen.
+  noneLabel?: string;
+  // Gets the chosen value, or null for none.
+  onChange: (value: string | null) => void;
 }
 
 // The order of the groups in a menu.
@@ -101,8 +105,9 @@ export interface MovableItem {
  * Returns the folders of a type, by name, and a function that moves an item
  * to one of them.
  *
- * A move says so in a toast with Undo, which moves it back. A failed move
- * restores the folders, with a message.
+ * A move says so in a toast with Undo, which moves it back. Moving to no
+ * folder takes the item out of its folder. A failed move restores the
+ * folders, with a message.
  */
 export const useMoveToFolder = () => {
   const { data: folders } = useGetFoldersQuery();
@@ -122,16 +127,22 @@ export const useMoveToFolder = () => {
     [folders],
   );
   const move = useCallback(
-    async (item: MovableItem, folderId: string) => {
-      if (folderId === item.folder?.id) {
+    async (item: MovableItem, folderId: string | null) => {
+      const previousId = item.folder?.id ?? null;
+      if (folderId === previousId) {
         return;
       }
-      const previousId = item.folder?.id ?? null;
       try {
         await moveToFolder(item.itemId, previousId, folderId);
-        const name = folders?.folders[folderId]?.name;
+        const name = folderId ? folders?.folders[folderId]?.name : null;
+        let message = `${item.name} moved`;
+        if (name) {
+          message = `${item.name} moved to ${name}`;
+        } else if (!folderId && item.folder?.name) {
+          message = `${item.name} moved out of ${item.folder.name}`;
+        }
         toastWithUndo(
-          name ? `${item.name} moved to ${name}` : `${item.name} moved`,
+          message,
           () =>
             void latestMoveToFolder
               .current(item.itemId, folderId, previousId)
@@ -177,10 +188,14 @@ export const FolderSelect = ({ item }: { item: MovableItem }) => {
   );
 };
 
+// What an item in no folder is in, as Build's lists and the Editors'
+// library's tree say it.
+export const NO_FOLDER_LABEL = 'No folder';
+
 /**
  * Returns a function that gives an item's "Move to folder" action, a submenu
- * of its type's folders, or none when the user may not change folders or
- * there is no folder of its type.
+ * of "No folder" and its type's folders, or none when the user may not
+ * change folders or there is no folder of its type.
  */
 export const useMoveToFolderAction = () => {
   const { foldersOf, move } = useMoveToFolder();
@@ -195,11 +210,12 @@ export const useMoveToFolderAction = () => {
               icon: <FolderIcon width="15" height="15" />,
               group: 'manage',
               choice: {
-                label: item.folder?.name || 'None',
+                label: item.folder?.name || NO_FOLDER_LABEL,
                 value: item.folder?.id ?? null,
                 options: [...folders]
                   .sort((a, b) => a.name.localeCompare(b.name))
                   .map((folder) => ({ value: folder.id, label: folder.name })),
+                noneLabel: NO_FOLDER_LABEL,
                 onChange: (folderId) => void move(item, folderId),
               },
             },

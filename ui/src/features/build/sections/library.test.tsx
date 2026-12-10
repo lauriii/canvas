@@ -481,6 +481,27 @@ describe('EditorsLibrarySection', () => {
       'system',
       'other',
     );
+
+    // "No folder" comes first, and takes it out of its folder.
+    await userEvent.click(
+      within(row('Card')).getByRole('button', { name: 'More for Card' }),
+    );
+    await userEvent.click(
+      screen.getByRole('menuitem', { name: /^Move to folder/ }),
+    );
+    const radios = await screen.findAllByRole('menuitemradio');
+    expect(radios[0]).toHaveAccessibleName('No folder');
+    await userEvent.click(radios[0]);
+    expect(mocks.moveToFolder).toHaveBeenLastCalledWith(
+      'js.card',
+      'other',
+      null,
+    );
+    await flush();
+    expect(mocks.toast).toHaveBeenLastCalledWith(
+      'Card moved out of Other',
+      expect.anything(),
+    );
   });
 
   it('opens the folders with a match while searching', () => {

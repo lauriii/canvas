@@ -60,10 +60,14 @@ const UnavailableItem = ({
   );
 };
 
+// The radio value of choosing none: values are ids, never empty.
+const NONE = '';
+
 /**
  * An action that chooses a value: a submenu of the values, the current one
- * checked, with its label before the chevron. Opened with the keyboard, the
- * submenu starts on the current value.
+ * checked, with its label before the chevron. "No folder" and the like come
+ * first, apart. The submenu is at most 280px wide: a long value ends in "…".
+ * Opened with the keyboard, the submenu starts on the current value.
  */
 const ChoiceSub = ({ action }: { action: BuildItemAction }) => {
   const choice = action.choice!;
@@ -95,12 +99,25 @@ const ChoiceSub = ({ action }: { action: BuildItemAction }) => {
         }}
       >
         <DropdownMenu.RadioGroup
-          value={choice.value ?? ''}
-          onValueChange={choice.onChange}
+          value={choice.value ?? NONE}
+          onValueChange={(value) =>
+            choice.onChange(value === NONE ? null : value)
+          }
         >
+          {choice.noneLabel && (
+            <>
+              <DropdownMenu.RadioItem value={NONE}>
+                <span className={styles.choiceLabel}>{choice.noneLabel}</span>
+              </DropdownMenu.RadioItem>
+              {choice.options.length > 0 && <DropdownMenu.Separator />}
+            </>
+          )}
           {choice.options.map((option) => (
             <DropdownMenu.RadioItem key={option.value} value={option.value}>
-              {option.label}
+              {/* A long value ends in "…", whole in its title. */}
+              <span className={styles.choiceLabel} title={option.label}>
+                {option.label}
+              </span>
             </DropdownMenu.RadioItem>
           ))}
         </DropdownMenu.RadioGroup>
