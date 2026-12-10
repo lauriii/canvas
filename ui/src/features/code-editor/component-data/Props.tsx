@@ -852,9 +852,8 @@ export default function Props() {
               <InfoCircledIcon />
             </Callout.Icon>
             <Callout.Text>
-              Changing the name and type of an existing prop is not allowed when
-              a component is added to <b>Components</b> in the Library. Remove
-              prop and create a new one instead.
+              You can&apos;t rename a prop or change its type while the
+              component is in the Library. Remove it and add a new prop instead.
             </Callout.Text>
           </Callout.Root>
         </Box>
