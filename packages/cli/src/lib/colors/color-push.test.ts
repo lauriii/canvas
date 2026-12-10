@@ -114,6 +114,38 @@ describe('pushColors', () => {
     });
   });
 
+  it('sets and clears the description only when asserted', async () => {
+    const api = mockApi([remoteColor({ description: 'Links only.' })]);
+    // A one-line entry leaves the site's description alone.
+    await pushColors({ 'brand-red': '#cc0000' }, api);
+    expect(api.updateColor).not.toHaveBeenCalled();
+
+    await pushColors(
+      { 'brand-red': { value: '#cc0000', description: 'Buttons only.' } },
+      api,
+    );
+    expect(api.updateColor).toHaveBeenLastCalledWith('uuid-red', {
+      description: 'Buttons only.',
+    });
+    // A blank description clears it, as null does.
+    await pushColors(
+      { 'brand-red': { value: '#cc0000', description: ' ' } },
+      api,
+    );
+    expect(api.updateColor).toHaveBeenLastCalledWith('uuid-red', {
+      description: null,
+    });
+
+    const empty = mockApi([]);
+    await pushColors(
+      { accent: { value: '#00cc00', description: 'Links only.' } },
+      empty,
+    );
+    expect(empty.createColor).toHaveBeenCalledWith(
+      expect.objectContaining({ description: 'Links only.' }),
+    );
+  });
+
   it('sends the full value object when the value changes', async () => {
     const api = mockApi([remoteColor()]);
     await pushColors({ 'brand-red': '#0000cc' }, api);

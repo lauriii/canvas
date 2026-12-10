@@ -139,8 +139,8 @@ autocomplete them, and `canvas validate` checks the whole file offline. See
 The `colors` key is a map from color key to CSS color value: the key becomes the
 CSS custom property name (`"brand-red"` becomes `--brand-red`). Values are CSS
 color strings (`#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()`) or
-a `{ "value": …, "name": …, "displayFormat": … }` wrapper when an entry needs
-more than its value.
+a `{ "value": …, "name": …, "description": …, "displayFormat": … }` wrapper when
+an entry needs more than its value.
 
 Example:
 
@@ -151,7 +151,8 @@ Example:
     "overlay": "hsla(220, 60%, 50%, 0.5)",
     "santa-face": {
       "value": "#0000FF",
-      "name": "Father Christmas"
+      "name": "Father Christmas",
+      "description": "Primary: one per section."
     }
   }
 }
@@ -160,6 +161,11 @@ Example:
 The display name shown in the Canvas editor defaults to the key converted to
 title case ("Brand Red"), unless the wrapper asserts one. The site requires
 color names to be unique (compared case-insensitively).
+
+`description` is optional usage guidance. Editors see it on the color's option
+in styles that offer brand kit colors. `canvas pull` writes the site's
+description into the entry. `canvas push` changes the site's description only
+when the entry has a `description` key; `null` or an empty string removes it.
 
 `displayFormat` controls how the color appears in the Canvas editor's color
 picker (`"rgb"`, `"hex"`, or `"hsl"`). It is derived automatically from the

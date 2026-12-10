@@ -120,6 +120,7 @@ describe('brand kit schema and pull output stay in sync', () => {
         remoteColor({
           cssVariable: '--labeled',
           name: 'A UI Label',
+          description: 'Links only.',
           weight: 1,
         }),
         remoteColor({

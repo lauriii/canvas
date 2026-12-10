@@ -225,7 +225,7 @@
         },
         {
           "type": "object",
-          "description": "Wrapper form for an entry that needs more than its value: a display name differing from the one derived from the key, or an explicit editor display format.",
+          "description": "Wrapper form for an entry that needs more than its value: a display name differing from the one derived from the key, a usage description, or an explicit editor display format.",
           "required": ["value"],
           "properties": {
             "value": {
@@ -242,6 +242,10 @@
               "type": "string",
               "minLength": 1,
               "description": "Display name shown in the editor."
+            },
+            "description": {
+              "type": ["string", "null"],
+              "description": "Usage guidance editors see on the color's style option, such as \"Primary: one per section\". null means none."
             },
             "displayFormat": {
               "enum": ["rgb", "hex", "hsl", null],

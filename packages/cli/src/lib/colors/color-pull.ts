@@ -53,8 +53,8 @@ function variableToKey(cssVariable: string): string {
 /**
  * Serializes a server color into a hand-editable entry: the plain CSS string
  * when lossless (in the form matching the editor's display format), wrapped
- * in an object only when the entry must also assert a name or a display
- * format the string cannot carry.
+ * in an object only when the entry must also assert a name, a description, or
+ * a display format the string cannot carry.
  */
 function toFileValue(
   remote: BrandKitColorEntry,
@@ -76,12 +76,20 @@ function toFileValue(
   ) {
     displayFormat = remote.displayFormat;
   }
-  if (name === undefined && displayFormat === undefined) {
+  const description = remote.description || undefined;
+  if (
+    name === undefined &&
+    description === undefined &&
+    displayFormat === undefined
+  ) {
     return value;
   }
   const entry: BrandKitColorFileObject = { value };
   if (name !== undefined) {
     entry.name = name;
+  }
+  if (description !== undefined) {
+    entry.description = description;
   }
   if (displayFormat !== undefined) {
     entry.displayFormat = displayFormat;
@@ -92,7 +100,8 @@ function toFileValue(
 /**
  * Whether the local entry already represents the server color, so pull keeps
  * it verbatim. Only asserted fields count — a one-line entry never differs
- * by name or display format.
+ * by name or display format. A description cannot be derived from the key, so
+ * a site description the entry lacks is a difference.
  */
 function entriesEquivalent(
   local: NormalizedBrandKitColor,
@@ -105,6 +114,9 @@ function entriesEquivalent(
     local.explicitDisplayFormat !== undefined &&
     (local.explicitDisplayFormat ?? null) !== (remote.displayFormat ?? null)
   ) {
+    return false;
+  }
+  if ((local.explicitDescription ?? null) !== (remote.description || null)) {
     return false;
   }
   return (

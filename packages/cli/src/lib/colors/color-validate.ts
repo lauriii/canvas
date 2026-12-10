@@ -17,6 +17,7 @@ const TOKEN_KEYS: ReadonlySet<string> = new Set([
 const WRAPPER_KEYS: ReadonlySet<string> = new Set([
   'value',
   'name',
+  'description',
   'displayFormat',
 ]);
 
@@ -200,6 +201,14 @@ export function collectColorConfigErrors(
           errors.push(`${label}: "name" must be a non-empty string.`);
         }
       }
+      const description = wrapper.description;
+      if (
+        description !== undefined &&
+        description !== null &&
+        typeof description !== 'string'
+      ) {
+        errors.push(`${label}: "description" must be a string or null.`);
+      }
       const displayFormat = wrapper.displayFormat;
       if (
         displayFormat !== undefined &&
@@ -214,7 +223,7 @@ export function collectColorConfigErrors(
       for (const key of Object.keys(wrapper)) {
         if (!WRAPPER_KEYS.has(key)) {
           errors.push(
-            `${label}: unknown property "${key}". Expected only: value, name, displayFormat.`,
+            `${label}: unknown property "${key}". Expected only: value, name, description, displayFormat.`,
           );
         }
       }

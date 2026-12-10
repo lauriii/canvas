@@ -91,6 +91,19 @@ describe('planColorPull', () => {
     expect(plan.updated).toEqual(['New Name (--brand-red)']);
   });
 
+  it('writes the site description into the entry, also over a one-line entry', () => {
+    const remote = [remoteColor({ description: 'Links only.' })];
+    const expected = {
+      'brand-red': { value: '#cc0000', description: 'Links only.' },
+    };
+    expect(planColorPull(remote, undefined).colors).toEqual(expected);
+    const plan = planColorPull(remote, { 'brand-red': '#cc0000' });
+    expect(plan.colors).toEqual(expected);
+    expect(plan.updated).toEqual(['Brand Red (--brand-red)']);
+    // An entry that already has it is kept.
+    expect(planColorPull(remote, expected).changed).toBe(false);
+  });
+
   it('updates a local entry whose value differs on the server', () => {
     const plan = planColorPull([remoteColor({ value: remoteBlue().value })], {
       'brand-red': '#cc0000',
@@ -298,9 +311,9 @@ describe('round trip', () => {
       (await api.getBrandKit()).colors ?? [],
       undefined,
     );
-    // Edit: change a value, add a color, reorder.
+    // Edit: change a value, add a color with a description, reorder.
     const fileColors = {
-      'brand-blue': '#0000cc',
+      'brand-blue': { value: '#0000cc', description: 'Links only.' },
       overlay: firstPull.colors.overlay,
       'brand-red': { value: '#dd0000', name: 'My Fancy Red' },
     };

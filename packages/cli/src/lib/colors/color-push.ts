@@ -60,6 +60,20 @@ function assertedName(color: NormalizedBrandKitColor): string | undefined {
 }
 
 /**
+ * Whether the file asserts a description that differs from the site's. An
+ * entry without one leaves the site's description alone.
+ */
+function descriptionChanged(
+  color: NormalizedBrandKitColor,
+  remote: BrandKitColorEntry,
+): boolean {
+  return (
+    color.explicitDescription !== undefined &&
+    color.explicitDescription !== (remote.description || null)
+  );
+}
+
+/**
  * Whether push must rewrite weights to match the file's map order. Weights
  * stay untouched when relative order already matches and new colors simply
  * append — so a push right after a pull writes nothing.
@@ -132,6 +146,7 @@ export function buildColorPushPlannedResults(
       // @todo: This logic mirrors pushColors() and should stay in sync with it.
       const changed =
         (localName !== undefined && localName !== existing.name) ||
+        descriptionChanged(color, existing) ||
         !colorTokenValuesEqual(token, existing.value) ||
         (color.explicitDisplayFormat !== undefined &&
           (color.explicitDisplayFormat ?? null) !==
@@ -299,6 +314,9 @@ export async function pushColors(
       if (displayFormat != null) {
         payload.displayFormat = displayFormat;
       }
+      if (local.explicitDescription) {
+        payload.description = local.explicitDescription;
+      }
       createSequence++;
       await api.createColor(payload);
       created++;
@@ -310,6 +328,9 @@ export async function pushColors(
     const localName = assertedName(local);
     if (localName !== undefined && localName !== existing.name) {
       changes.name = localName;
+    }
+    if (descriptionChanged(local, existing)) {
+      changes.description = local.explicitDescription ?? null;
     }
     if (!colorTokenValuesEqual(token, existing.value)) {
       changes.value = toValuePayload(token);

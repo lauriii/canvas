@@ -66,6 +66,8 @@ export interface BrandKitColorEntry {
   /** Server-assigned id (the entity UUID). */
   id: string;
   name: string;
+  /** Usage guidance editors see on the color's style option, if any. */
+  description?: string | null;
   cssVariable: string;
   value: ColorTokenValue;
   displayFormat?: 'rgb' | 'hex' | 'hsl' | null;
@@ -82,11 +84,13 @@ export type BrandKitColorFileValue = string | ColorTokenValue;
 /**
  * The wrapper form of a `colors` map entry, used when an entry needs more
  * than its value: a display name differing from the one derived from the
- * key, or an explicit editor display format.
+ * key, a usage description, or an explicit editor display format.
  */
 export interface BrandKitColorFileObject {
   value: BrandKitColorFileValue;
   name?: string;
+  /** Usage guidance for editors; null asserts that the color has none. */
+  description?: string | null;
   displayFormat?: 'rgb' | 'hex' | 'hsl' | null;
 }
 
@@ -117,6 +121,11 @@ export interface NormalizedBrandKitColor {
   name: string;
   /** Set only when the file asserts a name via the wrapper form. */
   explicitName?: string;
+  /**
+   * Set only when the file asserts a description via the wrapper form. A
+   * blank description is null, as the site stores it.
+   */
+  explicitDescription?: string | null;
   /** Set only when the file asserts a display format via the wrapper form. */
   explicitDisplayFormat?: ColorDisplayFormat | null;
   /** Display format implied by the value's string form, when any. */
@@ -481,6 +490,7 @@ export function normalizeBrandKitColors(
     }
     let value: BrandKitColorFileValue | null | undefined;
     let explicitName: string | undefined;
+    let explicitDescription: string | null | undefined;
     let explicitDisplayFormat: ColorDisplayFormat | null | undefined;
     if (
       rawValue &&
@@ -492,6 +502,13 @@ export function normalizeBrandKitColors(
       value = wrapper.value;
       if (typeof wrapper.name === 'string' && wrapper.name.trim() !== '') {
         explicitName = wrapper.name;
+      }
+      if ('description' in wrapper) {
+        explicitDescription =
+          typeof wrapper.description === 'string' &&
+          wrapper.description.trim() !== ''
+            ? wrapper.description
+            : null;
       }
       if ('displayFormat' in wrapper) {
         explicitDisplayFormat = wrapper.displayFormat;
@@ -509,6 +526,7 @@ export function normalizeBrandKitColors(
       cssVariable: keyToCssVariable(key),
       name: explicitName ?? deriveColorName(key),
       explicitName,
+      explicitDescription,
       explicitDisplayFormat,
       derivedDisplayFormat,
       token: normalizeColorValue(value),

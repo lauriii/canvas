@@ -24,6 +24,8 @@ describe('validateColorsConfig', () => {
         'alpha-hex': '#cc000080',
         exact: { colorSpace: 'srgb', components: [0.1, 0.2, 0.3] },
         accent: { value: '#0000cc', name: 'Accent blue', displayFormat: 'rgb' },
+        guided: { value: '#00cc00', description: 'Links only.' },
+        unguided: { value: '#cccc00', description: null },
       }),
     ).not.toThrow();
   });
@@ -115,6 +117,9 @@ describe('validateColorsConfig', () => {
     expect(message).toContain('invalid "displayFormat"');
     expect(message).toContain('rgb, hex, hsl');
     expect(message).toContain('non-empty string');
+    expect(
+      errorsFor({ bad: { value: '#cc0000', description: 42 as never } }),
+    ).toContain('"description" must be a string or null');
   });
 
   it('rejects a missing wrapper value and wrong-typed values', () => {
