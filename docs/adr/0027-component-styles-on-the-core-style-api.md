@@ -74,7 +74,9 @@ stores per-node selections in the same shape: a map of style ID to option ID.
    version and the draft brand kit, as the Style tab and the AI tools do. Only
    the breakpoint values that changed are judged. An entry it reports, except
    one that renders through a `fallback`, gets its previous value back, or is
-   removed when it is new, after the style permissions are applied. The
+   removed when it is new, after the style permissions are applied. A
+   fallback at one breakpoint does not exempt a value at another breakpoint
+   that does not render. The
    response lists the instance in `stylesRestored` with the reason
    `unavailable_choice`, and the editor says that a choice is no longer
    available. Unchanged entries keep the lenient rule, so a theme switch or a

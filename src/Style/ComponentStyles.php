@@ -1063,6 +1063,8 @@ final class ComponentStyles {
    * Lists stored entries that do not render as stored, with the reason.
    *
    * - `fallback`: not offered on this site; its fallback renders instead.
+   *   Reported for a responsive value only when no other breakpoint's value
+   *   degrades for another reason.
    * - `not_offered`: the brand kit does not offer it, and there is no
    *   fallback.
    * - `unavailable`: no installed extension provides it.
@@ -1104,12 +1106,15 @@ final class ComponentStyles {
       }
       else {
         // Each breakpoint's value can degrade; the first that does is
-        // reported.
+        // reported. A fallback renders, so a later value that does not
+        // render is reported instead.
         foreach ($values as $option_id) {
           $reason = self::degradedValue($definition, self::limitFor($component, $key), $option_id);
-          if ($reason !== NULL) {
+          if ($reason !== NULL && ($reason !== 'fallback' || !isset($degraded[$key]))) {
             $degraded[$key] = $reason;
-            break;
+            if ($reason !== 'fallback') {
+              break;
+            }
           }
         }
       }

@@ -291,6 +291,16 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     $expected = ['spacing' => 'large', 'gap' => 'tight', 'alignment' => $alignment];
     self::assertEquals([$uuid => ['styles' => $expected, 'reason' => 'unavailable_choice']], $this->styles->restoreUnavailableChoices($tree, $previous, []));
     self::assertEquals($expected, $item->getStyles());
+
+    // A fallback renders, so it is not judged. It does not hide an
+    // unavailable value at another breakpoint.
+    $brand_kit = BrandKit::load(BrandKit::GLOBAL_ID);
+    self::assertInstanceOf(BrandKit::class, $brand_kit);
+    $brand_kit->set('styles', ['alignment' => ['options' => ['start', 'center'], 'fallbacks' => ['end' => 'center']]])->save();
+    $item->setStyles(['spacing' => 'large', 'gap' => 'loose', 'alignment' => ['base' => 'end', 'md' => 'center']]);
+    self::assertSame([], $this->styles->degradedChanges($tree, $previous));
+    $item->setStyles(['spacing' => 'large', 'gap' => 'loose', 'alignment' => ['base' => 'end', 'md' => 'missing']]);
+    self::assertSame([$uuid => ['alignment' => 'unavailable']], $this->styles->degradedChanges($tree, $previous));
   }
 
   public function testEnablingStylesCreatesNoNewVersions(): void {
