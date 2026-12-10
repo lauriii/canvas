@@ -132,6 +132,18 @@ class AiResponseValidator {
             $componentData['uuid'],
           );
         }
+        // Props written directly under the component ID would otherwise be
+        // dropped, and the component placed with its default values.
+        if (\is_array($componentData)) {
+          foreach (\array_diff_key($componentData, \array_flip(['props', 'slots', 'uuid'])) as $key => $value) {
+            $this->addGarbageInputViolation(
+              $outOfBandViolations,
+              \sprintf('Component `%s`: `%s` is not a key a component takes — put prop values under `props:`.', $componentId, $key),
+              \sprintf('%s.%s', $componentPath, $key),
+              $value,
+            );
+          }
+        }
 
         // Create a temp version if the component does not exist to allow
         // validation to proceed. The constraints will flag invalid components
