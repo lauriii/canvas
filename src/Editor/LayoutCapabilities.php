@@ -62,8 +62,9 @@ final class LayoutCapabilities {
         continue;
       }
       $id = $region['id'];
-      // The Canvas field region is not locked: a structure change in a
-      // non-default translation applies to the shared tree.
+      // The layout API does not refuse a structure change to the Canvas field
+      // in a non-default translation, so its region is not locked.
+      // @see docs/adr/0037-editor-capabilities-are-advertised-by-the-server.md
       $structure = TRUE;
       if ($per_content && $entity instanceof FieldableEntityInterface && $entity->hasField($id)) {
         $slot_field = $entity->get($id);
