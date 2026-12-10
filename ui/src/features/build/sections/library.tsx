@@ -20,6 +20,7 @@ import {
   FileTextIcon,
   LockClosedIcon,
   Pencil1Icon,
+  PlusIcon,
   SectionIcon,
   TrashIcon,
 } from '@radix-ui/react-icons';
@@ -1363,8 +1364,9 @@ const KindTree = ({
  * "See as editors" shows Edit's Add panel in a sheet. The tabs, Components
  * and Patterns, list the kinds the user manages, each with how many editors
  * can add ("14 of 18"), as a tree of folders and items; a hidden live region
- * sums it up for screen readers. The toolbar has the search, the "Show"
- * filter and "New folder", which adds a folder to the open tab. The tab, the
+ * sums it up for screen readers. The toolbar has the search and the "Show"
+ * filter. "New folder", in the header after "See as editors", adds a folder
+ * to the open tab, as other sections' create actions do. The tab, the
  * search and the filter are in the query string (?tab=, ?q=, ?show=).
  */
 export const EditorsLibrarySection = () => {
@@ -1410,21 +1412,37 @@ export const EditorsLibrarySection = () => {
       description="Choose what editors can add to pages. Who can use what is still set by permissions."
       action={
         kinds.length > 0 && (
-          <Tooltip content={SEE_AS_EDITORS_TOOLTIP}>
-            <Button
-              variant="soft"
-              onClick={() => {
-                // The sheet opens on the tab the page is on.
-                if (current) {
-                  dispatch(setLibraryTab(TAB_PARAM[current.kind]));
+          <Flex gap="2">
+            <Tooltip content={SEE_AS_EDITORS_TOOLTIP}>
+              <Button
+                variant="soft"
+                color="gray"
+                onClick={() => {
+                  // The sheet opens on the tab the page is on.
+                  if (current) {
+                    dispatch(setLibraryTab(TAB_PARAM[current.kind]));
+                  }
+                  setIsSheetOpen(true);
+                }}
+              >
+                <EyeOpenIcon />
+                See as editors
+              </Button>
+            </Tooltip>
+            {/* As other sections' create actions: it adds a folder to the
+                open tab. */}
+            {current && hasPermission('folders') && (
+              <Button
+                disabled={isLoading}
+                onClick={() =>
+                  setDialog({ mode: 'create', type: current.kind })
                 }
-                setIsSheetOpen(true);
-              }}
-            >
-              <EyeOpenIcon />
-              See as editors
-            </Button>
-          </Tooltip>
+              >
+                <PlusIcon aria-hidden="true" />
+                New folder
+              </Button>
+            )}
+          </Flex>
         )
       }
     />
@@ -1520,20 +1538,6 @@ export const EditorsLibrarySection = () => {
                         isFiltering &&
                         count(matched, 'match', 'matches')}
                     </Text>
-                    {hasPermission('folders') && (
-                      <Button
-                        variant="soft"
-                        color="gray"
-                        disabled={isLoading}
-                        className={styles.toolbarAction}
-                        onClick={() =>
-                          setDialog({ mode: 'create', type: current.kind })
-                        }
-                      >
-                        <FolderIcon width="15" height="15" aria-hidden="true" />
-                        New folder
-                      </Button>
-                    )}
                   </fieldset>
                 </Flex>
                 <KindTree

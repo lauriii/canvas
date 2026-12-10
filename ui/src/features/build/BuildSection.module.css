@@ -52,20 +52,19 @@
 }
 
 .filterSelect,
-.filterToggle,
-.toolbarAction {
+.filterToggle {
   flex-shrink: 0;
 }
 
-/* A gray toolbar button, e.g. "New folder", rings in the theme's accent on
-   focus, as the toolbar's other controls do: Radix gives a gray button a
-   gray ring. The custom property is resolved on the toolbar, where the
-   accent is the theme's. */
+/* A toggle that is off, gray, rings in the theme's accent on focus, as the
+   toolbar's other controls do: Radix gives a gray button a gray ring. The
+   custom property is resolved on the toolbar, where the accent is the
+   theme's. */
 .toolbar {
   --toolbar-focus-ring: var(--focus-8);
 }
 
-.toolbarAction.toolbarAction:focus-visible {
+.filterToggle.filterToggle:focus-visible {
   outline-color: var(--toolbar-focus-ring);
 }
 

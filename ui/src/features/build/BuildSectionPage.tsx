@@ -638,9 +638,10 @@ export const FilterSelect = ({
 };
 
 /**
- * A toolbar toggle, e.g. "Unpublished only": gray when off, the accent color
- * when on, as tall as the selects beside it. Its icon, if any, stays the same
- * either way, so pressing it moves nothing.
+ * A toolbar toggle, e.g. "Unpublished only" or "On <page>": an outlined
+ * button, gray when off and tinted with the accent when on, as tall as the
+ * selects beside it. Every toggle is this one control. Its icon, if any,
+ * stays the same either way, so pressing it moves nothing.
  */
 export const FilterToggle = ({
   label,
@@ -664,7 +665,7 @@ export const FilterToggle = ({
     <Button
       size="2"
       disabled={isDisabled}
-      variant={isOn ? 'soft' : 'surface'}
+      variant="surface"
       color={isOn ? undefined : 'gray'}
       aria-pressed={isOn}
       onClick={() => onChange(!isOn)}
