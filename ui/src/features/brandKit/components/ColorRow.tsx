@@ -279,10 +279,13 @@ const ColorRow = ({ color }: ColorRowProps) => {
     );
   };
 
+  const canMove = !isPending && hasPermission('folders') && folders.length > 0;
   // The same actions in the "⋯" menu and the right-click menu, each with an
   // icon in one column, grouped as Build's other item menus: go, manage,
-  // then delete.
-  // @see BuildItemAction
+  // then delete. A separator never sets off a lone action: Rename joins the
+  // go group when it can't move, as Edit color… joins the manage group while
+  // the color is pending.
+  // @see ItemActionsMenu
   const menuItems = (
     <>
       <UnifiedMenu.Item
@@ -309,7 +312,7 @@ const ColorRow = ({ color }: ColorRowProps) => {
           Where it&apos;s used
         </UnifiedMenu.Item>
       )}
-      <UnifiedMenu.Separator />
+      {canMove && <UnifiedMenu.Separator />}
       <UnifiedMenu.Item
         className={menuStyles.item}
         onClick={() => {
@@ -324,7 +327,7 @@ const ColorRow = ({ color }: ColorRowProps) => {
         <CursorTextIcon />
         Rename
       </UnifiedMenu.Item>
-      {!isPending && hasPermission('folders') && folders.length > 0 && (
+      {canMove && (
         // As Build's other item menus: the folders, the current one checked.
         // @see ItemActionsMenu
         <UnifiedMenu.Sub>
