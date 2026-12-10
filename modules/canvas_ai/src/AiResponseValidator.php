@@ -199,7 +199,9 @@ class AiResponseValidator {
         }
         elseif (isset($componentData['slots'])) {
           foreach ($componentData['slots'] as $slot => $slotComponentGroups) {
-            if (!\is_array($slotComponentGroups)) {
+            // A mapping keyed by component ID (a slot written without `- `
+            // list markers) would otherwise be read as a list of groups.
+            if (!\is_array($slotComponentGroups) || !\array_is_list($slotComponentGroups)) {
               $this->addGarbageInputViolation(
                 $outOfBandViolations,
                 \sprintf('The `%s` slot value %s cannot be processed: a slot must hold a YAML list of components.', $slot, \json_encode($slotComponentGroups)),
