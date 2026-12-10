@@ -172,11 +172,29 @@
   border-bottom: 1px solid var(--gray-a5);
 }
 
-/* Between the editor's tools and the sections: wider, and with more room,
-   so tools read apart from navigation. */
+/* The editor's tools: room for two 28px toggles, 5px apart, in every
+   editor. The code editor has one or none, and its sections still start
+   where the canvas editors' do. */
+.tools {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-items: center;
+  min-height: calc(28px * 2 + 5px);
+}
+
+/* Between the editor's tools and the sections: the rail's full width, unlike
+   the short rules between groups, so tools read apart from navigation.
+   Hidden, it still takes its room. */
 .separator.toolsSeparator {
-  width: 28px;
+  align-self: stretch;
+  width: auto;
   margin: var(--space-2) 0;
+}
+
+.separator.toolsSeparator[hidden] {
+  display: block;
+  visibility: hidden;
 }
 
 /* The rail's drawer: flush with the rail, and as tall. */

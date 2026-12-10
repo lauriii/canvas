@@ -339,7 +339,7 @@ interface BuildNavProps {
   // "expanded" on list and item pages, "rail" while an item's editor is open.
   variant: 'expanded' | 'rail';
   // Tools shown at the top of the rail, above the navigation, such as the
-  // editor's Add and Layers toolbar.
+  // editor's Add and Layers toolbar. Their room is kept without them.
   tools?: ReactNode;
 }
 
@@ -393,13 +393,14 @@ const BuildNav = ({ variant, tools }: BuildNavProps) => {
         <Theme asChild accentColor="violet">
           <div className={styles.rail}>
             {/* The editor's panel toggles are a toolbar of their own, not
-                places in Build: the navigation starts below them. */}
-            {tools && (
-              <>
-                {tools}
-                <hr className={clsx(styles.separator, styles.toolsSeparator)} />
-              </>
-            )}
+                places in Build: the navigation starts below them. Their
+                room is kept in every editor, with or without them, so the
+                sections stay put between editors. */}
+            <div className={styles.tools}>{tools}</div>
+            <hr
+              className={clsx(styles.separator, styles.toolsSeparator)}
+              hidden={!tools}
+            />
             <nav
               className={styles.railNav}
               aria-label="Build"
