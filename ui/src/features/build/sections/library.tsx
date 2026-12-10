@@ -1049,9 +1049,10 @@ const KindTree = ({
                       color="gray"
                       className={styles.treeIndent}
                     >
+                      {/* Its row already says "Empty". */}
                       {hasPermission('folders')
-                        ? `Empty. Use Move to folder on any ${kind} to add it here.`
-                        : 'Empty.'}
+                        ? `Use Move to folder on any ${kind} to add it here.`
+                        : `No ${noun} here yet.`}
                     </Text>
                   </Table.Cell>
                 </Table.Row>
