@@ -36,14 +36,9 @@ import useProtectedDeleteNode from '@/hooks/useProtectedDeleteNode';
 import useResizeObserver from '@/hooks/useResizeObserver';
 import useSyncParamsToState from '@/hooks/useSyncParamsToState';
 import { useUndoRedo } from '@/hooks/useUndoRedo';
-import { isMarkerComponentType } from '@/services/pageVariants';
 import { getHalfwayScrollPosition } from '@/utils/function-utils';
 
-import { selectLayout } from '../layout/layoutModelSlice';
-import {
-  componentSubtreeMatchesType,
-  findComponentByUuid,
-} from '../layout/layoutUtils';
+import { selectNodeCapability } from '../layout/layoutModelSlice';
 
 import type React from 'react';
 
@@ -101,16 +96,14 @@ const EditorFrame: React.FC = () => {
   const { componentId: selectedComponent } = useParams();
   const { unsetSelectedComponent } = useComponentSelection();
   const protectedDeleteNode = useProtectedDeleteNode();
-  const layout = useAppSelector(selectLayout);
-  // Markers can be repositioned but never deleted or copied. The same applies
-  // to any ancestor whose slots contain a marker: deleting or copying it would
-  // take the marker with it.
-  const selectedNode = selectedComponent
-    ? findComponentByUuid(layout, selectedComponent)
-    : null;
-  const selectedComponentIsMarker =
-    !!selectedNode &&
-    componentSubtreeMatchesType(selectedNode, isMarkerComponentType);
+  // The server's capabilities decide whether the shortcuts may delete or copy
+  // the selected component, as they do for the context menu.
+  const canRemoveSelected = useAppSelector((state) =>
+    selectNodeCapability(state, selectedComponent, 'remove'),
+  );
+  const canCopySelected = useAppSelector((state) =>
+    selectNodeCapability(state, selectedComponent, 'copy'),
+  );
   const panningModeRef = useRef(panningMode);
   const { copySelectedComponent, pasteAfterSelectedComponent } =
     useCopyPasteComponents();
@@ -174,7 +167,7 @@ const EditorFrame: React.FC = () => {
     keyup: true,
   });
   useHotkeys(['Backspace', 'Delete'], () => {
-    if (selectedComponent && !selectedComponentIsMarker) {
+    if (selectedComponent && canRemoveSelected) {
       // Route through the exposed-slot delete protection: in the template
       // editor the confirmation dialog owns the deletion (and exposed slot cleanup)
       // when the component hosts exposed slots.
@@ -185,7 +178,7 @@ const EditorFrame: React.FC = () => {
     }
   });
   useHotkeys('mod+c', () => {
-    if (!selectedComponentIsMarker) {
+    if (canCopySelected) {
       copySelectedComponent();
     }
   });

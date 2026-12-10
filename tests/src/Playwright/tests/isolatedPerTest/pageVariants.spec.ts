@@ -80,8 +80,8 @@ test.describe('Page variants', () => {
       previewFrame.locator('.canvas--page-content-marker-placeholder'),
     ).toBeAttached();
 
-    // The marker can only be repositioned: its menu offers no Delete,
-    // Duplicate, or Copy.
+    // The marker can only be repositioned: the layout API's capabilities
+    // deny Delete, Duplicate and Copy, so its menu does not offer them.
     await canvas.openLayersPanel();
     const markerRow = page.getByRole('treeitem', { name: /Page content/ });
     // The menu trigger only becomes visible when the row is hovered.
@@ -93,6 +93,8 @@ test.describe('Page variants', () => {
     await expect(menu.getByRole('menuitem', { name: 'Duplicate' })).toHaveCount(
       0,
     );
+    await expect(menu.getByRole('menuitem', { name: 'Copy' })).toHaveCount(0);
+    await expect(menu.getByRole('menuitem', { name: 'Move' })).toBeVisible();
     await page.keyboard.press('Escape');
 
     // Edit the variant: add a component next to the marker, then publish.
@@ -101,6 +103,15 @@ test.describe('Page variants', () => {
       { id: 'sdc.canvas_test_sdc.heading' },
       { hasInputs: true },
     );
+    // A component next to the marker may be deleted.
+    await canvas.openLayersPanel();
+    const headingRow = page.getByRole('treeitem', { name: /Heading/ });
+    await headingRow.hover();
+    await headingRow.getByLabel('Open contextual menu').click();
+    await expect(
+      page.getByRole('menu').getByRole('menuitem', { name: 'Delete' }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
     await canvas.publishAllChanges(['Marketing']);
   });
 

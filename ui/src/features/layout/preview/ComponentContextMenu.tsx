@@ -4,8 +4,11 @@ import { ContextMenu } from '@radix-ui/themes';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import PermissionCheck from '@/components/PermissionCheck';
 import { UnifiedMenu } from '@/components/UnifiedMenu';
-import { duplicateNode, shiftNode } from '@/features/layout/layoutModelSlice';
-import { componentSubtreeMatchesType } from '@/features/layout/layoutUtils';
+import {
+  duplicateNode,
+  selectNodeCapability,
+  shiftNode,
+} from '@/features/layout/layoutModelSlice';
 import ComponentContextMenuMoveInto from '@/features/layout/preview/ComponentContextMenuMoveInto';
 import { SlotMenuItems } from '@/features/layout/preview/SlotContextMenu';
 import { useStyleClipboard } from '@/features/styles/useStyleClipboard';
@@ -87,14 +90,20 @@ export const ComponentContextMenuContent: React.FC<
     'type' in components[componentType] &&
     components[componentType].type === 'external',
   );
-  // Markers (e.g. a page variant's "Page content" marker) are intrinsic: they
-  // can only be repositioned, so every other mutating operation is hidden.
-  // The same applies to any ancestor whose slots contain a marker: deleting or
-  // duplicating it would delete or duplicate the marker with it.
-  const isMarker = componentSubtreeMatchesType(
-    component,
-    isMarkerComponentType,
+  // The server's capabilities decide which operations are offered. For
+  // example, it refuses deleting, duplicating or copying a page variant's
+  // "Page content" marker, or a component whose slots contain it.
+  const canRemove = useAppSelector((state) =>
+    selectNodeCapability(state, componentUuid, 'remove'),
   );
+  const canDuplicate = useAppSelector((state) =>
+    selectNodeCapability(state, componentUuid, 'duplicate'),
+  );
+  const canCopy = useAppSelector((state) =>
+    selectNodeCapability(state, componentUuid, 'copy'),
+  );
+  // Presentation only: a marker renders no element of its own to style.
+  const isMarker = isMarkerComponentType(component.type);
 
   const handleDeleteClick = useCallback(
     (ev: React.MouseEvent<HTMLElement>) => {
@@ -225,12 +234,12 @@ export const ComponentContextMenuContent: React.FC<
       )}
       <UnifiedMenu.Separator />
 
-      {!isMarker && (
+      {canDuplicate && (
         <UnifiedMenu.Item onClick={handleDuplicateClick} shortcut="⌘ D">
           Duplicate
         </UnifiedMenu.Item>
       )}
-      {!isMarker && (
+      {canCopy && (
         <UnifiedMenu.Item onClick={handleCopyClick} shortcut="⌘ C">
           Copy
         </UnifiedMenu.Item>
@@ -274,7 +283,7 @@ export const ComponentContextMenuContent: React.FC<
           )}
         </>
       )}
-      {!isMarker && (
+      {canCopy && (
         <PermissionCheck hasPermission="patterns">
           <UnifiedMenu.Separator />
           <UnifiedMenu.Item onClick={handleCreatePatternClick}>
@@ -314,7 +323,7 @@ export const ComponentContextMenuContent: React.FC<
           )}
         </UnifiedMenu.SubContent>
       </UnifiedMenu.Sub>
-      {!isMarker && (
+      {canRemove && (
         <>
           <UnifiedMenu.Separator />
           <UnifiedMenu.Item
