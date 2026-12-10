@@ -14,6 +14,7 @@ import type {
   RegionNode,
   ResolvedValues,
 } from '@/features/layout/layoutModelSlice';
+import type { StyleSelection } from '@/types/Styles';
 
 interface CurrentLayoutComponent {
   name: string;
@@ -25,6 +26,8 @@ interface CurrentLayoutComponent {
   // The media ID behind each media-backed prop, or the list of them for a
   // multi-value prop, which the AI tools accept in place of the resolved value.
   media_ids?: Record<string, number | number[]>;
+  // The instance's style selection, keyed by style ID or `part.style_id`.
+  styles?: StyleSelection;
   slots?: Record<string, { components: CurrentLayoutComponent[] }>;
 }
 
@@ -90,8 +93,8 @@ const describePropSources = (
   };
 };
 
-// Recursively describes each component by name, uuid and resolved prop values,
-// nesting slot children under their slot id.
+// Recursively describes each component by name, uuid, resolved prop values and
+// style selection, nesting slot children under their slot id.
 const processComponents = (
   components: ComponentNode[] | undefined,
   model: ComponentModels,
@@ -103,6 +106,10 @@ const processComponents = (
       uuid: component.uuid,
       props: model[component.uuid]?.resolved ?? {},
       ...describePropSources(model[component.uuid]),
+      ...(component.styles &&
+        Object.keys(component.styles).length > 0 && {
+          styles: component.styles,
+        }),
     };
     // Handle slots if they exist
     if (component.slots && component.slots.length > 0) {

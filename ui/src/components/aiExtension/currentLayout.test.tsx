@@ -149,7 +149,8 @@ describe('buildCurrentLayout', () => {
 
   // \Drupal\canvas_ai\CanvasAiPageBuilderHelper::printLayoutForAgent() leaves
   // read-only props out and prints the media ID instead of the image object.
-  it('lists linked props and the media IDs behind media images', () => {
+  // A style selection is sent as stored, and an empty one is left out.
+  it('lists linked props, the media IDs behind media images and styles', () => {
     const layout = [
       {
         nodeType: 'region',
@@ -161,6 +162,10 @@ describe('buildCurrentLayout', () => {
             uuid: 'linked-heading',
             type: 'sdc.canvas_test_sdc.heading@abc',
             slots: [],
+            styles: {
+              spacing: 'small',
+              'title.spacing': { base: 'small', md: 'large' },
+            },
           },
           {
             nodeType: 'component',
@@ -179,6 +184,7 @@ describe('buildCurrentLayout', () => {
             uuid: 'block',
             type: 'block.system_branding_block@ghi',
             slots: [],
+            styles: {},
           },
         ],
       },
@@ -247,6 +253,13 @@ describe('buildCurrentLayout', () => {
             "readonly_props": [
               "text",
             ],
+            "styles": {
+              "spacing": "small",
+              "title.spacing": {
+                "base": "small",
+                "md": "large",
+              },
+            },
             "uuid": "linked-heading",
           },
           {
