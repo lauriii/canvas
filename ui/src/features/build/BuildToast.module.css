@@ -24,7 +24,8 @@
    which are read on the icon itself. */
 .icon {
   --toast-icon-margin-start: 0;
-  --toast-icon-margin-end: calc(var(--space-2) - var(--space-3));
+  /* Less 1px: the 15px icon sits in sonner's 16px box. */
+  --toast-icon-margin-end: calc(var(--space-2) - var(--space-3) - 1px);
   --toast-svg-margin-start: 0;
 }
 
