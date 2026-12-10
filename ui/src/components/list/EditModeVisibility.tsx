@@ -260,12 +260,14 @@ export const FolderInEditSwitch: React.FC<{
   let state: string;
   const notes: string[] = [];
   if (inEditMode.total > 0) {
-    state = `${inEditMode.shown} of ${inEditMode.total} shown`;
     // Unchanged, and hiding its items only because each is hidden by
     // default, such as Drupal's System blocks.
-    if (folder.hiddenInEditMode == null && inEditMode.hidden) {
-      notes.push('by default');
-    }
+    state =
+      folder.hiddenInEditMode == null &&
+      inEditMode.hidden &&
+      inEditMode.shown === 0
+        ? 'Hidden by default'
+        : `${inEditMode.shown} of ${inEditMode.total} shown`;
   } else {
     state = inEditMode.hidden ? 'Hidden' : 'Shown';
     if (inEditMode.hidden) {
@@ -274,7 +276,7 @@ export const FolderInEditSwitch: React.FC<{
   }
   // The items the count leaves out, so that it adds up with the rows.
   if (inEditMode.never > 0) {
-    notes.push(`${inEditMode.never} ${NEVER_IN_EDIT_MODE.toLowerCase()}`);
+    notes.push(`${inEditMode.never} in page templates only`);
   }
   const provenance = notes.length ? notes.join(' · ') : null;
   return (
