@@ -1303,8 +1303,6 @@ export const EditorsLibrarySection = () => {
         description="Choosing what editors can add needs permission to manage components or patterns."
       />
     );
-  } else if (isError) {
-    body = <LoadError section="library" onRetry={refetch} />;
   } else if (current) {
     const noun = KIND_TABS[current.kind].toLowerCase();
     body = (
@@ -1315,7 +1313,7 @@ export const EditorsLibrarySection = () => {
           aria-live="polite"
           data-testid="canvas-editors-library-summary"
         >
-          {isLoading ? '' : summarizeEditorsLibrary(counts)}
+          {isLoading || isError ? '' : summarizeEditorsLibrary(counts)}
         </VisuallyHidden>
         <Tabs.Root
           value={TAB_PARAM[current.kind]}
@@ -1325,88 +1323,112 @@ export const EditorsLibrarySection = () => {
             {counts.map(({ kind, shown, total }) => (
               <Tabs.Trigger key={kind} value={TAB_PARAM[kind]}>
                 {KIND_TABS[kind]}
-                <Skeleton loading={isLoading}>
-                  <Text
-                    size="1"
-                    color="gray"
-                    ml="2"
-                    className={styles.tabCount}
-                  >
-                    {isLoading ? '00 of 00' : `${shown} of ${total}`}
-                  </Text>
-                </Skeleton>
+                {/* Nothing to count after an error. */}
+                {!isError && (
+                  <Skeleton loading={isLoading}>
+                    <Text
+                      size="1"
+                      color="gray"
+                      ml="2"
+                      className={styles.tabCount}
+                    >
+                      {isLoading ? '00 of 00' : `${shown} of ${total}`}
+                    </Text>
+                  </Skeleton>
+                )}
               </Tabs.Trigger>
             ))}
           </Tabs.List>
           <Tabs.Content value={TAB_PARAM[current.kind]}>
-            {/* Disabled while the items load. */}
-            <Flex asChild align="center" gap="2" mt="3" mb="3">
-              <fieldset
-                disabled={isLoading}
-                aria-label="Filters"
-                className={styles.toolbar}
-              >
-                <BuildSearchField
-                  label={`Search ${noun}`}
-                  disabled={isLoading}
+            {/* After an error, the tabs stay, and the error takes the
+                toolbar's and the tree's place, as in Build's other lists. */}
+            {isError ? (
+              <Box mt="3">
+                <LoadError
+                  message={`Couldn't load ${noun}.`}
+                  onRetry={refetch}
                 />
-                <FilterSelect
-                  label="Show"
-                  value={show === 'all' ? null : show}
-                  options={[
-                    { value: 'shown', label: 'In Edit' },
-                    { value: 'hidden', label: 'Hidden in Edit' },
-                  ]}
-                  allLabel={`All ${noun}`}
-                  onChange={(value) => setParam('show', value)}
-                />
-                {/* How many match, while searching or filtering. Mounted
-                    while empty too, so it is announced as it changes. */}
-                <Text
-                  size="1"
-                  color="gray"
-                  role="status"
-                  className={styles.shown}
-                >
-                  {!isLoading &&
-                    isFiltering &&
-                    count(matched, 'match', 'matches')}
-                </Text>
-                {hasPermission('folders') && (
-                  <Button
-                    variant="soft"
-                    color="gray"
+              </Box>
+            ) : (
+              <>
+                {/* Disabled while the items load. */}
+                <Flex asChild align="center" gap="2" mt="3" mb="3">
+                  <fieldset
                     disabled={isLoading}
-                    className={styles.toolbarAction}
-                    onClick={() =>
-                      setDialog({ mode: 'create', type: current.kind })
-                    }
+                    aria-label="Filters"
+                    className={styles.toolbar}
                   >
-                    <FolderIcon width="15" height="15" aria-hidden="true" />
-                    New folder
-                  </Button>
-                )}
-              </fieldset>
-            </Flex>
-            <KindTree
-              key={current.kind}
-              kind={current.kind}
-              items={current.items}
-              folders={folders}
-              query={query}
-              show={show}
-              isLoading={isLoading}
-              onRenameFolder={(folder) =>
-                setDialog({ mode: 'rename', id: folder.id, name: folder.name })
-              }
-              onDeleteFolder={(folder) =>
-                setDialog({ mode: 'delete', id: folder.id, name: folder.name })
-              }
-              onShowUsage={(target) => {
-                setUsageTarget(target);
-                setIsUsageOpen(true);
-              }}
-            />
+                    <BuildSearchField
+                      label={`Search ${noun}`}
+                      disabled={isLoading}
+                    />
+                    <FilterSelect
+                      label="Show"
+                      value={show === 'all' ? null : show}
+                      options={[
+                        { value: 'shown', label: 'In Edit' },
+                        { value: 'hidden', label: 'Hidden in Edit' },
+                      ]}
+                      allLabel={`All ${noun}`}
+                      onChange={(value) => setParam('show', value)}
+                    />
+                    {/* How many match, while searching or filtering. Mounted
+                    while empty too, so it is announced as it changes. */}
+                    <Text
+                      size="1"
+                      color="gray"
+                      role="status"
+                      className={styles.shown}
+                    >
+                      {!isLoading &&
+                        isFiltering &&
+                        count(matched, 'match', 'matches')}
+                    </Text>
+                    {hasPermission('folders') && (
+                      <Button
+                        variant="soft"
+                        color="gray"
+                        disabled={isLoading}
+                        className={styles.toolbarAction}
+                        onClick={() =>
+                          setDialog({ mode: 'create', type: current.kind })
+                        }
+                      >
+                        <FolderIcon width="15" height="15" aria-hidden="true" />
+                        New folder
+                      </Button>
+                    )}
+                  </fieldset>
+                </Flex>
+                <KindTree
+                  key={current.kind}
+                  kind={current.kind}
+                  items={current.items}
+                  folders={folders}
+                  query={query}
+                  show={show}
+                  isLoading={isLoading}
+                  onRenameFolder={(folder) =>
+                    setDialog({
+                      mode: 'rename',
+                      id: folder.id,
+                      name: folder.name,
+                    })
+                  }
+                  onDeleteFolder={(folder) =>
+                    setDialog({
+                      mode: 'delete',
+                      id: folder.id,
+                      name: folder.name,
+                    })
+                  }
+                  onShowUsage={(target) => {
+                    setUsageTarget(target);
+                    setIsUsageOpen(true);
+                  }}
+                />
+              </>
+            )}
           </Tabs.Content>
         </Tabs.Root>
       </>

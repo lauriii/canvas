@@ -21,6 +21,9 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   // The folders as the server has them, when not `folders` below.
   folders: null as Record<string, unknown> | null,
+  // Set when the components fail to load.
+  componentsError: null as unknown,
+  refetchComponents: vi.fn(),
 }));
 
 vi.mock('@assets/icons/folder.svg?react', () => ({
@@ -198,8 +201,10 @@ vi.mock('@/services/patterns', async (importOriginal) => ({
 vi.mock(import('@/services/componentAndLayout'), async (importOriginal) => ({
   ...(await importOriginal()),
   useGetComponentsQuery: (() => ({
-    data: components,
+    data: mocks.componentsError ? undefined : components,
     isLoading: false,
+    error: mocks.componentsError,
+    refetch: mocks.refetchComponents,
   })) as never,
   useGetFoldersQuery: (() => ({
     data: { folders: mocks.folders ?? folders, componentIndexedFolders: {} },
@@ -290,6 +295,8 @@ beforeEach(() => {
   mocks.deleteFolder.mockClear();
   mocks.moveToFolder.mockClear();
   mocks.folders = null;
+  mocks.componentsError = null;
+  mocks.refetchComponents.mockClear();
   mocks.toast.mockClear();
 });
 
@@ -593,6 +600,24 @@ describe('EditorsLibrarySection', () => {
     ).toHaveTextContent(/^Editors can add 1 of 2 patterns\.$/);
     expect(screen.queryByRole('tab', { name: /Components/ })).toBeNull();
     expect(screen.getByText('Layouts')).toBeInTheDocument();
+  });
+
+  it('keeps the tabs when the items fail to load, with Try again', () => {
+    mocks.componentsError = { status: 500 };
+    renderAt('/build/library');
+
+    // The tabs stay, without counts; the error takes the toolbar's and the
+    // tree's place.
+    expect(
+      screen.getByRole('tab', { name: /Components/ }),
+    ).not.toHaveTextContent(/ of /);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "Couldn't load components.",
+    );
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(mocks.refetchComponents).toHaveBeenCalled();
   });
 
   it('adds a folder to the open tab', async () => {
