@@ -265,7 +265,9 @@ const RegionLayer: React.FC<RegionLayerProps> = ({ region, item }) => {
               key={component.uuid}
               component={component}
               parentNode={region}
-              indent={indent + 1}
+              // Under a Build item's name, one more step in: the
+              // components' carets then sit right of its icon, as children.
+              indent={item ? indent + 2 : indent + 1}
             />
           ))}
         </Box>
