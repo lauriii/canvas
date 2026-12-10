@@ -40,7 +40,9 @@ To turn styles on, run
   editor uses, so option classes get CSS. Editors can use the style in drafts
   right away. Publish it in Review changes: publishing a library also publishes
   the global CSS. Once published, `canvas pull` writes it to
-  `styles/brand_kit.utilities.yml`.
+  `styles/brand_kit.utilities.yml`. `canvas push` skips that file, so a pulled
+  copy does not undo later brand kit edits. Pass `--include-brand-kit-library`
+  to push it.
 
 ```yaml
 # styles/brand.utilities.yml

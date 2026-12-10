@@ -416,6 +416,9 @@ Style API:
   The library label is kept in the `# label:` comment below it, because every
   top-level key is a style ID. Push validates libraries locally, pushes them
   before components, and never deletes a library that is missing locally.
+- Push skips `styles/brand_kit.utilities.yml` by default. Brand kit > Styles
+  edits that library on the site, and pull only mirrors it. Pass
+  `--include-brand-kit-library` to push it.
 - A component opts in with `styles` in `component.yml`: a list of style IDs, or
   `'*'` for every style that sets a class or inline style. It then applies the
   `className` and `style` props on its root element.
@@ -690,6 +693,8 @@ npx canvas push [options]
   push operation. Defaults to `true`.
 - `--no-include-brand-kit`: Exclude brand kit from the push operation.
 - `--no-page-templates`: Exclude page templates from the push operation
+- `--include-brand-kit-library`: Push `styles/brand_kit.utilities.yml` too. Push
+  skips it by default, because Brand kit > Styles edits it on the site.
 - `--prune-colors`: Delete colors from the site that are absent from
   `canvas.brand-kit.json`.
 - `-y, --yes`: Skip confirmation prompts (non-interactive mode)

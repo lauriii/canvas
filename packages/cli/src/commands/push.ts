@@ -29,6 +29,7 @@ import {
   collectStyleLibraryErrors,
   planStyleLibraryPush,
   pushStyleLibraries,
+  splitBrandKitStyleLibrary,
 } from '../lib/styles/style-library-push';
 import {
   createApiService,
@@ -84,6 +85,7 @@ import { validatePageTemplates } from '../utils/validate-page-variant';
 import type { DiscoveryWarning } from '@drupal-canvas/discovery';
 import type { Command } from 'commander';
 import type { ColorPushOutcome } from '../lib/colors/color-push.js';
+import type { LocalStyleLibrary } from '../lib/styles/style-library';
 import type { StyleLibraryPushPlanEntry } from '../lib/styles/style-library-push';
 import type { ApiService } from '../services/api.js';
 import type {
@@ -110,6 +112,7 @@ interface PushOptions {
   contentTemplates?: boolean;
   pageTemplates?: boolean;
   includeBrandKit?: boolean;
+  includeBrandKitLibrary?: boolean;
   pruneColors?: boolean;
   dir?: string;
   yes?: boolean;
@@ -763,6 +766,10 @@ export function pushCommand(program: Command): void {
       '--prune-colors',
       'Delete colors from the site that are absent from canvas.brand-kit.json',
     )
+    .option(
+      '--include-brand-kit-library',
+      'Push styles/brand_kit.utilities.yml, which the brand kit edits on the site and push skips by default',
+    )
     .option('-d, --dir <directory>', 'Component directory')
     .option('-y, --yes', 'Skip confirmation prompts')
     .action(async (options: PushOptions) => {
@@ -778,10 +785,13 @@ export function pushCommand(program: Command): void {
         // Validate the brand kit file upfront. Doing this before authentication
         // and discovery ensures a malformed file won't cause a partial push.
         // Style libraries follow the brand kit option. A missing styles
-        // directory leaves the site's libraries unmanaged.
+        // directory leaves the site's libraries unmanaged. The brand kit's own
+        // library is validated, but pushed only with
+        // --include-brand-kit-library.
         let localStyleLibraries: Awaited<
           ReturnType<typeof readLocalStyleLibraries>
         > = null;
+        let skippedStyleLibraries: LocalStyleLibrary[] = [];
         {
           const earlyConfig = getConfig();
           if (earlyConfig.includeBrandKit) {
@@ -801,6 +811,14 @@ export function pushCommand(program: Command): void {
                 'Style library validation failed. Nothing was pushed.',
                 libraryErrors,
               );
+            }
+            if (localStyleLibraries) {
+              const split = splitBrandKitStyleLibrary(
+                localStyleLibraries,
+                options.includeBrandKitLibrary ?? false,
+              );
+              localStyleLibraries = split.pushed;
+              skippedStyleLibraries = split.skipped;
             }
           }
         }
@@ -864,6 +882,11 @@ export function pushCommand(program: Command): void {
         const immediateDiscoveryWarnings =
           components.length > 0 ? [] : warnings;
         const logIgnoredLocalResources = () => {
+          for (const skipped of skippedStyleLibraries) {
+            p.log.info(
+              `Skipped ${formatFilePathForOutput(skipped.filePath)}: it is edited in the brand kit. Use --include-brand-kit-library to push it.`,
+            );
+          }
           if (hasIgnoredPages) {
             p.log.info(
               getSyncExclusionMessage(

@@ -56,7 +56,9 @@ const NO_FALLBACK = '__none__';
 
 /**
  * Styles defined in the brand kit live in this site style library, so
- * `canvas pull` writes them to `styles/brand_kit.utilities.yml`.
+ * `canvas pull` writes them to `styles/brand_kit.utilities.yml`. `canvas push`
+ * skips that file unless `--include-brand-kit-library` is passed. The CLI keeps
+ * this ID in `BRAND_KIT_STYLE_LIBRARY_ID`.
  */
 const OWN_LIBRARY = { id: 'brand_kit', label: 'Brand kit' };
 

@@ -16,6 +16,34 @@ export interface StyleLibraryPushPlanEntry {
 }
 
 /**
+ * The site style library that Brand kit > Styles edits. Keep in sync with
+ * `OWN_LIBRARY` in the UI's BrandKitStylesSection.tsx.
+ */
+export const BRAND_KIT_STYLE_LIBRARY_ID = 'brand_kit';
+
+/**
+ * Splits off the brand kit's own library, which push skips by default: pull
+ * writes it to disk, and pushing that copy back would revert edits made in the
+ * brand kit since the pull.
+ */
+export function splitBrandKitStyleLibrary(
+  libraries: LocalStyleLibrary[],
+  includeBrandKitLibrary: boolean,
+): { pushed: LocalStyleLibrary[]; skipped: LocalStyleLibrary[] } {
+  if (includeBrandKitLibrary) {
+    return { pushed: libraries, skipped: [] };
+  }
+  return {
+    pushed: libraries.filter(
+      (local) => local.library.id !== BRAND_KIT_STYLE_LIBRARY_ID,
+    ),
+    skipped: libraries.filter(
+      (local) => local.library.id === BRAND_KIT_STYLE_LIBRARY_ID,
+    ),
+  };
+}
+
+/**
  * Returns a failed result per library with local rule errors. Warnings, such
  * as options without a value, do not block a push.
  */

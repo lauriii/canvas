@@ -10,6 +10,7 @@ import {
 import {
   collectStyleLibraryErrors,
   planStyleLibraryPush,
+  splitBrandKitStyleLibrary,
 } from './style-library-push';
 
 const FILE = '/project/styles/brand.utilities.yml';
@@ -289,6 +290,21 @@ describe('style library files', () => {
         .operation,
     ).toBe('update');
     expect(planStyleLibraryPush([local], [])[0].operation).toBe('create');
+  });
+
+  it('skips the brand kit library unless it is included explicitly', () => {
+    const brand = parse('');
+    const brandKit = parse('', '/project/styles/brand_kit.utilities.yml');
+    expect(brandKit.library.id).toBe('brand_kit');
+
+    expect(splitBrandKitStyleLibrary([brand, brandKit], false)).toEqual({
+      pushed: [brand],
+      skipped: [brandKit],
+    });
+    expect(splitBrandKitStyleLibrary([brand, brandKit], true)).toEqual({
+      pushed: [brand, brandKit],
+      skipped: [],
+    });
   });
 
   describe('custom values and brand kit colors', () => {
