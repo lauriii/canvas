@@ -14,10 +14,8 @@ import {
   TrashIcon,
 } from '@radix-ui/react-icons';
 import {
-  Badge,
   Box,
   Button,
-  DropdownMenu,
   Flex,
   Link,
   Skeleton,
@@ -29,6 +27,7 @@ import {
 import { AddTemplateButton } from '@/components/templates/AddTemplateButton';
 import BuildItemPage, {
   ChangesFact,
+  ChoiceFact,
   Fact,
   HeaderBadge,
   ItemCard,
@@ -53,12 +52,10 @@ import BuildSectionPage, {
 } from '@/features/build/BuildSectionPage';
 import { omitActions } from '@/features/build/itemActions';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
-import { getPageTemplateItemPath } from '@/features/build/sections/pageTemplates';
 import {
   ItemCrumb,
   useContentTemplateItems,
 } from '@/features/build/shell/BuildItemCrumbs';
-import { useBuildSectionAccess } from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
   withFrom,
@@ -236,7 +233,7 @@ const sortedPageTemplateOptions = (variants: PageVariant[]) =>
  * Returns a function that gives a full content template's page template
  * choice: the site default or one of the enabled page templates, the
  * current one checked. The "⋯" menu's Page template submenu and the item
- * page's "Change" menu offer it.
+ * page's Page template select offer it.
  */
 const usePageTemplateChoice = (
   actions: ReturnType<typeof useContentTemplateActions>,
@@ -268,33 +265,6 @@ const usePageTemplateChoice = (
     [pageTemplateName, siteDefault, pageTemplateOptions, setPageTemplate],
   );
 };
-
-/**
- * "Change": a menu of the page templates a full content template may
- * choose, the current one checked.
- */
-const PageTemplateMenu = ({ choice }: { choice: BuildItemChoice }) => (
-  <DropdownMenu.Root>
-    <DropdownMenu.Trigger>
-      <Button size="1" variant="soft" aria-label="Change page template">
-        Change
-        <DropdownMenu.TriggerIcon />
-      </Button>
-    </DropdownMenu.Trigger>
-    <DropdownMenu.Content size="2" align="end" sideOffset={4}>
-      <DropdownMenu.RadioGroup
-        value={choice.value ?? ''}
-        onValueChange={choice.onChange}
-      >
-        {choice.options.map((option) => (
-          <DropdownMenu.RadioItem key={option.value} value={option.value}>
-            {option.label}
-          </DropdownMenu.RadioItem>
-        ))}
-      </DropdownMenu.RadioGroup>
-    </DropdownMenu.Content>
-  </DropdownMenu.Root>
-);
 
 /**
  * Returns a function that lists a content template's actions: Overview ·
@@ -654,10 +624,8 @@ export const ContentTemplateItemPage = () => {
   });
   const rowActions = useTemplateRowActions(actions);
   const pageTemplateChoice = usePageTemplateChoice(actions);
-  const { labelOf, defaultId } = usePageTemplateLabels();
+  const pageTemplateName = usePageTemplateName();
   const { urlForTemplateEditor } = useEditorNavigation();
-  // Without access to Page templates, the page template is named, not linked.
-  const canOpenPageTemplates = useBuildSectionAccess()('page-templates');
   const row = rows.find((candidate) => candidate.id === itemId);
 
   if (!row) {
@@ -680,11 +648,6 @@ export const ContentTemplateItemPage = () => {
   const { template } = row;
   const slots = Object.entries(template.exposed_slots ?? {});
   const isFull = template.viewMode === 'full';
-  // Its own page template, or the site default's.
-  const pageTemplateId = template.pageVariant || defaultId;
-  const pageTemplate = pageTemplateId
-    ? labelOf(pageTemplateId)
-    : 'Site default';
 
   return (
     <>
@@ -711,8 +674,8 @@ export const ContentTemplateItemPage = () => {
             Edit layout
           </Button>
         }
-        // The page has a Status switch, Page template's Change menu and an
-        // Edit fields link.
+        // The page has a Status switch, a Page template select and an Edit
+        // fields link.
         actions={omitActions(
           rowActions(row, { overview: false, edit: false }),
           ['status', 'page-template', 'fields'],
@@ -739,6 +702,24 @@ export const ContentTemplateItemPage = () => {
                 </Flex>
               </Text>
             </Fact>
+            {isFull ? (
+              <ChoiceFact
+                label="Page template"
+                choice={
+                  actions.canChoosePageTemplate(template)
+                    ? pageTemplateChoice(template)
+                    : null
+                }
+                value={{ label: pageTemplateName(template) ?? 'Site default' }}
+              />
+            ) : (
+              <ChoiceFact
+                label="Page template"
+                choice={null}
+                value={{ label: 'None', isNone: true }}
+                description="Only full content is shown as a page."
+              />
+            )}
             {row.editFieldsUrl && (
               <Fact label="Fields">
                 <Link
@@ -759,41 +740,6 @@ export const ContentTemplateItemPage = () => {
       >
         <ItemCard title="Applies to" testId="canvas-build-item-applies-to">
           <AppliesTo row={row} />
-        </ItemCard>
-        <ItemCard
-          title="Page template"
-          action={
-            actions.canChoosePageTemplate(template) && (
-              <PageTemplateMenu choice={pageTemplateChoice(template)} />
-            )
-          }
-          testId="canvas-build-item-page-template"
-        >
-          {isFull ? (
-            <ItemRows>
-              <ItemRow
-                icon={<LayoutIcon />}
-                title={pageTemplate}
-                trailing={
-                  !template.pageVariant && (
-                    <Badge size="1" color="gray" variant="soft">
-                      Site default
-                    </Badge>
-                  )
-                }
-                to={
-                  canOpenPageTemplates && pageTemplateId
-                    ? withFrom(getPageTemplateItemPath(pageTemplateId), from)
-                    : undefined
-                }
-                label={`Open ${pageTemplate}`}
-              />
-            </ItemRows>
-          ) : (
-            <ItemCardEmpty>
-              None. Only full content is shown as a page.
-            </ItemCardEmpty>
-          )}
         </ItemCard>
         <ItemCard
           title="Slots editors fill"

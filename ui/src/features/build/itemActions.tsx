@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import FolderIcon from '@assets/icons/folder.svg?react';
-import { Select, Skeleton, Text } from '@radix-ui/themes';
+import { Skeleton } from '@radix-ui/themes';
 
 import { buildToastError, toastWithUndo } from '@/features/build/toast';
 import { summarizeComponentUsage } from '@/features/build/usage';
@@ -35,7 +35,8 @@ import type { FolderType } from '@/types/Component';
  * the place the user is already in, e.g. Overview on the item page, and
  * what a list row already does: a click on the row opens the item page, so
  * row menus have no Overview. An item page's "⋯" also leaves out what the
- * page has a control for, e.g. its Folder select: see omitActions().
+ * page has a control for, e.g. its Folder select: see omitActions(). An
+ * item page's select for a choice offers the same values: see ChoiceFact.
  *
  * @see ItemActionsMenu
  */
@@ -199,35 +200,6 @@ export const useMoveToFolder = () => {
     [moveToFolder, folders],
   );
   return { foldersOf, move };
-};
-
-/**
- * An item's folder, with a select to move it: the item page's Folder fact.
- *
- * Users who may not change folders see the folder's name only.
- */
-export const FolderSelect = ({ item }: { item: MovableItem }) => {
-  const { foldersOf, move } = useMoveToFolder();
-  const folders = foldersOf(item.type);
-  if (!hasPermission('folders') || folders.length === 0) {
-    return <Text size="2">{item.folder?.name || '—'}</Text>;
-  }
-  return (
-    <Select.Root
-      size="1"
-      value={item.folder?.id}
-      onValueChange={(folderId) => void move(item, folderId)}
-    >
-      <Select.Trigger aria-label="Folder" placeholder="No folder" />
-      <Select.Content>
-        {folders.map((folder) => (
-          <Select.Item key={folder.id} value={folder.id}>
-            {folder.name}
-          </Select.Item>
-        ))}
-      </Select.Content>
-    </Select.Root>
-  );
 };
 
 // What an item in no folder is in, as Build's lists and the Editors'

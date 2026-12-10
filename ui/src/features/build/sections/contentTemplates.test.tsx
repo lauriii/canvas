@@ -363,14 +363,10 @@ describe('ContentTemplateItemPage', () => {
     );
     expect(appliesTo.getByText('12 Article content items')).toBeInTheDocument();
     expect(appliesTo.getByText('Shown as Full content')).toBeInTheDocument();
-    // The site default: named, marked, and linked to its item page.
-    const pageTemplate = within(
-      screen.getByTestId('canvas-build-item-page-template'),
-    );
-    expect(pageTemplate.getByText('Site default')).toBeInTheDocument();
+    // The site default, named as the "⋯" submenu names it.
     expect(
-      pageTemplate.getByRole('link', { name: 'Open Stark theme' }),
-    ).toHaveAttribute('href', '/build/page-templates/theme_stark');
+      screen.getByRole('combobox', { name: 'Page template' }),
+    ).toHaveTextContent('Site default (Stark theme)');
     expect(
       within(screen.getByTestId('canvas-build-item-slots')).getByText('Body'),
     ).toBeInTheDocument();
@@ -385,24 +381,23 @@ describe('ContentTemplateItemPage', () => {
     expect(location()).toBe('/template/node/article/full/');
   });
 
-  it('changes the page template from its card, the current one checked', async () => {
+  it('changes the page template from its Details select, the current one checked', async () => {
     renderAt('/build/content-templates/node.article.full');
     await userEvent.click(
-      screen.getByRole('button', { name: 'Change page template' }),
+      screen.getByRole('combobox', { name: 'Page template' }),
     );
     expect(
-      screen.getByRole('menuitemradio', { name: 'Site default (Stark theme)' }),
-    ).toHaveAttribute('aria-checked', 'true');
+      screen.getByRole('option', { name: 'Site default (Stark theme)' }),
+    ).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('names the page template without a link for users who may not use Page templates', () => {
+  it('names the page template for users who may not use Page templates', () => {
     mocks.denied = ['pageVariants'];
     renderAt('/build/content-templates/media.image.full');
-    const pageTemplate = within(
-      screen.getByTestId('canvas-build-item-page-template'),
-    );
-    expect(pageTemplate.getByText('Landing')).toBeInTheDocument();
-    expect(pageTemplate.queryByRole('link')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('combobox', { name: 'Page template' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Landing')).toBeInTheDocument();
   });
 
   it('has no page template for other view modes, and applies to nothing while disabled', () => {
@@ -414,8 +409,11 @@ describe('ContentTemplateItemPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Not used to show content.')).toBeInTheDocument();
     expect(
-      screen.getByText('None. Only full content is shown as a page.'),
+      screen.getByText('Only full content is shown as a page.'),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('combobox', { name: 'Page template' }),
+    ).not.toBeInTheDocument();
   });
 
   it('goes back to the list once deleted', async () => {

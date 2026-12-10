@@ -375,6 +375,16 @@ describe('PatternItemPage', () => {
     expect(location()).toBe('/pattern/about?from=/editor/canvas_page/6');
   });
 
+  it('offers the folders in its Details select as its "⋯" submenu does, "No folder" first', async () => {
+    renderAt('/build/patterns/about');
+    const folder = screen.getByRole('combobox', { name: 'Folder' });
+    expect(folder).toHaveTextContent('Layouts');
+    await userEvent.click(folder);
+    expect(
+      screen.getAllByRole('option').map((option) => option.textContent),
+    ).toEqual(['No folder', 'Heroes', 'Layouts']);
+  });
+
   it('names code components without a link for users who may not use Code components', () => {
     mocks.denied = ['codeComponents'];
     renderAt('/build/patterns/about');

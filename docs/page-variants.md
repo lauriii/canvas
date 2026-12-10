@@ -42,9 +42,10 @@ Variants are managed and edited entirely in the editor:
   "Page data" form (the `page_variant` base field is an options list of the
   existing variants; empty means the site default, shown as "Site default").
   The section also links to editing the currently resolved variant.
-- Content templates select theirs with "Change page template…" in the row
-  menu of Build's "Content templates" section, or on the content template's
-  item page. It is backed by `pageVariant` on the content template config HTTP
+- Content templates select theirs with the "Page template" submenu of the row
+  "⋯" menu in Build's "Content templates" section, or with the "Page
+  template" select in the Details of the content template's item page. It is
+  backed by `pageVariant` on the content template config HTTP
   API.
 
 ## Concepts

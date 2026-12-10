@@ -32,15 +32,19 @@ import {
   LoadError,
   TruncatedText,
 } from '@/features/build/BuildSectionPage';
-import { useMoveToFolder } from '@/features/build/itemActions';
+import {
+  NO_FOLDER_LABEL,
+  useMoveToFolder,
+  useMoveToFolderAction,
+} from '@/features/build/itemActions';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import { getBuildSection } from '@/features/build/shell/buildSections';
 import { useWorkspaceReturn } from '@/features/build/shell/workspaceReturn';
-import { hasPermission } from '@/utils/permissions';
 
 import type { ComponentProps, ReactNode } from 'react';
 import type {
   BuildItemAction,
+  BuildItemChoice,
   MovableItem,
 } from '@/features/build/itemActions';
 import type { BuildSectionId } from '@/features/build/shell/buildSections';
@@ -337,47 +341,83 @@ export const ChangesFact = ({ change }: { change: PendingChange | null }) => (
   </Fact>
 );
 
+// The value of choosing none in a select: Radix's Select can't hold "".
+const NONE = '__none__';
+
+/**
+ * A fact that holds one of a few values, e.g. the folder or the page
+ * template: a select in the Details card, opening below it.
+ *
+ * It offers the same choice as the item's "⋯" submenu (see BuildItemChoice):
+ * "none", when it can be chosen, first and set apart. Without a choice, e.g.
+ * for users who may not change it, it shows the value's name.
+ */
+export const ChoiceFact = ({
+  label,
+  choice,
+  value,
+  description,
+}: {
+  label: string;
+  choice: BuildItemChoice | null;
+  // The value's name, shown without a choice. Gray when it is none.
+  value?: { label: string; isNone?: boolean };
+  description?: ReactNode;
+}) => (
+  <Fact label={label} description={description}>
+    {choice ? (
+      <Select.Root
+        size="2"
+        value={choice.value ?? NONE}
+        onValueChange={(next) => choice.onChange(next === NONE ? null : next)}
+      >
+        <Select.Trigger
+          variant="surface"
+          aria-label={label}
+          style={{ width: '100%' }}
+        />
+        <Select.Content position="popper" sideOffset={4}>
+          {choice.noneLabel && (
+            <>
+              <Select.Item value={NONE}>{choice.noneLabel}</Select.Item>
+              {choice.options.length > 0 && <Select.Separator />}
+            </>
+          )}
+          {choice.options.map((option) => (
+            <Select.Item key={option.value} value={option.value}>
+              {option.label}
+            </Select.Item>
+          ))}
+        </Select.Content>
+      </Select.Root>
+    ) : (
+      <Text color={value?.isNone ? 'gray' : undefined}>{value?.label}</Text>
+    )}
+  </Fact>
+);
+
 /**
  * The "Folder" fact: a select that moves the item to another folder of its
- * type, opening below it.
+ * type, or out of its folder, as the "⋯" menu's Move to folder does.
  *
  * Users who may not change folders see the folder's name. Without a folder
  * of the item's type, there is no fact.
  */
 export const FolderFact = ({ item }: { item: MovableItem }) => {
-  const { foldersOf, move } = useMoveToFolder();
-  const folders = foldersOf(item.type);
-  if (folders.length === 0) {
+  const { foldersOf } = useMoveToFolder();
+  const [move] = useMoveToFolderAction()(item);
+  if (foldersOf(item.type).length === 0) {
     return null;
   }
   return (
-    <Fact label="Folder">
-      {hasPermission('folders') ? (
-        <Select.Root
-          size="2"
-          value={item.folder?.id}
-          onValueChange={(folderId) => void move(item, folderId)}
-        >
-          <Select.Trigger
-            variant="surface"
-            aria-label="Folder"
-            placeholder="No folder"
-            style={{ width: '100%' }}
-          />
-          <Select.Content position="popper" sideOffset={4}>
-            {folders.map((folder) => (
-              <Select.Item key={folder.id} value={folder.id}>
-                {folder.name}
-              </Select.Item>
-            ))}
-          </Select.Content>
-        </Select.Root>
-      ) : (
-        <Text color={item.folder ? undefined : 'gray'}>
-          {item.folder?.name || 'No folder'}
-        </Text>
-      )}
-    </Fact>
+    <ChoiceFact
+      label="Folder"
+      choice={move?.choice ?? null}
+      value={{
+        label: item.folder?.name || NO_FOLDER_LABEL,
+        isNone: !item.folder,
+      }}
+    />
   );
 };
 
