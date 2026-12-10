@@ -1,8 +1,25 @@
+/* "Preview with:" goes before the chip goes narrower. */
+.label {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* The chip shortens the content's title in a narrow top bar. */
+.trigger {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.triggerIcon {
+  flex-shrink: 0;
+}
+
 /* Truncate the selected node title so a long one does not overflow the topbar
    and overlap the template label. */
 .triggerLabel {
   overflow: hidden;
-  max-width: 20ch;
+  min-width: 0;
+  max-width: 24ch;
   white-space: nowrap;
   text-overflow: ellipsis;
 }

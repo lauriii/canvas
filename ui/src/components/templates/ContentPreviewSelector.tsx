@@ -4,7 +4,7 @@ import {
   ChevronDownIcon,
   DotsVerticalIcon,
   ExternalLinkIcon,
-  EyeOpenIcon,
+  FileTextIcon,
 } from '@radix-ui/react-icons';
 import {
   Box,
@@ -64,25 +64,33 @@ const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
     setOpen(false);
   };
 
+  // A chip like the page chip in Edit's top bar: the content's icon, its
+  // title, shortened, and a chevron. The eye is the top bar's Preview.
   const triggerContent = (
-    <Flex gap="2" align="center">
-      <EyeOpenIcon />
+    <Flex gap="2" align="center" minWidth="0">
+      <FileTextIcon className={styles.triggerIcon} />
       <span className={styles.triggerLabel}>
         {itemsCount === 0
           ? 'No content available'
           : (selectedItem?.label ?? 'Select content to preview')}
       </span>
-      {itemsCount > 0 && <ChevronDownIcon />}
+      {itemsCount > 0 && <ChevronDownIcon className={styles.triggerIcon} />}
     </Flex>
+  );
+  const label = (
+    <Text size="1" color="gray" className={styles.label} aria-hidden="true">
+      Preview with:
+    </Text>
   );
 
   if (itemsCount === 0) {
     return (
-      <Tooltip content="Preview content" side="bottom">
-        <Button variant="soft" size="1" disabled>
+      <Flex align="center" gap="2" minWidth="0">
+        {label}
+        <Button variant="soft" color="gray" size="1" disabled>
           {triggerContent}
         </Button>
-      </Tooltip>
+      </Flex>
     );
   }
 
@@ -90,108 +98,123 @@ const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
   // opening the entity in preview on click, with a "..." contextual menu for
   // the edit actions rather than a submenu.
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Tooltip
-        content={
-          selectedItem
-            ? `Preview with: ${selectedItem.label}`
-            : 'Preview content'
-        }
-        side="bottom"
-      >
-        <Popover.Trigger>
-          <Button
-            variant="soft"
-            size="1"
-            data-testid="select-content-preview-item"
-          >
-            {triggerContent}
-          </Button>
-        </Popover.Trigger>
-      </Tooltip>
-      {/* Shrink-wrap to the longest label (like the DropdownMenu this
+    <Flex align="center" gap="2" minWidth="0">
+      {label}
+      <Popover.Root open={open} onOpenChange={setOpen}>
+        <Tooltip
+          content={
+            selectedItem
+              ? `Preview with: ${selectedItem.label}`
+              : 'Preview content'
+          }
+          side="bottom"
+        >
+          <Popover.Trigger>
+            <Button
+              variant="soft"
+              color="gray"
+              size="1"
+              className={styles.trigger}
+              aria-label={
+                selectedItem
+                  ? `Preview with: ${selectedItem.label}`
+                  : 'Preview content'
+              }
+              data-testid="select-content-preview-item"
+            >
+              {triggerContent}
+            </Button>
+          </Popover.Trigger>
+        </Tooltip>
+        {/* Shrink-wrap to the longest label (like the DropdownMenu this
           replaced), at least as wide as the trigger, capped so a long label
           truncates instead of stretching the popover. */}
-      <Popover.Content
-        size="1"
-        width="max-content"
-        minWidth="var(--radix-popover-trigger-width)"
-        maxWidth="360px"
-        align="center"
-      >
-        {/* Plain overflow Box, not Radix ScrollArea: the ScrollArea viewport
+        <Popover.Content
+          size="1"
+          width="max-content"
+          minWidth="var(--radix-popover-trigger-width)"
+          maxWidth="360px"
+          align="center"
+        >
+          {/* Plain overflow Box, not Radix ScrollArea: the ScrollArea viewport
             wraps its children in a display:table element that shrink-wraps to
             content width, so a long label widens the row past the popover and
             clips each row's "..." menu off the right edge. A block Box lets the
             labels truncate (min-width:0 below) and keeps the "..." reachable. */}
-        <Box className={styles.list}>
-          <Flex direction="column" gap="1" width="100%" style={{ minWidth: 0 }}>
-            {itemsArray.map((item) => {
-              const editActions = buildContentEditActions(
-                navigateToEditor,
-                entityType,
-                item,
-              );
-              return (
-                <Flex key={item.id} align="center" className={styles.item}>
-                  <button
-                    type="button"
-                    className={styles.itemLabel}
-                    onClick={() => handleItemSelect(item.id)}
-                    data-testid={`preview-item-${item.id}`}
-                    data-selected={
-                      item.id === effectiveSelectedId ? true : undefined
-                    }
-                    aria-current={
-                      item.id === effectiveSelectedId ? true : undefined
-                    }
-                  >
-                    <Text size="1" truncate>
-                      {item.label}
-                    </Text>
-                  </button>
-                  {editActions.length > 0 && (
-                    <DropdownMenu.Root>
-                      <DropdownMenu.Trigger>
-                        <IconButton
-                          variant="ghost"
-                          color="gray"
-                          size="1"
-                          aria-label={`Options for ${item.label}`}
-                          data-testid={`preview-item-options-${item.id}`}
-                        >
-                          <DotsVerticalIcon />
-                        </IconButton>
-                      </DropdownMenu.Trigger>
-                      <DropdownMenu.Content>
-                        {editActions.map((action) => (
-                          <DropdownMenu.Item
-                            key={action.key}
-                            onSelect={() => {
-                              // Close the selector before the action runs, so
-                              // the popover is not left open after navigating
-                              // or launching an external link.
-                              setOpen(false);
-                              action.run();
-                            }}
-                            data-testid={`preview-${action.key}-${item.id}`}
+          <Box className={styles.list}>
+            <Flex
+              direction="column"
+              gap="1"
+              width="100%"
+              style={{ minWidth: 0 }}
+            >
+              {itemsArray.map((item) => {
+                const editActions = buildContentEditActions(
+                  navigateToEditor,
+                  entityType,
+                  item,
+                );
+                return (
+                  <Flex key={item.id} align="center" className={styles.item}>
+                    <button
+                      type="button"
+                      className={styles.itemLabel}
+                      onClick={() => handleItemSelect(item.id)}
+                      data-testid={`preview-item-${item.id}`}
+                      data-selected={
+                        item.id === effectiveSelectedId ? true : undefined
+                      }
+                      aria-current={
+                        item.id === effectiveSelectedId ? true : undefined
+                      }
+                    >
+                      <Text size="1" truncate>
+                        {item.label}
+                      </Text>
+                    </button>
+                    {editActions.length > 0 && (
+                      <DropdownMenu.Root>
+                        <DropdownMenu.Trigger>
+                          <IconButton
+                            variant="ghost"
+                            color="gray"
+                            size="1"
+                            aria-label={`Options for ${item.label}`}
+                            data-testid={`preview-item-options-${item.id}`}
                           >
-                            <Flex gap="2" align="center">
-                              {action.label}
-                              {action.external && <ExternalLinkIcon />}
-                            </Flex>
-                          </DropdownMenu.Item>
-                        ))}
-                      </DropdownMenu.Content>
-                    </DropdownMenu.Root>
-                  )}
-                </Flex>
-              );
-            })}
-          </Flex>
-        </Box>
-      </Popover.Content>
-    </Popover.Root>
+                            <DotsVerticalIcon />
+                          </IconButton>
+                        </DropdownMenu.Trigger>
+                        <DropdownMenu.Content>
+                          {editActions.map((action) => (
+                            <DropdownMenu.Item
+                              key={action.key}
+                              onSelect={() => {
+                                // Close the selector before the action runs, so
+                                // the popover is not left open after navigating
+                                // or launching an external link.
+                                setOpen(false);
+                                action.run();
+                              }}
+                              data-testid={`preview-${action.key}-${item.id}`}
+                            >
+                              <Flex gap="2" align="center">
+                                {action.label}
+                                {action.external && <ExternalLinkIcon />}
+                              </Flex>
+                            </DropdownMenu.Item>
+                          ))}
+                        </DropdownMenu.Content>
+                      </DropdownMenu.Root>
+                    )}
+                  </Flex>
+                );
+              })}
+            </Flex>
+          </Box>
+        </Popover.Content>
+      </Popover.Root>
+    </Flex>
   );
 };
 
