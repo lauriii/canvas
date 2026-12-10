@@ -13,3 +13,9 @@
 .lock {
   color: var(--gray-10);
 }
+
+/* While its popover is open, the row keeps its hover fill, however it was
+   opened, so the popover reads as the row's. */
+.trigger[data-state="open"] > * {
+  background-color: var(--bg-hover);
+}
