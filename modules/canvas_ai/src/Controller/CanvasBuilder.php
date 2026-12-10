@@ -9,6 +9,9 @@ use Drupal\ai\OperationType\Chat\ChatInput;
 use Drupal\ai\OperationType\Chat\ChatMessage;
 use Drupal\ai\OperationType\Chat\StreamedChatMessageIteratorInterface;
 use Drupal\ai\OperationType\GenericType\ImageFile;
+use Drupal\ai\Plugin\AiShortTermMemory\AiShortTermMemoryInterface;
+use Drupal\ai\Utility\ChatHistorySlicer;
+use Drupal\ai\Utility\TokenizerInterface;
 use Drupal\ai_agents\Enum\AiAgentStatusItemTypes;
 use Drupal\ai_agents\PluginBase\AiAgentEntityWrapper;
 use Drupal\ai_agents\PluginInterfaces\AiAgentInterface;
@@ -52,6 +55,10 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  * resumes that checkpoint, followed by the transcript messages that came
  * after that turn, such as those of a turn the user stopped. Otherwise every
  * turn is seeded from the client transcript, which carries text only.
+ * Once the kept history holds more tokens than the site's budget, the turn
+ * that crosses it compacts the history: the agent_memory_summarizer short-term
+ * memory plugin summarizes it, or, failing that, its oldest messages are
+ * dropped.
  *
  * The state that changes from turn to turn reaches the agent in the user
  * message that opens the turn, inside its <context> block, and not in the
@@ -118,6 +125,13 @@ final class CanvasBuilder extends ControllerBase {
   private const CONVERSATION_TAG_PREFIX = 'canvas_ai_conversation_';
 
   /**
+   * The short-term memory plugin that summarizes an over-budget kept history.
+   *
+   * @see \Drupal\canvas_ai\Controller\CanvasBuilder::compactKeptHistory()
+   */
+  private const HISTORY_SUMMARIZER = 'agent_memory_summarizer';
+
+  /**
    * Constructs a new CanvasBuilder object.
    */
   public function __construct(
@@ -129,6 +143,8 @@ final class CanvasBuilder extends ControllerBase {
     protected FileUploadHandlerInterface $fileUploadHandler,
     protected AiAgentStatusPollerServiceInterface $poller,
     protected CanvasAiChatHelper $canvasAiChatHelper,
+    protected TokenizerInterface $tokenizer,
+    protected PluginManagerInterface $shortTermMemoryManager,
   ) {}
 
   /**
@@ -144,6 +160,8 @@ final class CanvasBuilder extends ControllerBase {
       $container->get(FileUploadHandlerInterface::class),
       $container->get('ai_agents.agent_status_poller'),
       $container->get('canvas_ai.chat_helper'),
+      $container->get('ai.tokenizer'),
+      $container->get('plugin.manager.ai.short_term_memory'),
     );
   }
 
@@ -572,7 +590,8 @@ final class CanvasBuilder extends ControllerBase {
    * stays beside the new one: should the client not accept this turn, the
    * next one still names that checkpoint.
    * The checkpoint also records how many transcript messages the turn was
-   * sent with, so the turn that resumes it can tell which came after.
+   * sent with, so the turn that resumes it can tell which came after. A history
+   * over the site's token budget is compacted first.
    *
    * @param array $prompt
    *   The decoded prompt.
@@ -583,6 +602,7 @@ final class CanvasBuilder extends ControllerBase {
    *   The agent that ran the turn.
    *
    * @see \Drupal\ai_agents\PluginBase\AiAgentEntityWrapper::determineSolvability()
+   * @see \Drupal\canvas_ai\Controller\CanvasBuilder::compactKeptHistory()
    */
   private function storeConversationState(array $prompt, string $agent_id, AiAgentEntityWrapper $agent): void {
     $conversation_id = self::getConversationId($prompt);
@@ -595,14 +615,208 @@ final class CanvasBuilder extends ControllerBase {
       $this->canvasAiTempStore->deleteStoredConversationState($conversation_id);
       return;
     }
+    $state = self::trimKeptHistory($agent->toArray());
+    $budget = (int) $this->config('canvas_ai.settings')->get('history_token_budget');
+    if ($budget > 0) {
+      $state = $this->compactKeptHistory($state, $agent, $budget, $prompt);
+    }
     $this->canvasAiTempStore->setStoredConversationState(
       $conversation_id,
       $prompt['request_id'],
       $agent_id,
-      self::trimKeptHistory($agent->toArray()),
+      $state,
       \count($prompt['messages']),
       self::getLastSuccessfulRequestId($prompt),
     );
+  }
+
+  /**
+   * Compacts the kept history once it holds more tokens than the budget.
+   *
+   * The agent_memory_summarizer short-term memory plugin replaces the older
+   * messages with a summary, keeping the first message and the latest tool
+   * loops. It runs on the provider set for chat with structured response,
+   * which costs one extra request. Without that provider, when summarizing
+   * fails, or when the summary still exceeds the budget, the history keeps its
+   * first message and as many of its latest tool loops as fit in half the
+   * budget instead. Either way the compacted history is within the budget, so
+   * this runs when the history crosses the budget, not on every turn.
+   *
+   * Tokens are counted as the kept history stores them, with the ai module's
+   * tokenizer for the default chat model. That is an estimate of what the
+   * provider bills. Any failure keeps the history whole: the turn already
+   * ended, and its response must not fail over the checkpoint.
+   *
+   * @param array $state
+   *   The agent state as it is kept, trimmed by ::trimKeptHistory().
+   * @param \Drupal\ai_agents\PluginBase\AiAgentEntityWrapper $agent
+   *   The agent that ran the turn.
+   * @param int $budget
+   *   The number of tokens the kept history may hold.
+   * @param array $prompt
+   *   The decoded prompt.
+   *
+   * @return array
+   *   The state to keep: as given when it is within the budget or compacting
+   *   failed, otherwise with the compacted history.
+   *
+   * @see \Drupal\ai\Plugin\AiShortTermMemory\AgentMemorySummarizer
+   * @see \Drupal\ai\Utility\ChatHistorySlicer
+   */
+  private function compactKeptHistory(array $state, AiAgentEntityWrapper $agent, int $budget, array $prompt): array {
+    $history = $agent->getChatHistory();
+    try {
+      if (!$this->exceedsBudget($history, $budget)) {
+        return $state;
+      }
+      $compacted = $this->summarizeHistory($history, $agent, $prompt);
+      if ($compacted === NULL || $this->exceedsBudget($compacted, $budget)) {
+        $compacted = $this->sliceHistory($history, intdiv($budget, 2));
+      }
+      $agent->setChatHistory($compacted);
+      $compacted_state = self::trimKeptHistory($agent->toArray());
+    }
+    catch (\Throwable $e) {
+      $this->getLogger('canvas_ai')->warning('The kept chat history of conversation @id could not be compacted, so it was kept whole: @message', [
+        '@id' => self::getConversationId($prompt),
+        '@message' => $e->getMessage(),
+      ]);
+      return $state;
+    }
+    finally {
+      // The turn's response is built from the agent after this.
+      $agent->setChatHistory($history);
+    }
+    // Both refer to the tool calls by their position in the history, which
+    // compacting changed. The kept tool loops carry their results as messages.
+    unset($compacted_state['tool_results'], $compacted_state['agent_results']);
+    return $compacted_state;
+  }
+
+  /**
+   * Whether a chat history, as it is kept, holds more tokens than the budget.
+   *
+   * @param \Drupal\ai\OperationType\Chat\ChatMessage[] $history
+   *   The chat history.
+   * @param int $budget
+   *   The number of tokens the history may hold.
+   *
+   * @return bool
+   *   TRUE when the history holds more tokens than the budget.
+   */
+  private function exceedsBudget(array $history, int $budget): bool {
+    $texts = \array_map(self::getKeptText(...), $history);
+    // A token holds at least one byte, so a history with no more bytes than
+    // the budget is within it, without loading the tokenizer's vocabulary.
+    if (array_sum(\array_map('strlen', $texts)) <= $budget) {
+      return FALSE;
+    }
+    return array_sum(\array_map($this->countTokens(...), $texts)) > $budget;
+  }
+
+  /**
+   * Keeps the first message and the latest tool loops that fit in a limit.
+   *
+   * @param \Drupal\ai\OperationType\Chat\ChatMessage[] $history
+   *   The chat history.
+   * @param int $limit
+   *   The number of tokens the sliced history may hold.
+   *
+   * @return \Drupal\ai\OperationType\Chat\ChatMessage[]
+   *   The first message, when it stands on its own, followed by the latest
+   *   tool loops and other messages that fit. No tool call is split from its
+   *   results.
+   */
+  private function sliceHistory(array $history, int $limit): array {
+    $history = array_values($history);
+    $first = [];
+    if ($history !== [] && ChatHistorySlicer::isStandalone($history[0])) {
+      $first = [array_shift($history)];
+      $limit -= $this->countTokens(self::getKeptText($first[0]));
+    }
+    $loops = 0;
+    $blocks = array_filter(ChatHistorySlicer::groupIntoBlocks($history), static fn (array $block): bool => $block['keepable']);
+    foreach (array_reverse($blocks) as $block) {
+      foreach ($block['messages'] as $message) {
+        $limit -= $this->countTokens(self::getKeptText($message));
+      }
+      if ($limit < 0) {
+        break;
+      }
+      $loops++;
+    }
+    return [...$first, ...ChatHistorySlicer::sliceLastToolLoops($history, $loops)];
+  }
+
+  /**
+   * Summarizes a chat history with the agent_memory_summarizer plugin.
+   *
+   * @param \Drupal\ai\OperationType\Chat\ChatMessage[] $history
+   *   The chat history.
+   * @param \Drupal\ai_agents\PluginBase\AiAgentEntityWrapper $agent
+   *   The agent that ran the turn, whose system prompt and tools tell the
+   *   summarizer what the history is about.
+   * @param array $prompt
+   *   The decoded prompt.
+   *
+   * @return \Drupal\ai\OperationType\Chat\ChatMessage[]|null
+   *   The first message, the summary and the latest tool loops, or the
+   *   history as given when the summarizer found nothing to summarize. NULL
+   *   when no provider is set for chat with structured response, or
+   *   summarizing failed.
+   */
+  private function summarizeHistory(array $history, AiAgentEntityWrapper $agent, array $prompt): ?array {
+    $provider = $this->providerService->getDefaultProviderForOperationType('chat_with_structured_response');
+    if (!\is_array($provider) || empty($provider['provider_id']) || empty($provider['model_id'])) {
+      return NULL;
+    }
+    try {
+      $memory = $this->shortTermMemoryManager->createInstance(self::HISTORY_SUMMARIZER);
+      \assert($memory instanceof AiShortTermMemoryInterface);
+      $system_prompt = (string) $agent->getSystemPrompt();
+      $tools = array_values($agent->getFunctions()['normalized'] ?? []);
+      $memory->process(self::getConversationId($prompt), 'canvas_ai', $history, $system_prompt, $tools, $history, $system_prompt, $tools, $prompt['request_id']);
+      return $memory->getChatHistory();
+    }
+    catch (\Throwable $e) {
+      $this->getLogger('canvas_ai')->warning('Summarizing the kept chat history of conversation @id failed, so its oldest messages were dropped instead: @message', [
+        '@id' => self::getConversationId($prompt),
+        '@message' => $e->getMessage(),
+      ]);
+      return NULL;
+    }
+  }
+
+  /**
+   * Counts the tokens of a text with the default chat model's tokenizer.
+   *
+   * @param string $text
+   *   The text.
+   *
+   * @return int
+   *   The number of tokens. The tokenizer falls back to the cl100k_base
+   *   encoding for a model it does not know.
+   */
+  private function countTokens(string $text): int {
+    $default = $this->providerService->getDefaultProviderForOperationType('chat');
+    // Without a model, the tokenizer has no encoding and throws.
+    $this->tokenizer->setModel(\is_array($default) ? (string) ($default['model_id'] ?? '') : '');
+    return $this->tokenizer->countTokens($text);
+  }
+
+  /**
+   * Returns the text a chat message is kept with, its tool calls included.
+   *
+   * @param \Drupal\ai\OperationType\Chat\ChatMessage $message
+   *   The chat message.
+   *
+   * @return string
+   *   The message's text as ::trimKeptHistory() keeps it, followed by its tool
+   *   calls as JSON. Images are left out.
+   */
+  private static function getKeptText(ChatMessage $message): string {
+    $kept = self::trimKeptHistory(['chat_history' => [$message->toArray()]])['chat_history'][0];
+    return $kept['text'] . (empty($kept['tools']) ? '' : Json::encode($kept['tools']));
   }
 
   /**

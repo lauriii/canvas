@@ -205,6 +205,17 @@ at `Configuration -> AI -> Canvas AI Component Description Settings`.
 
 - 💡 Choose a model from an AI provider with low per-token input costs.
 
+When the agent keeps tool calls and results between turns (the **Keep tool calls
+and results in the chat history** setting at
+`Configuration -> AI -> Canvas AI -> Agents & Tools`), its history grows
+with every turn. Set the **Chat history token budget** there to bound it. When a
+turn ends with the history over the budget, the older messages are summarized.
+The summary is one extra request, sent to the provider set for chat with
+structured response. Without that provider, or when summarizing fails, the
+oldest messages are dropped instead. The budget is an estimate, so keep it well
+below the context window of your model. The default, `0`, never compacts the
+history.
+
 To see what one chat session costs, use the AI logs. Every request a chat
 session sends to the AI provider carries the tag `canvas_ai_conversation_<ID>`,
 where `<ID>` identifies that session. AI logs record these tags, so you can

@@ -7,7 +7,9 @@ namespace Drupal\Tests\canvas_ai\Kernel;
 use Drupal\ai\OperationType\Chat\ChatInput;
 use Drupal\ai\OperationType\Chat\ChatMessage;
 use Drupal\ai\OperationType\Chat\Tools\ToolsFunctionOutput;
+use Drupal\ai\Plugin\AiShortTermMemory\AiShortTermMemoryInterface;
 use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
+use Drupal\ai\Utility\TokenizerInterface;
 use Drupal\ai_agents\Entity\AiAgent;
 use Drupal\ai_agents\PluginBase\AiAgentEntityWrapper;
 use Drupal\ai_agents\PluginInterfaces\AiAgentInterface;
@@ -19,6 +21,7 @@ use Drupal\ai_agents\Service\AgentStatus\UpdateItems\ToolSelected;
 use Drupal\canvas_ai\CanvasAiPermissions;
 use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\canvas_ai\Controller\CanvasBuilder;
+use Drupal\Component\Plugin\PluginManagerInterface;
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\Asset\AttachedAssets;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
@@ -144,7 +147,7 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
    */
   #[DataProvider('providerMalformedConversationId')]
   public function testMalformedConversationIdIsRefused(mixed $conversation_id): void {
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
     $agent_manager = $this->createMock(AiAgentManager::class);
     $agent_manager->expects(self::never())->method('createInstance');
     $this->container->set('plugin.manager.ai_agents', $agent_manager);
@@ -291,36 +294,179 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
    *
    * The turn's own state is gone, since the turn is over. The checkpoint the
    * next turn resumes from, keyed by this turn's request ID, is the agent as
-   * it finished.
+   * it finished. Once its history holds more tokens than the site's budget,
+   * the history is compacted: summarized when a provider is set for chat with
+   * structured response, otherwise cut to its first message and the latest
+   * tool loops that fit in half the budget. A failure while compacting keeps
+   * the history whole, and the turn still succeeds.
+   *
+   * @param int $budget
+   *   The history_token_budget setting.
+   * @param bool $structured_provider
+   *   Whether a provider is set for chat with structured response.
+   * @param string $summarizer
+   *   What the summarizer does: 'summarizes', 'skips' (returns the history as
+   *   given) or 'throws'.
+   * @param bool $tokenizer_throws
+   *   Whether counting tokens throws.
+   * @param string[]|null $expected_history
+   *   The keys of the messages the kept history holds, or NULL when it is kept
+   *   whole.
    *
    * @see \Drupal\canvas_ai\Controller\CanvasBuilder::storeConversationState()
+   * @see \Drupal\canvas_ai\Controller\CanvasBuilder::compactKeptHistory()
    */
-  public function testCleanTurnEndKeepsTheConversationState(): void {
+  #[DataProvider('providerCleanTurnEnd')]
+  public function testCleanTurnEndKeepsTheConversationState(int $budget, bool $structured_provider, string $summarizer, bool $tokenizer_throws, ?array $expected_history): void {
     $this->setUpAiHops();
     $this->keepToolCallsInHistory();
+    $this->config('canvas_ai.settings')->set('history_token_budget', $budget)->save();
+    if ($structured_provider) {
+      $this->config('ai.settings')
+        ->set('default_providers.chat_with_structured_response', ['provider_id' => 'echoai', 'model_id' => 'gpt-test'])
+        ->save();
+    }
 
-    $state = [
-      'looped' => 2,
-      'context_tools' => [],
-      'chat_history' => [['role' => 'user', 'text' => 'Add a hero']],
+    // Two turns, each placing a component with one tool loop. The test
+    // tokenizer counts words, so the history holds 24 tokens.
+    $hero_call = new ToolsFunctionOutput(tool_id: 'place-components-1');
+    $hero_call->setName('place_components');
+    $hero_assistant = new ChatMessage('assistant', 'Adding hero');
+    $hero_assistant->setTools([$hero_call]);
+    $hero_result = new ChatMessage('tool', 'Components placed successfully.');
+    $hero_result->setToolsId('place-components-1');
+    $footer_call = new ToolsFunctionOutput(tool_id: 'place-components-2');
+    $footer_call->setName('place_components');
+    $footer_assistant = new ChatMessage('assistant', 'Adding footer');
+    $footer_assistant->setTools([$footer_call]);
+    $footer_result = new ChatMessage('tool', 'Components placed successfully.');
+    $footer_result->setToolsId('place-components-2');
+    $messages = [
+      'hero request' => new ChatMessage('user', 'Add a hero'),
+      'hero call' => $hero_assistant,
+      'hero result' => $hero_result,
+      'hero answer' => new ChatMessage('assistant', 'The hero is placed.'),
+      'footer request' => new ChatMessage('user', 'Add a footer'),
+      'footer call' => $footer_assistant,
+      'footer result' => $footer_result,
+      'footer answer' => new ChatMessage('assistant', 'The footer is placed.'),
+      'summary' => new ChatMessage('assistant', "<SummaryOfConversation>\nA hero was placed.\n</SummaryOfConversation>"),
     ];
+    $original_history = \array_values(\array_diff_key($messages, ['summary' => TRUE]));
+    $serialize = static fn (array $history): array => \array_map(static fn (ChatMessage $message): array => $message->toArray(), \array_values($history));
+    // The footer turn resumes the hero turn's checkpoint, so the agent's
+    // history is not seeded from the transcript.
+    $temp_store = $this->container->get(CanvasAiTempStore::class);
+    $temp_store->setStoredConversationState('test-conversation', 'turn-1', 'canvas_agent', [
+      'looped' => 2,
+      'chat_history' => $serialize(\array_slice($original_history, 0, 4)),
+      'provider_id' => 'echoai',
+    ], 1);
+
+    $history = $original_history;
     $agent = $this->createMock(AiAgentEntityWrapper::class);
     $agent->method('determineSolvability')->willReturn(AiAgentInterface::JOB_SOLVABLE);
     $agent->method('isFinished')->willReturn(TRUE);
-    $agent->method('toArray')->willReturn($state);
-    $agent->method('solve')->willReturn('The hero is placed.');
+    $agent->method('getChatHistory')->willReturnCallback(static function () use (&$history): array {
+      return $history;
+    });
+    $agent->method('setChatHistory')->willReturnCallback(static function (array $new_history) use (&$history): void {
+      $history = $new_history;
+    });
+    $agent->method('toArray')->willReturnCallback(static function () use (&$history, $serialize): array {
+      return [
+        'looped' => 2,
+        'context_tools' => [],
+        'chat_history' => $serialize($history),
+        'tool_results' => [['key' => 0, 'result' => 'Components placed successfully.']],
+        'agent_results' => [],
+      ];
+    });
+    $agent->method('getSystemPrompt')->willReturn('You build pages.');
+    $agent->method('solve')->willReturn('The footer is placed.');
     $this->useMockedAgent($agent);
 
-    $response = $this->hop([
-      'messages' => [['role' => 'user', 'text' => 'Add a hero']],
-    ]);
+    $tokenizer = $this->createMock(TokenizerInterface::class);
+    if ($tokenizer_throws) {
+      $tokenizer->method('countTokens')->willThrowException(new \Exception('Tokenizer model not yet set.'));
+    }
+    else {
+      $tokenizer->method('countTokens')->willReturnCallback(static fn (string $text): int => \count(\preg_split('/\s+/', \trim($text))));
+    }
+    $this->container->set('ai.tokenizer', $tokenizer);
 
+    $memory = $this->createMock(AiShortTermMemoryInterface::class);
+    $memory_manager = $this->createMock(PluginManagerInterface::class);
+    $memory_manager->expects($structured_provider && $summarizer !== 'none' ? self::once() : self::never())
+      ->method('createInstance')
+      ->with('agent_memory_summarizer')
+      ->willReturn($memory);
+    $memory->method('process')->willReturnCallback(static function (string $thread_id, string $consumer, array $chat_history, string $system_prompt, array $tools, array $original_chat_history, string $original_system_prompt, array $original_tools, ?string $request_id) use ($summarizer, $original_history): void {
+      self::assertSame(['test-conversation', 'canvas_ai', 'You build pages.', 'test-request'], [$thread_id, $consumer, $system_prompt, $request_id]);
+      self::assertSame($original_history, $chat_history);
+      self::assertSame($original_history, $original_chat_history);
+      if ($summarizer === 'throws') {
+        throw new \RuntimeException('The provider exploded.');
+      }
+    });
+    $memory->method('getChatHistory')->willReturn($summarizer === 'summarizes'
+      ? [$messages['hero request'], $messages['summary'], $messages['footer call'], $messages['footer result'], $messages['footer answer']]
+      : $original_history);
+    $this->container->set('plugin.manager.ai.short_term_memory', $memory_manager);
+
+    $http_response = $this->request($this->hopRequest([
+      'messages' => [
+        ['role' => 'user', 'text' => 'Add a hero'],
+        ['role' => 'assistant', 'text' => 'The hero is placed.'],
+        ['role' => 'user', 'text' => 'Add a footer'],
+      ],
+      'last_successful_request_id' => 'turn-1',
+    ]));
+
+    self::assertSame(200, $http_response->getStatusCode());
+    $content = $http_response->getContent();
+    self::assertIsString($content);
+    $response = Json::decode($content);
     self::assertTrue($response['status']);
     self::assertFalse($response['should_continue']);
-    self::assertSame('The hero is placed.', $response['message']);
-    $temp_store = $this->container->get(CanvasAiTempStore::class);
+    self::assertSame('The footer is placed.', $response['message']);
+    // The agent the response was built from keeps the history it ran with.
+    self::assertSame($original_history, $history);
     self::assertNull($temp_store->getStoredAgentState('test-request'));
-    self::assertSame(['agent_id' => 'canvas_agent', 'state' => $state, 'message_count' => 1], $temp_store->getStoredConversationState('test-conversation', 'test-request'));
+    $state = [
+      'looped' => 2,
+      'context_tools' => [],
+      'chat_history' => $serialize($original_history),
+      'tool_results' => [['key' => 0, 'result' => 'Components placed successfully.']],
+      'agent_results' => [],
+    ];
+    if ($expected_history !== NULL) {
+      // The tool results refer to tool calls by their position in the
+      // history, so a compacted state drops them.
+      $state = [
+        'looped' => 2,
+        'context_tools' => [],
+        'chat_history' => $serialize(\array_map(static fn (string $key): ChatMessage => $messages[$key], $expected_history)),
+      ];
+    }
+    self::assertSame(['agent_id' => 'canvas_agent', 'state' => $state, 'message_count' => 3], $temp_store->getStoredConversationState('test-conversation', 'test-request'));
+  }
+
+  /**
+   * Data provider for testCleanTurnEndKeepsTheConversationState().
+   */
+  public static function providerCleanTurnEnd(): array {
+    // The first message and the latest tool loops that fit in half the budget.
+    $sliced = ['hero request', 'footer answer'];
+    return [
+      'no budget' => [0, TRUE, 'none', FALSE, NULL],
+      'under budget' => [100, TRUE, 'none', FALSE, NULL],
+      'over budget, summarized' => [20, TRUE, 'summarizes', FALSE, ['hero request', 'summary', 'footer call', 'footer result', 'footer answer']],
+      'over budget, the summarizer skips' => [20, TRUE, 'skips', FALSE, $sliced],
+      'over budget, the summarizer throws' => [20, TRUE, 'throws', FALSE, $sliced],
+      'over budget, no structured response provider' => [20, FALSE, 'none', FALSE, $sliced],
+      'the tokenizer throws' => [20, TRUE, 'none', TRUE, NULL],
+    ];
   }
 
   /**
@@ -361,7 +507,7 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
    * @see \Drupal\canvas_ai\CanvasAiTempStore::getCurrentLayout()
    */
   public function testHopWithoutLayoutDoesNotSeeTheLayoutOfAnEarlierHop(): void {
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
 
     $outputs = [];
     $agent = $this->createMock(AiAgentEntityWrapper::class);
