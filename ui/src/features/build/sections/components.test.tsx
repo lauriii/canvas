@@ -240,6 +240,9 @@ describe('CodeComponentsSection', () => {
     expect(paragraph.getByText('In Library')).toBeInTheDocument();
     expect(paragraph.getByText('2 pages · 1 pattern')).toBeInTheDocument();
     expect(paragraph.getByText('Published')).toBeInTheDocument();
+    expect(
+      paragraph.getByRole('switch', { name: 'Show Paragraph in Edit' }),
+    ).toBeChecked();
     const card = within(screen.getByRole('row', { name: 'Card' }));
     expect(card.getByText('Hidden')).toBeInTheDocument();
     const draft = within(screen.getByRole('row', { name: 'Pricing table' }));
@@ -247,6 +250,9 @@ describe('CodeComponentsSection', () => {
     expect(draft.getByText('Draft')).toBeInTheDocument();
     expect(draft.getByText(/^You · /)).toBeInTheDocument();
     expect(draft.getAllByText('—')).not.toHaveLength(0);
+    // Code only: editors aren't offered it, and the dash says why.
+    expect(draft.queryByRole('switch')).not.toBeInTheDocument();
+    expect(draft.getByText('Add it to the Library first.')).toBeInTheDocument();
     // A component removed from the Library keeps its usage.
     const retired = within(screen.getByRole('row', { name: 'Retired banner' }));
     expect(retired.getByText('Code only')).toBeInTheDocument();

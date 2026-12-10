@@ -18,13 +18,13 @@ import { Badge, Button, Flex, Switch, Text } from '@radix-ui/themes';
 import BuildItemPage, {
   Fact,
   ItemCard,
-  StatusBadge,
   StatusFact,
 } from '@/features/build/BuildItemPage';
 import BuildSectionPage, {
   ChangeCell,
   FilterToggle,
   RowName,
+  StatusCell,
   useBuildListParams,
   useLeaveDeletedItem,
   usePendingChanges,
@@ -407,7 +407,7 @@ export const PageTemplatesSection = () => {
             id: 'status',
             header: 'Status',
             width: '14%',
-            cell: (row) => <StatusBadge enabled={row.variant.status} />,
+            cell: (row) => <StatusCell enabled={row.variant.status} />,
           },
           {
             id: 'used-by',

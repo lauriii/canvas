@@ -11,7 +11,15 @@ import {
   Pencil1Icon,
   TrashIcon,
 } from '@radix-ui/react-icons';
-import { Badge, Button, Flex, Select, Switch, Text } from '@radix-ui/themes';
+import {
+  Badge,
+  Button,
+  Flex,
+  Select,
+  Skeleton,
+  Switch,
+  Text,
+} from '@radix-ui/themes';
 
 import { AddTemplateButton } from '@/components/templates/AddTemplateButton';
 import BuildItemPage, {
@@ -24,7 +32,9 @@ import BuildSectionPage, {
   ChangeCell,
   FilterSelect,
   FilterToggle,
+  QuietDash,
   RowName,
+  StatusCell,
   TruncatedText,
   useBuildListParams,
   useLeaveDeletedItem,
@@ -396,23 +406,18 @@ const UsedByCell = ({
     { skip: !isSeen || !template.status },
   );
   if (!template.status) {
-    return (
-      <Text size="2" color="gray">
-        Not shown while disabled
-      </Text>
-    );
+    return <QuietDash reason="Not used while disabled." />;
   }
   if (isError) {
-    return (
-      <Text size="2" color="gray">
-        Could not check
-      </Text>
-    );
+    return <QuietDash reason="Couldn't check where it's used." />;
+  }
+  if (!usage) {
+    return <Skeleton width="72px" height="12px" />;
   }
   return (
-    <Text size="2" color={usage?.count ? undefined : 'gray'}>
-      {usage ? summarizeTemplateUsage(usage) : '…'}
-    </Text>
+    <TruncatedText size="2" color={usage.count ? undefined : 'gray'}>
+      {summarizeTemplateUsage(usage)}
+    </TruncatedText>
   );
 };
 
@@ -528,7 +533,7 @@ export const ContentTemplatesSection = () => {
             id: 'status',
             header: 'Status',
             width: '12%',
-            cell: (row) => <StatusBadge enabled={row.template.status} />,
+            cell: (row) => <StatusCell enabled={row.template.status} />,
           },
           {
             id: 'page-template',

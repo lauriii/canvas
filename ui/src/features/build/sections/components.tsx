@@ -11,7 +11,15 @@ import {
   PlusCircledIcon,
   TrashIcon,
 } from '@radix-ui/react-icons';
-import { Badge, Button, Flex, Spinner, Table, Text } from '@radix-ui/themes';
+import {
+  Badge,
+  Button,
+  Flex,
+  Skeleton,
+  Spinner,
+  Table,
+  Text,
+} from '@radix-ui/themes';
 
 import { useAppDispatch } from '@/app/hooks';
 import { ShownInEditSwitch } from '@/components/list/EditModeVisibility';
@@ -25,6 +33,7 @@ import BuildSectionPage, {
   FilterSelect,
   FilterToggle,
   OnPageChip,
+  QuietDash,
   RowName,
   TruncatedText,
   useBuildListParams,
@@ -32,11 +41,7 @@ import BuildSectionPage, {
   usePendingChanges,
   useSeenRows,
 } from '@/features/build/BuildSectionPage';
-import {
-  getItemFolder,
-  NEVER_IN_EDIT_MODE,
-  resolveInEditMode,
-} from '@/features/build/editModeKit';
+import { getItemFolder } from '@/features/build/editModeKit';
 import {
   FolderSelect,
   useMoveToFolderAction,
@@ -75,6 +80,7 @@ import {
 
 import type { ReactNode } from 'react';
 import type { FolderData } from '@/components/list/FolderList';
+import type { EditModeKitItem } from '@/features/build/editModeKit';
 import type {
   BuildItemAction,
   MovableItem,
@@ -85,7 +91,6 @@ import type {
   CodeComponentPropSerialized,
   CodeComponentSerialized,
 } from '@/types/CodeComponent';
-import type { EditModeVisibility } from '@/types/Component';
 
 import styles from '../BuildSection.module.css';
 
@@ -137,8 +142,8 @@ export interface CodeComponentRow {
   // Whether something may use it, so its usage is worth asking for.
   hasUsage: boolean;
   folder: { id: string; name: string } | null;
-  // Whether editors can add it: null while it is code only.
-  inEdit: EditModeVisibility | null;
+  // The component as Edit offers it: null while it is code only.
+  editItem: EditModeKitItem | null;
   change: PendingChange | null;
 }
 
@@ -197,17 +202,13 @@ export const useCodeComponentRows = () => {
             inLibrary,
             hasUsage: mayBeUsed(component),
             folder: getComponentFolder(id, inLibrary, folders),
-            inEdit:
+            editItem:
               inLibrary && entity
-                ? resolveInEditMode(
-                    'component',
-                    {
-                      id: `js.${id}`,
-                      hiddenInEditMode: entity.hiddenInEditMode,
-                      editModeVisibility: entity.editModeVisibility,
-                    },
-                    folders,
-                  )
+                ? {
+                    id: `js.${id}`,
+                    hiddenInEditMode: entity.hiddenInEditMode,
+                    editModeVisibility: entity.editModeVisibility,
+                  }
                 : null,
             change: changes[id] ?? null,
           };
@@ -400,28 +401,15 @@ const CodeComponentUsageSheet = ({
 };
 
 /**
- * "Shown" or "Hidden" in Edit, with where that comes from.
+ * Whether editors are offered the component in Add, as a switch, the same as
+ * Patterns and Editors' library. A code only component isn't offered.
  */
-const InEditCell = ({ inEdit }: { inEdit: EditModeVisibility | null }) => {
-  if (!inEdit) {
-    return <Text color="gray">—</Text>;
-  }
-  if (inEdit.default === 'never') {
-    return (
-      <Text size="2" color="gray">
-        {NEVER_IN_EDIT_MODE}
-      </Text>
-    );
-  }
-  return (
-    <Text size="2">
-      {inEdit.hidden ? 'Hidden' : 'Shown'}
-      {inEdit.from !== 'item' && (
-        <span className={styles.provenance}>({inEdit.from})</span>
-      )}
-    </Text>
+const ShownInEditCell = ({ row }: { row: CodeComponentRow }) =>
+  row.editItem ? (
+    <ShownInEditSwitch kind="component" item={row.editItem} name={row.name} />
+  ) : (
+    <QuietDash reason="Add it to the Library first." />
   );
-};
 
 const UsageCell = ({
   row,
@@ -434,23 +422,15 @@ const UsageCell = ({
     return <Text color="gray">—</Text>;
   }
   if (!result || result.status === 'loading') {
-    return (
-      <Text size="2" color="gray">
-        …
-      </Text>
-    );
+    return <Skeleton width="72px" height="12px" />;
   }
   if (result.status === 'error') {
-    return (
-      <Text size="2" color="gray">
-        Could not check
-      </Text>
-    );
+    return <QuietDash reason="Couldn't check where it's used." />;
   }
   return (
-    <Text size="2" color={result.usage ? undefined : 'gray'}>
+    <TruncatedText size="2" color={result.usage ? undefined : 'gray'}>
       {summarizeComponentUsage(result.usage)}
-    </Text>
+    </TruncatedText>
   );
 };
 
@@ -638,7 +618,7 @@ export const CodeComponentsSection = () => {
           {
             id: 'name',
             header: 'Name',
-            width: '26%',
+            width: '22%',
             cell: (row) => (
               <RowName icon={<CodeIcon />} name={row.name} secondary={row.id} />
             ),
@@ -658,9 +638,10 @@ export const CodeComponentsSection = () => {
             id: 'library',
             header: 'Library',
             width: '12%',
+            // The usual state in words, the exception as a badge.
             cell: (row) =>
               row.inLibrary ? (
-                <Badge size="1">In Library</Badge>
+                <Text size="2">In Library</Text>
               ) : (
                 <Badge size="1" color="gray">
                   Code only
@@ -670,14 +651,14 @@ export const CodeComponentsSection = () => {
           {
             id: 'usage',
             header: 'Used on',
-            width: '18%',
+            width: '20%',
             cell: (row) => <UsageCell row={row} result={usageOf(row)} />,
           },
           {
             id: 'edit',
             header: 'Shown in Edit',
-            width: '16%',
-            cell: (row) => <InEditCell inEdit={row.inEdit} />,
+            width: '18%',
+            cell: (row) => <ShownInEditCell row={row} />,
           },
           {
             id: 'changes',

@@ -1022,6 +1022,32 @@ export const RowName = ({
 );
 
 /**
+ * An empty cell: a gray em dash, with why in a tooltip, and for screen
+ * readers.
+ */
+export const QuietDash = ({ reason }: { reason: string }) => (
+  <Tooltip content={reason} delayDuration={400}>
+    <Text size="2" color="gray">
+      <span aria-hidden="true">—</span>
+      <VisuallyHidden>{reason}</VisuallyHidden>
+    </Text>
+  </Tooltip>
+);
+
+/**
+ * Whether a template can be used, in a list: "Enabled" in words, as most
+ * are, and "Disabled", the exception, as a badge.
+ */
+export const StatusCell = ({ enabled }: { enabled: boolean }) =>
+  enabled ? (
+    <Text size="2">Enabled</Text>
+  ) : (
+    <Badge color="gray" size="1">
+      Disabled
+    </Badge>
+  );
+
+/**
  * Returns the unpublished changes to items of an entity type, by item id.
  *
  * From the list the top bar's review button polls.

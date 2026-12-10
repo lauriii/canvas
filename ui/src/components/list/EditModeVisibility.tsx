@@ -7,6 +7,7 @@ import {
   Switch,
   Text,
   Tooltip,
+  VisuallyHidden,
 } from '@radix-ui/themes';
 
 import UnifiedMenu from '@/components/UnifiedMenu';
@@ -322,11 +323,14 @@ export const ShownInEditSwitch: React.FC<{
   } else {
     provenance = 'by default';
   }
+  // In a list, "by default" goes without saying: it is read, not shown.
+  const isQuiet = !detailed && provenance === 'by default';
   return (
     <Flex
       direction={detailed ? 'column' : 'row'}
       align={detailed ? 'start' : 'center'}
       gap={detailed ? '1' : '2'}
+      minWidth="0"
     >
       <Text as="label" size="2">
         <Flex gap="2" align="center">
@@ -341,14 +345,24 @@ export const ShownInEditSwitch: React.FC<{
           {inEditMode.hidden ? 'Hidden' : 'Shown'}
         </Flex>
       </Text>
-      <Flex align="center" gap="1" wrap="wrap">
-        <Text size="1" color="gray" id={provenanceId}>
-          {provenance}
-          {detailed &&
-            (inEditMode.hidden
-              ? " · editors don't see it in Add"
-              : ' · editors find it in Add')}
-        </Text>
+      {/* In a list's cell, one line: where it comes from truncates. */}
+      <Flex
+        align="center"
+        gap="1"
+        wrap={detailed ? 'wrap' : 'nowrap'}
+        minWidth="0"
+      >
+        {isQuiet ? (
+          <VisuallyHidden id={provenanceId}>{provenance}</VisuallyHidden>
+        ) : (
+          <Text size="1" color="gray" id={provenanceId} truncate={!detailed}>
+            {provenance}
+            {detailed &&
+              (inEditMode.hidden
+                ? " · editors don't see it in Add"
+                : ' · editors find it in Add')}
+          </Text>
+        )}
         {inEditMode.overrides && mayChange && (
           <>
             <Text size="1" color="gray" aria-hidden="true">
@@ -357,6 +371,7 @@ export const ShownInEditSwitch: React.FC<{
             <Button
               size="1"
               variant="ghost"
+              style={{ flexShrink: 0 }}
               onClick={() => void change(null)}
               aria-label={`Reset ${name} to ${inEditMode.overrides}`}
             >
