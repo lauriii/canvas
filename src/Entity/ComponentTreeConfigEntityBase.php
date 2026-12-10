@@ -14,6 +14,7 @@ use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Config\Entity\ConfigEntityBase;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Entity\EntityStorageInterface;
+use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\language\Config\LanguageConfigOverride;
 use Drupal\language\ConfigurableLanguageManagerInterface;
 
@@ -463,13 +464,21 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
    * component_tree property is still the V1 (pre-update) base at call time, so
    * the returned tree is the V1 translated tree ready for the updater to run.
    *
+   * @param string $langcode
+   *   The language code of the translation override to merge.
+   * @param \Drupal\Core\Entity\FieldableEntityInterface|null $parent
+   *   The tree's host entity, as for ::getComponentTree() of entity types that
+   *   accept one. NULL makes this entity the tree's parent.
+   *
    * @return \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList
    *   A dangling ComponentTreeItemList containing the merged (base + override)
    *   component tree, not yet updated.
    *
+   * @see \Drupal\canvas\Entity\PageVariant::getComponentTree()
+   *
    * @internal
    */
-  public function getTranslatedComponentTree(string $langcode): ComponentTreeItemList {
+  public function getTranslatedComponentTree(string $langcode, ?FieldableEntityInterface $parent = NULL): ComponentTreeItemList {
     $base = $this->toArray();
     // A LanguageConfigOverride always targets component instances by their UUID
     // sequence key. The base component_tree, however, may still be delta-keyed:
@@ -484,7 +493,7 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
     );
     $override = $this->getTranslation($langcode)->getData();
     $merged = NestedArray::mergeDeepArray([$base, $override], TRUE);
-    $tree = $this->createDanglingComponentTreeItemList($this);
+    $tree = $this->createDanglingComponentTreeItemList($parent ?? $this);
     $tree->setValue(\array_values($merged['component_tree'] ?? []));
     return $tree;
   }

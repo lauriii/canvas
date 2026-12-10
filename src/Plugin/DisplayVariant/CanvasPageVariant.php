@@ -23,6 +23,7 @@ use Drupal\Core\Display\Attribute\PageDisplayVariant;
 use Drupal\Core\Display\ContextAwareVariantInterface;
 use Drupal\Core\Display\PageVariantInterface;
 use Drupal\Core\Display\VariantBase;
+use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Language\LanguageInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
@@ -68,7 +69,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * @see \Drupal\Core\Block\MessagesBlockPluginInterface
  *
  * The route's entity, when the route has one, is passed in as the
- * ::ROUTE_ENTITY_CONTEXT context.
+ * ::ROUTE_ENTITY_CONTEXT context. It is the host entity of the page variant's
+ * tree, so `host-entity-url` links to the page being viewed.
  *
  * @see \Drupal\Core\Display\ContextAwareVariantInterface
  */
@@ -179,16 +181,36 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
    * language's LanguageConfigOverride is never applied to them. When
    * previewing in a language that has a translation override, merge it in, so
    * the preview chrome matches what the front end serves for that language.
+   *
+   * @param \Drupal\canvas\Entity\ComponentTreeConfigEntityBase $entity
+   *   The page variant or page region to preview.
+   * @param \Drupal\Core\Entity\FieldableEntityInterface|null $host_entity
+   *   The page variant tree's host entity, if any. Page regions have none.
    */
-  private function getPreviewComponentTree(ComponentTreeConfigEntityBase $entity): ComponentTreeItemList {
+  private function getPreviewComponentTree(ComponentTreeConfigEntityBase $entity, ?FieldableEntityInterface $host_entity = NULL): ComponentTreeItemList {
     // ::getTranslationLanguages() already excludes the site default language
     // and any language without a stored override, so membership alone decides
     // whether an override applies.
     $langcode = $this->languageManager->getCurrentLanguage()->getId();
     if (\array_key_exists($langcode, $entity->getTranslationLanguages(include_default: FALSE))) {
-      return $entity->getTranslatedComponentTree($langcode);
+      return $entity->getTranslatedComponentTree($langcode, $host_entity);
     }
-    return $entity->getComponentTree();
+    return $entity instanceof PageVariant ? $entity->getComponentTree($host_entity) : $entity->getComponentTree();
+  }
+
+  /**
+   * Returns the route's entity, passed in as context, if any.
+   *
+   * It is the host entity of the page variant's tree: host prop sources such
+   * as `host-entity-url` evaluate against it. In previews, it is the auto-saved
+   * draft.
+   *
+   * @see \Drupal\canvas\EventSubscriber\PageVariantSelectorSubscriber::onSelectPageDisplayVariant()
+   */
+  private function getRouteEntity(): ?FieldableEntityInterface {
+    $context = $this->contexts[self::ROUTE_ENTITY_CONTEXT] ?? NULL;
+    $entity = $context?->hasContextValue() ? $context->getContextValue() : NULL;
+    return $entity instanceof FieldableEntityInterface ? $entity : NULL;
   }
 
   /**
@@ -292,8 +314,12 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
       'main_content' => $this->mainContent,
     ];
 
+    // The route's entity is the host of the variant's tree. Without one (for
+    // example on /user/login), host prop sources resolve to nothing.
+    // @see \Drupal\canvas\Entity\PageVariant::isRenderedWithoutHost()
+    $host_entity = $this->getRouteEntity();
     $content = self::renderComponentTree(
-      $is_preview ? $this->getPreviewComponentTree($variant) : $variant->getComponentTree(),
+      $is_preview ? $this->getPreviewComponentTree($variant, $host_entity) : $variant->getComponentTree($host_entity),
       $variant,
       $is_preview,
       $messages_block_displayed,

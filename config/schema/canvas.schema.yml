@@ -472,6 +472,22 @@ canvas.page_variant.*:
         # A page variant must contain exactly one "Page content" marker.
         # @see \Drupal\canvas\Plugin\Canvas\ComponentSource\Marker::PAGE_CONTENT_COMPONENT_ID
         PageVariantHasContentMarker: ~
+        ComponentTreeMeetRequirements:
+          # A page variant renders on routes of any entity type, and on routes without an entity. So only prop sources
+          # that work for every host entity are allowed: `host-entity-url` links to the route's entity. Field-based
+          # sources and `host-entity` need a host entity of a specific entity type and bundle.
+          # @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant
+          # @see \Drupal\canvas\PropSource\HostEntityUrlPropSource
+          inputs:
+            absence:
+              - dynamic
+              - entity-field
+              - adapter
+              - host-entity
+            presence: ~
+          tree:
+            absence: ~
+            presence: ~
 
 # Site-wide Drupal Canvas settings.
 canvas.settings:

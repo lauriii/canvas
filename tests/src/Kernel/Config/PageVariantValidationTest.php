@@ -124,6 +124,32 @@ class PageVariantValidationTest extends BetterConfigEntityValidationTestBase {
   }
 
   /**
+   * Tests that `host-entity-url` is allowed: it links to the route's entity.
+   *
+   * @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant
+   */
+  public function testHostEntityUrlIsValid(): void {
+    \assert($this->entity instanceof PageVariant);
+    $cta = Component::load('sdc.canvas_test_sdc.my-cta');
+    \assert($cta instanceof Component);
+    $tree = $this->entity->getComponentTree()->getValue();
+    $tree[] = [
+      'uuid' => '0c2b5e1a-9f3d-4c55-8a1e-3f2f1b6f7a10',
+      'component_id' => $cta->id(),
+      'component_version' => $cta->getActiveVersion(),
+      'inputs' => [
+        'text' => 'Share this page',
+        'href' => [
+          'sourceType' => PropSource::HostEntityUrl->value,
+          'absolute' => TRUE,
+        ],
+      ],
+    ];
+    $this->entity->setComponentTree($tree);
+    $this->assertValidationErrors([]);
+  }
+
+  /**
    * Tests invalid component tree.
    */
   #[DataProvider('providerInvalidComponentTree')]
@@ -185,6 +211,27 @@ class PageVariantValidationTest extends BetterConfigEntityValidationTestBase {
       ],
       'expected_messages' => [
         'component_tree' => "The 'entity-field' prop source type must be absent.",
+      ],
+    ];
+
+    // `host-entity` needs a host entity of a specific entity type and bundle.
+    // @see \Drupal\canvas\PropSource\HostEntityPropSource::label()
+    yield 'using HostEntityPropSource' => [
+      'component_tree' => [
+        $marker,
+        [
+          'uuid' => '4f785025-9bd9-4752-9dd6-068b957b03ee',
+          'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+          'component_version' => 'd34b93534777207a',
+          'inputs' => [
+            'heading' => [
+              'sourceType' => PropSource::HostEntity->value,
+            ],
+          ],
+        ],
+      ],
+      'expected_messages' => [
+        'component_tree' => "The 'host-entity' prop source type must be absent.",
       ],
     ];
 

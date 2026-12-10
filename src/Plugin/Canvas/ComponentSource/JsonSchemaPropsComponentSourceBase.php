@@ -9,10 +9,12 @@ use Drupal\canvas\ComponentSource\ComponentSourceWithSlotsInterface;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\EmptyTargetEntityProviderInterface;
+use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\InvalidComponentInputsPropSourceException;
 use Drupal\canvas\MissingHostEntityException;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
+use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\PropExpressions\Component\ComponentPropExpression;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\canvas\PropExpressions\StructuredData\FieldTypePropExpression;
@@ -510,6 +512,19 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
           '%error' => $e->getMessage(),
         ]);
         $resolved_values[$prop] = new EvaluationResult(NULL, $e);
+      }
+      catch (MissingHostEntityException $e) {
+        // A page variant renders on routes without an entity too. There, an
+        // optional prop populated by a host prop source is omitted. Required
+        // props keep the exception, so the component instance is not rendered.
+        // @see \Drupal\canvas\Entity\PageVariant::isRenderedWithoutHost()
+        // @see \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList::getHydratedValue()
+        $tree = $item->getParent();
+        $is_required = $this->configuration['prop_field_definitions'][$prop]['required'] ?? FALSE;
+        if ($is_required || !$tree instanceof ComponentTreeItemList || !PageVariant::isRenderedWithoutHost($tree)) {
+          throw $e;
+        }
+        $resolved_values[$prop] = new EvaluationResult(NULL);
       }
     }
 

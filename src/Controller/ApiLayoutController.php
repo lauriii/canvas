@@ -716,7 +716,11 @@ final class ApiLayoutController {
       $renderable = $per_content_template->build($entity, isPreview: TRUE, suppressAnnotationsFor: self::collectTemplateOwnedUuids($per_content_template));
     }
     else {
-      $tree = $this->componentTreeLoader->load($entity);
+      // A page variant tree renders with the same host entity as its client
+      // model, so `host-entity-url` previews the front page URL.
+      // @see ::resolveHostEntity()
+      $host_entity = $entity instanceof PageVariant ? self::resolveHostEntity($entity, $preview_entity) : NULL;
+      $tree = $entity instanceof PageVariant ? $entity->getComponentTree($host_entity) : $this->componentTreeLoader->load($entity);
       // Render the preview in the negotiated language: when this request is
       // for a non-default language that has a translation override, preview
       // the merged (base + override) tree, exactly what the front end will
@@ -731,7 +735,7 @@ final class ApiLayoutController {
         // alone decides whether an override applies.
         $preview_langcode = $this->languageManager->getCurrentLanguage()->getId();
         if (\array_key_exists($preview_langcode, $entity->getTranslationLanguages(include_default: FALSE))) {
-          $tree = $entity->getTranslatedComponentTree($preview_langcode);
+          $tree = $entity->getTranslatedComponentTree($preview_langcode, $host_entity);
           // The preview now varies by interface language. The override needs
           // no cache tag of its own: it shares the base config object's tag,
           // which the rendered tree already carries.
@@ -1589,11 +1593,12 @@ final class ApiLayoutController {
   /**
    * Resolves the host entity for component input conversion/representation.
    *
-   * Page variant trees have no host entity, but pasted components may carry
-   * entity field prop sources; an empty stand-in entity keeps input
-   * conversion and the client-side model working, exactly as the component
-   * instance form does. Other entities keep the route's preview entity (which
-   * is NULL outside content template routes).
+   * Page variant trees have no host entity in the editor, but pasted
+   * components may carry entity field prop sources; an empty stand-in entity
+   * keeps input conversion and the client-side model working, exactly as the
+   * component instance form does. The stand-in is unsaved, so `host-entity-url`
+   * evaluates to the front page URL. Other entities keep the route's preview
+   * entity (which is NULL outside content template routes).
    *
    * @see \Drupal\canvas\Form\ComponentInstanceForm::buildForm()
    * @see \Drupal\canvas\Entity\PageVariant::createEmptyTargetEntity()

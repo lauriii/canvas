@@ -21,6 +21,7 @@ use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\Plugin\Validation\Constraint\PageVariantHasContentMarkerConstraintValidator;
+use Drupal\canvas\PropSource\PropSource;
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Config\ConfigException;
@@ -35,6 +36,7 @@ use Drupal\Core\Extension\ThemeInstallerInterface;
 use Drupal\Core\Field\BaseFieldDefinition;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Drupal\Core\Logger\RfcLogLevel;
+use Drupal\Core\Plugin\Context\EntityContext;
 use Drupal\Core\Render\PageDisplayVariantSelectionEvent;
 use Drupal\Core\Render\RendererInterface;
 use Drupal\Core\Routing\RouteMatch;
@@ -875,6 +877,113 @@ final class PageVariantTest extends CanvasKernelTestBase {
       static fn (array $record): bool => ($record['context']['%variant'] ?? NULL) === 'no_marker',
       RfcLogLevel::WARNING,
     ));
+  }
+
+  /**
+   * Tests that a variant tree evaluates `host-entity-url` against the route.
+   *
+   * The route's entity, passed as context, is the host entity of the variant's
+   * tree. On a route without an entity, an optional prop populated by
+   * `host-entity-url` is omitted, and a component instance whose required prop
+   * it populates is not rendered.
+   *
+   * @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant::getRouteEntity()
+   * @see \Drupal\canvas\Entity\PageVariant::isRenderedWithoutHost()
+   */
+  public function testRouteEntityContext(): void {
+    $logger = new TestLogger();
+    $this->container->get(LoggerChannelFactoryInterface::class)
+      ->get('canvas')
+      ->addLogger($logger);
+
+    $hero = Component::load('sdc.canvas_test_sdc.my-hero');
+    $cta = Component::load('sdc.canvas_test_sdc.my-cta');
+    self::assertInstanceOf(Component::class, $hero);
+    self::assertInstanceOf(Component::class, $cta);
+    $variant = PageVariant::create([
+      'id' => 'linked',
+      'label' => 'Linked',
+      'component_tree' => [
+        [
+          'uuid' => '0b9f0a62-5d0a-4d0e-9a2c-6a1c1f6d1a01',
+          'component_id' => $hero->id(),
+          'component_version' => $hero->getActiveVersion(),
+          'inputs' => [
+            'heading' => 'Variant hero',
+            'cta1href' => 'https://example.com',
+            // Optional.
+            'subheading' => [
+              'sourceType' => PropSource::HostEntityUrl->value,
+              'absolute' => FALSE,
+            ],
+          ],
+        ],
+        [
+          'uuid' => '0b9f0a62-5d0a-4d0e-9a2c-6a1c1f6d1a02',
+          'component_id' => $cta->id(),
+          'component_version' => $cta->getActiveVersion(),
+          'inputs' => [
+            'text' => 'Share this page',
+            // Required.
+            'href' => [
+              'sourceType' => PropSource::HostEntityUrl->value,
+              'absolute' => TRUE,
+            ],
+          ],
+        ],
+        self::markerInstance(),
+      ],
+    ]);
+    self::assertEntityIsValid($variant);
+    $variant->save();
+
+    // A saved node, so it has a URL.
+    $this->installEntitySchema('user');
+    $this->installSchema('node', ['node_access']);
+    $node = Node::create(['type' => 'helpful', 'title' => 'Linked page']);
+    $node->save();
+
+    $render = function (?Node $route_entity): array {
+      $variant_manager = $this->container->get('plugin.manager.display_variant');
+      self::assertInstanceOf(VariantManager::class, $variant_manager);
+      $plugin = $variant_manager->createInstance(CanvasPageVariant::PLUGIN_ID, [
+        CanvasPageVariant::PREVIEW_KEY => FALSE,
+        CanvasPageVariant::VARIANT_ID_KEY => 'linked',
+      ]);
+      self::assertInstanceOf(CanvasPageVariant::class, $plugin);
+      if ($route_entity !== NULL) {
+        $plugin->setContexts([CanvasPageVariant::ROUTE_ENTITY_CONTEXT => EntityContext::fromEntity($route_entity)]);
+      }
+      $plugin->setMainContent(['#markup' => 'canvas-main-content-51c0de']);
+      $plugin->setTitle('Linked page');
+      $build = $plugin->build();
+      $renderer = $this->container->get(RendererInterface::class);
+      self::assertInstanceOf(RendererInterface::class, $renderer);
+      $html = (string) $renderer->renderInIsolation($build);
+      return [$html, CacheableMetadata::createFromRenderArray($build)];
+    };
+
+    // On the node's route, both props link to the node.
+    [$html, $cacheability] = $render($node);
+    $relative_url = $node->toUrl()->toString();
+    $absolute_url = $node->toUrl()->setAbsolute()->toString();
+    self::assertStringContainsString('<p class="my-hero__subheading">' . $relative_url . '</p>', $html);
+    self::assertStringContainsString('href="' . $absolute_url . '"', $html);
+    self::assertStringContainsString('Share this page', $html);
+    // The absolute URL's bubbled cacheability, and the variant's own.
+    self::assertContains('url.site', $cacheability->getCacheContexts());
+    self::assertContains('config:canvas.page_variant.linked', $cacheability->getCacheTags());
+
+    // On a route without an entity, the optional prop is omitted and the
+    // component instance with the required prop is not rendered. Nothing
+    // throws, and no component error is logged.
+    [$html] = $render(NULL);
+    self::assertStringContainsString('Variant hero', $html);
+    self::assertStringContainsString('<p class="my-hero__subheading"></p>', $html);
+    self::assertStringNotContainsString('Share this page', $html);
+    self::assertStringNotContainsString($relative_url, $html);
+    self::assertStringContainsString('canvas-main-content-51c0de', $html);
+    self::assertSame([], $logger->recordsByLevel[RfcLogLevel::ERROR] ?? []);
   }
 
   /**

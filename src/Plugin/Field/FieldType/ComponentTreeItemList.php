@@ -11,8 +11,10 @@ use Drupal\canvas\ComponentSource\ComponentSourceWithSwitchCasesInterface;
 use Drupal\canvas\Element\RenderSafeComponentContainer;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
+use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Exception\SubtreeInjectionException;
 use Drupal\canvas\HydratedTree;
+use Drupal\canvas\MissingHostEntityException;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase;
 use Drupal\canvas\Plugin\Validation\Constraint\ComponentTreeStructureConstraint;
@@ -695,6 +697,13 @@ final class ComponentTreeItemList extends FieldItemList implements RenderableInt
         $explicit_input = $source->getExplicitInput($uuid, $item);
       }
       catch (\Throwable $e) {
+        // A required prop populated by a host prop source, in a page variant
+        // rendered on a route without an entity: omit the component instance
+        // and its descendants, like a child that cannot be placed below.
+        // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::getExplicitInput()
+        if ($e instanceof MissingHostEntityException && PageVariant::isRenderedWithoutHost($this)) {
+          continue;
+        }
         $hydrated[$uuid] = [
           'component' => $component_id,
           // Store the exception to be re-thrown during rendering, so that it

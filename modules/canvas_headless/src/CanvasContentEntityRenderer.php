@@ -19,6 +19,7 @@ use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Entity\FieldableEntityInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -115,8 +116,11 @@ final class CanvasContentEntityRenderer {
       : $build;
     $messages_block_displayed = FALSE;
     $main_content_injected = FALSE;
+    // The entity is the host of the variant's tree, as in the coupled display
+    // variant.
+    // @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant::buildPageVariant()
     $build = CanvasPageVariant::renderComponentTree(
-      $is_preview ? self::previewComponentTree($variant, $preview_language) : $variant->getComponentTree(),
+      $is_preview ? self::previewComponentTree($variant, $preview_language, $entity) : $variant->getComponentTree($entity),
       $variant,
       $is_preview,
       $messages_block_displayed,
@@ -274,8 +278,12 @@ final class CanvasContentEntityRenderer {
       return self::unsupported($cacheability);
     }
 
+    // The edited variant has no route entity: use the same empty stand-in
+    // host as the coupled editor preview.
+    // @see \Drupal\canvas\Entity\PageVariant::createEmptyTargetEntity()
+    $host_entity = $variant->createEmptyTargetEntity();
     return [
-      'build' => ($use_auto_save ? self::previewComponentTree($variant, $preview_language) : $variant->getComponentTree())
+      'build' => ($use_auto_save ? self::previewComponentTree($variant, $preview_language, $host_entity) : $variant->getComponentTree($host_entity))
         ->toRenderable($variant, isPreview: $use_auto_save),
       'cacheability' => $cacheability,
     ];
@@ -331,11 +339,11 @@ final class CanvasContentEntityRenderer {
    *
    * @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant::getPreviewComponentTree()
    */
-  private static function previewComponentTree(ComponentTreeConfigEntityBase $entity, ?string $language): ComponentTreeItemList {
+  private static function previewComponentTree(ComponentTreeConfigEntityBase $entity, ?string $language, ?FieldableEntityInterface $host_entity = NULL): ComponentTreeItemList {
     if ($language !== NULL && \array_key_exists($language, $entity->getTranslationLanguages(include_default: FALSE))) {
-      return $entity->getTranslatedComponentTree($language);
+      return $entity->getTranslatedComponentTree($language, $host_entity);
     }
-    return $entity->getComponentTree();
+    return $entity instanceof PageVariant ? $entity->getComponentTree($host_entity) : $entity->getComponentTree();
   }
 
   /**
