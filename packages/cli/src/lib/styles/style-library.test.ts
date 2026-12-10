@@ -10,7 +10,7 @@ import {
 import {
   collectStyleLibraryErrors,
   planStyleLibraryPush,
-  splitBrandKitStyleLibrary,
+  prepareStyleLibraryPush,
 } from './style-library-push';
 
 const FILE = '/project/styles/brand.utilities.yml';
@@ -293,18 +293,32 @@ describe('style library files', () => {
   });
 
   it('skips the brand kit library unless it is included explicitly', () => {
-    const brand = parse('');
-    const brandKit = parse('', '/project/styles/brand_kit.utilities.yml');
+    const gap =
+      'gap:\n  label: Gap\n  options:\n    sm: { label: Small, value: gap-2 }\n';
+    const brand = parse(gap);
+    const brandKit = parse(gap, '/project/styles/brand_kit.utilities.yml');
     expect(brandKit.library.id).toBe('brand_kit');
 
-    expect(splitBrandKitStyleLibrary([brand, brandKit], false)).toEqual({
-      pushed: [brand],
-      skipped: [brandKit],
-    });
-    expect(splitBrandKitStyleLibrary([brand, brandKit], true)).toEqual({
-      pushed: [brand, brandKit],
-      skipped: [],
-    });
+    // A stale brand kit copy that shares a style ID does not block the push.
+    const skipped = prepareStyleLibraryPush([brand, brandKit], false);
+    expect(skipped.pushed).toEqual([brand]);
+    expect(skipped.errors).toEqual([]);
+    expect(skipped.messages).toEqual([
+      expect.stringMatching(
+        /^Skipped .*brand_kit\.utilities\.yml: .*--include-brand-kit-library/,
+      ),
+    ]);
+
+    const included = prepareStyleLibraryPush([brand, brandKit], true);
+    expect(included.pushed).toEqual([brand, brandKit]);
+    expect(included.messages).toEqual([]);
+    expect(included.errors[0].details?.[0].content).toBe(
+      'The style "gap" is also defined in brand.utilities.yml.',
+    );
+
+    // The skipped library is still checked for rule errors.
+    const broken = parse('gap: 1', '/project/styles/brand_kit.utilities.yml');
+    expect(prepareStyleLibraryPush([broken], false).errors).toHaveLength(1);
   });
 
   describe('custom values and brand kit colors', () => {

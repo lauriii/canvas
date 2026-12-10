@@ -1,5 +1,6 @@
 import path from 'path';
 
+import { formatFilePathForOutput } from '../../utils/utils';
 import {
   findStyleLibraryCollisions,
   formatStyleLibraryDiagnostic,
@@ -22,23 +23,29 @@ export interface StyleLibraryPushPlanEntry {
 export const BRAND_KIT_STYLE_LIBRARY_ID = 'brand_kit';
 
 /**
- * Splits off the brand kit's own library, which push skips by default: pull
- * writes it to disk, and pushing that copy back would revert edits made in the
- * brand kit since the pull.
+ * Validates local libraries and splits off the brand kit's own library, which
+ * push skips by default: pull writes it to disk, and pushing that copy back
+ * would revert edits made in the brand kit since the pull. A skipped library
+ * is checked for rule errors only. Style IDs it shares with pushed libraries
+ * are not errors, because a stale copy does not reach the site.
  */
-export function splitBrandKitStyleLibrary(
+export function prepareStyleLibraryPush(
   libraries: LocalStyleLibrary[],
   includeBrandKitLibrary: boolean,
-): { pushed: LocalStyleLibrary[]; skipped: LocalStyleLibrary[] } {
-  if (includeBrandKitLibrary) {
-    return { pushed: libraries, skipped: [] };
-  }
+): { pushed: LocalStyleLibrary[]; errors: Result[]; messages: string[] } {
+  const isSkipped = (local: LocalStyleLibrary) =>
+    !includeBrandKitLibrary && local.library.id === BRAND_KIT_STYLE_LIBRARY_ID;
+  const pushed = libraries.filter((local) => !isSkipped(local));
+  const skipped = libraries.filter(isSkipped);
   return {
-    pushed: libraries.filter(
-      (local) => local.library.id !== BRAND_KIT_STYLE_LIBRARY_ID,
-    ),
-    skipped: libraries.filter(
-      (local) => local.library.id === BRAND_KIT_STYLE_LIBRARY_ID,
+    pushed,
+    errors: [
+      ...collectStyleLibraryErrors(pushed),
+      ...collectStyleLibraryErrors(skipped),
+    ],
+    messages: skipped.map(
+      (local) =>
+        `Skipped ${formatFilePathForOutput(local.filePath)}: it is edited in the brand kit. Use --include-brand-kit-library to push it.`,
     ),
   };
 }
