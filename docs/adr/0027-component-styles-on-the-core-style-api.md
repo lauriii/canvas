@@ -62,6 +62,13 @@ stores per-node selections in the same shape: a map of style ID to option ID.
    `component-metadata.schema.json`: a malformed one makes the SDC ineligible,
    with the reasons at `/admin/appearance/component/status`. Style IDs the
    site does not provide are not a shape error (2026-12-07).
+   The AI assistant's `place_components` and `edit_components` tools are
+   stricter than storage (2026-12-09): they refuse a style value that
+   `ComponentStyles::degraded()` reports or `restoreUnchangeable()` would
+   drop, with the reason and the options the component offers, so the model
+   can correct itself. They judge against the draft brand kit, as the Style
+   tab does. Storage stays lenient: the layout API and the config API do not
+   change.
 5. **Rendering.** For SDCs and blocks, Canvas merges each option into
    `#attributes` itself, with core's algorithm
    (`StyleDefinition::applyOrBubbleOnArray()` for local targets), instead of
