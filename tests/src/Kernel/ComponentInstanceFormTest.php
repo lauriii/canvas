@@ -9,6 +9,7 @@ use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
+use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Form\ComponentInstanceForm;
 use Drupal\canvas\JsonSchemaInterpreter\JsonSchemaObjectRef;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\BlockComponent;
@@ -17,6 +18,7 @@ use Drupal\canvas\PropExpressions\StructuredData\Evaluator;
 use Drupal\canvas\PropExpressions\StructuredData\NegotiatedLanguage;
 use Drupal\canvas\PropExpressions\StructuredData\StructuredDataPropExpression;
 use Drupal\canvas\PropShape\PropShapeRepositoryInterface;
+use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\SampleEntityGenerator;
 use Drupal\Core\Block\BlockManagerInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
@@ -438,6 +440,55 @@ final class ComponentInstanceFormTest extends ApiLayoutControllerTestBase {
     catch (\DomainException $e) {
       self::assertSame('`ℹ︎␜entity:node:page␝media_image_field␞␟entity␜␜entity:media␝name␞␟value` is an expression for entity type `node`, bundle(s) `page`, but the provided entity is of the bundle `article`.', $e->getMessage());
     }
+  }
+
+  /**
+   * Tests that a page variant offers linking a URL prop to the page's URL.
+   *
+   * A page variant only allows prop sources that work for every host entity,
+   * so `host-entity-url` is the only suggestion.
+   *
+   * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::suggestForAnyHostEntity()
+   */
+  public function testPageVariantHostEntityUrl(): void {
+    $variant = $this->getTestEntity(PageVariant::ENTITY_TYPE_ID);
+    $this->setUpCurrentUser(permissions: [PageVariant::ADMIN_PERMISSION]);
+    $component_id = 'sdc.canvas_test_sdc.my-cta';
+    $form_canvas_props = $this->getFormCanvasPropsForComponent($component_id);
+    $component_entity = Component::load($component_id);
+    \assert($component_entity instanceof ComponentInterface);
+    // @see ::testDynamicProps()
+    $this->container->get('kernel')->rebuildContainer();
+    $form_url = Url::fromRoute('canvas.api.form.component_instance', [
+      'entity_type' => PageVariant::ENTITY_TYPE_ID,
+      'entity' => $variant->id(),
+    ])->toString();
+
+    // The URL prop can be linked; the text prop cannot.
+    $crawler = $this->getCrawlerForFormRequest($form_url, $component_entity, $form_canvas_props);
+    $linkable_labels = $crawler->filter('drupal-canvas-form-element-label[attributes*="prop_link_data"]');
+    self::assertCount(1, $linkable_labels);
+    $label_attributes = json_decode((string) $linkable_labels->attr('attributes'), TRUE, flags: JSON_THROW_ON_ERROR);
+    self::assertStringContainsString('-href-', $label_attributes['for']);
+    self::assertSame([
+      [
+        'id' => \hash('xxh64', 'host-entity-url:absolute:canonical'),
+        'source' => [
+          'sourceType' => PropSource::HostEntityUrl->value,
+          'absolute' => TRUE,
+        ],
+        'label' => 'Absolute URL',
+      ],
+    ], $label_attributes['prop_link_data']['suggestions']);
+
+    // Once linked, the prop renders as a linked field.
+    $form_canvas_props['source']['href'] = [
+      'sourceType' => PropSource::HostEntityUrl->value,
+      'absolute' => TRUE,
+    ];
+    $crawler = $this->getCrawlerForFormRequest($form_url, $component_entity, $form_canvas_props);
+    self::assertCount(1, $crawler->filter('.canvas-linked-prop-wrapper[data-drupal-selector*="-href-"]'));
+    self::assertCount(0, $crawler->filter('.canvas-linked-prop-wrapper[data-drupal-selector*="-text-"]'));
   }
 
   /**

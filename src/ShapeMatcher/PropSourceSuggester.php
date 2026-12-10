@@ -245,6 +245,41 @@ final readonly class PropSourceSuggester {
   }
 
   /**
+   * Suggests only the prop sources that work for every host entity.
+   *
+   * A page variant renders on routes of every entity type and bundle, so only
+   * the host entity's URL can populate its props. The result has the same
+   * shape as ::suggest().
+   *
+   * @param string $component_plugin_id
+   * @param \Drupal\Core\Theme\Component\ComponentMetadata $component_metadata
+   * @param \Drupal\Core\Entity\TypedData\EntityDataDefinitionInterface $host_entity_type
+   *   The stand-in host entity type + bundle, used only to generate labels.
+   *
+   * @return array<string, array{required: bool, entity-field: array<string, EntityFieldPropSource>, adapter: array<AdapterInterface>, host-entity-url: array<string, HostEntityUrlPropSource>, host-entity: array<string, \Drupal\canvas\PropSource\HostEntityPropSource>}>
+   *
+   * @see \Drupal\canvas\Entity\PageVariant
+   */
+  public function suggestForAnyHostEntity(string $component_plugin_id, ComponentMetadata $component_metadata, EntityDataDefinitionInterface $host_entity_type): array {
+    $suggestions = [];
+    foreach (JsonSchemaPropsComponentSourceBase::getComponentInputsForMetadata($component_plugin_id, $component_metadata) as $cpe_string => $prop_shape) {
+      $is_required = \in_array(ComponentPropExpression::fromString($cpe_string)->propName, $component_metadata->schema['required'] ?? [], TRUE);
+      $matches = $this->hostEntityUrlPropSourceMatcher->match($is_required, $prop_shape);
+      $suggestions[$cpe_string] = [
+        'required' => $is_required,
+        PropSource::EntityField->value => [],
+        PropSource::Adapter->value => [],
+        PropSource::HostEntityUrl->value => array_combine(
+          \array_map(fn (HostEntityUrlPropSource $s): string => (string) $s->label($host_entity_type), $matches),
+          $matches,
+        ),
+        PropSource::HostEntity->value => [],
+      ];
+    }
+    return $suggestions;
+  }
+
+  /**
    * @return array<string, array{entity-field: array<EntityFieldPropSource>, adapter: array<\Drupal\canvas\Plugin\Adapter\AdapterInterface>, host-entity-url: array<HostEntityUrlPropSource>, host-entity: array<\Drupal\canvas\PropSource\HostEntityPropSource>}>
    */
   private function getRawMatches(string $component_plugin_id, ComponentMetadata $component_metadata, string $host_entity_type, string $host_entity_bundle): array {

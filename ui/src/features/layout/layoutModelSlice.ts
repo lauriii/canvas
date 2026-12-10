@@ -32,7 +32,6 @@ import type { PropsValues } from '@drupal-canvas/types';
 import type { PayloadAction } from '@reduxjs/toolkit';
 import type { StateWithHistory } from 'redux-undo';
 import type { AppThunk } from '@/app/store';
-import type { EditorFrameContext } from '@/features/ui/uiSlice';
 import type {
   CanvasComponent,
   ComponentsList,
@@ -1404,8 +1403,10 @@ export const _linkPropToEntityValue =
       // Do not provide a resolved value with the newly linked prop.
       delete resolved[propName];
 
+      // Content templates and page variants both offer linking: send the
+      // update to the layout API of the entity being edited.
       const valuePayload = {
-        type: 'template' as EditorFrameContext,
+        type: inputUIData.editorFrameContext,
         componentInstanceUuid: componentToUpdateId,
         componentType: `${selectedComponentType}@${version}`,
         model: {
