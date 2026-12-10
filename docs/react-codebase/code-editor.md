@@ -67,6 +67,10 @@ component. It shares the code editor's state and saving:
   CSS is compiled again: the view compiles a second after a change, so its
   compiled CSS may still be the old one.
 - Saves are sent one at a time, in the order they were made, from every view.
+- The hook reports a change waiting for its save as saving. Both views put
+  that in the code editor's `status.isSaving`, so `selectIsProcessing()` and
+  leaving wait for it. The section's "Saving…" and "Saved" show only after
+  the first edit.
 - Discarding the draft fetches that auto-save again. An open view then follows
   the loaded library, unless it has a change that is not saved yet.
 - Publishing it drops the cached published library, which is loaded next.
