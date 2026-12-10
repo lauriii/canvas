@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 
 import { isolatedPerTest as test } from '../../fixtures/test.js';
 
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 
 /**
  * Tests Canvas translation behavior.
@@ -144,5 +144,96 @@ test.describe('Canvas page language enforcement', () => {
     await expect(
       pageDataPanel.locator('[data-drupal-selector="edit-langcode-0-value"]'),
     ).not.toBeAttached();
+  });
+});
+
+/**
+ * Locks the structure of every region in a layout API response's capabilities.
+ *
+ * A non-default translation's layout responses lock the structure of an
+ * exposed slot whose layout all translations share, and deny removing and
+ * duplicating its components.
+ */
+async function lockStructure(route: Route): Promise<void> {
+  const response = await route.fetch();
+  const json = await response.json();
+  if (json?.capabilities) {
+    for (const region of Object.values<{ structure: boolean }>(
+      json.capabilities.regions,
+    )) {
+      region.structure = false;
+    }
+    for (const node of Object.values<{ remove: boolean; duplicate: boolean }>(
+      json.capabilities.nodes,
+    )) {
+      node.remove = false;
+      node.duplicate = false;
+    }
+  }
+  await route.fulfill({ response, json });
+}
+
+test.describe('Layout shared by all languages', () => {
+  test('A region whose structure the layout API locks only allows input edits', async ({
+    page,
+    drupal,
+    canvas,
+  }) => {
+    await drupal.loginAsAdmin();
+    await canvas.openCanvas(await canvas.createCanvas());
+    await canvas.openLibraryPanel();
+    await canvas.addComponent({ id: 'sdc.canvas_test_sdc.my-hero' });
+    // Stand in for a translation, as setting one up takes the content
+    // template and slot field setup of the per-content kernel tests.
+    await page.route('**/canvas/api/v0/layout/**', lockStructure);
+    await page.reload();
+    await canvas.waitForEditorUi();
+
+    await canvas.openLayersPanel();
+    await expect(page.getByTestId('canvas-layers-structure-locked')).toHaveText(
+      /is shared by all languages\. Change it in English\./,
+    );
+    // The layer and the preview overlay cannot be dragged.
+    const heroRow = page.getByRole('treeitem', { name: /Hero/ });
+    await expect(heroRow).toHaveAttribute('aria-roledescription', 'Component');
+    await expect(
+      page.locator(
+        '#canvasPreviewOverlay [data-canvas-component-id="sdc.canvas_test_sdc.my-hero"]',
+      ),
+    ).toHaveAttribute('aria-disabled', 'true');
+    // The context menu offers no structure change.
+    await heroRow.hover();
+    await heroRow.getByLabel('Open contextual menu').click();
+    const menu = page.getByRole('menu');
+    await expect(menu.getByRole('menuitem', { name: 'Copy' })).toBeVisible();
+    for (const name of ['Duplicate', 'Paste', 'Move', 'Delete']) {
+      await expect(menu.getByRole('menuitem', { name })).toHaveCount(0);
+    }
+    await page.keyboard.press('Escape');
+    // Nothing can be inserted from the Library.
+    await canvas.openLibraryPanel();
+    const libraryItem = page
+      .getByTestId('canvas-primary-panel')
+      .locator(
+        '[data-canvas-type="component"][data-canvas-component-id="sdc.canvas_test_sdc.heading"]',
+      );
+    await libraryItem.hover();
+    await libraryItem.getByLabel('Open contextual menu').click();
+    await expect(
+      page.getByRole('menuitem', {
+        name: 'Insert (the layout is shared by all languages)',
+      }),
+    ).toBeDisabled();
+    await page.keyboard.press('Escape');
+
+    // Inputs stay editable.
+    await canvas.clickPreviewComponent('sdc.canvas_test_sdc.my-hero');
+    await canvas.editComponentProp('heading', 'Translated heading');
+    await canvas.testInPreviewFrame(
+      '[data-component-id="canvas_test_sdc:my-hero"] h1',
+      async (h1) => {
+        await expect(h1).toContainText('Translated heading');
+      },
+    );
   });
 });

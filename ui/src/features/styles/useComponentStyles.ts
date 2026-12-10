@@ -5,7 +5,6 @@ import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import {
   selectLayout,
   selectStyleCapability,
-  selectTranslations,
   setComponentStyles,
 } from '@/features/layout/layoutModelSlice';
 import { findComponentByUuid } from '@/features/layout/layoutUtils';
@@ -16,9 +15,9 @@ import {
   PART_SEPARATOR,
 } from '@/features/styles/styleUtils';
 import { selectViewportWidth } from '@/features/ui/uiSlice';
+import { useDefaultLanguageName } from '@/hooks/useDefaultLanguageName';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import { useGetStylesQuery } from '@/services/styles';
-import { getLanguages } from '@/utils/drupal-globals';
 
 import type { ComponentNode } from '@/features/layout/layoutModelSlice';
 import type {
@@ -165,20 +164,8 @@ export function useEditingBreakpoint(): { id: string; label: string } {
 export function useStyleTranslationLock(): string | null {
   const { canEdit } = useStyleDefinitions();
   const { use } = useAppSelector(selectStyleCapability);
-  const translations = useAppSelector(selectTranslations);
-  if (use || !canEdit) {
-    return null;
-  }
-  // The layout API lists the default language first.
-  const defaultLangcode = translations?.available?.[0];
-  if (!defaultLangcode) {
-    return 'the default language';
-  }
-  const languages = getLanguages();
-  return (
-    languages.find((candidate) => candidate.id === defaultLangcode)?.name ??
-    defaultLangcode
-  );
+  const defaultLanguageName = useDefaultLanguageName();
+  return use || !canEdit ? null : defaultLanguageName;
 }
 
 /** Writes styles: one undo step, rapid changes to one style merged. */

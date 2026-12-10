@@ -1,5 +1,7 @@
+import { shallowEqual } from 'react-redux';
 import { useParams } from 'react-router';
-import { Box, Separator } from '@radix-ui/themes';
+import { InfoCircledIcon } from '@radix-ui/react-icons';
+import { Box, Callout, Separator } from '@radix-ui/themes';
 
 import { useAppSelector } from '@/app/hooks';
 import SidebarNode from '@/components/sidePanel/SidebarNode';
@@ -7,10 +9,13 @@ import PageVariantLayer from '@/features/layout/layers/PageVariantLayer';
 import RegionLayer from '@/features/layout/layers/RegionLayer';
 import {
   selectContentRegion,
+  selectIsInitialized,
   selectIsPerContentMode,
   selectLayout,
   selectPerContentTemplateInfo,
+  selectRegionStructure,
 } from '@/features/layout/layoutModelSlice';
+import { useDefaultLanguageName } from '@/hooks/useDefaultLanguageName';
 import { useEditedItemLabel } from '@/hooks/useEditedItemLabel';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import useExpandParentsOnSelection from '@/hooks/useExpandParentsOnSelection';
@@ -39,6 +44,25 @@ const Layers: React.FC<LayersProps> = () => {
   // @see \Drupal\canvas\Controller\ApiLayoutController::buildRegion()
   const editedItem = useEditedItemLabel();
 
+  // The server locks the structure of a region that all translations share,
+  // in a non-default translation: its components cannot be added, moved or
+  // removed there. Name the locked regions, and the language to change them
+  // in. Before the layout loads, every region counts as locked, so wait.
+  const regions = isPerContentMode ? layout : [contentRegion];
+  const isInitialized = useAppSelector(selectIsInitialized);
+  const lockedRegionNames = useAppSelector(
+    (state) =>
+      regions
+        .filter((region) => !selectRegionStructure(state, region.id))
+        // Like its layer, the content region is named after the edited item.
+        .map((region) => (isPerContentMode ? region.name : editedItem.label)),
+    shallowEqual,
+  );
+  const lockedRegionList = new Intl.ListFormat('en', {
+    type: 'conjunction',
+  }).format(lockedRegionNames);
+  const defaultLanguageName = useDefaultLanguageName();
+
   return (
     <Box>
       {isPerContentMode && contentTemplate?.links?.['edit-form'] && (
@@ -54,6 +78,24 @@ const Layers: React.FC<LayersProps> = () => {
           />
           <Separator orientation="horizontal" size="4" my="2" />
         </>
+      )}
+      {isInitialized && lockedRegionNames.length > 0 && (
+        <Callout.Root
+          size="1"
+          color="gray"
+          variant="surface"
+          mb="2"
+          data-testid="canvas-layers-structure-locked"
+        >
+          <Callout.Icon>
+            <InfoCircledIcon />
+          </Callout.Icon>
+          <Callout.Text>
+            {lockedRegionNames.length === 1
+              ? `The layout of ${lockedRegionList} is shared by all languages. Change it in ${defaultLanguageName}.`
+              : `The layouts of ${lockedRegionList} are shared by all languages. Change them in ${defaultLanguageName}.`}
+          </Callout.Text>
+        </Callout.Root>
       )}
       {/* The variant renders the chrome around the content: it is the
           outermost layer, read-only here, and edited separately. In per-content
