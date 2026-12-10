@@ -421,11 +421,11 @@ Style API:
   `--include-brand-kit-library` to push it.
 - Pull records a hash of each library and of the brand kit style options in
   `.canvas/pulled.json`. Push compares the local file, the site, and that base.
-  It skips a library that changed only on the site since the last pull, and
-  stops before pushing anything when a library or the style options changed both
-  locally and on the site. Run `canvas pull` and merge, or pass `--force` to
-  overwrite the site. Without a base, push compares the file with the site only.
-  Push updates the base after a successful push.
+  It skips a library, or the style options, that changed only on the site since
+  the last pull, and stops before pushing anything when a library or the style
+  options changed both locally and on the site. Run `canvas pull` and merge, or
+  pass `--force` to overwrite the site. Without a base, push compares the file
+  with the site only. Push updates the base after a successful push.
 - A component opts in with `styles` in `component.yml`: a list of style IDs, or
   `'*'` for every style that sets a class or inline style. It then applies the
   `className` and `style` props on its root element.

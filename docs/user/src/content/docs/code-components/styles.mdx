@@ -463,8 +463,8 @@ Commit `.canvas/` like a lockfile. A headless front end imports
 `.canvas/styles.css` into its Tailwind entry so option classes from YAML are
 built. `canvas push` validates libraries locally and pushes them before
 components. It skips `brand_kit.utilities.yml` unless you pass
-`--include-brand-kit-library`. Push skips a library that changed only on the
-site since the last pull. When a library or the brand kit style options changed
+`--include-brand-kit-library`. Push skips a library, or the brand kit style
+options, that changed only on the site since the last pull. When a library or the brand kit style options changed
 both locally and on the site, push stops before pushing anything: run
 `canvas pull` and merge, or pass `--force` to overwrite the site. Libraries
 follow the brand kit option: with `CANVAS_INCLUDE_BRAND_KIT=false`, they are
