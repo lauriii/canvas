@@ -1,0 +1,24 @@
+{
+  "status": true,
+  "should_continue": false,
+  "progress": "Placing the teaser.",
+  "message": "The teaser is on the page.",
+  "operations": [
+    {
+      "operation": "ADD",
+      "components": [
+        {
+          "id": "sdc.canvas_test_styles.teaser",
+          "uuid": "00000000-0000-4000-8000-000000000001",
+          "nodePath": [0, 0],
+          "fieldValues": {
+            "heading": "Our campus"
+          },
+          "styles": {
+            "spacing": "large"
+          }
+        }
+      ]
+    }
+  ]
+}

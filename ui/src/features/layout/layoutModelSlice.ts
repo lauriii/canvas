@@ -230,6 +230,11 @@ type AddNewNodePayload = {
   component: CanvasComponent;
   withValues?: Record<string, any>;
   /**
+   * An optional style selection for the new component. It is part of the
+   * insertion, so it is not an undo step of its own.
+   */
+  withStyles?: StyleSelection;
+  /**
    * Pass an optional UUID that will be assigned to the new component. Allows you to define the UUID
    * so that you can then do something with the newly inserted node using that UUID.
    */
@@ -977,10 +982,11 @@ export const layoutModelSlice = createSlice({
 //       provided, they are added after the current selection.
 // - withValues: Optional values to override the default values of the
 //   component.
+// - withStyles: Optional style selection of the component.
 export const _addNewComponentToLayout =
   (payload: AddNewNodePayload, setSelectedComponent: Function): AppThunk =>
   (dispatch, getState) => {
-    const { to, component, withValues, predefinedUUID } = payload;
+    const { to, component, withValues, withStyles, predefinedUUID } = payload;
 
     if (predefinedUUID !== undefined && !uuidValidate(predefinedUUID)) {
       console.error(
@@ -1065,6 +1071,8 @@ export const _addNewComponentToLayout =
           nodeType: NodeType.Component,
           type: `${component.id}@${component.version}`,
           uuid: uuid,
+          ...(withStyles &&
+            Object.keys(withStyles).length > 0 && { styles: withStyles }),
         },
       ],
       model: {
@@ -1099,6 +1107,7 @@ export const _addNewComponentToLayout =
 //       provided, they are added after the current selection.
 // - withValues: Optional values to override the default values of the
 //   component.
+// - withStyles: Optional style selection of the component.
 export const addNewComponentToLayout =
   (
     payload: AddNewNodePayload,

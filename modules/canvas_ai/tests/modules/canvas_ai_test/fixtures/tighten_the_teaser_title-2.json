@@ -1,0 +1,11 @@
+{
+  "status": true,
+  "should_continue": false,
+  "progress": "Tightening the teaser title.",
+  "message": "The teaser title is tighter, and the teaser has no spacing.",
+  "component_style_updates": {
+    "00000000-0000-4000-8000-000000000001": {
+      "title.spacing": "small"
+    }
+  }
+}

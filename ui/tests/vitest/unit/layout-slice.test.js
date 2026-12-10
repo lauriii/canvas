@@ -416,6 +416,28 @@ describe('Add new component to layout', () => {
 
     consoleErrorSpy.mockRestore();
   });
+
+  it('Should give the new component the styles it is placed with', () => {
+    const store = makeStore();
+    store.dispatch(setLayoutModel(layout));
+    const uuid = '00000000-0000-4000-8000-000000000001';
+
+    store.dispatch(
+      _addNewComponentToLayout(
+        {
+          to: [0, 0],
+          component: { id: 'sdc.canvas_test_styles.teaser', version: 'abc' },
+          withStyles: { spacing: 'large' },
+          predefinedUUID: uuid,
+        },
+        () => {},
+      ),
+    );
+
+    const [node] = selectLayout(store.getState())[0].components;
+    expect(node.uuid).to.equal(uuid);
+    expect(node.styles).to.deep.equal({ spacing: 'large' });
+  });
 });
 
 describe('Update existing component values', () => {

@@ -39,12 +39,14 @@ import { FORM_TYPES } from '@/features/form/constants';
 import { setFieldValue } from '@/features/form/formStateSlice';
 import {
   selectModel,
+  setComponentStyles,
   setUpdatePreview,
 } from '@/features/layout/layoutModelSlice';
 import {
   selectPageData,
   updatePageDataExternally,
 } from '@/features/pageData/pageDataSlice';
+import { notifyStyleChange } from '@/features/styles/styleDecorations';
 import { selectSelectedComponentUuid } from '@/features/ui/uiSlice';
 import useComponentSelection from '@/hooks/useComponentSelection';
 import {
@@ -69,6 +71,7 @@ import type { CustomButton } from 'deep-chat/dist/types/customButton';
 import type { LayoutModelSliceState } from '@/features/layout/layoutModelSlice';
 import type { CodeComponent } from '@/types/CodeComponent';
 import type { CanvasComponent } from '@/types/Component';
+import type { StyleSelection } from '@/types/Styles';
 import type { ProgressStatus } from './placementUtils';
 import type { TurnScope } from './SelectedComponentChip';
 
@@ -310,6 +313,8 @@ const operationsHandler = {
                 {
                   component: componentToUse,
                   withValues: componentAfterFilteringImageProps.fieldValues,
+                  // The styles place_components accepted for the component.
+                  withStyles: component.styles,
                   to: component.nodePath,
                   // Keep the backend-assigned UUID: the place_components tool
                   // result tells the model to chain reference_uuid on it, so
@@ -367,6 +372,36 @@ const componentUpdatesHandler = {
   },
 };
 
+const componentStyleUpdatesHandler = {
+  canHandle: (msg: any) =>
+    'component_style_updates' in msg && msg.component_style_updates,
+  handle: async ({
+    message,
+    dispatch,
+    isStopped,
+  }: {
+    message: any;
+    dispatch: any;
+    isStopped: () => boolean;
+  }) => {
+    if (isStopped()) {
+      return;
+    }
+    // The edit_components tool returns the full style selection of each
+    // instance whose styles it changed, keyed by UUID: the changed styles over
+    // the instance's current ones, without the removed ones. It replaces the
+    // instance's selection. Style extensions are told of each change, as they
+    // are of a change made in the Style tab.
+    // @see \Drupal\canvas_ai\Plugin\AiFunctionCall\EditComponents
+    // @see features/styles/useComponentStyles.ts useSetStyles()
+    const changes = Object.entries(
+      message.component_style_updates as Record<string, StyleSelection>,
+    ).map(([uuid, styles]) => ({ uuid, styles }));
+    dispatch(setComponentStyles({ changes }));
+    changes.forEach(({ uuid, styles }) => notifyStyleChange(uuid, styles));
+  },
+};
+
 const messageHandlers = [
   canvasPageDataHandler,
   cssStructureHandler,
@@ -377,6 +412,7 @@ const messageHandlers = [
   requiredPropsHandler,
   operationsHandler,
   componentUpdatesHandler,
+  componentStyleUpdatesHandler,
 ];
 
 function getHandlersForMessage(message: any) {
