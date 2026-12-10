@@ -29,9 +29,12 @@ use Symfony\Component\Yaml\Yaml;
  * frontend applies the returned component_updates, the changed props keyed by
  * UUID, and component_style_updates, the full style selection of each instance
  * whose styles changed, keyed by UUID, on the next hop. component_style_updates
- * is present only when an edit changed styles.
+ * is present only when an edit changed styles. Several edits of one instance,
+ * in one call or in several calls of one request, combine: each builds on the
+ * ones before it.
  *
  * @see \Drupal\canvas_ai\Controller\CanvasBuilder::render()
+ * @see \Drupal\canvas_ai\CanvasAiTempStore::getEditedStyleSelections()
  * @see \Drupal\canvas_ai\Plugin\AiFunctionCall\PlaceComponents
  */
 #[FunctionCall(
@@ -132,9 +135,12 @@ final class EditComponents extends FunctionCallBase implements ExecutableFunctio
       $components_by_uuid = $this->pageBuilderHelper->getComponentsByUuid($current_layout);
 
       // Validates and applies each edit, accumulating every edit's errors
-      // instead of stopping at the first invalid one.
+      // instead of stopping at the first invalid one. An edit builds on the
+      // props and styles that earlier edits of this call, and the style
+      // selections that earlier calls of this request, gave the instance.
       $component_updates = [];
       $component_style_updates = [];
+      $style_selections = $this->canvasAiTempStore->getEditedStyleSelections();
       $all_errors = [];
       foreach ($this->getContextValue('component_edits') as $index => $edit) {
         $uuid = $edit['component_uuid'] ?? NULL;
@@ -154,13 +160,14 @@ final class EditComponents extends FunctionCallBase implements ExecutableFunctio
         // component, which would only repeat the error in other words.
         if ($errors === [] && \is_array($props) && \is_array($styles) && \is_string($uuid) && isset($components_by_uuid[$uuid])) {
           $component = $components_by_uuid[$uuid];
+          $current_styles = $style_selections[$uuid] ?? $component['styles'];
           // Merges the edit's props over the component's existing props.
-          $component_data = ['props' => $props + $component['props']];
+          $component_data = ['props' => $props + ($component_updates[$uuid] ?? []) + $component['props']];
           if ($styles !== []) {
             $component_data['styles'] = $styles;
           }
           try {
-            $this->responseValidator->validateComponentStructure([[$component['component_id'] => $component_data]], acceptStyles: TRUE, currentStyles: $component['styles']);
+            $this->responseValidator->validateComponentStructure([[$component['component_id'] => $component_data]], acceptStyles: TRUE, currentStyles: $current_styles);
           }
           catch (\Exception $e) {
             $errors[] = $e->getMessage();
@@ -172,12 +179,12 @@ final class EditComponents extends FunctionCallBase implements ExecutableFunctio
           continue;
         }
         if ($props !== []) {
-          $component_updates[$uuid] = $props;
+          $component_updates[$uuid] = $props + ($component_updates[$uuid] ?? []);
         }
         if ($styles !== []) {
           // The instance's full selection after the edit: the changed styles
           // over its current ones, without the removed ones.
-          $component_style_updates[$uuid] = \array_filter($styles + $component['styles'], static fn (mixed $value): bool => $value !== NULL);
+          $component_style_updates[$uuid] = $style_selections[$uuid] = \array_filter($styles + $current_styles, static fn (mixed $value): bool => $value !== NULL);
         }
       }
 
@@ -188,6 +195,7 @@ final class EditComponents extends FunctionCallBase implements ExecutableFunctio
         return;
       }
 
+      $this->canvasAiTempStore->addEditedStyleSelections($component_style_updates);
       // The frontend applies these updates to the page on the next hop. Each
       // key is present only when an edit changed what it holds.
       $this->setStructuredOutput(\array_filter([

@@ -139,7 +139,7 @@ final class EditComponentsTest extends CanvasKernelTestBase {
     $this->enableModules(['canvas_test_styles', 'canvas_style_polyfill']);
     $this->container->get(ComponentSourceManager::class)->generateComponents();
     $teaser_uuid = 'f0c4a1d2-5b6e-4c7d-8e9f-0a1b2c3d4e5f';
-    $this->container->get(CanvasAiTempStore::class)->setCurrentLayout(json_encode([
+    $layout = json_encode([
       'regions' => [
         'content' => [
           'nodePathPrefix' => [0],
@@ -153,21 +153,26 @@ final class EditComponentsTest extends CanvasKernelTestBase {
           ],
         ],
       ],
-    ], JSON_THROW_ON_ERROR));
-    $edit_as = function (array $permissions, array $edit) use ($teaser_uuid): EditComponents {
+    ], JSON_THROW_ON_ERROR);
+    // Runs edit_components on the teaser, in a new request unless told to
+    // continue the last one.
+    $edit_as = function (array $permissions, array $edits, bool $new_request = TRUE) use ($teaser_uuid, $layout): EditComponents {
+      if ($new_request) {
+        $this->container->get(CanvasAiTempStore::class)->setCurrentLayout($layout);
+      }
       $user = $this->createUser([CanvasAiPermissions::USE_CANVAS_AI, ...$permissions]);
       $this->assertInstanceOf(User::class, $user);
       $this->container->get(AccountProxyInterface::class)->setAccount($user);
       $tool = $this->functionCallManager->createInstance('canvas_ai:edit_components');
       $this->assertInstanceOf(EditComponents::class, $tool);
-      $tool->setContextValue('component_edits', [['component_uuid' => $teaser_uuid, ...$edit]]);
+      $tool->setContextValue('component_edits', \array_map(static fn (array $edit): array => ['component_uuid' => $teaser_uuid, ...$edit], $edits));
       $tool->execute();
       return $tool;
     };
     $error = static fn (string $key, string $message): string => \sprintf('Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - Component validation errors: components.0.[sdc.canvas_test_styles.teaser].styles%s: Component `sdc.canvas_test_styles.teaser`: %s (code garbage)', $key === '' ? '' : ".$key", $message);
 
     // While styles are inactive, they are refused.
-    $tool = $edit_as([ComponentStyles::USE_PERMISSION], ['styles' => 'spacing: small']);
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['styles' => 'spacing: small']]);
     $this->assertSame($error('', 'styles are not available on this site; omit `styles`.'), self::normalizeErrorString($tool->getReadableOutput()));
     $this->assertSame([], $tool->getStructuredOutput());
 
@@ -175,22 +180,35 @@ final class EditComponentsTest extends CanvasKernelTestBase {
 
     // A styles-only edit returns the full selection, without removed styles,
     // and no prop updates.
-    $tool = $edit_as([ComponentStyles::USE_PERMISSION], ['styles' => "spacing: medium\ntitle.spacing: null"]);
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['styles' => "spacing: medium\ntitle.spacing: null"]]);
     $this->assertSame(['component_style_updates' => [$teaser_uuid => ['spacing' => 'medium']]], $tool->getStructuredOutput());
     $this->assertStringContainsString("The styles of the edited components are now:\n$teaser_uuid:\n    spacing: medium\n", $tool->getReadableOutput());
 
     // A custom value the instance already has may stay without the custom
     // permission; a new one may not.
-    $tool = $edit_as([ComponentStyles::USE_PERMISSION], ['props' => 'heading: "Changed"', 'styles' => "spacing: '=12px'\ntitle.spacing: medium"]);
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['props' => 'heading: "Changed"', 'styles' => "spacing: '=12px'\ntitle.spacing: medium"]]);
     $this->assertSame([
       'component_updates' => [$teaser_uuid => ['heading' => 'Changed']],
       'component_style_updates' => [$teaser_uuid => ['spacing' => '=12px', 'title.spacing' => 'medium']],
     ], $tool->getStructuredOutput());
-    $tool = $edit_as([ComponentStyles::USE_PERMISSION], ['styles' => "spacing: '=16px'"]);
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['styles' => "spacing: '=16px'"]]);
     $this->assertSame($error('spacing', 'you may not set custom values; "=16px" for style `spacing` is a custom value. Pick one of: `small`, `medium`, `large`.'), self::normalizeErrorString($tool->getReadableOutput()));
 
+    // Edits of one instance combine, within a call and across the calls of
+    // one request: each builds on the selection the ones before it left.
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [
+      ['props' => 'heading: "First"', 'styles' => 'spacing: medium'],
+      ['props' => 'heading: "Second"', 'styles' => 'title.spacing: null'],
+    ]);
+    $this->assertSame([
+      'component_updates' => [$teaser_uuid => ['heading' => 'Second']],
+      'component_style_updates' => [$teaser_uuid => ['spacing' => 'medium']],
+    ], $tool->getStructuredOutput());
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['styles' => 'title.spacing: large']], new_request: FALSE);
+    $this->assertSame(['component_style_updates' => [$teaser_uuid => ['title.spacing' => 'large', 'spacing' => 'medium']]], $tool->getStructuredOutput());
+
     // Without the permission to use styles, even a removal is refused.
-    $tool = $edit_as([], ['styles' => 'spacing: null']);
+    $tool = $edit_as([], [['styles' => 'spacing: null']]);
     $this->assertSame($error('', 'you may not set styles; omit `styles`.'), self::normalizeErrorString($tool->getReadableOutput()));
   }
 

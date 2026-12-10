@@ -598,6 +598,54 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
   }
 
   /**
+   * A hop combines the updates of every edit_components call, per instance.
+   *
+   * @see \Drupal\canvas_ai\Controller\CanvasBuilder::buildSolvableResponse()
+   */
+  public function testHopCombinesTheUpdatesOfEveryEditComponentsCall(): void {
+    $this->setUpAiDevHops();
+    $this->generateComponentConfig();
+    $second_hero_uuid = '00000000-0000-4000-8000-000000000002';
+
+    $tools = [];
+    $agent = $this->createMock(AiAgentEntityWrapper::class);
+    $agent->method('determineSolvability')->willReturnCallback(function () use (&$tools, $second_hero_uuid): int {
+      foreach ([
+        [['component_uuid' => self::HERO_UUID, 'props' => 'heading: First'], ['component_uuid' => $second_hero_uuid, 'props' => 'heading: Second']],
+        [['component_uuid' => self::HERO_UUID, 'props' => 'subheading: Below']],
+      ] as $edits) {
+        $tool = $this->container->get('plugin.manager.ai.function_calls')->createInstance('canvas_ai:edit_components');
+        \assert($tool instanceof ExecutableFunctionCallInterface);
+        $tool->setContextValue('component_edits', $edits);
+        $tool->execute();
+        $tools[] = $tool;
+      }
+      return AiAgentInterface::JOB_SOLVABLE;
+    });
+    $agent->method('getToolResults')->willReturnCallback(static function () use (&$tools): array {
+      return $tools;
+    });
+    $agent->method('isFinished')->willReturn(TRUE);
+    $agent->method('toArray')->willReturn(['looped' => 1, 'context_tools' => []]);
+    $agent->method('solve')->willReturn('Done.');
+    // Discover the function calls before the agent manager is mocked: their
+    // definitions are altered with the agent manager's definitions.
+    $this->container->get('plugin.manager.ai.function_calls')->getDefinitions();
+    $this->useMockedAgent($agent);
+
+    $hero = static fn (string $uuid): array => ['name' => 'sdc.canvas_test_sdc.my-hero', 'uuid' => $uuid, 'props' => ['heading' => 'Hero', 'cta1href' => 'https://example.com']];
+    $response = $this->hop([
+      'messages' => [['role' => 'user', 'text' => 'Edit the heroes']],
+      'current_layout' => ['regions' => ['content' => ['nodePathPrefix' => [0], 'components' => [$hero(self::HERO_UUID), $hero($second_hero_uuid)]]]],
+    ]);
+
+    self::assertEquals([
+      self::HERO_UUID => ['heading' => 'First', 'subheading' => 'Below'],
+      $second_hero_uuid => ['heading' => 'Second'],
+    ], $response['component_updates'] ?? NULL);
+  }
+
+  /**
    * The first turn of a conversation seeds the agent from the transcript.
    *
    * With nothing to resume, the client transcript is the only history there

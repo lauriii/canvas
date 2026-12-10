@@ -27,6 +27,15 @@ class CanvasAiTempStore {
   private bool $editsTranslation = FALSE;
 
   /**
+   * The style selections edit_components set during the current request.
+   *
+   * Keyed by component instance UUID.
+   *
+   * @var array<string, array>
+   */
+  private array $editedStyleSelections = [];
+
+  /**
    * Key prefix for the serialized agent state, keyed by job ID.
    *
    * Keeps the client-supplied job IDs in a key space of their own, so they
@@ -66,6 +75,8 @@ class CanvasAiTempStore {
   /**
    * Sets the page layout the current request sent.
    *
+   * This also forgets the style selections an earlier request edited.
+   *
    * @param string|null $json
    *   The layout as JSON, or NULL when the request sent no layout.
    *
@@ -73,6 +84,7 @@ class CanvasAiTempStore {
    */
   public function setCurrentLayout(?string $json): void {
     $this->currentLayout = $json;
+    $this->editedStyleSelections = [];
   }
 
   /**
@@ -102,6 +114,32 @@ class CanvasAiTempStore {
    */
   public function editsTranslation(): bool {
     return $this->editsTranslation;
+  }
+
+  /**
+   * Records the style selections edit_components set in the current request.
+   *
+   * The current layout holds the selections the request started with, so a
+   * later edit_components call of the same request builds on these instead.
+   *
+   * @param array<string, array> $selections
+   *   The full selection after the edit, keyed by component instance UUID.
+   *
+   * @see \Drupal\canvas_ai\Plugin\AiFunctionCall\EditComponents::execute()
+   */
+  public function addEditedStyleSelections(array $selections): void {
+    $this->editedStyleSelections = $selections + $this->editedStyleSelections;
+  }
+
+  /**
+   * Gets the style selections edit_components set in the current request.
+   *
+   * @return array<string, array>
+   *   The full selection after the last edit, keyed by component instance
+   *   UUID. Instances whose styles no edit changed are absent.
+   */
+  public function getEditedStyleSelections(): array {
+    return $this->editedStyleSelections;
   }
 
   /**

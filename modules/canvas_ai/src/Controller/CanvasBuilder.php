@@ -1204,6 +1204,18 @@ final class CanvasBuilder extends ControllerBase {
         if (isset($response['canvas_page_data'], $structured_output['canvas_page_data'])) {
           $structured_output['canvas_page_data'] += $response['canvas_page_data'];
         }
+        // Combine the edit_components updates per instance: a later call's
+        // props add to an earlier call's, and its style selection, which
+        // builds on the earlier one, replaces it.
+        // @see \Drupal\canvas_ai\CanvasAiTempStore::getEditedStyleSelections()
+        foreach ($structured_output['component_updates'] ?? [] as $uuid => $props) {
+          $structured_output['component_updates'][$uuid] = $props + ($response['component_updates'][$uuid] ?? []);
+        }
+        foreach (['component_updates', 'component_style_updates'] as $key) {
+          if (isset($response[$key], $structured_output[$key])) {
+            $structured_output[$key] += $response[$key];
+          }
+        }
         $response = array_merge($response, $structured_output);
       }
     }
