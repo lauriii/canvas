@@ -71,14 +71,15 @@
 
 .subContent {
   min-width: 180px;
-  max-width: 280px;
   max-height: 300px;
 }
 
-/* A value in a submenu: one line, then "…". */
+/* A value in a submenu: one line, then "…", so that the submenu is at most
+   280px wide. The menu's scroll area sizes to its content, so the label
+   itself is capped. */
 .choiceLabel {
   overflow: hidden;
-  min-width: 0;
+  max-width: 224px;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
