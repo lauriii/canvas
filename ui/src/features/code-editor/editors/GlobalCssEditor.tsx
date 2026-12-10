@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import { css } from '@codemirror/lang-css';
 import { githubLight } from '@uiw/codemirror-theme-github';
 import CodeMirror, { EditorView } from '@uiw/react-codemirror';
@@ -16,7 +17,15 @@ const extensions = [
   EditorView.contentAttributes.of({ 'aria-label': 'Global CSS' }),
 ];
 
-const GlobalCssEditor = ({ isLoading }: { isLoading: boolean }) => {
+const GlobalCssEditor = ({
+  isLoading,
+  bare = false,
+}: {
+  isLoading: boolean;
+  // No border of its own, filling its container: for a column that is
+  // already framed, as in Build's Global CSS section.
+  bare?: boolean;
+}) => {
   const dispatch = useAppDispatch();
   const value = useAppSelector(
     selectGlobalAssetLibraryProperty(['css', 'original']),
@@ -30,7 +39,7 @@ const GlobalCssEditor = ({ isLoading }: { isLoading: boolean }) => {
   }
   return (
     <CodeMirror
-      className={styles.canvasCodeMirrorEditor}
+      className={clsx(styles.canvasCodeMirrorEditor, bare && styles.bare)}
       value={value}
       onChange={onChangeHandler}
       theme={githubLight}

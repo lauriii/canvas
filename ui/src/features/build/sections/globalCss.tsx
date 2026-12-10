@@ -1,16 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Box, Flex, Heading, Select, Spinner, Text } from '@radix-ui/themes';
+import { Allotment } from 'allotment';
+import { CodeIcon } from '@radix-ui/react-icons';
+import { Box, Button, Flex, Spinner, Text } from '@radix-ui/themes';
 
-import { useAppSelector } from '@/app/hooks';
-import ErrorCard from '@/components/error/ErrorCard';
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { BRAND_KIT_ID } from '@/features/brandKit/constants';
+import BuildPreviewBar, {
+  BuildPaneBar,
+} from '@/features/build/BuildPreviewBar';
 import {
-  ChangeCell,
+  BuildEditorSection,
+  BuildEmptyState,
+  LoadError,
   useBuildListParams,
   usePendingChanges,
 } from '@/features/build/BuildSectionPage';
 import { getBuildSectionPath } from '@/features/build/shell/buildSections';
-import { selectGlobalAssetLibraryProperty } from '@/features/code-editor/codeEditorSlice';
+import {
+  selectGlobalAssetLibraryProperty,
+  selectIsProcessing,
+} from '@/features/code-editor/codeEditorSlice';
 import GlobalCssEditor from '@/features/code-editor/editors/GlobalCssEditor';
 import useCompileJavaScript from '@/features/code-editor/hooks/useCompileJavaScript';
 import { GLOBAL_ASSET_LIBRARY_ID } from '@/features/code-editor/hooks/useGetGlobalCss';
@@ -26,8 +35,10 @@ import {
   getPropValuesForPreview,
   getSlotNamesForPreview,
 } from '@/features/code-editor/utils/utils';
+import { openAddDialog } from '@/features/ui/codeComponentDialogSlice';
 import { useGetBrandKitQuery } from '@/services/brandKit';
 import { useGetCodeComponentsQuery } from '@/services/componentAndLayout';
+import { hasPermission } from '@/utils/permissions';
 
 import type { CodeComponentSerialized } from '@/types/CodeComponent';
 
@@ -50,6 +61,35 @@ export const GLOBAL_CSS_PATH = getBuildSectionPath('global-css');
 
 // The query parameter of the sample component.
 const SAMPLE_PARAM = 'preview';
+
+// Where the split between the CSS and the preview is kept, in this browser.
+const SPLIT_KEY = 'canvas.build.globalCss.split';
+
+// The CSS gets the most room, and each column keeps enough to be useful.
+const DEFAULT_SPLIT = [3, 2];
+const EDITOR_MIN_WIDTH = 360;
+const PREVIEW_MIN_WIDTH = 280;
+
+const readSplit = (): number[] => {
+  try {
+    const sizes = JSON.parse(localStorage.getItem(SPLIT_KEY) ?? 'null');
+    return Array.isArray(sizes) &&
+      sizes.length === 2 &&
+      sizes.every((size) => typeof size === 'number' && size > 0)
+      ? sizes
+      : DEFAULT_SPLIT;
+  } catch {
+    return DEFAULT_SPLIT;
+  }
+};
+
+const writeSplit = (sizes: number[]) => {
+  try {
+    localStorage.setItem(SPLIT_KEY, JSON.stringify(sizes));
+  } catch {
+    // Not kept: the next visit starts from the default split.
+  }
+};
 
 /**
  * Returns the code components that can preview global CSS, by name: those in
@@ -122,24 +162,61 @@ const SamplePreview = ({ sample }: { sample: CodeComponentSerialized }) => {
     slots,
   ]);
 
+  // On a stage, as the brand kit's page: the component on a white card,
+  // with room around it. The spinner shows in the card while the first
+  // document is built, so the card keeps its size.
   return (
-    <Spinner loading={!srcDoc}>
-      <iframe
-        className={styles.globalCssFrame}
-        title={`${sample.name} with this global CSS`}
-        srcDoc={srcDoc}
-        data-testid="canvas-build-global-css-preview"
-        // As the code editor's preview: the component imports its working copy
-        // from this site.
-        // @todo: Remove 'allow-same-origin' in https://www.drupal.org/i/3527515.
-        sandbox="allow-scripts allow-same-origin"
-      />
-    </Spinner>
+    <Box p="5" height="100%">
+      <Box p="5" height="100%" className={styles.globalCssCard}>
+        <iframe
+          className={styles.globalCssFrame}
+          title={`${sample.name} with this global CSS`}
+          srcDoc={srcDoc}
+          data-testid="canvas-build-global-css-preview"
+          // As the code editor's preview: the component imports its working
+          // copy from this site.
+          // @todo: Remove 'allow-same-origin' in https://www.drupal.org/i/3527515.
+          sandbox="allow-scripts allow-same-origin"
+        />
+        {!srcDoc && (
+          <Flex align="center" justify="center" className={styles.cover}>
+            <Spinner />
+          </Flex>
+        )}
+      </Box>
+    </Box>
   );
 };
 
 /**
- * The preview column: "Preview with: <component> ▾" over the sample.
+ * In place of the preview when there is no code component to preview on:
+ * the way to create one, for users who may.
+ */
+const NoSample = () => {
+  const dispatch = useAppDispatch();
+  return (
+    <BuildEmptyState
+      variant="bare"
+      icon={<CodeIcon />}
+      title="No code components yet"
+      description="Create one to preview your global CSS on it."
+      action={
+        hasPermission('codeComponents') && (
+          <Button
+            size="2"
+            variant="soft"
+            onClick={() => dispatch(openAddDialog())}
+          >
+            New code component
+          </Button>
+        )
+      }
+    />
+  );
+};
+
+/**
+ * The preview column: "Preview with <component> ▾" over the sample.
  */
 const GlobalCssPreview = () => {
   const { data: codeComponents, isLoading } = useGetCodeComponentsQuery();
@@ -159,40 +236,23 @@ const GlobalCssPreview = () => {
   }
   if (!sample) {
     return (
-      <Flex align="center" justify="center" height="100%" p="5">
-        <Text size="2" color="gray">
-          Create a code component to preview global CSS on it.
-        </Text>
+      <Flex direction="column" height="100%" p="5">
+        <NoSample />
       </Flex>
     );
   }
   return (
     <Flex direction="column" height="100%">
-      <Flex align="center" gap="2" px="4" py="2" className={styles.previewBar}>
-        <Text size="1" color="gray" id="canvas-global-css-sample">
-          Preview with:
-        </Text>
-        <Select.Root
-          size="1"
-          value={sample.machineName}
-          onValueChange={(value) => setParam(SAMPLE_PARAM, value)}
-        >
-          <Select.Trigger
-            variant="ghost"
-            aria-labelledby="canvas-global-css-sample"
-          />
-          <Select.Content position="popper">
-            {samples.map((component) => (
-              <Select.Item
-                key={component.machineName}
-                value={component.machineName}
-              >
-                {component.name}
-              </Select.Item>
-            ))}
-          </Select.Content>
-        </Select.Root>
-      </Flex>
+      <BuildPreviewBar
+        label="Preview with"
+        value={sample.machineName}
+        items={samples.map((component) => ({
+          value: component.machineName,
+          label: component.name,
+        }))}
+        onChange={(value) => setParam(SAMPLE_PARAM, value)}
+        testId="canvas-build-global-css-sample"
+      />
       <Box flexGrow="1" minHeight="0" position="relative">
         <SamplePreview sample={sample} />
       </Box>
@@ -201,55 +261,89 @@ const GlobalCssPreview = () => {
 };
 
 /**
+ * Whether the CSS is saved: "Saving…" while it is compiled and saved.
+ *
+ * It keeps its width, so the bar doesn't shift.
+ */
+const SaveState = () => {
+  const isProcessing = useAppSelector(selectIsProcessing);
+  return (
+    <Flex
+      align="center"
+      justify="end"
+      gap="1"
+      className={styles.saveState}
+      role="status"
+    >
+      {isProcessing && <Spinner size="1" />}
+      <Text size="1" color="gray">
+        {isProcessing ? 'Saving…' : 'Saved'}
+      </Text>
+    </Flex>
+  );
+};
+
+/**
  * Build's Global CSS section.
+ *
+ * The CSS and the preview are side by side. The split between them can be
+ * dragged, and is kept in this browser.
  */
 export const GlobalCssSection = () => {
   const { isLoading, error } = useGlobalCssEditor();
   const change = usePendingChanges('asset_library')[GLOBAL_ASSET_LIBRARY_ID];
+  const [defaultSizes] = useState(readSplit);
 
   return (
-    <Flex
-      direction="column"
-      height="100%"
-      data-testid="canvas-build-section-global-css"
+    <BuildEditorSection
+      section="global-css"
+      description="Styles loaded on every page, before component styles."
+      change={change}
     >
-      <Flex justify="between" align="end" gap="4" px="5" pt="5" pb="4">
-        <Box>
-          <Heading as="h1" size="6" mb="1">
-            Global CSS
-          </Heading>
-          <Text as="p" size="2" color="gray">
-            Styles loaded on every page, before component styles.
-          </Text>
-        </Box>
-        {change && <ChangeCell change={change} />}
-      </Flex>
       {error ? (
-        <Box px="5">
-          <ErrorCard
-            title="Global CSS could not be loaded."
-            error="Reload the page to try again."
+        <Box px="6" pt="5" width="100%">
+          <LoadError
+            message="Couldn't load the global CSS."
+            onRetry={() => window.location.reload()}
           />
         </Box>
       ) : (
-        <Flex flexGrow="1" minHeight="0" className={styles.globalCssBody}>
-          <Box
-            className={styles.globalCssEditor}
-            data-testid="canvas-build-global-css-editor"
+        <Allotment
+          defaultSizes={defaultSizes}
+          onDragEnd={writeSplit}
+          className={styles.globalCssSplit}
+        >
+          <Allotment.Pane minSize={EDITOR_MIN_WIDTH}>
+            <Flex direction="column" height="100%">
+              <BuildPaneBar end={<SaveState />}>
+                <Text size="1" weight="medium">
+                  CSS
+                </Text>
+              </BuildPaneBar>
+              <Box
+                flexGrow="1"
+                minHeight="0"
+                className={styles.globalCssEditor}
+                data-testid="canvas-build-global-css-editor"
+              >
+                {isLoading ? (
+                  <Flex align="center" justify="center" height="100%">
+                    <Spinner />
+                  </Flex>
+                ) : (
+                  <GlobalCssEditor isLoading={false} bare />
+                )}
+              </Box>
+            </Flex>
+          </Allotment.Pane>
+          <Allotment.Pane
+            minSize={PREVIEW_MIN_WIDTH}
+            className={styles.globalCssStage}
           >
-            {isLoading ? (
-              <Flex align="center" justify="center" height="100%">
-                <Spinner />
-              </Flex>
-            ) : (
-              <GlobalCssEditor isLoading={false} />
-            )}
-          </Box>
-          <Box className={styles.globalCssPreview}>
             <GlobalCssPreview />
-          </Box>
-        </Flex>
+          </Allotment.Pane>
+        </Allotment>
       )}
-    </Flex>
+    </BuildEditorSection>
   );
 };
