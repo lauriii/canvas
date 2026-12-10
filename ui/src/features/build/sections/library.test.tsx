@@ -146,7 +146,7 @@ const folders = {
   },
   empty: {
     id: 'empty',
-    name: 'Empty',
+    name: 'Archive',
     type: 'component',
     weight: 2,
     items: [],
@@ -300,7 +300,6 @@ describe('EditorsLibrarySection', () => {
   it('lists the folders closed, with how many of their items Edit offers', () => {
     renderAt('/build/library');
 
-    expect(within(row('Other')).getByText('2 items')).toBeInTheDocument();
     expect(
       within(row('Other')).getByRole('switch', {
         name: 'Show Other folder in Edit',
@@ -317,9 +316,10 @@ describe('EditorsLibrarySection', () => {
       within(row('System')).getByRole('switch'),
     ).toHaveAccessibleDescription('0 of 2 shown by default');
     // Nothing to count: items added later follow it.
-    expect(within(row('Empty')).getByText('Hidden')).toBeInTheDocument();
+    expect(within(row('Archive')).getByText('Empty')).toBeInTheDocument();
+    expect(within(row('Archive')).getByText('Hidden')).toBeInTheDocument();
     expect(
-      within(row('Empty')).getByText('new items follow'),
+      within(row('Archive')).getByText('new items follow'),
     ).toBeInTheDocument();
     expect(screen.queryByText('Card')).not.toBeInTheDocument();
     expect(screen.queryByText('Page content')).not.toBeInTheDocument();
@@ -387,10 +387,19 @@ describe('EditorsLibrarySection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Expand Other' }));
     const card = within(row('Card'));
-    expect(card.getByRole('link', { name: 'Code component' })).toHaveAttribute(
+    // Its name opens its page.
+    expect(card.getByRole('link', { name: 'Card' })).toHaveAttribute(
       'href',
       '/build/components/card',
     );
+    expect(card.getByText('Code component')).toBeInTheDocument();
+    // It moves from its "⋯" menu: rows have no inline select.
+    expect(card.queryByRole('combobox')).toBeNull();
+    await userEvent.click(card.getByRole('button', { name: 'More for Card' }));
+    expect(
+      screen.getByRole('menuitem', { name: /^Move to folder/ }),
+    ).toHaveAttribute('aria-haspopup', 'menu');
+    await userEvent.keyboard('{Escape}');
     expect(
       card.getByRole('switch', { name: 'Show Card in Edit' }),
     ).toBeChecked();
@@ -398,6 +407,8 @@ describe('EditorsLibrarySection', () => {
 
     const heading = within(row('Heading'));
     expect(heading.getByText('Module component')).toBeInTheDocument();
+    // Provided by a module: nothing in Build to open.
+    expect(heading.queryByRole('link')).toBeNull();
     expect(heading.getByRole('switch')).not.toBeChecked();
     expect(heading.getByText('overrides folder')).toBeInTheDocument();
     fireEvent.click(
@@ -455,9 +466,17 @@ describe('EditorsLibrarySection', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Expand Layouts' }));
     expect(
-      within(row('About layout')).getByRole('link', { name: 'Pattern' }),
+      within(row('About layout')).getByRole('link', { name: 'About layout' }),
     ).toHaveAttribute('href', '/build/patterns/about');
-    expect(within(row('In no folder')).getByText('1 item')).toBeInTheDocument();
+    // Every pattern is made in Canvas: there is no Source column.
+    expect(
+      screen.queryByRole('columnheader', { name: 'Source' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Expand patterns in no folder' }),
+    );
+    expect(within(row('Hero banner')).getByRole('switch')).not.toBeChecked();
+    expect(row('No folder')).toBeInTheDocument();
   });
 
   it('lists only the kinds the user manages', () => {
@@ -524,7 +543,7 @@ describe('EditorsLibrarySection', () => {
     await userEvent.keyboard('{Escape}');
 
     await userEvent.click(
-      screen.getByRole('button', { name: 'More for Empty' }),
+      screen.getByRole('button', { name: 'More for Archive' }),
     );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
     await userEvent.click(

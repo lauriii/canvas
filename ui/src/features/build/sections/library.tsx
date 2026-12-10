@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
+import clsx from 'clsx';
 import parse from 'html-react-parser';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import FolderIcon from '@assets/icons/folder.svg?react';
 import {
-  ChevronDownIcon,
   ChevronRightIcon,
   CodeIcon,
   Component1Icon,
@@ -31,6 +31,7 @@ import {
   Text,
   TextField,
   Theme,
+  Tooltip,
   VisuallyHidden,
 } from '@radix-ui/themes';
 
@@ -47,10 +48,13 @@ import { usesOnlyComponents } from '@/components/list/PatternList';
 import Library from '@/components/sidePanel/Library';
 import { useSeeAsEditors } from '@/components/sidePanel/LibraryPreviewAsEditor';
 import {
+  BuildEmptyState,
   BuildSectionHeader,
   FilterSelect,
   INTERACTIVE,
   LoadError,
+  NoMatch,
+  TruncatedText,
   useBuildListParams,
 } from '@/features/build/BuildSectionPage';
 import {
@@ -60,7 +64,7 @@ import {
   getItemFolder,
   summarizeEditorsLibrary,
 } from '@/features/build/editModeKit';
-import { FolderSelect } from '@/features/build/itemActions';
+import { useMoveToFolderAction } from '@/features/build/itemActions';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import { getCodeComponentItemPath } from '@/features/build/sections/components';
 import { getPatternItemPath } from '@/features/build/sections/patterns';
@@ -69,7 +73,6 @@ import {
   useWorkspaceReturn,
   withFrom,
 } from '@/features/build/shell/workspaceReturn';
-import { count } from '@/features/build/usage';
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
 import { validateFolderNameClientSide } from '@/features/validation/validation';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
@@ -255,23 +258,17 @@ const TAB_PARAM: Record<EditModeKitKind, string> = {
 type ShowFilter = 'all' | 'shown' | 'hidden';
 
 /**
- * Returns where an item is listed in Build, if it is listed there.
+ * Returns an item's page in Build, if it has one: patterns and code
+ * components do.
  */
-const getItemSource = (
-  kind: EditModeKitKind,
-  item: LibraryItem,
-): { label: string; path: string | null } => {
+const getItemPath = (kind: EditModeKitKind, item: LibraryItem) => {
   if (kind === 'pattern') {
-    return { label: 'Pattern', path: getPatternItemPath(item.id) };
+    return getPatternItemPath(item.id);
   }
   const { source } = item as CanvasComponent;
-  if (source === 'Code component' && item.id.startsWith('js.')) {
-    return {
-      label: 'Code component',
-      path: getCodeComponentItemPath(item.id.slice(3)),
-    };
-  }
-  return { label: source, path: null };
+  return source === 'Code component' && item.id.startsWith('js.')
+    ? getCodeComponentItemPath(item.id.slice(3))
+    : null;
 };
 
 const ItemIcon = ({
@@ -292,42 +289,33 @@ const ItemIcon = ({
 };
 
 /**
- * An item's source: a link to it in Build, or what provides it, locked.
+ * What provides an item: "Code component", or a module or theme, locked.
  */
-const SourceCell = ({
-  kind,
-  item,
-}: {
-  kind: EditModeKitKind;
-  item: LibraryItem;
-}) => {
-  const { from } = useWorkspaceReturn();
-  const isPermitted = useBuildSectionAccess();
-  const { label, path } = getItemSource(kind, item);
-  const section = kind === 'pattern' ? 'patterns' : 'components';
-  if (path && isPermitted(section)) {
-    return (
-      <RadixLink asChild size="2" underline="hover">
-        <Link to={withFrom(path, from)}>{label}</Link>
-      </RadixLink>
-    );
-  }
-  if (path) {
-    return <Text size="2">{label}</Text>;
+const SourceCell = ({ item }: { item: LibraryItem }) => {
+  const { source } = item as CanvasComponent;
+  if (source === 'Code component') {
+    return <Text size="2">{source}</Text>;
   }
   return (
-    <Flex
-      align="center"
-      gap="1"
-      title="Provided by a module or theme. It can't be changed in Canvas."
-    >
-      <LockClosedIcon color="var(--gray-10)" aria-hidden="true" />
-      <Text size="2" color="gray">
-        {label}
-      </Text>
-    </Flex>
+    <Tooltip content={LOCKED_SOURCE}>
+      <Flex align="center" gap="1" minWidth="0">
+        <LockClosedIcon
+          width="12"
+          height="12"
+          color="var(--gray-10)"
+          aria-hidden="true"
+        />
+        <Text size="2" color="gray" truncate>
+          {source}
+        </Text>
+        <VisuallyHidden>. {LOCKED_SOURCE}</VisuallyHidden>
+      </Flex>
+    </Tooltip>
   );
 };
+
+const LOCKED_SOURCE =
+  "Provided by a module or theme. It can't be changed in Canvas.";
 
 type FolderDialogState =
   | { mode: 'create'; type: EditModeKitKind }
@@ -546,7 +534,98 @@ export const SeeAsEditorsSheet = ({
   );
 };
 
+/**
+ * A folder row's chevron, in a slot of its own: it turns as the folder opens
+ * and closes.
+ */
+const TreeToggle = ({
+  isOpen,
+  label,
+  onToggle,
+}: {
+  isOpen: boolean;
+  // What it opens, e.g. "Menus".
+  label: string;
+  onToggle: () => void;
+}) => (
+  <span className={styles.treeToggle}>
+    <IconButton
+      size="1"
+      variant="ghost"
+      color="gray"
+      aria-expanded={isOpen}
+      aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${label}`}
+      onClick={onToggle}
+    >
+      <ChevronRightIcon
+        className={clsx(styles.treeChevron, isOpen && styles.isOpen)}
+      />
+    </IconButton>
+  </span>
+);
+
+/**
+ * A group's row: its chevron, a folder icon and its name. A click anywhere
+ * but on a control opens or closes it.
+ */
+const GroupRow = ({
+  isOpen,
+  onToggle,
+  name,
+  toggleLabel,
+  icon,
+  note,
+  cells,
+  folderId,
+}: {
+  isOpen: boolean;
+  onToggle: () => void;
+  name: string;
+  toggleLabel: string;
+  // The folder icon, or none for the items in no folder.
+  icon: ReactNode;
+  // Quiet text after the name, e.g. "Empty".
+  note?: string;
+  // The row's other cells.
+  cells: ReactNode;
+  folderId?: string;
+}) => (
+  <Table.Row
+    align="center"
+    className={styles.folderRow}
+    data-folder-id={folderId}
+    onClick={(event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (
+        event.currentTarget.contains(target) &&
+        !target.closest(INTERACTIVE)
+      ) {
+        onToggle();
+      }
+    }}
+  >
+    <Table.RowHeaderCell>
+      <Flex align="center" gap="2" wrap="nowrap" minWidth="0">
+        <TreeToggle isOpen={isOpen} label={toggleLabel} onToggle={onToggle} />
+        <span className={styles.treeFolderIcon} aria-hidden="true">
+          {icon}
+        </span>
+        <TruncatedText size="2" weight="medium">
+          {name}
+        </TruncatedText>
+        {note && (
+          <Text size="1" color="gray" wrap="nowrap">
+            {note}
+          </Text>
+        )}
+      </Flex>
+    </Table.RowHeaderCell>
+    {cells}
+  </Table.Row>
+);
+
 const FolderRow = ({
+  kind,
   folder,
   items,
   isOpen,
@@ -555,6 +634,7 @@ const FolderRow = ({
   onDelete,
   folders,
 }: {
+  kind: EditModeKitKind;
   folder: FolderInList;
   items: LibraryItem[];
   isOpen: boolean;
@@ -567,77 +647,53 @@ const FolderRow = ({
   // out some of its items.
   const isEmpty = (folders?.folders[folder.id]?.items ?? []).length === 0;
   return (
-    <Table.Row
-      align="center"
-      className={styles.folderRow}
-      data-folder-id={folder.id}
-      onClick={(event: MouseEvent) => {
-        const target = event.target as HTMLElement;
-        if (
-          event.currentTarget.contains(target) &&
-          !target.closest(INTERACTIVE)
-        ) {
-          onToggle();
-        }
-      }}
-    >
-      <Table.RowHeaderCell>
-        <Flex align="center" gap="2">
-          <IconButton
-            size="1"
-            variant="ghost"
-            color="gray"
-            aria-expanded={isOpen}
-            aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${folder.name}`}
-            onClick={onToggle}
-          >
-            {isOpen ? <ChevronDownIcon /> : <ChevronRightIcon />}
-          </IconButton>
-          <FolderIcon width="16" height="16" aria-hidden="true" />
-          <Text size="2" weight="medium">
-            {folder.name}
-          </Text>
-          <Text size="2" color="gray">
-            {count(items.length, 'item', 'items')}
-          </Text>
-        </Flex>
-      </Table.RowHeaderCell>
-      <Table.Cell />
-      <Table.Cell>
-        <FolderInEditSwitch folder={folder} items={items} />
-      </Table.Cell>
-      <Table.Cell />
-      <Table.Cell>
-        {hasPermission('folders') && (
-          <Flex justify="end">
-            <ItemActionsMenu
-              trigger="row"
-              label={folder.name}
-              actions={[
-                {
-                  id: 'rename',
-                  label: 'Rename…',
-                  icon: <CursorTextIcon />,
-                  group: 'manage',
-                  onSelect: onRename,
-                },
-                {
-                  id: 'delete',
-                  label: 'Delete…',
-                  icon: <TrashIcon />,
-                  group: 'danger',
-                  disabled: !isEmpty,
-                  reason: isEmpty
-                    ? undefined
-                    : 'Move its items to another folder first.',
-                  onSelect: onDelete,
-                },
-              ]}
-            />
-          </Flex>
-        )}
-      </Table.Cell>
-    </Table.Row>
+    <GroupRow
+      isOpen={isOpen}
+      onToggle={onToggle}
+      name={folder.name}
+      toggleLabel={folder.name}
+      icon={<FolderIcon />}
+      note={isEmpty ? 'Empty' : undefined}
+      folderId={folder.id}
+      cells={
+        <>
+          {kind === 'component' && <Table.Cell />}
+          <Table.Cell>
+            <FolderInEditSwitch folder={folder} items={items} />
+          </Table.Cell>
+          <Table.Cell>
+            {hasPermission('folders') && (
+              <Flex justify="end">
+                <ItemActionsMenu
+                  trigger="row"
+                  label={folder.name}
+                  actions={[
+                    {
+                      id: 'rename',
+                      label: 'Rename…',
+                      icon: <CursorTextIcon />,
+                      group: 'manage',
+                      onSelect: onRename,
+                    },
+                    {
+                      id: 'delete',
+                      label: 'Delete…',
+                      icon: <TrashIcon />,
+                      group: 'danger',
+                      disabled: !isEmpty,
+                      reason: isEmpty
+                        ? undefined
+                        : 'Move its items to another folder first.',
+                      onSelect: onDelete,
+                    },
+                  ]}
+                />
+              </Flex>
+            )}
+          </Table.Cell>
+        </>
+      }
+    />
   );
 };
 
@@ -650,36 +706,69 @@ const ItemRow = ({
   item: LibraryItem;
   folders: FolderData | undefined;
 }) => {
+  const { from } = useWorkspaceReturn();
+  const isPermitted = useBuildSectionAccess();
+  const moveToFolderAction = useMoveToFolderAction();
   const folder = getItemFolder(kind, item.id, folders);
+  const path = getItemPath(kind, item);
+  const name =
+    path && isPermitted(kind === 'pattern' ? 'patterns' : 'components') ? (
+      <RadixLink
+        asChild
+        size="2"
+        color="gray"
+        highContrast
+        underline="hover"
+        className={styles.treeItemLink}
+      >
+        <Link to={withFrom(path, from)}>{item.name}</Link>
+      </RadixLink>
+    ) : (
+      item.name
+    );
   return (
-    <Table.Row align="center" data-row-id={item.id}>
+    <Table.Row align="center" data-row-id={item.id} className={styles.treeItem}>
       <Table.RowHeaderCell>
-        <Flex align="center" gap="2" className={styles.libraryItemName}>
+        <Flex
+          align="center"
+          gap="2"
+          wrap="nowrap"
+          minWidth="0"
+          className={styles.treeIndent}
+        >
           <span className={styles.rowIcon} aria-hidden="true">
             <ItemIcon kind={kind} item={item} />
           </span>
-          <Text size="2" truncate>
-            {item.name}
-          </Text>
+          <TruncatedText size="2" tooltip={item.name}>
+            {name}
+          </TruncatedText>
         </Flex>
       </Table.RowHeaderCell>
-      <Table.Cell>
-        <SourceCell kind={kind} item={item} />
-      </Table.Cell>
+      {kind === 'component' && (
+        <Table.Cell>
+          <SourceCell item={item} />
+        </Table.Cell>
+      )}
       <Table.Cell>
         <ShownInEditSwitch kind={kind} item={item} name={item.name} />
       </Table.Cell>
       <Table.Cell>
-        <FolderSelect
-          item={{
-            type: kind,
-            itemId: item.id,
-            name: item.name,
-            folder: folder ? { id: folder.id, name: folder.name ?? '' } : null,
-          }}
-        />
+        <Flex justify="end">
+          {/* Its name opens its page: the menu moves it. */}
+          <ItemActionsMenu
+            trigger="row"
+            label={item.name}
+            actions={moveToFolderAction({
+              type: kind,
+              itemId: item.id,
+              name: item.name,
+              folder: folder
+                ? { id: folder.id, name: folder.name ?? '' }
+                : null,
+            })}
+          />
+        </Flex>
       </Table.Cell>
-      <Table.Cell />
     </Table.Row>
   );
 };
@@ -689,7 +778,7 @@ const NO_FOLDER = '';
 
 /**
  * One kind of item, components or patterns, as a tree: each folder, then its
- * items when it is open.
+ * items when it is open. An item's icon starts where its folder's name does.
  *
  * Folders start closed, unless there is only one group. While searching or
  * filtering, folders with a match start open, and those with none are left
@@ -715,6 +804,7 @@ const KindTree = ({
   onDeleteFolder: (folder: FolderInList) => void;
 }) => {
   const isFiltering = !!query || show !== 'all';
+  const noun = KIND_TABS[kind].toLowerCase();
 
   const { folderEntries, topLevel } = useMemo(() => {
     const { folderComponents, topLevelComponents } = folderfyComponents(
@@ -785,36 +875,63 @@ const KindTree = ({
       return next;
     });
 
-  if (groups.length === 0) {
+  const columnCount = kind === 'component' ? 4 : 3;
+  // The table's columns. Code components and blocks say what provides them;
+  // every pattern is made in Canvas.
+  const header = (
+    <Table.Header>
+      <Table.Row>
+        <Table.ColumnHeaderCell width="42%">Name</Table.ColumnHeaderCell>
+        {kind === 'component' && (
+          <Table.ColumnHeaderCell width="20%">Source</Table.ColumnHeaderCell>
+        )}
+        <Table.ColumnHeaderCell>Shown in Edit</Table.ColumnHeaderCell>
+        <Table.ColumnHeaderCell width="48px">
+          <VisuallyHidden>Actions</VisuallyHidden>
+        </Table.ColumnHeaderCell>
+      </Table.Row>
+    </Table.Header>
+  );
+
+  if (groups.length === 0 && !isFiltering) {
     return (
-      <Text as="p" size="2" color="gray" my="4">
-        {isFiltering
-          ? 'Nothing matches.'
-          : `There are no ${KIND_TABS[kind].toLowerCase()} yet.`}
-      </Text>
+      <BuildEmptyState
+        icon={kind === 'pattern' ? <SectionIcon /> : <Component1Icon />}
+        title={`No ${noun} yet`}
+        description={
+          kind === 'pattern'
+            ? 'Save part of a page as a pattern in Edit, and it shows here.'
+            : 'Components from code, modules and themes show here.'
+        }
+      />
     );
   }
 
   return (
-    <Table.Root size="1" variant="surface" className={styles.table}>
-      <Table.Header>
-        <Table.Row>
-          <Table.ColumnHeaderCell width="34%">Name</Table.ColumnHeaderCell>
-          <Table.ColumnHeaderCell width="18%">Source</Table.ColumnHeaderCell>
-          <Table.ColumnHeaderCell>Shown in Edit</Table.ColumnHeaderCell>
-          <Table.ColumnHeaderCell width="16%">Folder</Table.ColumnHeaderCell>
-          <Table.ColumnHeaderCell width="1%">
-            <VisuallyHidden>Actions</VisuallyHidden>
-          </Table.ColumnHeaderCell>
-        </Table.Row>
-      </Table.Header>
+    <Table.Root
+      size="1"
+      variant="surface"
+      className={clsx(styles.table, styles.fixedTable, styles.tree)}
+    >
+      <VisuallyHidden asChild>
+        <caption>{KIND_TABS[kind]} editors can add</caption>
+      </VisuallyHidden>
+      {header}
       <Table.Body>
+        {groups.length === 0 && (
+          <Table.Row>
+            <Table.Cell colSpan={columnCount}>
+              <NoMatch itemNoun={noun} />
+            </Table.Cell>
+          </Table.Row>
+        )}
         {groups.map((group) => {
           const isOpen = startOpen !== toggled.has(group.id);
           return (
             <Fragment key={group.id || 'none'}>
               {group.folder ? (
                 <FolderRow
+                  kind={kind}
                   folder={group.folder}
                   items={group.all}
                   folders={folders}
@@ -824,28 +941,14 @@ const KindTree = ({
                   onDelete={() => onDeleteFolder(group.folder!)}
                 />
               ) : (
-                <Table.Row align="center" className={styles.folderRow}>
-                  <Table.RowHeaderCell colSpan={5}>
-                    <Flex align="center" gap="2">
-                      <IconButton
-                        size="1"
-                        variant="ghost"
-                        color="gray"
-                        aria-expanded={isOpen}
-                        aria-label={`${isOpen ? 'Collapse' : 'Expand'} items in no folder`}
-                        onClick={() => toggle(group.id)}
-                      >
-                        {isOpen ? <ChevronDownIcon /> : <ChevronRightIcon />}
-                      </IconButton>
-                      <Text size="2" weight="medium">
-                        In no folder
-                      </Text>
-                      <Text size="2" color="gray">
-                        {count(group.all.length, 'item', 'items')}
-                      </Text>
-                    </Flex>
-                  </Table.RowHeaderCell>
-                </Table.Row>
+                <GroupRow
+                  isOpen={isOpen}
+                  onToggle={() => toggle(group.id)}
+                  name="No folder"
+                  toggleLabel={`${noun} in no folder`}
+                  icon={null}
+                  cells={<Table.Cell colSpan={columnCount - 1} />}
+                />
               )}
               {isOpen &&
                 group.shown.map((item) => (
@@ -857,15 +960,17 @@ const KindTree = ({
                   />
                 ))}
               {isOpen && group.folder && group.all.length === 0 && (
-                <Table.Row>
-                  <Table.Cell colSpan={5}>
+                <Table.Row className={styles.treeItem}>
+                  <Table.Cell colSpan={columnCount}>
                     <Text
                       as="p"
                       size="2"
                       color="gray"
-                      className={styles.libraryItemName}
+                      className={styles.treeIndent}
                     >
-                      No {KIND_TABS[kind].toLowerCase()} in this folder yet.
+                      {hasPermission('folders')
+                        ? `Empty. Use Move to folder on any ${kind} to add it here.`
+                        : 'Empty.'}
                     </Text>
                   </Table.Cell>
                 </Table.Row>

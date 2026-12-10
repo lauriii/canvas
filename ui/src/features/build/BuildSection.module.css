@@ -819,14 +819,86 @@
   padding: var(--space-1) var(--space-2) 0;
 }
 
-/* Editors' library: a tree of folders and their items. */
+/* Editors' library: a tree of folders and their items. Every row is 36px.
+   An item's icon starts where its folder's name does: after the chevron's
+   slot, the folder icon's slot and the gaps after each. */
 
-.folderRow {
-  cursor: pointer;
-  background: var(--gray-2);
+.tree {
+  --tree-indent: calc(24px + var(--space-2) + 16px + var(--space-2));
 }
 
-.libraryItemName {
+.tree tbody td,
+.tree tbody th {
+  height: 36px;
+  padding-top: 0;
+  padding-bottom: 0;
+  vertical-align: middle;
+}
+
+.treeIndent {
   min-width: 0;
-  padding-left: var(--space-7);
+  padding-left: var(--tree-indent);
+}
+
+/* The chevron's slot: rows without one keep its width. */
+.treeToggle {
+  display: inline-flex;
+  flex-shrink: 0;
+  justify-content: center;
+  width: 24px;
+}
+
+.treeToggle > :global(.rt-IconButton) {
+  margin: 0;
+}
+
+.treeChevron {
+  transition: transform 150ms ease;
+}
+
+.treeChevron.isOpen {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .treeChevron {
+    transition: none;
+  }
+}
+
+.treeFolderIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--gray-11);
+}
+
+.treeFolderIcon svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Folders are tinted, and darker under the pointer; items show the pointer
+   with the lighter tint. */
+.folderRow {
+  --table-row-background-color: var(--gray-a2);
+
+  cursor: pointer;
+}
+
+.folderRow:hover {
+  --table-row-background-color: var(--gray-a3);
+}
+
+.treeItem:hover {
+  --table-row-background-color: var(--gray-a2);
+}
+
+.treeItemLink:focus-visible {
+  border-radius: var(--radius-1);
+  outline: 2px solid var(--focus-8);
+  outline-offset: 1px;
 }
