@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import {
@@ -8,6 +8,7 @@ import {
 } from '@radix-ui/react-icons';
 import * as Popover from '@radix-ui/react-popover';
 
+import ChangeForAllPages from '@/components/ChangeForAllPages';
 import ColorPicker from '@/components/ColorPicker';
 import { useFieldContext } from '@/components/form/contexts/FieldContext';
 import {
@@ -19,7 +20,6 @@ import {
   brandKitLocation,
   FOCUS_BRAND_KIT_STATE,
 } from '@/features/brandKit/useBrandKitTask';
-import { CHANGE_FOR_ALL_PAGES } from '@/hooks/useOpenSharedPart';
 import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import { useGetFoldersQuery } from '@/services/componentAndLayout';
 import { ALL_FOLDERS_ID } from '@/utils/colorConstants';
@@ -208,7 +208,6 @@ const CanvasColorPickerField = ({
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const [popoverOpen, setPopoverOpen] = useState(false);
-  const changeForAllPagesId = useId();
   const [value, setValue] = useState(initialValue);
   const [searchTerm, setSearchTerm] = useState('');
   // Previewing Edit as an editor hides the link to the brand kit.
@@ -626,30 +625,19 @@ const CanvasColorPickerField = ({
                 kit sits under a heading that says the change reaches every
                 page. It stays visible below the scrolling color list. */}
             {showKitColors && hasPermission('brandKit') && (
-              <div
-                role="group"
-                aria-labelledby={changeForAllPagesId}
+              <ChangeForAllPages
                 className={styles.changeForAllPages}
-              >
-                <span id={changeForAllPagesId} className={styles.brandKitLabel}>
-                  {CHANGE_FOR_ALL_PAGES}
-                </span>
-                <button
-                  type="button"
-                  className={styles.editButton}
-                  onClick={() => {
-                    // Opens the brand kit in Build, from this page: Build
-                    // leads back to it, and focus moves into its panel.
-                    // @see brandKitLocation()
-                    setPopoverOpen(false);
-                    navigate(brandKitLocation(pathname, search), {
-                      state: FOCUS_BRAND_KIT_STATE,
-                    });
-                  }}
-                >
-                  Edit brand kit
-                </button>
-              </div>
+                actionLabel="Edit brand kit"
+                onAction={() => {
+                  // Opens the brand kit in Build, from this page: Build
+                  // leads back to it, and focus moves into its panel.
+                  // @see brandKitLocation()
+                  setPopoverOpen(false);
+                  navigate(brandKitLocation(pathname, search), {
+                    state: FOCUS_BRAND_KIT_STATE,
+                  });
+                }}
+              />
             )}
           </Popover.Content>
         </Popover.Portal>

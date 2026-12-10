@@ -1,10 +1,10 @@
+import { useState } from 'react';
 import { LockClosedIcon } from '@radix-ui/react-icons';
-import { Button, Flex, Popover, Text } from '@radix-ui/themes';
+import { Flex, Popover, Text } from '@radix-ui/themes';
 
+import ChangeForAllPages from '@/components/ChangeForAllPages';
 import SidebarNode from '@/components/sidePanel/SidebarNode';
-import useOpenSharedPart, {
-  CHANGE_FOR_ALL_PAGES,
-} from '@/hooks/useOpenSharedPart';
+import useOpenSharedPart from '@/hooks/useOpenSharedPart';
 
 import styles from './LockedTemplateLayer.module.css';
 
@@ -35,9 +35,10 @@ const LockedTemplateLayer = ({
   'data-testid': testId,
 }: LockedTemplateLayerProps) => {
   const openSharedPart = useOpenSharedPart();
+  const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <Popover.Root>
+    <Popover.Root open={isOpen} onOpenChange={setIsOpen}>
       <Popover.Trigger>
         <button
           type="button"
@@ -61,20 +62,13 @@ const LockedTemplateLayer = ({
             {!edit && ' Ask a site builder to change it.'}
           </Text>
           {edit && (
-            <Flex direction="column" gap="1" align="start">
-              <Text size="1" color="gray" weight="medium">
-                {CHANGE_FOR_ALL_PAGES}
-              </Text>
-              <Popover.Close>
-                <Button
-                  size="1"
-                  variant="soft"
-                  onClick={() => openSharedPart(edit.to)}
-                >
-                  {edit.label}
-                </Button>
-              </Popover.Close>
-            </Flex>
+            <ChangeForAllPages
+              actionLabel={edit.label}
+              onAction={() => {
+                setIsOpen(false);
+                openSharedPart(edit.to);
+              }}
+            />
           )}
         </Flex>
       </Popover.Content>
