@@ -84,7 +84,7 @@ describe('ComponentContextMenuContent', () => {
     permissions.clear();
   });
 
-  it('ends with "Edit code component" under "Change for all pages" in Edit', () => {
+  it('lists "Edit code component" under "Change for all pages" before Delete in Edit', () => {
     permissions.add('codeComponents');
     // Another component is selected: the one right-clicked is selected on
     // the way back.
@@ -92,7 +92,8 @@ describe('ComponentContextMenuContent', () => {
 
     expect(screen.getByText('Change for all pages')).toBeInTheDocument();
     const items = menuItemNames();
-    expect(items.at(-1)).toBe('Edit code component');
+    // Move, then the shared part, then Delete, which ends the menu.
+    expect(items.slice(-3)).toEqual(['Move', 'Edit code component', 'Delete⌫']);
     expect(items).not.toContain('Edit code');
 
     fireEvent.click(

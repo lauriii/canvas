@@ -63,7 +63,8 @@ interface ComponentContextMenuProps {
  *
  * In Edit it lists content actions, then, for users who may change them, the
  * shared parts the component uses under "Change for all pages", e.g. "Edit
- * code component", which opens Build's code editor with ?from= set to the
+ * code component", then Delete, which ends the menu as everywhere else.
+ * "Edit code component" opens Build's code editor with ?from= set to the
  * page and this component, so "Back to <page>" selects it again. In Build
  * (templates, patterns and page templates) it is the full menu, with "Edit
  * code" first and each slot's actions.
@@ -307,6 +308,16 @@ export const ComponentContextMenuContent: React.FC<
           )}
         </UnifiedMenu.SubContent>
       </UnifiedMenu.Sub>
+      {/* Edit: the shared parts, before Delete, which ends every menu. */}
+      {isEditMode && canEditCode && hasEditPermission('codeComponents') && (
+        <>
+          <UnifiedMenu.Separator />
+          <UnifiedMenu.Label>{CHANGE_FOR_ALL_PAGES}</UnifiedMenu.Label>
+          <UnifiedMenu.Item onClick={handleEditCodeClick}>
+            Edit code component
+          </UnifiedMenu.Item>
+        </>
+      )}
       {!isMarker && (
         <>
           <UnifiedMenu.Separator />
@@ -316,15 +327,6 @@ export const ComponentContextMenuContent: React.FC<
             onClick={handleDeleteClick}
           >
             Delete
-          </UnifiedMenu.Item>
-        </>
-      )}
-      {isEditMode && canEditCode && hasEditPermission('codeComponents') && (
-        <>
-          <UnifiedMenu.Separator />
-          <UnifiedMenu.Label>{CHANGE_FOR_ALL_PAGES}</UnifiedMenu.Label>
-          <UnifiedMenu.Item onClick={handleEditCodeClick}>
-            Edit code component
           </UnifiedMenu.Item>
         </>
       )}
