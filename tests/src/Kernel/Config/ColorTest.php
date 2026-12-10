@@ -16,6 +16,7 @@ use Drupal\Core\Access\AccessResult;
 use Drupal\Core\Access\AccessResultInterface;
 use Drupal\Core\Cache\CacheableDependencyInterface;
 use Drupal\Core\Cache\CacheTagsChecksumInterface;
+use Drupal\Core\Config\Entity\ConfigEntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
@@ -546,6 +547,7 @@ final class ColorTest extends CanvasKernelTestBase {
   public function testBrandKitColorNormalizationStructure(): void {
     $color = Color::create([
       'name' => 'Structured Color',
+      'description' => 'Primary: one per section.',
       'cssVariable' => '--color-structured',
       'value' => [
         'colorSpace' => 'srgb',
@@ -567,12 +569,53 @@ final class ColorTest extends CanvasKernelTestBase {
     $this->assertCount(1, $colors);
     $this->assertSame($color->id(), $colors[0]['id']);
     $this->assertSame('Structured Color', $colors[0]['name']);
+    $this->assertSame('Primary: one per section.', $colors[0]['description']);
     $this->assertSame('--color-structured', $colors[0]['cssVariable']);
     $this->assertSame('srgb', $colors[0]['value']['colorSpace']);
     $this->assertSame([0.07, 0.2, 0.33], $colors[0]['value']['components']);
     $this->assertSame(0.85, $colors[0]['value']['alpha']);
     $this->assertSame('#123456', $colors[0]['value']['hex']);
     $this->assertSame(42, $colors[0]['weight']);
+  }
+
+  /**
+   * Tests that the description is exported, and survives an import.
+   *
+   * @see \Drupal\canvas\Entity\Color::preSave()
+   */
+  public function testDescriptionSurvivesConfigExportAndImport(): void {
+    $color = Color::create([
+      'name' => 'Guided Color',
+      'description' => 'Primary: one per section.',
+      'cssVariable' => '--color-guided',
+      'value' => [
+        'colorSpace' => 'srgb',
+        'components' => [0.0, 0.4, 0.8],
+        'hex' => '#0066cc',
+      ],
+      'weight' => 0,
+    ]);
+    $color->save();
+    $this->assertSame('Primary: one per section.', $color->normalizeForClientSide()->values['description']);
+
+    // Export: the active config holds the description.
+    $config_name = $color->getConfigDependencyName();
+    $exported = $this->config($config_name)->getRawData();
+    $this->assertSame('Primary: one per section.', $exported['description']);
+
+    // Import: a color created from the exported config keeps it.
+    $color->delete();
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage(Color::ENTITY_TYPE_ID);
+    \assert($storage instanceof ConfigEntityStorageInterface);
+    $storage->createFromStorageRecord($exported)->save();
+    $imported = Color::load($exported['uuid']);
+    self::assertInstanceOf(Color::class, $imported);
+    $this->assertSame('Primary: one per section.', $imported->getDescription());
+
+    // A blank description is stored as none.
+    $imported->set('description', '  ')->save();
+    $this->assertNull($this->config($config_name)->getRawData()['description']);
+    $this->assertNull($imported->normalizeForClientSide()->values['description']);
   }
 
   /**

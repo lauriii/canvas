@@ -30,3 +30,17 @@ Core style options are fixed strings, so a style that offers brand colors must r
 
 - OpenSpec change `style-design-tokens` in the canvas-specs repository.
 - ADR 0027, ADR 0029, ADR 0031.
+
+## Amendments
+
+### 2026-12-09: Color descriptions
+
+Fixed options can carry a `description` that tells editors when to use them. Token options had none, so a site could not say what a brand kit color is for. This amendment extends Decision 1.
+
+1. **A color can carry a description.** `canvas.color.*` gains an optional, nullable `description` (`text`). It is exported with the color and travels with config sync. A blank description is stored as none.
+2. **The token option shows it.** Each token option's `description` is its color's description, or `''` when the color has none. The Style tab and the brand kit show it as they show any option's description. Color edits already reach style definitions through the `config:color_list` cache tag.
+3. **Edited where colors are edited.** The brand kit color form has a description field. The color HTTP API (`Color`, `NewColor`, `ColorUpdate` in openapi.yml) and the CLI's `canvas.brand-kit.json` wrapper form carry it. `canvas push` changes a site's description only when the file entry states one; `canvas pull` writes the site's description into the entry.
+
+Consequences:
+
+- A description added on a site reaches other environments only after the colors are exported again.

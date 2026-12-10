@@ -1625,6 +1625,11 @@ canvas.color.*:
       constraints:
         UniqueColorNameConstraint:
           id: '%parent.uuid'
+    description:
+      type: text
+      label: 'Usage guidance for editors'
+      requiredKey: false
+      nullable: true
     cssVariable:
       type: string
       label: 'CSS variable name'

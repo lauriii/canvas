@@ -480,6 +480,7 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
   public function testTokensCustomValuesAndPartLimits(): void {
     $lagoon = Color::create([
       'name' => 'Lagoon',
+      'description' => 'Primary: one per section.',
       'cssVariable' => '--color-lagoon',
       'value' => ['colorSpace' => 'srgb', 'components' => [0.1, 0.4, 0.5], 'hex' => '#1a6680'],
       'weight' => 0,
@@ -498,6 +499,9 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
 
     $definitions = $this->styles->definitions();
     self::assertSame('token', $definitions['background_color']['options'][$lagoon_ref]['kind']);
+    // A color's description is its option's description.
+    self::assertSame('Primary: one per section.', $definitions['background_color']['options'][$lagoon_ref]['description']);
+    self::assertSame('', $definitions['background_color']['options'][$fog_ref]['description']);
     self::assertTrue($definitions['background_color']['options'][$lagoon_ref]['dark']);
     self::assertFalse($definitions['background_color']['options'][$fog_ref]['dark']);
     // Any variable name a color accepts works, uppercase and underscores too.

@@ -311,6 +311,11 @@ export interface BrandKitColorValue {
 export interface BrandKitColor {
   id: string;
   name: string;
+  /**
+   * Usage guidance, shown on the color's option in token-backed styles.
+   * Null or absent when the color has none.
+   */
+  description?: string | null;
   cssVariable: string;
   value: BrandKitColorValue;
   /** Original input format for display purposes */

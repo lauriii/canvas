@@ -1634,7 +1634,7 @@ final class ComponentStyles {
         'id' => $reference,
         'label' => $color->getName(),
         'originalLabel' => $color->getName(),
-        'description' => '',
+        'description' => $color->getDescription() ?? '',
         'value' => '',
         'attribute' => 'class',
         'status' => 'stable',

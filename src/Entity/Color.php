@@ -19,6 +19,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  * @phpstan-type ColorEntry array{
  *   id: string,
  *   name: string,
+ *   description: string|null,
  *   cssVariable: string,
  *   value: array{
  *     colorSpace: string,
@@ -32,6 +33,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  * @phpstan-type ColorEntryInput array{
  *   id: string,
  *   name: string,
+ *   description?: string|null,
  *   cssVariable: string,
  *   value: array{
  *     colorSpace: string,
@@ -60,6 +62,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   ],
   config_export: [
     'name',
+    'description',
     'cssVariable',
     'value',
     'displayFormat',
@@ -99,6 +102,15 @@ final class Color extends ConfigEntityBase implements CanvasHttpApiEligibleConfi
   public const string CSS_VARIABLE_PATTERN = '/^--[a-zA-Z_-][a-zA-Z0-9_-]*$/';
 
   protected string $name;
+
+  /**
+   * Optional usage guidance, such as "Primary: one per section".
+   *
+   * Editors see it on the color's option in token-backed styles.
+   *
+   * @see \Drupal\canvas\Style\ComponentStyles::tokenOptions()
+   */
+  protected ?string $description = NULL;
   protected string $cssVariable;
 
   /**
@@ -131,6 +143,7 @@ final class Color extends ConfigEntityBase implements CanvasHttpApiEligibleConfi
       values: [
         'id' => $this->uuid(),
         'name' => $this->name,
+        'description' => $this->description,
         'cssVariable' => $this->cssVariable,
         'value' => $this->value,
         'displayFormat' => $this->displayFormat ?? NULL,
@@ -191,6 +204,10 @@ final class Color extends ConfigEntityBase implements CanvasHttpApiEligibleConfi
     return $this->name;
   }
 
+  public function getDescription(): ?string {
+    return $this->description;
+  }
+
   public function getCssVariable(): string {
     return $this->cssVariable;
   }
@@ -210,6 +227,17 @@ final class Color extends ConfigEntityBase implements CanvasHttpApiEligibleConfi
 
   public function getDisplayFormat(): ?string {
     return $this->displayFormat;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function preSave(EntityStorageInterface $storage): void {
+    parent::preSave($storage);
+    // A blank description is stored as none.
+    if ($this->description !== NULL && trim($this->description) === '') {
+      $this->description = NULL;
+    }
   }
 
   /**

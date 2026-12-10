@@ -153,6 +153,10 @@ Canvas renders the `value` class, and sets `property` inline: a brand kit color
 as `var(--color-variable, fallback)`, a custom value as the number and unit.
 Your CSS reads the property: `.headline-custom { font-size: var(--headline); }`.
 
+Each brand kit color is one option, labeled with the color's name. A color's
+optional description, set in the brand kit, is the option's description, for
+example "Primary: one per section".
+
 A brand kit color is dark when white text contrasts more with it than black text
 does. For a dark color, Canvas also renders the `on_dark` classes. Use them to
 switch text and other colors on top of the surface, for example with a `dark`

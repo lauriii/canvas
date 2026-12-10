@@ -6219,6 +6219,9 @@ components:
         name:
           type: string
           description: Human-readable name for the color
+        description:
+          type: ['string', 'null']
+          description: Optional usage guidance for editors, shown on the color's option in token-backed styles.
         cssVariable:
           type: string
           description: CSS custom property name (e.g., --color-primary)
@@ -6272,6 +6275,9 @@ components:
         name:
           type: string
           description: Human-readable name for the color
+        description:
+          type: ['string', 'null']
+          description: Optional usage guidance for editors, shown on the color's option in token-backed styles.
         cssVariable:
           type: string
           description: CSS custom property name (e.g., --color-primary)
@@ -6322,6 +6328,9 @@ components:
         name:
           type: string
           description: Human-readable name for the color
+        description:
+          type: ['string', 'null']
+          description: Optional usage guidance for editors, shown on the color's option in token-backed styles.
         cssVariable:
           type: string
           description: CSS custom property name (e.g., --color-primary)

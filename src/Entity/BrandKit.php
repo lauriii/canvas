@@ -160,6 +160,7 @@ final class BrandKit extends ConfigEntityBase implements CanvasAssetInterface {
         static fn (Color $c): array => [
           'id' => $c->id(),
           'name' => $c->getName(),
+          'description' => $c->getDescription(),
           'cssVariable' => $c->getCssVariable(),
           'value' => $c->getValue(),
           'displayFormat' => $c->getDisplayFormat(),
@@ -764,6 +765,7 @@ final class BrandKit extends ConfigEntityBase implements CanvasAssetInterface {
     return \array_values(\array_map(static fn (array $color): array => [
       'id' => (string) $color['id'],
       'name' => (string) $color['name'],
+      'description' => $color['description'] ?? NULL,
       'cssVariable' => (string) $color['cssVariable'],
       'value' => $color['value'],
       'displayFormat' => $color['displayFormat'] ?? NULL,
