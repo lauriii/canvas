@@ -13,6 +13,7 @@ use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageRegion;
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\Exception\ConstraintViolationException;
 use Drupal\canvas\Exception\RefusalException;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
@@ -616,7 +617,9 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
       'type' => 'sdc.canvas_test_sdc.heading@8c01a2bdb897a810',
       'slots' => [],
     ];
-    unset($json['isNew'], $json['isPublished'], $json['hasUnsavedStatusChange'], $json['html'], $json['translations']);
+    // The variant exposes no slots yet.
+    self::assertSame([], $json['exposedSlots']);
+    unset($json['isNew'], $json['isPublished'], $json['hasUnsavedStatusChange'], $json['html'], $json['translations'], $json['exposedSlots']);
     $json += $this->getPostContentsDefaults($entity);
     $post = self::decodeResponse($this->request(Request::create($url, method: 'POST', content: \json_encode($json, JSON_THROW_ON_ERROR))));
 
@@ -668,6 +671,63 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
     self::assertIsArray($pasted_inputs);
     self::assertSame(PropSource::EntityField->value, $pasted_inputs['text']['sourceType'] ?? NULL);
     self::assertSame('ℹ︎␜entity:canvas_page␝title␞␟value', $pasted_inputs['text']['expression'] ?? NULL);
+
+    // Add a component with slots, and expose its footer: the working set of
+    // exposed slots is auto-saved with the tree, as for content templates.
+    $host_uuid = 'f1d8c1b4-7a52-4a0e-9c43-2b6e8d5f0a17';
+    $host_component = Component::load('sdc.canvas_test_sdc.props-slots');
+    self::assertInstanceOf(Component::class, $host_component);
+    $json['model'][$host_uuid] = [
+      'resolved' => ['heading' => 'Host'],
+      'source' => [
+        'heading' => [
+          'sourceType' => 'static:field_item:string',
+          'expression' => 'ℹ︎string␟value',
+        ],
+      ],
+    ];
+    $json['layout'][0]['components'][] = [
+      'nodeType' => 'component',
+      'uuid' => $host_uuid,
+      'type' => 'sdc.canvas_test_sdc.props-slots@' . $host_component->getActiveVersion(),
+      'slots' => \array_map(static fn (string $slot): array => [
+        'nodeType' => 'slot',
+        'id' => "$host_uuid/$slot",
+        'name' => $slot,
+        'components' => [],
+      ], ['the_body', 'the_footer', 'the_colophon']),
+    ];
+    $exposed_slots = [
+      'footer' => [
+        'component_uuid' => $host_uuid,
+        'slot_name' => 'the_footer',
+        'label' => 'Footer',
+      ],
+    ];
+    // An invalid exposed slot is rejected before anything is auto-saved.
+    try {
+      $this->request(Request::create($url, method: 'POST', content: \json_encode(['exposed_slots' => ['footer' => ['slot_name' => 'nope'] + $exposed_slots['footer']]] + $json, JSON_THROW_ON_ERROR)));
+      self::fail('Expected a ConstraintViolationException.');
+    }
+    catch (ConstraintViolationException $e) {
+      self::assertStringContainsString('does not have a', $e->getMessage());
+    }
+    $json['exposed_slots'] = $exposed_slots;
+    $this->request(Request::create($url, method: 'POST', content: \json_encode($json, JSON_THROW_ON_ERROR)));
+    $autoSaved = $autoSave->getAutoSaveEntity($entity)->entity;
+    self::assertInstanceOf(PageVariant::class, $autoSaved);
+    self::assertSame($exposed_slots, $autoSaved->getExposedSlots());
+    self::assertSame([], PageVariant::load($entity->id())?->getExposedSlots());
+
+    // The layout GET serves the draft's exposed slots in the client shape.
+    $json = self::decodeResponse($this->parentRequest(Request::create($url)));
+    self::assertSame([
+      'footer' => [
+        'label' => 'Footer',
+        'slotName' => 'the_footer',
+        'componentUuid' => $host_uuid,
+      ],
+    ], $json['exposedSlots']);
   }
 
   /**
@@ -738,7 +798,7 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
     // save is routed at Beta and must carry Beta's own envelope (below), which
     // is exactly what a stale client derives from the current route while the
     // shared store still holds Alpha's layout and model.
-    unset($alpha_json['isNew'], $alpha_json['isPublished'], $alpha_json['hasUnsavedStatusChange'], $alpha_json['html'], $alpha_json['translations'], $alpha_json['autoSaves']);
+    unset($alpha_json['isNew'], $alpha_json['isPublished'], $alpha_json['hasUnsavedStatusChange'], $alpha_json['html'], $alpha_json['translations'], $alpha_json['exposedSlots'], $alpha_json['autoSaves']);
 
     // Route the save at Beta, carrying Beta's own (empty) auto-save envelope so
     // the concurrency check passes — the mid-load window after navigating from

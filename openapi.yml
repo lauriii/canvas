@@ -3285,7 +3285,7 @@ paths:
                             examples:
                               - /canvas/editor/page_variant/default
                   exposedSlots:
-                    description: The exposed slots of the applicable content template (per-content mode) or of the edited content template itself. Absent otherwise. This is the client-side shape (`slotName`, `componentUuid`). Writes use the stored shape (`slot_name`, `component_uuid`), see the layout POST's `exposed_slots`.
+                    description: The exposed slots of the applicable content template (per-content mode), or of the edited content template or page variant itself. Absent otherwise. This is the client-side shape (`slotName`, `componentUuid`). Writes use the stored shape (`slot_name`, `component_uuid`), see the layout POST's `exposed_slots`.
                     $ref: '#/components/schemas/ClientExposedSlots'
                   slotOverrides:
                     type: object
@@ -3535,8 +3535,8 @@ paths:
                         - type: string
         '422':
           description: >
-            For a content template, the submitted `exposed_slots` fail config
-            validation.
+            For a content template or a page variant, the submitted
+            `exposed_slots` fail config validation.
   /canvas/api/v0/log-error:
     description: TODO
     post:
@@ -5823,7 +5823,7 @@ components:
           type: object
         exposed_slots:
           $ref: '#/components/schemas/ExposedSlots'
-          description: The template editor's working set of exposed slots, sent with the template layout so they persist alongside the tree. Uses the stored shape (`slot_name`, `component_uuid`), as the config API and the content template draft endpoint do. The layout GET serves the same data in the client-side shape, as `exposedSlots`.
+          description: The template or page variant editor's working set of exposed slots, sent with the layout so they persist alongside the tree. Ignored for other entities. Uses the stored shape (`slot_name`, `component_uuid`), as the config API and the content template draft endpoint do. The layout GET serves the same data in the client-side shape, as `exposedSlots`.
         translations:
           type: object
           description: Translation metadata for the entity.
@@ -7324,7 +7324,7 @@ components:
             type: string
             description: Human-readable label for the exposed slot.
     ClientExposedSlots:
-      title: Exposed slot definitions as sent to the client, keyed by backing field machine name.
+      title: Exposed slot definitions as sent to the client, keyed by backing field machine name (for a page variant, slot machine name).
       # @see \Drupal\canvas\Controller\ApiLayoutController::normalizeExposedSlotsForClient()
       type: object
       additionalProperties:
@@ -7342,7 +7342,7 @@ components:
             description: Machine name of the component slot being exposed.
           componentUuid:
             type: string
-            description: UUID of the template component instance that contains the exposed slot.
+            description: UUID of the template or page variant component instance that contains the exposed slot.
     PreviewSlotOverrides:
       title: Per exposed slot, keyed by backing field machine name, whether the content template's preview entity overrides it. The preview shows an overriding entity's content in that slot.
       # @see \Drupal\canvas\Controller\ApiLayoutController::computeSlotOverrides()

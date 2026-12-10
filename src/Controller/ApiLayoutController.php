@@ -341,6 +341,11 @@ final class ApiLayoutController {
       \assert($preview_entity instanceof FieldableEntityInterface);
       $data['previewSlotOverrides'] = self::mapForClient(self::computeSlotOverrides($preview_entity, $entity, require_edit_access: FALSE));
     }
+    elseif ($entity instanceof PageVariant) {
+      // Page variant editor: the variant's own exposed slots, including a
+      // pending draft's, which content templates fill.
+      $data['exposedSlots'] = self::mapForClient(self::normalizeExposedSlotsForClient($entity));
+    }
 
     return new PreviewEnvelope($this->buildPreviewRenderable($entity, $per_content_template, $preview_entity), $data);
   }
@@ -675,9 +680,10 @@ final class ApiLayoutController {
     // - the component tree in the entity (using `layout` and `model`)
     // - the fields in the entity, if any (using `entity_form_fields`)
     $styles_restored = $this->updateEntity($entity, $main_content_layout, $model, $entity_form_fields, $preview_entity);
-    // The template editor carries its working set of exposed slots with the
-    // layout; persist them onto the (auto-saved) template alongside the tree.
-    if ($entity instanceof ContentTemplate && \array_key_exists('exposed_slots', $body)) {
+    // The template and page variant editors carry their working set of exposed
+    // slots with the layout; persist them onto the (auto-saved) entity
+    // alongside the tree.
+    if (($entity instanceof ContentTemplate || $entity instanceof PageVariant) && \array_key_exists('exposed_slots', $body)) {
       $entity->set('exposed_slots', self::validateExposedSlotsPayload($body['exposed_slots']));
       self::validateExposedSlots($entity);
     }
@@ -907,13 +913,14 @@ final class ApiLayoutController {
    * Checks the shape of a client-sent `exposed_slots` map.
    *
    * Only the shape: ::validateExposedSlots() applies the config validation
-   * rules once the map is set on the template.
+   * rules once the map is set on the template or page variant.
    *
    * @param mixed $exposed_slots
    *   The submitted value.
    *
    * @return array<string, array{component_uuid: string, slot_name: string, label: string}>
-   *   The exposed slots, keyed by backing field machine name.
+   *   The exposed slots, keyed by backing field machine name (for a page
+   *   variant: slot machine name).
    *
    * @throws \Symfony\Component\HttpKernel\Exception\BadRequestHttpException
    */
@@ -944,22 +951,25 @@ final class ApiLayoutController {
   }
 
   /**
-   * Validates a template's exposed slots before it is auto-saved as a draft.
+   * Validates exposed slots before they are auto-saved as a draft.
    *
    * Config validation of the whole template only runs at publish, but the
    * draft's exposed slots reach every content editor of the bundle at once: a
    * duplicate or nested target, or an unknown component, slot or field, would
    * break per-content editing until discarded. So the `ValidExposedSlot`
-   * constraint runs now, and only its violations count.
+   * constraint runs now, and only its violations count. A page variant's
+   * exposed slots are checked the same way, so the editor learns of an
+   * invalid slot right away, not at publish.
    *
-   * @param \Drupal\canvas\Entity\ContentTemplate $template
-   *   The template, with the submitted exposed slots and component tree.
+   * @param \Drupal\canvas\Entity\ContentTemplate|\Drupal\canvas\Entity\PageVariant $template
+   *   The template or page variant, with the submitted exposed slots and
+   *   component tree.
    *
    * @throws \Drupal\canvas\Exception\ConstraintViolationException
    *
    * @see \Drupal\canvas\Plugin\Validation\Constraint\ValidExposedSlotConstraintValidator
    */
-  private static function validateExposedSlots(ContentTemplate $template): void {
+  private static function validateExposedSlots(ContentTemplate|PageVariant $template): void {
     $violations = \array_filter(
       \iterator_to_array($template->getTypedData()->validate()),
       static fn (ConstraintViolationInterface $violation): bool => \str_starts_with($violation->getPropertyPath(), 'exposed_slots'),
@@ -1446,15 +1456,15 @@ final class ApiLayoutController {
   }
 
   /**
-   * Computes the client-facing exposed slot metadata for per-content mode.
+   * Computes the client-facing exposed slot metadata.
    *
-   * @param \Drupal\canvas\Entity\ContentTemplate $template
-   *   The applicable content template.
+   * @param \Drupal\canvas\Entity\ContentTemplate|\Drupal\canvas\Entity\PageVariant $template
+   *   The applicable or edited content template, or the edited page variant.
    *
    * @return array<string, array{label: string, slotName: string, componentUuid: string}>
    *   Exposed slot metadata keyed by the backing field machine name.
    */
-  private static function normalizeExposedSlotsForClient(ContentTemplate $template): array {
+  private static function normalizeExposedSlotsForClient(ContentTemplate|PageVariant $template): array {
     $slots = [];
     foreach ($template->getExposedSlots() as $slot_key => $definition) {
       $slots[$slot_key] = [
