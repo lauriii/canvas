@@ -332,28 +332,42 @@ export const LoadError = ({
 const SKELETON_ROWS = 6;
 
 /**
- * Text that truncates to one line, and shows in full in a tooltip when it
- * is cut off: on hover, and on focus of the row or control it is in.
+ * Text that truncates to one line, and shows in full in a tooltip on hover
+ * when it is cut off.
  */
 export const TruncatedText = ({
   children,
   tooltip,
+  note,
   className,
   ...props
 }: ComponentProps<typeof Text> & {
   // The full text, when children is not just that text.
   tooltip?: ReactNode;
+  // More about it, e.g. a description: the tooltip shows it whether or not
+  // the text is cut off.
+  note?: ReactNode;
 }) => {
   const ref = useRef<HTMLSpanElement>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [isCutOff, setIsCutOff] = useState(false);
   return (
     <Tooltip
-      content={tooltip ?? children}
+      content={
+        <>
+          {(isCutOff || !note) && (
+            <span className={styles.tooltipLine}>{tooltip ?? children}</span>
+          )}
+          {note && <span className={styles.tooltipLine}>{note}</span>}
+        </>
+      }
       delayDuration={400}
       open={isOpen}
       onOpenChange={(open) => {
         const text = ref.current;
-        setIsOpen(open && !!text && text.scrollWidth > text.clientWidth);
+        const cutOff = !!text && text.scrollWidth > text.clientWidth;
+        setIsCutOff(cutOff);
+        setIsOpen(open && (cutOff || !!note));
       }}
     >
       <Text
@@ -942,34 +956,66 @@ const BuildSectionPage = <T,>({
 };
 
 /**
- * A row's name: the item's name, with its machine name in gray monospace.
- * Long names truncate, and show in full on hover.
+ * A row's name: its icon, the item's name and a badge on the first line, and
+ * a second line in gray, e.g. its machine name in monospace. Long names
+ * truncate, and show in full on hover.
  */
 export const RowName = ({
   icon,
   name,
-  machineName,
+  qualifier,
+  secondary,
+  mono = true,
+  badge,
+  description,
 }: {
+  // The section's icon, or the item's kind's.
   icon?: ReactNode;
   name: string;
-  machineName?: string;
+  // Follows the name in regular gray, e.g. the view mode of a content
+  // template: "Article · Full content".
+  qualifier?: string;
+  // The second line, e.g. the machine name.
+  secondary?: string;
+  // Whether the second line is code, in monospace.
+  mono?: boolean;
+  // E.g. "Default", after the name.
+  badge?: ReactNode;
+  // Shown in the name's tooltip, e.g. a page template's description.
+  description?: string;
 }) => (
   <Flex align="center" gap="2" className={styles.rowName}>
-    {icon && <span className={styles.rowIcon}>{icon}</span>}
+    {icon && (
+      <span className={styles.rowIcon} aria-hidden="true">
+        {icon}
+      </span>
+    )}
     <Flex direction="column" minWidth="0">
-      <Text size="2" weight="medium" truncate title={name}>
-        {name}
-      </Text>
-      {machineName && (
-        <Text
+      <Flex align="center" gap="2" minWidth="0">
+        <TruncatedText
+          size="2"
+          weight="medium"
+          tooltip={qualifier ? `${name} · ${qualifier}` : name}
+          note={description || undefined}
+        >
+          {name}
+          {qualifier && (
+            <Text weight="regular" color="gray">
+              {' · '}
+              {qualifier}
+            </Text>
+          )}
+        </TruncatedText>
+        {badge}
+      </Flex>
+      {secondary && (
+        <TruncatedText
           size="1"
           color="gray"
-          className={clsx(styles.mono)}
-          truncate
-          title={machineName}
+          className={clsx(mono && styles.mono)}
         >
-          {machineName}
-        </Text>
+          {secondary}
+        </TruncatedText>
       )}
     </Flex>
   </Flex>
@@ -1012,9 +1058,9 @@ export const ChangeCell = ({ change }: { change?: PendingChange | null }) =>
       <Badge color="amber" size="1">
         Draft
       </Badge>
-      <Text size="2" color="gray" truncate>
+      <TruncatedText size="2" color="gray">
         {describeChange(change)}
-      </Text>
+      </TruncatedText>
     </Flex>
   ) : (
     <Text size="2" color="gray">

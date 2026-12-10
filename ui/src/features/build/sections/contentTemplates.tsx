@@ -24,6 +24,8 @@ import BuildSectionPage, {
   ChangeCell,
   FilterSelect,
   FilterToggle,
+  RowName,
+  TruncatedText,
   useBuildListParams,
   useLeaveDeletedItem,
   usePendingChanges,
@@ -420,23 +422,6 @@ const getRowGroup = (row: ContentTemplateRow) => row.entityTypeLabel;
 const getItemPath = (row: ContentTemplateRow) =>
   getContentTemplateItemPath(row.id);
 
-/**
- * A content template's name: its bundle, then its view mode in gray.
- */
-const TemplateName = ({ row }: { row: ContentTemplateRow }) => (
-  <Flex align="center" gap="2" className={styles.rowName}>
-    <span className={styles.rowIcon}>
-      <TemplateIcon width="15" height="15" />
-    </span>
-    <Text size="2" weight="medium" truncate>
-      {row.bundleLabel}{' '}
-      <Text weight="regular" color="gray">
-        · {row.template.viewModeLabel}
-      </Text>
-    </Text>
-  </Flex>
-);
-
 type StatusFilter = 'enabled' | 'disabled';
 
 /**
@@ -530,7 +515,14 @@ export const ContentTemplatesSection = () => {
             id: 'name',
             header: 'Template',
             width: '30%',
-            cell: (row) => <TemplateName row={row} />,
+            cell: (row) => (
+              <RowName
+                icon={<TemplateIcon />}
+                name={row.bundleLabel}
+                qualifier={row.template.viewModeLabel}
+                secondary={row.id}
+              />
+            ),
           },
           {
             id: 'status',
@@ -547,12 +539,12 @@ export const ContentTemplatesSection = () => {
               // Kept while disabled: it is used again once enabled.
               const name = pageTemplateName(row.template);
               return (
-                <Text
+                <TruncatedText
                   size="2"
                   color={name && row.template.status ? undefined : 'gray'}
                 >
                   {name ?? '—'}
-                </Text>
+                </TruncatedText>
               );
             },
           },

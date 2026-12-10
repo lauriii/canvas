@@ -270,7 +270,7 @@ describe('PageTemplatesSection', () => {
     mocks.create.mockClear();
   });
 
-  it('lists the default first, with what uses each page template', () => {
+  it('lists the default first, with what uses each page template', async () => {
     renderAt('/build/page-templates');
 
     const names = screen
@@ -281,7 +281,12 @@ describe('PageTemplatesSection', () => {
 
     const stark = within(screen.getByRole('row', { name: 'Stark theme' }));
     expect(stark.getByText('Default')).toBeInTheDocument();
-    expect(stark.getByText('Header, menu, footer')).toBeInTheDocument();
+    // The description is in the name's tooltip, not a column.
+    expect(stark.queryByText('Header, menu, footer')).not.toBeInTheDocument();
+    await userEvent.hover(stark.getByText('Stark theme'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Header, menu, footer',
+    );
     expect(
       stark.getByText('All other pages · 1 content template'),
     ).toBeInTheDocument();

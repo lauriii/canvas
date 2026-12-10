@@ -19,9 +19,9 @@ import {
   getChangeLabel,
   getGroupLabel,
   getReviewSection,
-  getTimeAgo,
 } from '@/components/review/utils';
 import BuildSectionPage, {
+  describeChange,
   RowName,
   useBuildListParams,
 } from '@/features/build/BuildSectionPage';
@@ -45,7 +45,6 @@ import {
 } from '@/features/build/shell/workspaceReturn';
 import { count } from '@/features/build/usage';
 import { useGetAllPendingChangesQuery } from '@/services/pendingChangesApi';
-import { getCurrentUserId } from '@/utils/drupal-globals';
 
 import type { ReactNode } from 'react';
 import type { BuildSectionColumn } from '@/features/build/BuildSectionPage';
@@ -194,40 +193,27 @@ export const useBuildChanges = (): {
   return { rows, isLoading, isError, refetch };
 };
 
-/**
- * Who made a change: "You", or their name.
- */
-const editedBy = (change: PendingChange): string =>
-  String(change.owner.id) === String(getCurrentUserId())
-    ? 'You'
-    : change.owner.name;
-
 const COLUMNS: BuildSectionColumn<ChangeRow>[] = [
   {
-    id: 'item',
-    header: 'Item',
+    id: 'name',
+    header: 'Name',
+    width: '60%',
+    cell: (row) => (
+      <RowName
+        icon={row.icon}
+        name={row.name}
+        secondary={row.kind}
+        mono={false}
+      />
+    ),
+  },
+  {
+    id: 'changed',
+    header: 'Changed',
     width: '40%',
-    cell: (row) => <RowName icon={row.icon} name={row.name} />,
-  },
-  {
-    id: 'kind',
-    header: 'Kind',
-    width: '20%',
-    cell: (row) => <Text size="2">{row.kind}</Text>,
-  },
-  {
-    id: 'by',
-    header: 'Edited by',
-    width: '20%',
-    cell: (row) => <Text size="2">{editedBy(row.change)}</Text>,
-  },
-  {
-    id: 'when',
-    header: 'When',
-    width: '20%',
     cell: (row) => (
       <Text size="2" color="gray">
-        {getTimeAgo(row.change.updated)}
+        {describeChange(row.change)}
       </Text>
     ),
   },

@@ -339,7 +339,7 @@ describe('ContentTemplatesSection', () => {
 
   it('opens the item page from the row', () => {
     renderAt('/build/content-templates?from=/editor/node/3');
-    fireEvent.click(screen.getByText('Teaser', { exact: false }));
+    fireEvent.click(screen.getByText('node.article.teaser'));
     expect(location()).toBe(
       '/build/content-templates/node.article.teaser?from=/editor/node/3',
     );

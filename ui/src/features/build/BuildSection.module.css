@@ -204,12 +204,6 @@
   white-space: nowrap;
 }
 
-/* A cell's text that truncates, e.g. a long folder name. */
-.truncateCell {
-  display: block;
-  max-width: 180px;
-}
-
 /* The row's "Edit" and "⋯" stay in view when the table scrolls sideways:
    the table clips its rounded corners without becoming a scroll container. */
 .table :global(.rt-TableRootTable) {
@@ -250,10 +244,21 @@
   }
 }
 
+/* A row's icon is quiet: the accent marks state, not decoration. */
 .rowIcon {
   display: inline-flex;
   flex-shrink: 0;
-  color: var(--accent-9);
+  color: var(--gray-10);
+}
+
+.rowIcon svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* A line of a tooltip, e.g. a name, then its description. */
+.tooltipLine {
+  display: block;
 }
 
 .mono {

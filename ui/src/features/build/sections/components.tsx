@@ -26,6 +26,7 @@ import BuildSectionPage, {
   FilterToggle,
   OnPageChip,
   RowName,
+  TruncatedText,
   useBuildListParams,
   useOnPageFilter,
   usePendingChanges,
@@ -639,11 +640,7 @@ export const CodeComponentsSection = () => {
             header: 'Name',
             width: '26%',
             cell: (row) => (
-              <RowName
-                icon={row.inLibrary ? <ComponentInstanceIcon /> : <CodeIcon />}
-                name={row.name}
-                machineName={row.id}
-              />
+              <RowName icon={<CodeIcon />} name={row.name} secondary={row.id} />
             ),
           },
           {
@@ -652,15 +649,9 @@ export const CodeComponentsSection = () => {
             width: '12%',
             hideBelow: 860,
             cell: (row) => (
-              <Text
-                size="2"
-                color={row.folder ? undefined : 'gray'}
-                truncate
-                title={row.folder?.name}
-                className={styles.truncateCell}
-              >
+              <TruncatedText size="2" color={row.folder ? undefined : 'gray'}>
                 {row.folder?.name || '—'}
-              </Text>
+              </TruncatedText>
             ),
           },
           {

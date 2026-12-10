@@ -386,48 +386,39 @@ export const PageTemplatesSection = () => {
           {
             id: 'name',
             header: 'Name',
-            width: '30%',
+            width: '34%',
             cell: (row) => (
-              <Flex align="center" gap="2">
-                <RowName
-                  icon={<LayoutIcon />}
-                  name={row.name}
-                  machineName={row.id}
-                />
-                {row.isDefault && (
-                  <Badge color="gray" size="1">
-                    Default
-                  </Badge>
-                )}
-              </Flex>
-            ),
-          },
-          {
-            id: 'description',
-            header: 'Description',
-            width: '16%',
-            cell: (row) => (
-              <Text size="2" color="gray" truncate>
-                {row.variant.description || '—'}
-              </Text>
+              <RowName
+                icon={<LayoutIcon />}
+                name={row.name}
+                secondary={row.id}
+                description={row.variant.description ?? undefined}
+                badge={
+                  row.isDefault && (
+                    <Badge color="gray" size="1">
+                      Default
+                    </Badge>
+                  )
+                }
+              />
             ),
           },
           {
             id: 'status',
             header: 'Status',
-            width: '12%',
+            width: '14%',
             cell: (row) => <StatusBadge enabled={row.variant.status} />,
           },
           {
             id: 'used-by',
             header: 'Used by',
-            width: '24%',
+            width: '30%',
             cell: (row) => <Text size="2">{describeUsedBy(row)}</Text>,
           },
           {
             id: 'changes',
             header: 'Changes',
-            width: '18%',
+            width: '22%',
             cell: (row) => <ChangeCell change={row.change} />,
           },
         ]}

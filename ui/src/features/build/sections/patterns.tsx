@@ -22,6 +22,7 @@ import BuildSectionPage, {
   FilterSelect,
   FilterToggle,
   RowName,
+  TruncatedText,
   useBuildListParams,
   usePendingChanges,
 } from '@/features/build/BuildSectionPage';
@@ -318,7 +319,7 @@ export const PatternsSection = () => {
             <RowName
               icon={<SectionIcon />}
               name={row.name}
-              machineName={row.id}
+              secondary={row.id}
             />
           ),
         },
@@ -327,15 +328,9 @@ export const PatternsSection = () => {
           header: 'Folder',
           width: '16%',
           cell: (row) => (
-            <Text
-              size="2"
-              color={row.folder ? undefined : 'gray'}
-              truncate
-              title={row.folder?.name}
-              className={styles.truncateCell}
-            >
+            <TruncatedText size="2" color={row.folder ? undefined : 'gray'}>
               {row.folder?.name || '—'}
-            </Text>
+            </TruncatedText>
           ),
         },
         {

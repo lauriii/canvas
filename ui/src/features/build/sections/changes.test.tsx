@@ -123,16 +123,14 @@ const renderAt = (location: string) => {
 };
 
 const location = () => screen.getByTestId('location').textContent;
+// Each row's name and kind (its label), then who changed it and when.
 const rows = () =>
   screen
     .getAllByRole('row')
     .slice(1)
-    .map((row) =>
-      within(row)
-        .getAllByRole('cell')
-        .slice(0, 4)
-        .map((cell) => cell.textContent)
-        .join(' | '),
+    .map(
+      (row) =>
+        `${row.getAttribute('aria-label')} | ${within(row).getAllByRole('cell')[1].textContent}`,
     );
 
 describe('UnpublishedChangesSection', () => {
@@ -144,10 +142,10 @@ describe('UnpublishedChangesSection', () => {
   it("lists the changes to Build's items, most recent first, by kind, author and time", () => {
     renderAt('/build/changes');
     expect(rows()).toEqual([
-      'Global CSS | Stylesheet | Ana K. | 1m ago',
-      'Card | Code component | You | 1m ago',
-      'Article · Full content | Content template | You | 2h ago',
-      'Header | Page region | You | 3h ago',
+      'Global CSS · Stylesheet | Ana K. · 1m ago',
+      'Card · Code component | You · 1m ago',
+      'Article · Full content · Content template | You · 2h ago',
+      'Header · Page region | You · 3h ago',
     ]);
     // The review button counts the page's change too.
     expect(screen.getByText(/Review 5 changes/)).toBeInTheDocument();
