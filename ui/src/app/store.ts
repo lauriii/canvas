@@ -5,6 +5,7 @@ import { setupListeners } from '@reduxjs/toolkit/query';
 
 import {
   currentUndoGroup,
+  resetPageDataFollowUps,
   styleUndoGroup,
   takePageDataFollowUp,
   undoGroupLabel,
@@ -242,6 +243,7 @@ const undoRedoActionIdMiddleware: Middleware<{}, RootState> =
     const matchesClear = type.match(/@@redux-undo\/[^_]+_CLEAR_HISTORY/);
     if (matchesClear && matchesClear.length === 1) {
       store.dispatch(clearUndoRedoHistory());
+      resetPageDataFollowUps();
       return next(action);
     }
     if (
@@ -297,7 +299,7 @@ const undoRedoActionIdMiddleware: Middleware<{}, RootState> =
       };
       const followUp =
         type === setPageData.type &&
-        takePageDataFollowUp(typedAction.payload ?? {});
+        takePageDataFollowUp(typedAction.payload ?? {}, historyGroup);
       // redux-undo stores no step for an action that leaves the state
       // unchanged, such as a field writing the value it already has.
       if (pageDataReducer(present, action as UnknownAction) === present) {
@@ -305,10 +307,10 @@ const undoRedoActionIdMiddleware: Middleware<{}, RootState> =
       }
       // Each pageData change gets a group of its own, so that a follow-up
       // value, such as the path alias generated from a changed title, can
-      // join its step. After an undo or redo the history has no group, and a
-      // follow-up value is a step of its own.
-      const group =
-        followUp && historyGroup ? historyGroup : `pageData:${uuidv4()}`;
+      // join its step. A follow-up value is a step of its own when another
+      // pageData change, an undo or a redo came after the change it follows
+      // from.
+      const group = followUp ? historyGroup : `pageData:${uuidv4()}`;
       action = {
         ...typedAction,
         meta: { ...typedAction.meta, undoGroup: group },

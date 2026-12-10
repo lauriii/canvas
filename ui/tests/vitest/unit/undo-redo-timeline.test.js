@@ -4,7 +4,11 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
 import { makeStore } from '@/app/store';
-import { markPageDataFollowUp, runInUndoGroup } from '@/app/undoGroup';
+import {
+  markPageDataFollowUp,
+  resetPageDataFollowUps,
+  runInUndoGroup,
+} from '@/app/undoGroup';
 import { DEBOUNCE_TIMEOUT } from '@/components/form/react-hook-form/fields/componentFormData';
 import {
   createComponentFormStateHandler,
@@ -791,9 +795,17 @@ describe('Undo groups', () => {
     store.dispatch(
       UndoRedoActionCreators.undo(selectUndoItem(store.getState()).targetSlice),
     );
+  // Marks a follow-up value of the current page data change.
+  const markFollowUp = (fieldName, value) =>
+    markPageDataFollowUp(
+      fieldName,
+      value,
+      selectPageDataHistory(store.getState()).group,
+    );
   let store;
 
   beforeEach(() => {
+    resetPageDataFollowUps();
     store = makeStore({
       pageData: { present: pageData, past: [], future: [] },
       layoutModel: { present: layout, past: [], future: [] },
@@ -952,7 +964,7 @@ describe('Undo groups', () => {
       selectPageDataHistory(store.getState()).present;
     store.dispatch(setPageData({ title: [{ value: 'New' }] }));
     // The path widget generates the alias from the changed title.
-    markPageDataFollowUp('path', '/new');
+    markFollowUp('path', '/new');
     store.dispatch(setPageData({ path: '/new' }));
     expect(undoSlices()).to.deep.equal(['pageData']);
     expect(selectPageDataHistory(store.getState()).past).to.have.lengthOf(1);
@@ -961,9 +973,33 @@ describe('Undo groups', () => {
     expect(pageDataPresent()).to.deep.equal(pageData);
     // A value other than the marked one is a step of its own.
     store.dispatch(setPageData({ title: [{ value: 'Other' }] }));
-    markPageDataFollowUp('path', '/other');
+    markFollowUp('path', '/other');
     store.dispatch(setPageData({ path: '/typed' }));
     expect(undoSlices()).to.deep.equal(['pageData', 'pageData']);
+  });
+
+  it('makes a follow-up value its own step after another page data change', () => {
+    const pageDataPresent = () =>
+      selectPageDataHistory(store.getState()).present;
+    const newTitle = { title: [{ value: 'New' }] };
+    store.dispatch(setPageData(newTitle));
+    markFollowUp('path', '/new');
+    // Another field writes before the generated alias.
+    store.dispatch(setPageData({ status: true }));
+    store.dispatch(setPageData({ path: '/new' }));
+    expect(undoSlices()).to.deep.equal(['pageData', 'pageData', 'pageData']);
+
+    // Undo never reverts the other field's change with the alias.
+    undo();
+    expect(pageDataPresent()).to.deep.equal({
+      ...pageData,
+      ...newTitle,
+      status: true,
+    });
+    undo();
+    expect(pageDataPresent()).to.deep.equal({ ...pageData, ...newTitle });
+    undo();
+    expect(pageDataPresent()).to.deep.equal(pageData);
   });
 });
 

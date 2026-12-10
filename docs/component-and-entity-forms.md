@@ -376,8 +376,10 @@ form fields with a simpler flow than `ComponentFormField`.
   write that changes no value adds none, and neither does
   `externalUpdateComplete`. The path alias that `DrupalPathWidget` generates
   from a changed title is marked with `markPageDataFollowUp()`, so it joins the
-  title change's step. After an undo or redo, the widget shows the restored
-  alias and does not generate it again.
+  title change's step. If another page data write, an undo or a redo comes
+  between the title change and the alias write, the alias is a step of its own.
+  Clearing the undo history removes the marks. After an undo or redo, the widget
+  shows the restored alias and does not generate it again.
 
 ### On Change Flow
 

@@ -179,7 +179,11 @@ const DrupalPathWidget = ({
       setLastGeneratedPath(generatedPath);
       // The generated alias joins the title change's undo step.
       if (fieldContext) {
-        markPageDataFollowUp(fieldContext.fieldName, generatedPath);
+        markPageDataFollowUp(
+          fieldContext.fieldName,
+          generatedPath,
+          store.getState().pageData.group,
+        );
       }
       const syntheticEvent = {
         target: {

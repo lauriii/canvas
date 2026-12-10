@@ -12,7 +12,8 @@
  * the label passed to runInUndoGroup() for the step's group.
  *
  * Each pageData change is its own undo step, except a value marked with
- * markPageDataFollowUp(), which joins the previous pageData change's step.
+ * markPageDataFollowUp(), which joins the step of the change it follows from
+ * when no other pageData change came in between.
  *
  * @see app/store.ts undoRedoActionIdMiddleware
  */
@@ -130,41 +131,63 @@ export function styleUndoGroup(
   return { group: `styles:${sequence}`, merges: false };
 }
 
-// Page data values that follow from the previous page data change.
-const pageDataFollowUps = new Map<string, unknown>();
+// Page data values that follow from a page data change, with the pageData
+// history group of that change.
+const pageDataFollowUps = new Map<string, { value: unknown; group: unknown }>();
 
 /**
- * Marks a page data value that follows from the previous page data change.
+ * Marks a page data value that follows from the current page data change.
  *
- * The next write of the field joins the undo step of the previous pageData
- * change when it writes this value, so one Undo reverts both. For example, the
- * path alias generated from a changed title.
+ * The next write of the field joins the undo step of the change when it writes
+ * this value and no other pageData change came in between, so one Undo
+ * reverts both. For example, the path alias generated from a changed title.
  *
  * @param fieldName - The page data field name, for example `path[0][alias]`.
  * @param value - The value that follows.
+ * @param group - The pageData history's current `group`, which is the group
+ *   of the change the value follows from.
  */
-export function markPageDataFollowUp(fieldName: string, value: unknown): void {
-  pageDataFollowUps.set(fieldName, value);
+export function markPageDataFollowUp(
+  fieldName: string,
+  value: unknown,
+  group: unknown,
+): void {
+  pageDataFollowUps.set(fieldName, { value, group });
 }
 
 /**
  * Returns whether a page data write only writes marked follow-up values.
  *
- * The marks of the written fields are removed, whether they match or not.
+ * A value follows only while the pageData history group is the one that was
+ * current when it was marked. The marks of the written fields are removed,
+ * whether they match or not.
  *
  * @param values - The page data values the write sets.
+ * @param historyGroup - The pageData history's current `group`.
  */
-export function takePageDataFollowUp(values: Record<string, unknown>): boolean {
+export function takePageDataFollowUp(
+  values: Record<string, unknown>,
+  historyGroup: unknown,
+): boolean {
   const entries = Object.entries(values);
   const follows =
+    historyGroup != null &&
     entries.length > 0 &&
-    entries.every(
-      ([fieldName, value]) =>
-        pageDataFollowUps.has(fieldName) &&
-        isEqual(pageDataFollowUps.get(fieldName), value),
-    );
+    entries.every(([fieldName, value]) => {
+      const mark = pageDataFollowUps.get(fieldName);
+      return (
+        mark !== undefined &&
+        mark.group === historyGroup &&
+        isEqual(mark.value, value)
+      );
+    });
   entries.forEach(([fieldName]) => pageDataFollowUps.delete(fieldName));
   return follows;
+}
+
+/** Removes all page data follow-up marks, for example when history is cleared. */
+export function resetPageDataFollowUps(): void {
+  pageDataFollowUps.clear();
 }
 
 /** Resets the merge state, for tests. */
