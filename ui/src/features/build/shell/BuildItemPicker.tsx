@@ -426,9 +426,12 @@ const BuildItemPicker = <T extends BuildItem>({
     // `entries` follows `currentKey`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentKey, isSearching]);
-  // On open, the open item shows in the middle of the list.
+  // On open, the open item shows in the middle of the list. Without one,
+  // the list stays at its top, where its first row is active, as rows load.
   useEffect(() => {
-    scrollToOption(listRef.current, active, true);
+    if (currentKey) {
+      scrollToOption(listRef.current, active, true);
+    }
     // Only on open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
