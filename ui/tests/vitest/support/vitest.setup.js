@@ -35,6 +35,8 @@ vi.stubGlobal(
 vi.mock('@/utils/drupal-globals', () => ({
   getDrupal: () => ({
     url: (path) => `http://mock-drupal-url/${path}`,
+    // No Drupal AJAX requests run in tests, so isAjaxing() returns false.
+    ajax: { instances: [] },
   }),
   getDrupalSettings: () => mockDrupalSettings,
   getCanvasSettings: () => mockDrupalSettings.canvas,
