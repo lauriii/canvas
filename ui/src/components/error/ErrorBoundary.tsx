@@ -48,7 +48,9 @@ const ErrorBoundary: React.FC<{
           error.error ||
           (Array.isArray(error?.data?.errors) && error.data.errors.join(`\n`));
         if (status) {
-          message = `Error ${status}: ${message}`;
+          // Without a message (the last fallback above is then false), only
+          // the status.
+          message = message ? `Error ${status}: ${message}` : `Error ${status}`;
         }
         if (variant === 'alert') {
           return (
