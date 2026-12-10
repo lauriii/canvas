@@ -151,7 +151,7 @@ const FontFamiliesList = ({
                   variant="ghost"
                   color="gray"
                   className={styles.familyMenuButton}
-                  aria-label={`Actions for ${fontGroup.family}`}
+                  aria-label={`More for ${fontGroup.family}`}
                   data-testid={`canvas-brand-kit-font-family-menu-${fontGroup.family}`}
                 >
                   <DotsHorizontalIcon />

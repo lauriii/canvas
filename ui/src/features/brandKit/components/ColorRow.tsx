@@ -521,7 +521,7 @@ const ColorRow = ({ color }: ColorRowProps) => {
               size="1"
               variant="ghost"
               color="gray"
-              aria-label={`Actions for ${color.name}`}
+              aria-label={`More for ${color.name}`}
               className={styles.actions}
             >
               <DotsHorizontalIcon />

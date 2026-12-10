@@ -135,7 +135,7 @@ describe('FontFamiliesList', () => {
     );
 
     await user.click(
-      screen.getByRole('button', { name: 'Actions for Mona Sans' }),
+      screen.getByRole('button', { name: 'More for Mona Sans' }),
     );
     await user.click(await screen.findByText('Delete…'));
 
@@ -152,14 +152,14 @@ describe('FontFamiliesList', () => {
     );
 
     await user.click(
-      screen.getByRole('button', { name: 'Actions for Recursive' }),
+      screen.getByRole('button', { name: 'More for Recursive' }),
     );
     await screen.findByText('Delete…');
     expect(screen.queryByText('Add variant…')).not.toBeInTheDocument();
     await user.keyboard('{Escape}');
 
     await user.click(
-      screen.getByRole('button', { name: 'Actions for Mona Sans' }),
+      screen.getByRole('button', { name: 'More for Mona Sans' }),
     );
     await user.click(await screen.findByText('Add variant…'));
 

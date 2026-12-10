@@ -185,7 +185,7 @@ describe('BrandKitColorsSection color menu', () => {
     mocks.colors = [PRIMARY];
     renderSection();
     const trigger = await screen.findByRole('button', {
-      name: 'Actions for Primary',
+      name: 'More for Primary',
     });
     trigger.focus();
     fireEvent.keyDown(trigger, { key: 'Enter' });

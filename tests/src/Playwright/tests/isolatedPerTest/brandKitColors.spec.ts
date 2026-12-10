@@ -160,12 +160,12 @@ const SEL = {
   rowValue: (name: string) =>
     `[data-testid="canvas-color-row-${name}"] [data-testid="canvas-color-row-value"]`,
   rowMenu: (name: string) =>
-    `[data-testid="canvas-color-row-${name}"] [aria-label="Actions for ${name}"]`,
+    `[data-testid="canvas-color-row-${name}"] [aria-label="More for ${name}"]`,
   folder: (name: string) => `[data-canvas-folder-name="${name}"]`,
   folderRow: (folder: string, color: string) =>
     `[data-canvas-folder-name="${folder}"] ~ * [data-testid="canvas-color-row-${color}"]`,
   folderRowMenu: (folder: string, color: string) =>
-    `[data-canvas-folder-name="${folder}"] ~ * [data-testid="canvas-color-row-${color}"] [aria-label="Actions for ${color}"]`,
+    `[data-canvas-folder-name="${folder}"] ~ * [data-testid="canvas-color-row-${color}"] [aria-label="More for ${color}"]`,
   folderCount: (name: string) =>
     `[data-canvas-folder-name="${name}"] [class*="_folderCount"]`,
   folderMenuOpen: (name: string) =>
