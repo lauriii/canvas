@@ -127,6 +127,40 @@ final class Marker extends ComponentSourceBase {
   }
 
   /**
+   * Collects the "Page content" marker UUIDs in a client-side layout node.
+   *
+   * Walks a client-side region/component/slot node recursively. A marker is a
+   * component node whose type is the marker component id (optionally suffixed
+   * with a version). Returns every match so an unexpected count (zero, or more
+   * than one) also fails the layout API's page variant identity check. The
+   * editor capabilities call it too, so a node holding the marker is not
+   * offered for removal, duplication or copying.
+   *
+   * @param array $node
+   *   A client-side layout node (region, component, or slot).
+   *
+   * @return array<int, string>
+   *   The marker instance UUIDs found, in encounter order.
+   *
+   * @see \Drupal\canvas\Controller\ApiLayoutController::post()
+   * @see \Drupal\canvas\Editor\LayoutCapabilities::compute()
+   */
+  public static function pageContentMarkerUuids(array $node): array {
+    $uuids = [];
+    if (($node['nodeType'] ?? NULL) === 'component'
+      && \explode('@', (string) ($node['type'] ?? ''))[0] === self::PAGE_CONTENT_COMPONENT_ID) {
+      $uuids[] = (string) ($node['uuid'] ?? '');
+    }
+    // Region and slot nodes carry 'components'; component nodes carry 'slots'.
+    foreach ((array) ($node['components'] ?? $node['slots'] ?? []) as $child) {
+      if (\is_array($child)) {
+        $uuids = \array_merge($uuids, self::pageContentMarkerUuids($child));
+      }
+    }
+    return $uuids;
+  }
+
+  /**
    * The marker's local source id (which marker this is).
    */
   protected function getLocalId(): string {

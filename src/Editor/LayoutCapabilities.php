@@ -107,7 +107,7 @@ final class LayoutCapabilities {
         // A page variant holds exactly one "Page content" marker, and no other
         // component tree holds one.
         // @see \Drupal\canvas\Plugin\Validation\Constraint\PageVariantHasContentMarkerConstraint
-        $holds_page_content = ApiLayoutController::submittedPageContentMarkerUuids($node) !== [];
+        $holds_page_content = Marker::pageContentMarkerUuids($node) !== [];
         $nodes[$node['uuid']] = [
           'remove' => $structure && !$holds_page_content,
           'duplicate' => $structure && !$holds_page_content,

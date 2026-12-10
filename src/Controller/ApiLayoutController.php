@@ -647,7 +647,7 @@ final class ApiLayoutController {
     // @see \Drupal\canvas\Plugin\Validation\Constraint\PageVariantHasContentMarkerConstraint
     if ($entity instanceof PageVariant) {
       $expected_marker = self::pageContentMarkerUuid($entity->getComponentTree());
-      if ($expected_marker !== NULL && self::submittedPageContentMarkerUuids($main_content_layout) !== [$expected_marker]) {
+      if ($expected_marker !== NULL && Marker::pageContentMarkerUuids($main_content_layout) !== [$expected_marker]) {
         throw new ConflictHttpException('The submitted layout does not belong to this page variant; please refresh your browser.');
       }
     }
@@ -1013,39 +1013,6 @@ final class ApiLayoutController {
       }
     }
     return NULL;
-  }
-
-  /**
-   * Collects the "Page content" marker UUIDs in a client-side layout node.
-   *
-   * Walks a client-side region/component/slot node recursively. A marker is a
-   * component node whose type is the marker component id (optionally suffixed
-   * with a version). Returns every match so an unexpected count (zero, or more
-   * than one) also fails the identity check in ::post(). The editor
-   * capabilities call it too, so a node holding the marker is not offered for
-   * removal, duplication or copying.
-   *
-   * @param array $node
-   *   A client-side layout node (region, component, or slot).
-   *
-   * @return array<int, string>
-   *   The marker instance UUIDs found, in encounter order.
-   *
-   * @see \Drupal\canvas\Editor\LayoutCapabilities::compute()
-   */
-  public static function submittedPageContentMarkerUuids(array $node): array {
-    $uuids = [];
-    if (($node['nodeType'] ?? NULL) === 'component'
-      && \explode('@', (string) ($node['type'] ?? ''))[0] === Marker::PAGE_CONTENT_COMPONENT_ID) {
-      $uuids[] = (string) ($node['uuid'] ?? '');
-    }
-    // Region and slot nodes carry 'components'; component nodes carry 'slots'.
-    foreach ((array) ($node['components'] ?? $node['slots'] ?? []) as $child) {
-      if (\is_array($child)) {
-        $uuids = \array_merge($uuids, self::submittedPageContentMarkerUuids($child));
-      }
-    }
-    return $uuids;
   }
 
   /**
