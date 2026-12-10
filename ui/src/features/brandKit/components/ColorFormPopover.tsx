@@ -8,6 +8,7 @@ import {
   Flex,
   IconButton,
   Text,
+  TextArea,
   TextField,
 } from '@radix-ui/themes';
 
@@ -59,6 +60,8 @@ interface FormState {
   colorName: string;
   variableName: string;
   originalVariableName: string;
+  description: string;
+  originalDescription: string;
   colorValue: BrandKitColorValue;
   displayFormat: 'rgb' | 'hex' | 'hsl' | null;
   variableNameTouched: boolean;
@@ -75,6 +78,7 @@ type FormAction =
   | { type: 'INIT_EDIT'; color: BrandKitColor }
   | { type: 'SET_COLOR_NAME'; value: string }
   | { type: 'SET_VARIABLE_NAME'; value: string }
+  | { type: 'SET_DESCRIPTION'; value: string }
   | {
       type: 'SET_COLOR_VALUE';
       value: BrandKitColorValue;
@@ -88,6 +92,8 @@ const INITIAL_FORM_STATE: FormState = {
   colorName: '',
   variableName: '',
   originalVariableName: '',
+  description: '',
+  originalDescription: '',
   colorValue: DEFAULT_COLOR_VALUE,
   displayFormat: 'rgb',
   variableNameTouched: false,
@@ -121,6 +127,8 @@ function formReducer(state: FormState, action: FormAction): FormState {
         originalVariableName: action.color.cssVariable.startsWith('--')
           ? action.color.cssVariable.slice(2)
           : action.color.cssVariable,
+        description: action.color.description ?? '',
+        originalDescription: action.color.description ?? '',
         colorValue: action.color.value,
         displayFormat: action.color.displayFormat ?? null,
         variableNameTouched: true,
@@ -153,6 +161,9 @@ function formReducer(state: FormState, action: FormAction): FormState {
         variableNameTouched: true,
         variableNameError: validateCssVariableClientSide(action.value),
       };
+
+    case 'SET_DESCRIPTION':
+      return { ...state, description: action.value };
 
     case 'SET_COLOR_VALUE':
       return {
@@ -226,6 +237,8 @@ const ColorFormPopover = ({
     colorName,
     variableName,
     originalVariableName,
+    description,
+    originalDescription,
     colorValue,
     displayFormat,
     originalColor,
@@ -334,6 +347,8 @@ const ColorFormPopover = ({
       if (operation === 'add') {
         const createPromise = createColor({
           name: colorName,
+          // A blank description is none.
+          description: description.trim() || null,
           cssVariable,
           value: colorValue,
           displayFormat: displayFormat ?? undefined,
@@ -372,6 +387,7 @@ const ColorFormPopover = ({
           id: color.id,
           changes: {
             cssVariable,
+            description: description.trim() || null,
             value: colorValue,
             displayFormat: displayFormat ?? undefined,
           },
@@ -401,7 +417,9 @@ const ColorFormPopover = ({
       originalColor.value.alpha !== colorValue.alpha),
   );
 
+  // Only these change how the color renders; a description does not.
   const hasChanges = isNameChanged || isColorValueChanged;
+  const isDescriptionChanged = description !== originalDescription;
 
   const isConfirmDisabled = useMemo(() => {
     // Block save if color value is invalid (for both add and edit operations).
@@ -416,7 +434,11 @@ const ColorFormPopover = ({
         !!variableNameError
       );
     }
-    return !variableName.trim() || !!variableNameError || !hasChanges;
+    return (
+      !variableName.trim() ||
+      !!variableNameError ||
+      !(hasChanges || isDescriptionChanged)
+    );
   }, [
     colorName,
     variableName,
@@ -424,6 +446,7 @@ const ColorFormPopover = ({
     variableNameError,
     isColorValueValid,
     hasChanges,
+    isDescriptionChanged,
     operation,
   ]);
 
@@ -556,6 +579,26 @@ const ColorFormPopover = ({
                     {variableNameError}
                   </Text>
                 )}
+              </Flex>
+
+              <Flex direction="column" gap="1" px="3">
+                <label htmlFor="colorDescription" className={styles.fieldLabel}>
+                  Description
+                </label>
+                <TextArea
+                  id="colorDescription"
+                  value={description}
+                  onChange={(e) =>
+                    updateForm({
+                      type: 'SET_DESCRIPTION',
+                      value: e.target.value,
+                    })
+                  }
+                  placeholder="When to use this color (optional)"
+                  size="1"
+                  rows={2}
+                  data-testid="canvas-color-description-input"
+                />
               </Flex>
 
               {operation === 'add' && (

@@ -27,6 +27,8 @@ const color: BrandKitColor = {
 
 // Flushes the pending update so the test can continue.
 let releaseWrite: (status: number) => void = () => {};
+// The body of the last update request.
+let lastWriteBody: unknown = null;
 
 const jsonResponse = (body: unknown, status: number) =>
   new Response(JSON.stringify(body), {
@@ -54,6 +56,7 @@ beforeEach(() => {
       // Keep the update request pending so this test can check the popover
       // state during save, then explicitly resolve or reject the request.
       if (method === 'PATCH' && url.includes('config/color')) {
+        lastWriteBody = await request.clone().json();
         return new Promise<Response>((resolve) => {
           releaseWrite = (status) => {
             if (status >= 400) {
@@ -184,6 +187,27 @@ describe('ColorFormPopover save failures', () => {
       await screen.findByTestId('canvas-color-form-popover'),
     ).toBeInTheDocument();
     expect(screen.queryByTestId('color-error-card')).not.toBeInTheDocument();
+  });
+});
+
+describe('ColorFormPopover description', () => {
+  it('saves a description edit alone, and a cleared description as none', async () => {
+    setup({ ...color, description: 'Links only.' });
+    const input = await screen.findByTestId('canvas-color-description-input');
+    expect(input).toHaveValue('Links only.');
+    expect(screen.getByTestId('canvas-color-save-button')).toBeDisabled();
+
+    fireEvent.change(input, { target: { value: ' ' } });
+    expect(screen.getByTestId('canvas-color-save-button')).toBeEnabled();
+    // A description does not change how the color renders.
+    expect(
+      screen.queryByTestId('canvas-color-edit-info'),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('canvas-color-save-button'));
+    await waitFor(() =>
+      expect(lastWriteBody).toMatchObject({ description: null }),
+    );
+    releaseWrite(200);
   });
 });
 

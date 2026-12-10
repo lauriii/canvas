@@ -119,6 +119,7 @@ const SEL = {
   form: {
     name: `${POP_SEL} [data-testid="canvas-color-name-input"]`,
     variable: `${POP_SEL} [data-testid="canvas-color-variable-input"]`,
+    description: `${POP_SEL} [data-testid="canvas-color-description-input"]`,
     rgba: {
       r: `${POP_SEL} [data-input-mode="rgba"] #color-r`,
       g: `${POP_SEL} [data-input-mode="rgba"] #color-g`,
@@ -976,6 +977,24 @@ test.describe('brand kit colors', () => {
 
     releaseWrite();
     await expect(redSwatch).toHaveCSS('background-color', 'rgb(0, 0, 255)');
+
+    // A description edit alone can be saved, and is stored.
+    await page.locator(SEL.row('Brand Red')).click();
+    await expect(page.locator(SEL.form.description)).toHaveValue('');
+    await page.locator(SEL.form.description).fill('Primary: one per section.');
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH' &&
+        /\/canvas\/api\/v0\/config\/color\/.+/.test(response.url()),
+    );
+    await page.locator(SEL.form.save).click();
+    expect((await saved).ok()).toBe(true);
+    await canvas.openCanvasRoot();
+    await canvas.openBrandKitPanel();
+    await page.locator(SEL.row('Brand Red')).click();
+    await expect(page.locator(SEL.form.description)).toHaveValue(
+      'Primary: one per section.',
+    );
   });
 
   // This scenario verifies an in-flight color creation followed by a
