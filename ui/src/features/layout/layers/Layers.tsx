@@ -2,6 +2,7 @@ import { useParams } from 'react-router';
 import { Box, Separator } from '@radix-ui/themes';
 
 import { useAppSelector } from '@/app/hooks';
+import { useEditedBuildItem } from '@/features/build/shell/BuildItemCrumbs';
 import LockedTemplateLayer from '@/features/layout/layers/LockedTemplateLayer';
 import PageVariantLayer from '@/features/layout/layers/PageVariantLayer';
 import RegionLayer from '@/features/layout/layers/RegionLayer';
@@ -25,6 +26,8 @@ interface LayersProps {}
 const Layers: React.FC<LayersProps> = () => {
   const contentRegion = useAppSelector(selectContentRegion);
   const layout = useAppSelector(selectLayout);
+  // In Build's editors, the root row is the item being edited, not a page.
+  const buildItem = useEditedBuildItem();
   useSyncCollapsedLayersLocalStorage();
   useExpandParentsOnSelection();
 
@@ -79,7 +82,7 @@ const Layers: React.FC<LayersProps> = () => {
             <RegionLayer key={region.id} region={region} />
           ))
         ) : (
-          <RegionLayer region={contentRegion} />
+          <RegionLayer region={contentRegion} item={buildItem} />
         )}
       </PageVariantLayer>
     </Box>

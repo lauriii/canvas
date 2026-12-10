@@ -21,7 +21,17 @@ vi.mock('@assets/icons/template.svg?react', () => ({
 }));
 
 vi.mock('@/features/layout/layers/RegionLayer', () => ({
-  default: () => <div>Region</div>,
+  default: ({ item }: { item?: { label: string } | null }) => (
+    <div data-testid="region">{item ? item.label : 'Region'}</div>
+  ),
+}));
+
+vi.mock('@/services/patterns', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useGetPatternsQuery: () => ({
+    data: { about: { id: 'about', name: 'About layout' } },
+    isLoading: false,
+  }),
 }));
 
 vi.mock('@/hooks/useEntityTitle', () => ({
@@ -40,6 +50,7 @@ vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
   useGetPageLayoutQuery: () => ({
     data: { resolvedPageVariant: 'marketing' },
   }),
+  useGetFoldersQuery: () => ({ data: undefined }),
 }));
 
 vi.mock('@/services/pageVariants', async (importOriginal) => ({
@@ -55,7 +66,11 @@ const Location = () => {
   return <div data-testid="location">{pathname}</div>;
 };
 
-const renderLayers = ({ perContent = false, previewAsEditor = false } = {}) => {
+const renderLayers = ({
+  perContent = false,
+  previewAsEditor = false,
+  location = '/editor/node/7',
+} = {}) => {
   const store = makeStore();
   store.dispatch(setPreviewAsEditor(previewAsEditor));
   if (perContent) {
@@ -74,9 +89,10 @@ const renderLayers = ({ perContent = false, previewAsEditor = false } = {}) => {
     );
   }
   render(
-    <AppWrapper store={store} location="/editor/node/7" path="*">
+    <AppWrapper store={store} location={location} path="*">
       <Routes>
         <Route path="/editor/:entityType/:entityId" element={<Layers />} />
+        <Route path="/pattern/:patternId" element={<Layers />} />
         <Route path="*" element={null} />
       </Routes>
       <Location />
@@ -176,6 +192,20 @@ describe('Layers', () => {
       expect(
         screen.queryByText('Change for all pages'),
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('the root row', () => {
+    it('is the page in Edit', () => {
+      renderLayers();
+
+      expect(screen.getByTestId('region')).toHaveTextContent('Region');
+    });
+
+    it("is the item in Build's editors, by its name", () => {
+      renderLayers({ location: '/pattern/about' });
+
+      expect(screen.getByTestId('region')).toHaveTextContent('About layout');
     });
   });
 

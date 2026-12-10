@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
   ChevronDownIcon,
@@ -17,13 +17,16 @@ import {
   getEditReturnFrom,
   withFrom,
 } from '@/features/build/shell/workspaceReturn';
-import { getPageExtension } from '@/hooks/useWorkspaceMode';
+import useWorkspaceMode, { getPageExtension } from '@/hooks/useWorkspaceMode';
 import {
   useGetCodeComponentsQuery,
   useGetContentTemplatesQuery,
   useGetFoldersQuery,
 } from '@/services/componentAndLayout';
-import { useGetPageVariantsQuery } from '@/services/pageVariants';
+import {
+  PAGE_VARIANT_ENTITY_TYPE,
+  useGetPageVariantsQuery,
+} from '@/services/pageVariants';
 import { useGetPatternsQuery } from '@/services/patterns';
 import { getAltLabel } from '@/utils/shortcuts';
 
@@ -387,6 +390,65 @@ export const usePageTemplateItems = ({
     [data],
   );
   return { items, isLoading, isError, refetch };
+};
+
+// What the item open in a canvas editor is called until its name loads.
+const EDITED_ITEM_NOUNS: Partial<Record<BuildSectionId, string>> = {
+  patterns: 'Pattern',
+  'content-templates': 'Content template',
+  'page-templates': 'Page template',
+};
+
+/**
+ * Returns the item open in one of Build's canvas editors: its name and its
+ * section's icon, as the breadcrumb shows them, e.g. "About layout" with the
+ * patterns' icon. Until its name loads, it is called by its kind, e.g.
+ * "Pattern".
+ *
+ * Returns null outside the pattern, content template and page template
+ * editors.
+ */
+export const useEditedBuildItem = (): {
+  label: string;
+  icon: ReactNode;
+} | null => {
+  // From the route's parameters, as Layers also renders outside Build's
+  // routes, e.g. in tests.
+  const isBuild = useWorkspaceMode().mode === 'build';
+  const { patternId, entityType, bundle, viewMode, entityId } = useParams();
+  const isPattern = isBuild && !!patternId;
+  const isContentTemplate = isBuild && !!(entityType && bundle && viewMode);
+  const isPageTemplate =
+    isBuild && entityType === PAGE_VARIANT_ENTITY_TYPE && !!entityId;
+  const patterns = usePatternItems({ skip: !isPattern });
+  const contentTemplates = useContentTemplateItems({
+    skip: !isContentTemplate,
+  });
+  const pageTemplates = usePageTemplateItems({ skip: !isPageTemplate });
+
+  let list: BuildItems | null = null;
+  let id = '';
+  let section: BuildSectionId = 'patterns';
+  if (isPattern) {
+    list = patterns;
+    id = patternId ?? '';
+  } else if (isContentTemplate) {
+    list = contentTemplates;
+    id = `${entityType}.${bundle}.${viewMode}`;
+    section = 'content-templates';
+  } else if (isPageTemplate) {
+    list = pageTemplates;
+    id = entityId ?? '';
+    section = 'page-templates';
+  }
+  if (!list) {
+    return null;
+  }
+  const item = list.items.find((candidate) => candidate.id === id);
+  return {
+    label: item?.label || EDITED_ITEM_NOUNS[section] || '',
+    icon: getBuildSection(section)?.icon,
+  };
 };
 
 /**

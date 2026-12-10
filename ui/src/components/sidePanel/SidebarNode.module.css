@@ -156,6 +156,21 @@
   composes: default;
 }
 
+/* The item open in a Build editor: neutral, like Build's navigation, which
+   shows the same icon. */
+.itemVariant {
+  --bg-hover: var(--gray-3);
+  --bg-selected: var(--gray-11);
+  --bg-hover-dots: var(--gray-5);
+  --bg-selected-dots-hover: var(--gray-12);
+
+  composes: default;
+
+  & .title {
+    font-weight: 500;
+  }
+}
+
 /* Templates share the green identity with the page-content marker. */
 .templateVariant {
   --bg-hover: var(--green-3);
