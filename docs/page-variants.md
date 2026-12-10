@@ -127,7 +127,10 @@ value:
 - An optional prop that uses it is omitted, so the component renders without
   it.
 - A component whose required prop uses it does not render, and neither do the
-  components in its slots.
+  components in its slots. When the "Page content" marker is in one of those
+  slots, the main content renders after the variant's output instead, and a
+  warning is logged on each such request. So do not place the marker inside a
+  component whose required prop uses `host-entity-url`.
 
 In the variant editor, the host is an unsaved, empty Canvas page, so the URL is
 the front page URL.
