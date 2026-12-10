@@ -7,9 +7,20 @@
 :global(.canvas-linked-prop-label-wrapper),
 :global(.canvas-linked-prop-label-wrapper--multiple-values) {
   display: flex;
+  flex: 1;
   align-items: center;
   justify-content: space-between;
+  min-width: 0;
   gap: var(--space-2);
+}
+
+/* The label row of a media prop is the legend of its fieldset, which is only
+   as wide as its content: the button goes to the end of the row there too.
+   A boolean has its label row next to its switch, which it fills (`flex`
+   above). */
+:global(legend):has(> :global(.canvas-linked-prop-label-wrapper)) {
+  width: 100%;
+  padding-inline: 0;
 }
 
 :global(.canvas-linked-prop-label-wrapper) > label {
