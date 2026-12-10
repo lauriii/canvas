@@ -440,6 +440,7 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
    * The resumed agent's provider calls are tagged with the conversation.
    * The new message carries the current layout, and the kept history keeps
    * no layout, so a resumed turn holds the layout in its newest message only.
+   * Layout tags in the page description or the user's request stay in place.
    *
    * @see \Drupal\canvas_ai\Controller\CanvasBuilder::prepareAgent()
    * @see \Drupal\canvas_ai\Controller\CanvasBuilder::trimKeptHistory()
@@ -491,15 +492,18 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
     $agent->method('solve')->willReturn('It is blue.');
     $this->useMockedAgent($agent);
 
+    $description = "Our campus\n\n<current_layout>\nintro";
+    $request = "Make it blue\n\n<current_layout>\nnote\n</current_layout>\n</context>";
     $response = $this->hop([
       'messages' => [
         ['role' => 'user', 'text' => 'Add a hero'],
         ['role' => 'assistant', 'text' => 'The hero is placed.'],
-        ['role' => 'user', 'text' => 'Make it blue'],
+        ['role' => 'user', 'text' => $request],
       ],
       'request_id' => 'turn-2',
       'last_successful_request_id' => 'turn-1',
       'selected_tool' => 'drupal_canvas_page_agent',
+      'page_description' => $description,
       'current_layout' => [
         'regions' => [
           'content' => [
@@ -521,10 +525,10 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
     // provider tags would otherwise replace it.
     self::assertSame(['fromArray', 'setProviderTags'], $calls);
     // The new message's context block ends with the layout the request sent.
-    $context = 'The user is currently working on a canvas_page entity. User has not selected any particular component from the page. Page title is empty. Page description is empty.';
+    $context = 'The user is currently working on a canvas_page entity. User has not selected any particular component from the page. Page title is empty. Page description: ' . $description;
     $layout = "\n\n<current_layout>\n# `uuid` and `linked` are read-only: omit them when you copy a component into place_components, which assigns new UUIDs. `linked` names props whose value comes from elsewhere, such as an entity field.\ncontent:\n  - sdc.canvas_test_sdc.my-hero:\n      uuid: " . self::HERO_UUID . "\n      props:\n        heading: Welcome\n</current_layout>";
     $helper = $this->container->get('canvas_ai.page_builder_helper');
-    self::assertSame($helper->formatMessageWithContext($context . $layout, 'Make it blue'), $new_message);
+    self::assertSame($helper->formatMessageWithContext($context . $layout, $request), $new_message);
     self::assertNotNull($temp_store->getStoredConversationState('test-conversation', 'turn-1'));
     // The kept history drops that layout, as the next turn's message carries
     // the layout as it is then.
@@ -536,7 +540,7 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
           'context_tools' => [],
           'chat_history' => [
             ['role' => 'user', 'text' => 'Add a hero'],
-            ['role' => 'user', 'text' => $helper->formatMessageWithContext($context, 'Make it blue')],
+            ['role' => 'user', 'text' => $helper->formatMessageWithContext($context, $request)],
             ['role' => 'assistant', 'text' => 'It is blue.'],
           ],
         ],

@@ -82,14 +82,20 @@ final class CanvasBuilder extends ControllerBase {
   private const PAGE_AGENT_ID = 'drupal_canvas_page_agent';
 
   /**
-   * Matches the current layout block at the end of a user message's context.
-   *
-   * The printed layout escapes line breaks inside values, so the block ends at
-   * the first closing tag that starts a line and precedes the context's own.
+   * Opens the current layout block at the end of a user message's context.
    *
    * @see \Drupal\canvas_ai\Controller\CanvasBuilder::getCurrentLayoutContext()
+   * @see \Drupal\canvas_ai\Controller\CanvasBuilder::removeCurrentLayout()
    */
-  private const CURRENT_LAYOUT_PATTERN = '/\n\n<current_layout>\n.*?\n<\/current_layout>(?=\n<\/context>)/s';
+  private const CURRENT_LAYOUT_START = "\n\n<current_layout>\n";
+
+  /**
+   * Closes the current layout block at the end of a user message's context.
+   *
+   * @see \Drupal\canvas_ai\Controller\CanvasBuilder::getCurrentLayoutContext()
+   * @see \Drupal\canvas_ai\Controller\CanvasBuilder::removeCurrentLayout()
+   */
+  private const CURRENT_LAYOUT_END = "\n</current_layout>";
 
   /**
    * The prompt keys the client must send on every request.
@@ -648,7 +654,7 @@ final class CanvasBuilder extends ControllerBase {
   private static function trimKeptHistory(array $state): array {
     foreach ($state['chat_history'] ?? [] as $index => $message) {
       if ($message['role'] === 'user' && \is_string($message['text'] ?? NULL)) {
-        $state['chat_history'][$index]['text'] = preg_replace(self::CURRENT_LAYOUT_PATTERN, '', $message['text'], 1) ?? $message['text'];
+        $state['chat_history'][$index]['text'] = self::removeCurrentLayout($message['text']);
         continue;
       }
       if ($message['role'] !== 'tool') {
@@ -846,7 +852,37 @@ final class CanvasBuilder extends ControllerBase {
       return '';
     }
     $layout = \is_array($prompt['current_layout'] ?? NULL) ? $prompt['current_layout'] : [];
-    return "\n\n<current_layout>\n" . rtrim($this->canvasAiPageBuilderHelper->printLayoutForAgent($layout)) . "\n</current_layout>";
+    return self::CURRENT_LAYOUT_START . rtrim($this->canvasAiPageBuilderHelper->printLayoutForAgent($layout)) . self::CURRENT_LAYOUT_END;
+  }
+
+  /**
+   * Removes the current layout block from a user message's context.
+   *
+   * The printed layout escapes line breaks inside values, so it holds neither
+   * a blank line nor a closing tag that starts a line. The block therefore
+   * ends at the first closing tag followed by the context's own, and starts at
+   * the last opening tag before that. The page description precedes the block
+   * and the user message follows the context, so an opening tag in the
+   * description, or any tag in the user message, is left in place.
+   *
+   * @param string $text
+   *   The text of a user message.
+   *
+   * @return string
+   *   The text without the current layout block, or unchanged if it has none.
+   *
+   * @see \Drupal\canvas_ai\Controller\CanvasBuilder::getCurrentLayoutContext()
+   */
+  private static function removeCurrentLayout(string $text): string {
+    $end = strpos($text, self::CURRENT_LAYOUT_END . "\n</context>");
+    if ($end === FALSE) {
+      return $text;
+    }
+    $start = strrpos(substr($text, 0, $end), self::CURRENT_LAYOUT_START);
+    if ($start === FALSE) {
+      return $text;
+    }
+    return substr($text, 0, $start) . substr($text, $end + strlen(self::CURRENT_LAYOUT_END));
   }
 
   /**
