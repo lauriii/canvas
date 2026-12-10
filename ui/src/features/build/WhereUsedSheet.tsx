@@ -1,7 +1,13 @@
 import { useState } from 'react';
-import { Cross2Icon, FileTextIcon } from '@radix-ui/react-icons';
+import { Link as RouterLink } from 'react-router';
+import {
+  Cross2Icon,
+  FileTextIcon,
+  InfoCircledIcon,
+} from '@radix-ui/react-icons';
 import {
   Box,
+  Button,
   Dialog,
   Flex,
   IconButton,
@@ -37,8 +43,10 @@ import type { ComponentUsageDetailsResponse } from '@/services/componentAndLayou
 
 import styles from './BuildSection.module.css';
 
-// How many entries of a group show before "Show N more".
+// How many entries of a group show before "Show N more": a few on an item
+// page, under its header, and more in a sheet, which has the room.
 const MAX_ENTRIES = 5;
+const MAX_SHEET_ENTRIES = 15;
 
 // Each group's icon: pages, then the icons of the Build sections that list
 // the others.
@@ -58,6 +66,11 @@ interface WhereUsedListProps {
   onRetry?: () => void;
   // What the empty state says under "Not used yet".
   emptyDescription?: string;
+}
+
+interface WhereUsedListOptions {
+  // How many entries of a group show before "Show N more".
+  maxEntries?: number;
 }
 
 /**
@@ -92,7 +105,8 @@ export const WhereUsedList = ({
   isError = false,
   onRetry,
   emptyDescription = 'No saved page, template or pattern uses it.',
-}: WhereUsedListProps) => {
+  maxEntries = MAX_ENTRIES,
+}: WhereUsedListProps & WhereUsedListOptions) => {
   const { from } = useWorkspaceReturn();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
@@ -124,8 +138,8 @@ export const WhereUsedList = ({
         const isExpanded = !!expanded[group.key];
         const shown = isExpanded
           ? group.items
-          : group.items.slice(0, MAX_ENTRIES);
-        const more = group.items.length - MAX_ENTRIES;
+          : group.items.slice(0, maxEntries);
+        const more = group.items.length - maxEntries;
         return (
           <div
             key={group.key}
@@ -188,17 +202,21 @@ interface SheetProps {
   // What takes focus when the sheet closes, e.g. the "⋯" button of the menu
   // that opened it: Radix gives it back to the menu item, which is gone.
   returnFocusTo?: HTMLElement | null;
+  // The item's page, for "Overview" in the header. None on that page.
+  itemPath?: string;
 }
 
 /**
  * A "Where <name> is used" sheet that slides in over the right side of the
- * page. Its header stays in view while the list scrolls.
+ * page. Its header, with "Overview" when the item has a page, stays in view
+ * while the list scrolls.
  */
 const Sheet = ({
   open,
   onOpenChange,
   name,
   returnFocusTo,
+  itemPath,
   summary,
   children,
 }: SheetProps & { summary?: ReactNode; children: ReactNode }) => (
@@ -236,18 +254,28 @@ const Sheet = ({
             </Dialog.Description>
           )}
         </Box>
-        <Tooltip content="Close">
-          <Dialog.Close>
-            <IconButton
-              size="2"
-              variant="ghost"
-              color="gray"
-              aria-label="Close"
-            >
-              <Cross2Icon />
-            </IconButton>
-          </Dialog.Close>
-        </Tooltip>
+        <Flex align="center" gap="3" flexShrink="0">
+          {itemPath && (
+            <Button size="1" variant="soft" color="gray" asChild>
+              <RouterLink to={itemPath} onClick={() => onOpenChange(false)}>
+                <InfoCircledIcon />
+                Overview
+              </RouterLink>
+            </Button>
+          )}
+          <Tooltip content="Close">
+            <Dialog.Close>
+              <IconButton
+                size="2"
+                variant="ghost"
+                color="gray"
+                aria-label="Close"
+              >
+                <Cross2Icon />
+              </IconButton>
+            </Dialog.Close>
+          </Tooltip>
+        </Flex>
       </Flex>
       <div className={styles.sheetBody}>{children}</div>
     </Dialog.Content>
@@ -282,6 +310,7 @@ const WhereUsedSheet = ({
       isError={isError}
       onRetry={onRetry}
       emptyDescription={emptyDescription}
+      maxEntries={MAX_SHEET_ENTRIES}
     />
   </Sheet>
 );
@@ -342,7 +371,11 @@ export const ColorWhereUsedSheet = ({
               {summarizeComponentUsage(usage)}
             </Text>
           </Flex>
-          <WhereUsedList usage={usage} isLoading={false} />
+          <WhereUsedList
+            usage={usage}
+            isLoading={false}
+            maxEntries={MAX_SHEET_ENTRIES}
+          />
         </Box>
       );
     });

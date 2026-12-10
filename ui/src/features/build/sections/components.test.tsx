@@ -376,6 +376,11 @@ describe('CodeComponentsSection', () => {
     );
     expect(screen.getByRole('dialog')).toHaveTextContent('Paragraph');
     expect(location()).toBe('/build/components');
+    expect(
+      within(screen.getByRole('dialog')).getByRole('link', {
+        name: 'Overview',
+      }),
+    ).toHaveAttribute('href', '/build/components/paragraph');
 
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

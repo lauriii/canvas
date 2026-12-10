@@ -407,11 +407,13 @@ const CodeComponentUsageSheet = ({
   } = useGetComponentUsageDetailsQuery(`js.${row?.id ?? ''}`, {
     skip: !row?.hasUsage || !open,
   });
+  const { from } = useWorkspaceReturn();
   return row ? (
     <WhereUsedSheet
       open={open}
       onOpenChange={onOpenChange}
       returnFocusTo={returnFocusTo}
+      itemPath={withFrom(getCodeComponentItemPath(row.id), from)}
       name={row.name}
       usage={row.hasUsage ? usage : null}
       isLoading={row.hasUsage && isFetching}
