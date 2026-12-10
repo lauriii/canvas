@@ -1,3 +1,4 @@
+import { isEqual } from 'lodash';
 import { createSlice } from '@reduxjs/toolkit';
 
 import type { PayloadAction } from '@reduxjs/toolkit';
@@ -32,8 +33,15 @@ export const pageDataSlice = createSlice({
     resetPageData: create.reducer(() => initialState),
     // Merges the given values into the page data. A key whose value is
     // undefined is removed, such as the index of a multi-select value that is
-    // no longer selected.
+    // no longer selected. Values that are already set leave the state
+    // unchanged, so they add no undo step.
     setPageData: create.reducer((state, action: PayloadAction<Values>) => {
+      const changes = Object.entries(action.payload).some(([key, value]) =>
+        value === undefined ? key in state : !isEqual(state[key], value),
+      );
+      if (!changes) {
+        return state;
+      }
       const values: Values = { ...state, ...action.payload };
       Object.keys(action.payload).forEach((key) => {
         if (action.payload[key] === undefined) {

@@ -285,6 +285,14 @@ const undoRedoActionIdMiddleware: Middleware<{}, RootState> =
         label ??= undoGroupLabel(group);
       }
     }
+    if (slice === 'pageData') {
+      const { present } = store.getState().pageData;
+      // redux-undo stores no step for an action that leaves the state
+      // unchanged, such as a field writing the value it already has.
+      if (pageDataReducer(present, action as UnknownAction) === present) {
+        return next(action);
+      }
+    }
     if (slice === 'layoutModel' || slice === 'pageData') {
       // Get current route from state and push undo with route snapshot.
       const state = store.getState();

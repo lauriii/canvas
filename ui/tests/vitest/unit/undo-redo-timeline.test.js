@@ -908,6 +908,19 @@ describe('Undo groups', () => {
     expect(pageDataPresent().title).to.deep.equal([{ value: 'AI' }]);
     expect(pageDataPresent().externalUpdates).to.deep.equal([]);
   });
+
+  it('adds no undo step for a page data write that changes no value', () => {
+    store.dispatch(setPageData({ title: [{ value: 'Typed' }] }));
+    undo();
+    // A field writes the value that undo restored, such as a path alias that
+    // is generated again from the restored title.
+    store.dispatch(setPageData({ title: [{ value: 'Some title' }] }));
+    expect(undoSlices()).to.deep.equal([]);
+    expect(
+      store.getState().ui.redoStack.map((item) => item.targetSlice),
+    ).to.deep.equal(['pageData']);
+    expect(selectPageDataHistory(store.getState()).future).to.have.lengthOf(1);
+  });
 });
 
 describe('Undo/redo with a pending edit', () => {

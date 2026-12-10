@@ -310,7 +310,7 @@ describe('Undo/redo', () => {
     expect(state.past.length).to.eq(0);
     expect(state.future.length).to.eq(1);
 
-    store.dispatch(setPageData({}));
+    store.dispatch(setPageData({ title: [{ value: 'New title' }] }));
     const undoItem = selectUndoItem(store.getState());
     expect(undoItem.targetSlice).to.eq('pageData');
 
