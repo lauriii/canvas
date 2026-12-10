@@ -20,6 +20,7 @@ use Drupal\Core\Block\TitleBlockPluginInterface;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Display\Attribute\PageDisplayVariant;
+use Drupal\Core\Display\ContextAwareVariantInterface;
 use Drupal\Core\Display\PageVariantInterface;
 use Drupal\Core\Display\VariantBase;
 use Drupal\Core\Language\LanguageInterface;
@@ -66,13 +67,16 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * @see \Drupal\Core\Block\TitleBlockPluginInterface
  * @see \Drupal\Core\Block\MessagesBlockPluginInterface
  *
- * @todo When implementing Canvas requirement `41. Conditional display of components`, also implement \Drupal\Core\Display\ContextAwareVariantInterface: https://docs.google.com/spreadsheets/d/1OpETAzprh6DWjpTsZG55LWgldWV_D8jNe9AM73jNaZo/edit?gid=1721130122#gid=1721130122&range=B53
+ * The route's entity, when the route has one, is passed in as the
+ * ::ROUTE_ENTITY_CONTEXT context.
+ *
+ * @see \Drupal\Core\Display\ContextAwareVariantInterface
  */
 #[PageDisplayVariant(
   id: self::PLUGIN_ID,
   admin_label: new TranslatableMarkup('Page with Drupal Canvas Components')
 )]
-final class CanvasPageVariant extends VariantBase implements PageVariantInterface, ContainerFactoryPluginInterface, TrustedCallbackInterface {
+final class CanvasPageVariant extends VariantBase implements PageVariantInterface, ContextAwareVariantInterface, ContainerFactoryPluginInterface, TrustedCallbackInterface {
 
   public const string PLUGIN_ID = 'canvas';
 
@@ -123,6 +127,13 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
   public const string MAIN_CONTENT_REGION = 'content';
 
   /**
+   * The name of the context that holds the route's entity, if any.
+   *
+   * @see \Drupal\canvas\EventSubscriber\PageVariantSelectorSubscriber::onSelectPageDisplayVariant()
+   */
+  public const string ROUTE_ENTITY_CONTEXT = 'entity';
+
+  /**
    * The render array representing the main page content.
    *
    * @var array
@@ -135,6 +146,13 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
    * @var string|array
    */
   protected $title = '';
+
+  /**
+   * The contexts passed to this display variant, keyed by context name.
+   *
+   * @var \Drupal\Component\Plugin\Context\ContextInterface[]
+   */
+  private array $contexts = [];
 
   public function __construct(array $configuration, $plugin_id, $plugin_definition, protected AutoSaveManager $autoSaveManager, protected PageVariantResolver $pageVariantResolver, protected ConfigFactoryInterface $configFactory, protected LanguageManagerInterface $languageManager, protected LoggerInterface $logger) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
@@ -186,6 +204,21 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
    */
   public function setTitle($title) {
     $this->title = $title;
+    return $this;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getContexts() {
+    return $this->contexts;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setContexts(array $contexts) {
+    $this->contexts = $contexts;
     return $this;
   }
 

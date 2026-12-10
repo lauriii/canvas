@@ -12,6 +12,7 @@ use Drupal\canvas\PageVariantResolver;
 use Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
+use Drupal\Core\Plugin\Context\EntityContext;
 use Drupal\Core\Render\PageDisplayVariantSelectionEvent;
 use Drupal\Core\Render\RenderEvents;
 use Drupal\Core\Routing\AdminContext;
@@ -148,6 +149,15 @@ final class PageVariantSelectorSubscriber implements EventSubscriberInterface {
       CanvasPageVariant::PREVIEW_KEY => $is_preview,
       CanvasPageVariant::VARIANT_ID_KEY => $variant->id(),
     ]);
+    // Pass the route's entity to the variant, so its component tree can
+    // evaluate prop sources against it. In previews, this is the auto-saved
+    // draft selected above. No cache tag is added for it: prop sources bubble
+    // the cacheability of what they read.
+    // @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant::ROUTE_ENTITY_CONTEXT
+    // @see \Drupal\Core\Render\MainContent\HtmlRenderer::prepare()
+    if ($route_entity !== NULL) {
+      $event->setContexts([CanvasPageVariant::ROUTE_ENTITY_CONTEXT => EntityContext::fromEntity($route_entity)] + $event->getContexts());
+    }
   }
 
   /**

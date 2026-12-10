@@ -1112,9 +1112,11 @@ final class PageVariantTest extends CanvasKernelTestBase {
     $route = new Route('/canvas/api/v0/layout/page_variant/{entity}');
 
     // A request without a page variant parameter resolves the site default.
+    // The route has no entity, so the variant receives no context.
     $event = new PageDisplayVariantSelectionEvent('simple_page', new RouteMatch('canvas.test', $route, [], []));
     $subscriber->onSelectPageDisplayVariant($event);
     self::assertSame(CanvasPageVariant::PLUGIN_ID, $event->getPluginId());
+    self::assertSame([], $event->getContexts());
 
     // A request editing a page variant leaves core block layout in place.
     $event = new PageDisplayVariantSelectionEvent('simple_page', new RouteMatch('canvas.test', $route, ['entity' => $variant], ['entity' => $variant->id()]));
@@ -1153,6 +1155,9 @@ final class PageVariantTest extends CanvasKernelTestBase {
       CanvasPageVariant::PREVIEW_KEY => TRUE,
       CanvasPageVariant::VARIANT_ID_KEY => 'draft_selection',
     ], $event->getPluginConfiguration());
+    // The variant receives the route's entity as context.
+    self::assertSame([CanvasPageVariant::ROUTE_ENTITY_CONTEXT], \array_keys($event->getContexts()));
+    self::assertSame($node, $event->getContexts()[CanvasPageVariant::ROUTE_ENTITY_CONTEXT]->getContextValue());
 
     // A non-full content-template preview does not receive page chrome, even
     // when both a full template and the site default resolve to variants.
