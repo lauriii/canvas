@@ -143,6 +143,10 @@ const DrupalPathWidget = ({
           setLastGeneratedPath(restoredPath);
         }
       }
+      // An empty alias is generated only after the title changes from the
+      // restored title. Otherwise an undo that restores an empty alias but
+      // keeps a changed title generates the alias again.
+      setInitialTitle(titleInput);
       return;
     }
 

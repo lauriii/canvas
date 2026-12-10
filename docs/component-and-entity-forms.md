@@ -379,7 +379,8 @@ form fields with a simpler flow than `ComponentFormField`.
   title change's step. If another page data write, an undo or a redo comes
   between the title change and the alias write, the alias is a step of its own.
   Clearing the undo history removes the marks. After an undo or redo, the widget
-  shows the restored alias and does not generate it again.
+  shows the restored alias, even an empty one, and generates the alias again
+  only when the title changes.
 
 ### On Change Flow
 

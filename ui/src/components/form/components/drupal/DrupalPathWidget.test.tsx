@@ -31,9 +31,23 @@ describe('DrupalPathWidget undo and redo', () => {
 
   const present = () => selectPageDataHistory(store.getState()).present;
   const ui = () => store.getState().ui;
+  // Alias writes that wait, like a debounced form field write, while
+  // `holdWrites` is set.
+  let holdWrites: boolean;
+  let heldWrites: string[];
+  const writeHeld = () =>
+    act(() => {
+      heldWrites
+        .splice(0)
+        .forEach((value) => store.dispatch(setPageData({ [PATH]: value })));
+    });
 
   const renderWidget = () => {
     const triggerChange = ((event: { target: { value: string } }) => {
+      if (holdWrites) {
+        heldWrites.push(event.target.value);
+        return;
+      }
       store.dispatch(setPageData({ [PATH]: event.target.value }));
     }) as FieldContextValue['triggerChange'];
     render(
@@ -64,6 +78,8 @@ describe('DrupalPathWidget undo and redo', () => {
     vi.stubGlobal('transliterate', (value: string) => value);
     getCanvasSettings().entityTypeKeys = { node: { label: 'title' } };
     resetPageDataFollowUps();
+    holdWrites = false;
+    heldWrites = [];
     store = makeStore({
       pageData: {
         present: { [TITLE]: 'Old', [PATH]: '' },
@@ -89,5 +105,35 @@ describe('DrupalPathWidget undo and redo', () => {
     // The widget does not generate the alias again from the restored title.
     expect(ui().undoStack).toHaveLength(0);
     expect(ui().redoStack).toHaveLength(1);
+  });
+
+  it('does not generate the alias again after an undo that leaves the new title', () => {
+    holdWrites = true;
+    act(() => {
+      store.dispatch(setPageData({ [TITLE]: 'New' }));
+    });
+    holdWrites = false;
+    // Another field writes before the generated alias, so the alias is an
+    // undo step of its own.
+    act(() => {
+      store.dispatch(setPageData({ status: true }));
+    });
+    writeHeld();
+    expect(present()[PATH]).toBe('/new');
+    expect(ui().undoStack).toHaveLength(3);
+
+    act(() => {
+      store.dispatch(UndoRedoActionCreators.undo('pageData'));
+    });
+    expect(present()).toEqual({ [TITLE]: 'New', [PATH]: '', status: true });
+    expect(screen.getByRole('textbox')).toHaveValue('');
+    expect(ui().undoStack).toHaveLength(2);
+    expect(ui().redoStack).toHaveLength(1);
+
+    // The next title change generates the alias again.
+    act(() => {
+      store.dispatch(setPageData({ [TITLE]: 'Newer' }));
+    });
+    expect(present()[PATH]).toBe('/newer');
   });
 });
