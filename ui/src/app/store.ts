@@ -26,6 +26,7 @@ import {
 import { optimisticPreviewListener } from '@/features/layout/preview/optimisticPreviewListener';
 import { notificationsSlice } from '@/features/notifications/notificationsSlice';
 import {
+  externalUpdateComplete,
   pageDataOwnerReducer,
   pageDataReducer,
   resetPageData,
@@ -162,9 +163,16 @@ const rootReducer = combineSlices(
           return (
             Object.keys(present).length > 0 &&
             action.type !== setInitialPageData.type &&
-            action.type !== resetPageData.type
+            action.type !== resetPageData.type &&
+            // Clears the flag that a form field read an external update. It
+            // changes no value, so it is not an undo step.
+            action.type !== externalUpdateComplete.type
           );
         },
+        // Without syncing, the next change stores the state from before a
+        // filtered action, so undo and redo would restore a cleared
+        // externalUpdates flag, and the field would then clear it again.
+        syncFilter: true,
       }),
       'pageData',
     ),
@@ -239,12 +247,13 @@ const undoRedoActionIdMiddleware: Middleware<{}, RootState> =
       type === restoreServerStyles.type ||
       type === setInitialPageData.type ||
       type === resetPageData.type ||
+      type === externalUpdateComplete.type ||
       type === setInitialized.type
     ) {
       // Ignore actions that initialize or reset editor state outside user
       // edits, or reconcile it with the server. They should not appear in the
       // user-facing undo/redo history. Keep this list in step with the
-      // layoutModel `filter` above.
+      // layoutModel and pageData `filter` above.
       return next(action);
     }
     const [slice] = type.split('/');

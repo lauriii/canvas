@@ -21,6 +21,7 @@ import {
   setLayoutModel,
 } from '@/features/layout/layoutModelSlice';
 import {
+  externalUpdateComplete,
   selectPageDataHistory,
   setPageData,
   updatePageDataExternally,
@@ -890,6 +891,22 @@ describe('Undo groups', () => {
     undo();
     expect(modelKeys()).to.deep.equal(['static-static-card1ab']);
     expect(undoSlices()).to.deep.equal([]);
+  });
+  it('makes an external page data update one undo step with its completion', () => {
+    const pageDataPresent = () =>
+      selectPageDataHistory(store.getState()).present;
+    store.dispatch(updatePageDataExternally({ title: [{ value: 'AI' }] }));
+    // The form field read the external update.
+    store.dispatch(externalUpdateComplete('title'));
+    expect(undoSlices()).to.deep.equal(['pageData']);
+    expect(selectPageDataHistory(store.getState()).past).to.have.lengthOf(1);
+
+    undo();
+    expect(pageDataPresent().title).to.deep.equal(pageData.title);
+    store.dispatch(UndoRedoActionCreators.redo('pageData'));
+    // Redo does not restore the cleared flag.
+    expect(pageDataPresent().title).to.deep.equal([{ value: 'AI' }]);
+    expect(pageDataPresent().externalUpdates).to.deep.equal([]);
   });
 });
 
