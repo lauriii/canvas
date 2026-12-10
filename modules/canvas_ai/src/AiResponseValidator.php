@@ -134,7 +134,7 @@ class AiResponseValidator {
               match ($key) {
                 'uuid' => \sprintf('Component `%s`: `uuid` is read-only in the layout; omit it — placed components get new UUIDs.', $componentId),
                 'linked' => \sprintf('Component `%s`: `linked` is read-only in the layout; omit it — placed components do not copy prop links.', $componentId),
-                default => \sprintf('Component `%s`: `%s` is not a key a component takes — put prop values under `props:`.', $componentId, $key),
+                default => \sprintf('Component `%s`: `%s` is not a key a component takes; a component takes only `props:` and `slots:` — put prop values under `props:`.', $componentId, $key),
               },
               \sprintf('%s.%s', $componentPath, $key),
               $value,

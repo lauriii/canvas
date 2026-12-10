@@ -778,7 +778,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
                   element: 'h2'
             YAML),
         ],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.heading].props.text: The property text is required. components.0.[sdc.canvas_test_sdc.heading].text: Component `sdc.canvas_test_sdc.heading`: `text` is not a key a component takes — put prop values under `props:`. (code garbage)',
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.heading].props.text: The property text is required. components.0.[sdc.canvas_test_sdc.heading].text: Component `sdc.canvas_test_sdc.heading`: `text` is not a key a component takes; a component takes only `props:` and `slots:` — put prop values under `props:`. (code garbage)',
       ],
       'linked_copied_from_the_layout' => [
         'layout_type' => 'multi_region_empty',
