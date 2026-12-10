@@ -66,7 +66,8 @@ const MIN_SLOT_NAME_LENGTH = 3;
  * Validates a slot field machine name (the "create new slot" path).
  *
  * @param name - The machine name to validate.
- * @param existingNames - Names already used in this template (for uniqueness).
+ * @param existingNames - Names already used by the content template or page
+ *   variant (for uniqueness).
  * @param prefix - The required prefix. A page variant's exposed slots have no
  *   field, so their machine names pass ''.
  * @returns An error message if invalid, or an empty string if valid.
@@ -93,7 +94,7 @@ export const validateSlotFieldName = (
     return 'Machine name may only contain lowercase letters, numbers and underscores, and cannot end with an underscore.';
   }
   if (existingNames.includes(trimmed)) {
-    return 'This machine name is already in use in this template.';
+    return 'This machine name is already in use.';
   }
   return '';
 };

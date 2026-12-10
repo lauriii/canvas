@@ -151,7 +151,7 @@ describe('validateSlotFieldName', () => {
   it('accepts unprefixed page variant slot machine names', () => {
     expect(validateSlotFieldName('my_hero', [], '')).toBe('');
     expect(validateSlotFieldName('hero', ['hero'], '')).toBe(
-      'This machine name is already in use in this template.',
+      'This machine name is already in use.',
     );
     expect(validateSlotFieldName('hero_', [], '')).not.toBe('');
     // The server requires at least 3 characters.
@@ -180,7 +180,7 @@ describe('validateSlotFieldName', () => {
         'canvas_slot_hero',
         'canvas_slot_footer',
       ]),
-    ).toBe('This machine name is already in use in this template.');
+    ).toBe('This machine name is already in use.');
     expect(
       validateSlotFieldName('canvas_slot_sidebar', [
         'canvas_slot_hero',
