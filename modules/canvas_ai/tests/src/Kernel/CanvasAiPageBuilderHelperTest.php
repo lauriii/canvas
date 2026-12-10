@@ -10,6 +10,7 @@ use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\BlockComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\SingleDirectoryComponent;
+use Drupal\canvas\Style\ComponentStyles;
 use Drupal\canvas_ai\CanvasAiPageBuilderHelper;
 use Drupal\canvas_personalization\Plugin\Canvas\ComponentSource\Personalization;
 use Drupal\Component\Serialization\Yaml;
@@ -612,6 +613,7 @@ XML;
               "name" => "sdc.canvas_test_sdc.heading",
               "uuid" => "3af8363b-143c-4136-9e7c-47374cb56679",
               "props" => ["text" => "Hello", "element" => "h1"],
+              "styles" => ["spacing" => "small"],
             ],
           ],
         ],
@@ -651,17 +653,19 @@ XML;
     ];
 
     // Nested-slot components are flattened to top-level entries; component_id
-    // comes from "name"; props default to [] when absent; slots contain the
-    // full slot target keys.
+    // comes from "name"; props and styles default to [] when absent; slots
+    // contain the full slot target keys.
     $expected = [
       "3af8363b-143c-4136-9e7c-47374cb56679" => [
         "component_id" => "sdc.canvas_test_sdc.heading",
         "props" => ["text" => "Hello", "element" => "h1"],
+        "styles" => ["spacing" => "small"],
         "slots" => [],
       ],
       "e9e4308d-86f3-4253-ba12-abb8c037e5be" => [
         "component_id" => "sdc.canvas_test_sdc.two_column",
         "props" => [],
+        "styles" => [],
         "slots" => [
           "e9e4308d-86f3-4253-ba12-abb8c037e5be/column_one",
           "e9e4308d-86f3-4253-ba12-abb8c037e5be/column_two",
@@ -670,11 +674,13 @@ XML;
       "29d9f67e-38e9-4a76-b20d-bbe11fc9a609" => [
         "component_id" => "sdc.canvas_test_sdc.image",
         "props" => ["src" => "/image.png"],
+        "styles" => [],
         "slots" => [],
       ],
       "d280666e-b608-46e0-81e0-1919542195ad" => [
         "component_id" => "sdc.canvas_test_sdc.druplicon",
         "props" => [],
+        "styles" => [],
         "slots" => [],
       ],
     ];
@@ -774,6 +780,10 @@ XML;
                 'text' => '2233-03-03',
                 'href' => 'https://example.com',
               ],
+              'styles' => [
+                'spacing' => 'small',
+                'title.spacing' => ['base' => 'small', 'md' => 'large'],
+              ],
             ],
           ],
         ],
@@ -784,7 +794,8 @@ XML;
     // the parent UUID; an empty region or slot prints `[]`; a linked prop is
     // left out of `props` and named under `linked`; a media image prints its
     // media ID, and a gallery the list of them; a date-like string is quoted,
-    // so it parses back as a string.
+    // so it parses back as a string. Styles are inactive, so the style
+    // selection is not printed.
     $expected = <<<YAML
       # `uuid` and `linked` are read-only: omit them when you copy a component into place_components, which assigns new UUIDs. `linked` names props whose value comes from elsewhere, such as an entity field.
       header: []
@@ -832,6 +843,30 @@ XML;
 
     // A layout without regions prints an empty mapping.
     $this->assertStringEndsWith("\n{}\n", $this->canvasAiPageBuilderHelper->printLayoutForAgent([]));
+
+    // With styles active, the style selection prints next to `props` for a
+    // user who may use styles, and only for them.
+    $this->enableModules(['canvas_style_polyfill']);
+    $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
+    $this->assertTrue($this->container->get(ComponentStyles::class)->isActive());
+    $print_as = function (array $permissions) use ($input): string {
+      $this->container->get(AccountProxyInterface::class)->setAccount($this->createUser($permissions));
+      return $this->container->get('canvas_ai.page_builder_helper')->printLayoutForAgent($input);
+    };
+    $with_styles = \str_replace(<<<YAML
+              href: 'https://example.com'
+
+      YAML, <<<YAML
+              href: 'https://example.com'
+            styles:
+              spacing: small
+              title.spacing:
+                base: small
+                md: large
+
+      YAML, $expected);
+    $this->assertSame($with_styles, $print_as([ComponentStyles::USE_PERMISSION]));
+    $this->assertSame($expected, $print_as([ComponentStyles::CUSTOM_PERMISSION]));
   }
 
   /**

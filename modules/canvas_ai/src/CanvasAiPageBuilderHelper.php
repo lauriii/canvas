@@ -10,6 +10,7 @@ use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\SingleDirectoryComponent;
 use Drupal\canvas\Plugin\ComponentPluginManager;
 use Drupal\canvas\PropShape\PropShape;
+use Drupal\canvas\Style\ComponentStyles;
 use Drupal\Component\Render\MarkupInterface;
 use Drupal\Component\Serialization\Json;
 use Drupal\Component\Serialization\Yaml;
@@ -21,6 +22,7 @@ use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
+use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\Template\Attribute as TemplateAttribute;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -64,6 +66,10 @@ class CanvasAiPageBuilderHelper {
    *   The logger channel factory.
    * @param \Drupal\Core\Config\TypedConfigManagerInterface $typedConfigManager
    *   The typed config manager.
+   * @param \Drupal\canvas\Style\ComponentStyles $componentStyles
+   *   The component styles service.
+   * @param \Drupal\Core\Session\AccountInterface $currentUser
+   *   The current user.
    */
   public function __construct(
     private readonly ComponentPluginManager $componentPluginManager,
@@ -80,6 +86,8 @@ class CanvasAiPageBuilderHelper {
     #[Autowire(service: 'logger.factory')]
     private readonly LoggerChannelFactoryInterface $loggerFactory,
     private readonly TypedConfigManagerInterface $typedConfigManager,
+    private readonly ComponentStyles $componentStyles,
+    private readonly AccountInterface $currentUser,
   ) {
   }
 
@@ -1732,8 +1740,8 @@ class CanvasAiPageBuilderHelper {
   /**
    * Indexes every component in the current layout by its UUID.
    *
-   * Walks all regions and nested slots, collecting each component's id and its
-   * resolved prop values.
+   * Walks all regions and nested slots, collecting each component's id, its
+   * resolved prop values and its style selection.
    *
    * @param array $current_layout
    *   The decoded current layout, as returned by
@@ -1741,7 +1749,8 @@ class CanvasAiPageBuilderHelper {
    *
    * @return array
    *   An array keyed by component UUID, each value being
-   *   ['component_id' => string, 'props' => array, 'slots' => list<string>].
+   *   ['component_id' => string, 'props' => array, 'styles' => array,
+   *   'slots' => list<string>].
    */
   public function getComponentsByUuid(array $current_layout): array {
     $components_by_uuid = [];
@@ -1763,7 +1772,10 @@ class CanvasAiPageBuilderHelper {
    * mappings. Slots are keyed by slot name, and an empty slot prints `[]`, so
    * the agent can see where `inside` placement is valid. A media-backed prop
    * prints the bare media ID, or a list of them for a multi-value prop. A prop whose value comes from elsewhere, such as
-   * an entity field, is left out of `props` and named under `linked`.
+   * an entity field, is left out of `props` and named under `linked`. An
+   * instance's style selection prints under `styles`, only when styles are
+   * active and the current user may use them, as get_component_details lists
+   * the styles a component offers.
    *
    * The page agent gets this from the per-turn context, not a tool, and
    * \Drupal\canvas_ai\Plugin\AiFunctionCall\GetCurrentLayout keeps returning
@@ -1772,19 +1784,22 @@ class CanvasAiPageBuilderHelper {
    * @param array $current_layout
    *   The decoded current layout, as returned by
    *   \Drupal\canvas_ai\CanvasAiTempStore::getCurrentLayout(). Components may
-   *   carry `readonly_props` and `media_ids` next to their resolved `props`.
+   *   carry `readonly_props`, `media_ids` and `styles` next to their resolved
+   *   `props`.
    *
    * @return string
    *   The layout as YAML, after a comment that explains the read-only keys.
    *
    * @see ui/src/components/aiExtension/currentLayout.ts
    * @see \Drupal\canvas_ai\AiResponseValidator::validateComponentStructure()
+   * @see \Drupal\canvas_ai\CanvasAiComponentContextHelper::getComponentDetails()
    */
   public function printLayoutForAgent(array $current_layout): string {
+    $print_styles = $this->componentStyles->isActive() && $this->currentUser->hasPermission(ComponentStyles::USE_PERMISSION);
     $regions = [];
     foreach ($current_layout['regions'] ?? [] as $region => $region_data) {
       $components = \is_array($region_data) ? ($region_data['components'] ?? []) : [];
-      $regions[$region] = $this->printComponentsForAgent(\is_array($components) ? $components : []);
+      $regions[$region] = $this->printComponentsForAgent(\is_array($components) ? $components : [], $print_styles);
     }
     $header = "# `uuid` and `linked` are read-only: omit them when you copy a component into place_components, which assigns new UUIDs. `linked` names props whose value comes from elsewhere, such as an entity field.\n";
     if ($regions === []) {
@@ -1798,12 +1813,14 @@ class CanvasAiPageBuilderHelper {
    *
    * @param array $components
    *   The components at a given region or slot.
+   * @param bool $print_styles
+   *   Whether to print each component's style selection.
    *
    * @return list<array<string, array>>
    *   A list of single-entry mappings of component ID to its uuid, props,
-   *   linked prop names and slots.
+   *   styles, linked prop names and slots.
    */
-  private function printComponentsForAgent(array $components): array {
+  private function printComponentsForAgent(array $components, bool $print_styles): array {
     $printed = [];
     foreach ($components as $component) {
       if (!\is_array($component) || !isset($component['uuid'], $component['name'])) {
@@ -1822,13 +1839,16 @@ class CanvasAiPageBuilderHelper {
       if ($props !== []) {
         $entry['props'] = $props;
       }
+      if ($print_styles && \is_array($component['styles'] ?? NULL) && $component['styles'] !== []) {
+        $entry['styles'] = $component['styles'];
+      }
       if ($linked !== []) {
         $entry['linked'] = $linked;
       }
       if (\is_array($component['slots'] ?? NULL) && $component['slots'] !== []) {
         foreach ($component['slots'] as $slot_id => $slot_payload) {
           $slot_components = \is_array($slot_payload) ? ($slot_payload['components'] ?? []) : [];
-          $entry['slots'][$this->extractSlotNameFromId((string) $slot_id)] = $this->printComponentsForAgent(\is_array($slot_components) ? $slot_components : []);
+          $entry['slots'][$this->extractSlotNameFromId((string) $slot_id)] = $this->printComponentsForAgent(\is_array($slot_components) ? $slot_components : [], $print_styles);
         }
       }
       $printed[] = [$component['name'] => $entry];
@@ -1852,6 +1872,7 @@ class CanvasAiPageBuilderHelper {
       $components_by_uuid[$component['uuid']] = [
         'component_id' => $component['name'] ?? '',
         'props' => \is_array($component['props'] ?? NULL) ? $component['props'] : [],
+        'styles' => \is_array($component['styles'] ?? NULL) ? $component['styles'] : [],
         'slots' => \is_array($component['slots'] ?? NULL) ? \array_keys($component['slots']) : [],
       ];
       foreach ($component['slots'] ?? [] as $slot_payload) {
