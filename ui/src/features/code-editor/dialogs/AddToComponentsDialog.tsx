@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useParams } from 'react-router';
+import { Strong } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog from '@/components/Dialog';
@@ -76,14 +77,10 @@ const AddToComponentsDialog = () => {
     <Dialog
       open={isAddToComponentsDialogOpen}
       onOpenChange={handleOpenChange}
-      title="Add to components"
+      title="Add to Library"
       description={
         <>
-          This component will be moved to the <b>Components</b> section and will
-          be available to use on the page.
-          <br />
-          <br />
-          You can remove it from <b>Components</b> at any time.
+          Editors can add <Strong>{selectedComponent?.name}</Strong> to pages.
         </>
       }
       error={

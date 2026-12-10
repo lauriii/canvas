@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
+import { Strong } from '@radix-ui/themes';
 
 import Dialog from '@/components/Dialog';
 import {
@@ -133,10 +134,20 @@ const useContentTemplateActions = ({
 
   const dialogs = deleteTarget && (
     <Dialog
-      onOpenChange={() => {}}
+      onOpenChange={(open) => {
+        if (!open) {
+          reset();
+          setDeleteTarget(null);
+        }
+      }}
       open
-      title="Delete template"
-      description={`Are you sure you want to delete "${deleteName ?? deleteTarget.label}"? This action cannot be undone.`}
+      title="Delete content template"
+      description={
+        <>
+          <Strong>{deleteName ?? deleteTarget.label}</Strong> will be deleted.
+          You can't undo this.
+        </>
+      }
       error={
         isError
           ? {

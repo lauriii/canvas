@@ -140,9 +140,7 @@ export function CanvasCodeComponentsMixin<
     }
 
     async saveCodeComponent(componentName: string) {
-      await this.page
-        .getByRole('button', { name: 'Add to components' })
-        .click();
+      await this.page.getByRole('button', { name: 'Add to Library…' }).click();
       await this.page.getByRole('button', { name: 'Add' }).click();
       await this.waitForEditorUi();
       await this.openLibraryPanel();

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import parse from 'html-react-parser';
 import { useNavigate, useParams } from 'react-router';
-import { Flex, Text, TextField } from '@radix-ui/themes';
+import { TextField } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import Dialog, { DialogFieldLabel } from '@/components/Dialog';
+import Dialog, { DialogField } from '@/components/Dialog';
 import {
   useWorkspaceReturn,
   withFrom,
@@ -106,7 +106,7 @@ const AddCodeComponentDialog = () => {
     <Dialog
       open={isAddDialogOpen}
       onOpenChange={handleOpenChange}
-      title="Create new code component"
+      title="New code component"
       error={
         isError
           ? {
@@ -132,24 +132,19 @@ const AddCodeComponentDialog = () => {
           }
         }}
       >
-        <Flex direction="column" gap="2">
-          <DialogFieldLabel htmlFor={'componentName'}>
-            Component name
-          </DialogFieldLabel>
+        <DialogField
+          label="Name"
+          htmlFor="componentName"
+          error={validationError}
+        >
           <TextField.Root
             autoComplete="off"
-            id={'componentName'}
+            id="componentName"
             value={componentName}
             onChange={(e) => handleOnChange(e.target.value)}
-            placeholder="Enter a name"
             size="1"
           />
-          {validationError && (
-            <Text size="1" color="red" weight="medium">
-              {validationError}
-            </Text>
-          )}
-        </Flex>
+        </DialogField>
       </form>
     </Dialog>
   );

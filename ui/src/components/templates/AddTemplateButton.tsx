@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import parse from 'html-react-parser';
 import { useLocation, useNavigate } from 'react-router';
 import { PlusIcon } from '@radix-ui/react-icons';
-import { Box, Button, Flex, Select, Text } from '@radix-ui/themes';
+import { Button, Flex, Select } from '@radix-ui/themes';
 
-import Dialog, { DialogFieldLabel } from '@/components/Dialog';
+import Dialog, { DialogField } from '@/components/Dialog';
 import {
   getEditReturnFrom,
   withFrom,
@@ -209,7 +209,8 @@ const AddTemplateDialog = ({
   return (
     <Dialog
       open={isOpen}
-      title="Add new template"
+      title="New content template"
+      description="Choose the content it lays out."
       headerClose={false}
       error={
         isError || isGetViewModeError
@@ -225,7 +226,7 @@ const AddTemplateDialog = ({
       }
       footer={{
         cancelText: 'Cancel',
-        confirmText: 'Add new template',
+        confirmText: 'Create',
         isConfirmDisabled: !(selectedContentType && selectedViewMode),
         onConfirm: handleCreateTemplate,
       }}
@@ -235,22 +236,10 @@ const AddTemplateDialog = ({
         direction="column"
         data-testid="canvas-manage-library-add-template-content"
         p="0"
-        gap="2"
-        mb="2"
+        gap="3"
       >
-        <Box>
-          <Text as="p" size="1" color="gray">
-            Creates a new template using existing view modes as the template
-            name.
-          </Text>
-        </Box>
         {showEntityTypeDropdown && (
-          <Flex direction="column" gap="2">
-            <Box>
-              <DialogFieldLabel htmlFor="entity-type">
-                Entity type
-              </DialogFieldLabel>
-            </Box>
+          <DialogField label="Entity type" htmlFor="entity-type">
             <Select.Root
               name="entity-type"
               required
@@ -260,7 +249,7 @@ const AddTemplateDialog = ({
             >
               <Select.Trigger
                 id="entity-type"
-                placeholder="Select entity type…"
+                placeholder="Choose…"
                 style={{ width: '100%' }}
               />
               <Select.Content>
@@ -275,15 +264,13 @@ const AddTemplateDialog = ({
                   ))}
               </Select.Content>
             </Select.Root>
-          </Flex>
+          </DialogField>
         )}
         {hasBundleSelection && (
-          <Flex direction="column" gap="2">
-            <Box>
-              <DialogFieldLabel htmlFor="content-type">
-                {selectedEntityTypeMeta?.bundleLabel ?? 'Bundle'}
-              </DialogFieldLabel>
-            </Box>
+          <DialogField
+            label={selectedEntityTypeMeta?.bundleLabel ?? 'Bundle'}
+            htmlFor="content-type"
+          >
             <Select.Root
               name="content-type"
               required
@@ -294,7 +281,7 @@ const AddTemplateDialog = ({
             >
               <Select.Trigger
                 id="content-type"
-                placeholder={`Select ${selectedEntityTypeMeta?.bundleLabel?.toLowerCase() ?? 'bundle'}…`}
+                placeholder="Choose…"
                 style={{ width: '100%' }}
               />
               <Select.Content>
@@ -305,15 +292,10 @@ const AddTemplateDialog = ({
                 ))}
               </Select.Content>
             </Select.Root>
-          </Flex>
+          </DialogField>
         )}
         {selectedContentType && (
-          <Flex direction="column" gap="2">
-            <Box>
-              <DialogFieldLabel htmlFor="template-name">
-                Template
-              </DialogFieldLabel>
-            </Box>
+          <DialogField label="Shown as" htmlFor="template-name">
             <Select.Root
               name="template name"
               required
@@ -325,9 +307,7 @@ const AddTemplateDialog = ({
               <Select.Trigger
                 id="template-name"
                 placeholder={
-                  availableTemplates === 0
-                    ? 'No more available templates'
-                    : 'Available templates…'
+                  availableTemplates === 0 ? 'All have a template' : 'Choose…'
                 }
                 style={{ width: '100%' }}
                 disabled={!selectedContentType}
@@ -346,16 +326,15 @@ const AddTemplateDialog = ({
                           value={mode}
                           disabled={typedModeData.hasTemplate}
                         >
-                          {typedModeData.label}{' '}
-                          {typedModeData.hasTemplate &&
-                            '(template already exists)'}
+                          {typedModeData.label}
+                          {typedModeData.hasTemplate && ' (has a template)'}
                         </Select.Item>
                       );
                     })}
                 </Select.Group>
               </Select.Content>
             </Select.Root>
-          </Flex>
+          </DialogField>
         )}
       </Flex>
     </Dialog>

@@ -726,7 +726,7 @@ describe('EditorsLibrarySection', () => {
     expect(
       screen.getByRole('alertdialog', { name: 'Delete folder' }),
     ).toHaveAccessibleDescription(
-      "Delete “Archive”? It's empty, so nothing else changes.",
+      "Archive will be deleted. It's empty, so nothing else changes.",
     );
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(mocks.deleteFolder).toHaveBeenCalledWith('empty');

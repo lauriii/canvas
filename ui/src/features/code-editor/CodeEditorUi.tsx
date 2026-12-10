@@ -232,7 +232,7 @@ const CodeEditorUi = () => {
                         dispatch(openAddToComponentsDialog(selectedComponent));
                       }}
                     >
-                      Add to components
+                      Add to Library…
                     </Button>
                   </Box>
                 )}

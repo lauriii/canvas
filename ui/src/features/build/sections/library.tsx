@@ -31,6 +31,7 @@ import {
   IconButton,
   Link as RadixLink,
   Skeleton,
+  Strong,
   Table,
   Tabs,
   Text,
@@ -41,7 +42,7 @@ import {
 } from '@radix-ui/themes';
 
 import { useAppDispatch } from '@/app/hooks';
-import FormDialog, { DialogFieldLabel } from '@/components/Dialog';
+import FormDialog, { DialogField } from '@/components/Dialog';
 import ErrorBoundary from '@/components/error/ErrorBoundary';
 import {
   FolderInEditSwitch,
@@ -593,8 +594,14 @@ const FolderNameDialog = ({
           void submit();
         }}
       >
-        <Flex direction="column" gap="2">
-          <DialogFieldLabel htmlFor={fieldId}>Name</DialogFieldLabel>
+        <DialogField
+          label="Name"
+          htmlFor={fieldId}
+          error={
+            validationError ||
+            (apiError && parse(extractErrorMessageFromApiResponse(apiError)))
+          }
+        >
           <TextField.Root
             id={fieldId}
             size="1"
@@ -606,17 +613,7 @@ const FolderNameDialog = ({
             onFocus={(event) => event.currentTarget.select()}
             aria-invalid={!!(validationError || apiError)}
           />
-          {validationError && (
-            <Text size="1" color="red">
-              {validationError}
-            </Text>
-          )}
-          {apiError && (
-            <Text size="1" color="red">
-              {parse(extractErrorMessageFromApiResponse(apiError))}
-            </Text>
-          )}
-        </Flex>
+        </DialogField>
       </form>
     </FormDialog>
   );
@@ -639,7 +636,12 @@ const DeleteFolderDialog = ({
       open
       onOpenChange={(open) => !open && onClose()}
       title="Delete folder"
-      description={`Delete “${state.name}”? It's empty, so nothing else changes.`}
+      description={
+        <>
+          <Strong>{state.name}</Strong> will be deleted. It's empty, so nothing
+          else changes.
+        </>
+      }
       footer={{
         cancelText: 'Cancel',
         confirmText: 'Delete',

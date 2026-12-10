@@ -90,7 +90,7 @@ describe('TemplateRoot', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'New content template' }),
     );
-    const confirm = screen.getByRole('button', { name: 'Add new template' });
+    const confirm = screen.getByRole('button', { name: 'Create' });
     expect(confirm).toBeEnabled();
     fireEvent.click(confirm);
 

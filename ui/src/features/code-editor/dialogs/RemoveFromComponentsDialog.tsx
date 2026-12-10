@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { Strong } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog from '@/components/Dialog';
@@ -101,15 +102,11 @@ const RemoveFromComponentsDialog = () => {
     <Dialog
       open={isRemoveFromComponentsDialogOpen}
       onOpenChange={handleOpenChange}
-      title="Remove from components"
+      title="Remove from Library"
       description={
         <>
-          This component will be moved to the <b>Code</b> section and will no
-          longer be available to use on the page.
-          <br />
-          <br />
-          You can re-add it to <b>Components</b> from the <b>Code</b> section at
-          any time.
+          Editors can no longer add <Strong>{selectedComponent?.name}</Strong>{' '}
+          to pages. You can add it back at any time.
         </>
       }
       error={
@@ -125,7 +122,6 @@ const RemoveFromComponentsDialog = () => {
         onConfirm: handleSave,
         isConfirmDisabled: false,
         isConfirmLoading: isLoading,
-        isDanger: true,
       }}
     />
   );

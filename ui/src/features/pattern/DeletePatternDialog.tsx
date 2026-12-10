@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useLocation, useParams } from 'react-router';
+import { Strong } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog from '@/components/Dialog';
@@ -58,7 +59,11 @@ const DeletePatternDialog = () => {
       open={open}
       onOpenChange={handleOpenChange}
       title="Delete pattern"
-      description={`Are you sure you want to delete "${name}"? This action cannot be undone.`}
+      description={
+        <>
+          <Strong>{name}</Strong> will be deleted. You can't undo this.
+        </>
+      }
       error={
         isError
           ? {

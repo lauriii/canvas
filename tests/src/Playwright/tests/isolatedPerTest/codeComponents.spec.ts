@@ -79,11 +79,11 @@ test.describe('Code Components', () => {
     await openRowMenu();
     await page.getByRole('menuitem', { name: 'Remove from Library…' }).click();
     await expect(
-      page.getByRole('dialog', { name: 'Remove from components' }),
+      page.getByRole('dialog', { name: 'Remove from Library' }),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Remove' }).click();
     await expect(
-      page.getByRole('dialog', { name: 'Remove from components' }),
+      page.getByRole('dialog', { name: 'Remove from Library' }),
     ).toBeHidden();
 
     // The layout removal is unpublished — backend still considers the component
