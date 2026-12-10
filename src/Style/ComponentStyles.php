@@ -1444,6 +1444,49 @@ final class ComponentStyles {
   }
 
   /**
+   * The style definition a component may use for one selection key.
+   *
+   * This is the ::definitions() entry for the key's style, narrowed by the
+   * component's limit for that key, as the Style tab narrows it: `options`
+   * keeps only the options allowed here, `fallbacks` only those that point at
+   * one of them, and `custom` is NULL when custom values are not allowed here.
+   * It does not check permissions.
+   *
+   * It reads ::definitions(), so it follows the caller's brand kit mode: the
+   * published brand kit, or the draft inside ::runInPreview().
+   *
+   * @param \Drupal\canvas\Entity\ComponentInterface $component
+   *   The component, at the version whose settings apply.
+   * @param string $key
+   *   A selection key: a style ID, or `part.style_id`.
+   *
+   * @return StyleDefinitionArray|null
+   *   NULL when styles are inactive, the component does not accept the key,
+   *   the brand kit does not offer the style, or the component's limit leaves
+   *   no option and no custom value.
+   *
+   * @internal
+   *   For the AI assistant's tools until a second consumer exists.
+   */
+  public function offeredFor(ComponentInterface $component, string $key): ?array {
+    if (!$this->isActive()) {
+      return NULL;
+    }
+    $style_id = $this->acceptedKeys($component)[$key] ?? NULL;
+    $definition = $style_id === NULL ? NULL : ($this->definitions()[$style_id] ?? NULL);
+    if ($definition === NULL) {
+      return NULL;
+    }
+    $limit = self::limitFor($component, $key);
+    $definition['options'] = \array_filter($definition['options'], static fn (array $option): bool => self::allowedHere($option, $limit));
+    $definition['fallbacks'] = \array_filter($definition['fallbacks'], static fn (string $to): bool => isset($definition['options'][$to]));
+    if (!self::customAllowed($definition, $limit)) {
+      $definition['custom'] = NULL;
+    }
+    return $definition['options'] === [] && $definition['custom'] === NULL ? NULL : $definition;
+  }
+
+  /**
    * A component's per-style limits, from its `style_limits` setting.
    *
    * @return array<string, StyleLimits>

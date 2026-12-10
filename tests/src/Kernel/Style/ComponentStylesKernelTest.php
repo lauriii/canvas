@@ -177,6 +177,12 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     $component = self::component('js.canvas_test_styles_hero');
     self::assertSame($version, $component->getActiveVersion());
     self::assertSame(['spacing' => ['options' => ['small']]], ComponentStyles::limitsFor($component));
+    // A root limit narrows the options offered for that style only.
+    self::assertSame(['small'], \array_keys($this->styles->offeredFor($component, 'spacing')['options'] ?? []));
+    self::assertNotNull($this->styles->offeredFor($component, 'spacing')['custom'] ?? NULL);
+    self::assertSame(['small'], \array_keys($this->styles->offeredFor($component, 'title.spacing')['options'] ?? []));
+    // The component no longer accepts it.
+    self::assertNull($this->styles->offeredFor($component, 'background_color'));
     self::assertEquals(['label' => 'Heading', 'styles' => ['gap', 'spacing'], 'limits' => ['gap' => ['advanced' => TRUE], 'spacing' => ['options' => ['small']]]], $this->styles->partsFor($component)['title']);
     // A read sent back as is, through JSON, keeps its limits.
     $read = \array_intersect_key($hero->normalizeForClientSide()->values, \array_flip(['styles', 'styleParts']));
@@ -313,8 +319,10 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
 
     // Turning the setting off renders as without the feature, and keeps the
     // stored selection.
+    self::assertNotNull($this->styles->offeredFor($section, 'spacing'));
     $this->config('canvas.settings')->set('experimental.styles', FALSE)->save();
     $this->styles->reset();
+    self::assertNull($this->styles->offeredFor($section, 'spacing'));
     $page = self::loadPage((int) $page->id());
     $build = self::tree($page)->toRenderable($page);
     $html = (string) $this->container->get(RendererInterface::class)->renderInIsolation($build);
@@ -476,6 +484,21 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
       'title.background_color' => 'not_allowed_here',
     ], $this->styles->degraded($selection, $teaser));
     self::assertSame(['spacing' => '=24px'], $this->styles->filter($selection, $teaser));
+    // What each key offers matches what renders: the part's own limits apply.
+    $offered = fn (string $key): ?array => $this->styles->offeredFor($teaser, $key);
+    self::assertSame(['small', 'medium', 'large'], \array_keys($offered('spacing')['options'] ?? []));
+    self::assertNotNull($offered('spacing')['custom'] ?? NULL);
+    self::assertNotNull($offered('title.spacing'));
+    self::assertNull($offered('title.spacing')['custom']);
+    $title_colors = \array_keys($offered('title.background_color')['options'] ?? []);
+    self::assertContains($lagoon_ref, $title_colors);
+    self::assertNotContains($fog_ref, $title_colors);
+    // A colors limit does not narrow fixed options.
+    self::assertContains('primary', $title_colors);
+    // Keys the component does not accept, on the root or on a part.
+    self::assertNull($offered('background_color'));
+    self::assertNull($offered('title.gap'));
+    self::assertNull($offered('footer.spacing'));
 
     $page = Page::create([
       'title' => 'Tokens',
@@ -534,6 +557,11 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertSame(['large' => 'Roomy'], $spacing['notOffered']);
     self::assertSame(['large' => 'medium'], $spacing['fallbacks']);
     self::assertSame(['background_color' => 'Background color'], $this->styles->hiddenStyles());
+    $offered = $this->styles->offeredFor($section, 'spacing');
+    self::assertSame(['small', 'medium'], \array_keys($offered['options'] ?? []));
+    self::assertSame('Regular', $offered['options']['medium']['label'] ?? NULL);
+    self::assertSame(['large' => 'medium'], $offered['fallbacks'] ?? NULL);
+    self::assertNull($this->styles->offeredFor($section, 'background_color'));
     // Acceptance is the component's own, before the brand kit.
     self::assertContains('background_color', $this->styles->forComponent($section));
 
@@ -575,6 +603,15 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertSame(['spacing' => 'medium'], $this->styles->filter($selection, $section));
     // The draft lists only spacing, so it offers background_color again.
     self::assertSame(['background_color' => 'primary', 'spacing' => 'small'], $this->styles->runInPreview(fn () => $this->styles->filter($selection, $section)));
+    // What a component is offered follows the caller's brand kit mode.
+    self::assertSame(['small', 'medium'], \array_keys($this->styles->offeredFor($section, 'spacing')['options'] ?? []));
+    $previewed = $this->styles->runInPreview(fn (): array => [
+      'spacing' => $this->styles->offeredFor($section, 'spacing'),
+      'background_color' => $this->styles->offeredFor($section, 'background_color'),
+    ]);
+    self::assertSame(['small'], \array_keys($previewed['spacing']['options'] ?? []));
+    self::assertSame(['large' => 'small'], $previewed['spacing']['fallbacks'] ?? NULL);
+    self::assertNotNull($previewed['background_color']);
     $page = self::loadPage((int) $page->id());
     $preview_build = self::tree($page)->toRenderable($page, TRUE);
     $preview = (string) $this->container->get(RendererInterface::class)->renderInIsolation($preview_build);
