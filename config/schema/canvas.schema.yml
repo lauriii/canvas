@@ -478,6 +478,10 @@ canvas.page_variant.*:
           # sources and `host-entity` need a host entity of a specific entity type and bundle.
           # @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant
           # @see \Drupal\canvas\PropSource\HostEntityUrlPropSource
+          # ⚠️ Core deep-merges these options into those of `type: canvas.component_tree`, list entries by index: this
+          # list only replaces the base list because both have 4 entries. Keep them equally long.
+          # @see \Drupal\Core\Config\TypedConfigManager::getDefinitionWithReplacements()
+          # @see \Drupal\Tests\canvas\Kernel\Config\PageVariantValidationTest::testHostEntityUrlIsValid()
           inputs:
             absence:
               - dynamic

@@ -10,6 +10,8 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\Core\Config\Schema\Mapping;
+use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
@@ -147,6 +149,15 @@ class PageVariantValidationTest extends BetterConfigEntityValidationTestBase {
     ];
     $this->entity->setComponentTree($tree);
     $this->assertValidationErrors([]);
+
+    // The effective absence list: core merges it with the base list of
+    // `type: canvas.component_tree` index by index.
+    $typed_config = $this->container->get(TypedConfigManagerInterface::class);
+    \assert($typed_config instanceof TypedConfigManagerInterface);
+    $typed_variant = $typed_config->createFromNameAndData($this->entity->getConfigDependencyName(), $this->entity->toArray());
+    \assert($typed_variant instanceof Mapping);
+    $constraints = $typed_variant->get('component_tree')->getDataDefinition()->getConstraints();
+    self::assertSame(['dynamic', 'entity-field', 'adapter', 'host-entity'], $constraints['ComponentTreeMeetRequirements']['inputs']['absence']);
   }
 
   /**
