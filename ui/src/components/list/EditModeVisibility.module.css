@@ -2,9 +2,11 @@
    where that comes from. */
 
 /* "Shown" and "Hidden" take the same width, so where it comes from starts at
-   the same place on every row. */
+   the same place on every row. In a narrow column, where it comes from gives
+   way and ends in "…": the state never does. */
 .state {
   display: inline-block;
+  flex-shrink: 0;
   min-width: 3.5em;
 }
 
