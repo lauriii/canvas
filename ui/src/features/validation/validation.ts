@@ -54,6 +54,15 @@ export const deriveSlotFieldName = (
 const FIELD_NAME_PATTERN = /^[a-z][a-z0-9_]*[a-z0-9]$/;
 
 /**
+ * Exposed slot names are at least 3 characters long.
+ *
+ * Prefixed names always are; an unprefixed page variant name may not be.
+ *
+ * @see config/schema/canvas.schema.yml#canvas.page_variant.*.exposed_slots
+ */
+const MIN_SLOT_NAME_LENGTH = 3;
+
+/**
  * Validates a slot field machine name (the "create new slot" path).
  *
  * @param name - The machine name to validate.
@@ -76,6 +85,9 @@ export const validateSlotFieldName = (
   }
   if (trimmed.length > MAX_FIELD_NAME_LENGTH) {
     return `Machine name may be at most ${MAX_FIELD_NAME_LENGTH} characters.`;
+  }
+  if (trimmed.length < MIN_SLOT_NAME_LENGTH) {
+    return `Machine name must be at least ${MIN_SLOT_NAME_LENGTH} characters.`;
   }
   if (!FIELD_NAME_PATTERN.test(trimmed)) {
     return 'Machine name may only contain lowercase letters, numbers and underscores, and cannot end with an underscore.';

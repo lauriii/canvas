@@ -154,6 +154,11 @@ describe('validateSlotFieldName', () => {
       'This machine name is already in use in this template.',
     );
     expect(validateSlotFieldName('hero_', [], '')).not.toBe('');
+    // The server requires at least 3 characters.
+    expect(validateSlotFieldName('ab', [], '')).toBe(
+      'Machine name must be at least 3 characters.',
+    );
+    expect(validateSlotFieldName('abc', [], '')).toBe('');
   });
 
   it('rejects invalid patterns', () => {
