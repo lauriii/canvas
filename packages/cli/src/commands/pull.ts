@@ -36,6 +36,7 @@ import {
 import {
   CANVAS_OUTPUT_DIR,
   PULLED_BASES_FILENAME,
+  readPulledBases,
   styleIds,
   updatePulledBases,
   writeCanvasStyleOutputs,
@@ -1479,7 +1480,8 @@ export function createBrandKitPullTask(
         await writeBrandKitColorsConfig(projectRoot, colorPlan.colors);
       }
       // Style options mirror the site: written when set, removed when not.
-      // Their hash is the base `canvas push` compares with.
+      // Their hash is the base `canvas push` compares with. It is recorded
+      // when either side has them, or to replace a base recorded before.
       if (await writeBrandKitStylesConfig(projectRoot, remoteStyles)) {
         results.push({
           itemName: 'style options',
@@ -1489,7 +1491,8 @@ export function createBrandKitPullTask(
       }
       if (
         Object.keys(remoteStyles ?? {}).length > 0 ||
-        config.brandKitStyles !== undefined
+        config.brandKitStyles !== undefined ||
+        (await readPulledBases(projectRoot)).brandKitStyles !== null
       ) {
         await updatePulledBases(projectRoot, {
           brandKitStyles: brandKitStylesHash(remoteStyles),

@@ -2660,6 +2660,29 @@ export default function Header() { return <h1>{page.pageTitle}</h1>; }`,
         styleLibraries: {},
         brandKitStyles: brandKitStylesHash(styles),
       });
+
+      // Once neither the site nor the file has any, the earlier base is
+      // replaced, so adding styles locally later is an update rather than a
+      // conflict.
+      await fs.rm(path.join(tmpDir, 'canvas.brand-kit.json'));
+      vi.mocked(api.getBrandKit).mockResolvedValue({
+        id: 'global',
+        fonts: [],
+        colors: [],
+      } as never);
+      const again = createBrandKitPullTask(
+        api,
+        tmpDir,
+        false,
+        { colors: [] },
+        { folders: [] },
+      );
+      await again.prepare();
+      await again.execute();
+
+      expect((await readPulledBases(tmpDir)).brandKitStyles).toBe(
+        brandKitStylesHash(null),
+      );
     });
 
     it('should keep local-only colors and report them as notes', async () => {
