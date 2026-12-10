@@ -477,6 +477,33 @@ describe('Capabilities', () => {
     }
   });
 
+  it('Should deny an instance with an entry once a marker is moved into it', () => {
+    const allowed = { remove: true, duplicate: true, copy: true };
+    const wrapper = 'ee07d472-a754-4427-b6d4-acfc6f92bbdc';
+    const store = stateWith(
+      {
+        ...capabilities,
+        nodes: {
+          [wrapper]: allowed,
+          'new-marker': { remove: false, duplicate: false, copy: false },
+        },
+      },
+      [marker],
+    );
+    expect(selectNodeCapability(store.getState(), wrapper, 'remove')).to.be
+      .true;
+    // Into the wrapper's first slot, before the next response replaces the
+    // wrapper's entry.
+    store.dispatch(moveNode({ uuid: 'new-marker', to: [0, 4, 0, 0] }));
+    const state = store.getState();
+    expect(
+      selectLayout(state)[0].components[4].slots[0].components[0].uuid,
+    ).to.eq('new-marker');
+    expect(selectNodeCapability(state, wrapper, 'remove')).to.be.false;
+    expect(selectNodeCapability(state, wrapper, 'duplicate')).to.be.false;
+    expect(selectNodeCapability(state, wrapper, 'copy')).to.be.false;
+  });
+
   it('Should deny an instance inserted on the client into a locked region', () => {
     const locked = {
       ...capabilities,

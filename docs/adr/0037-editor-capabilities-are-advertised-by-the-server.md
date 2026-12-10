@@ -60,7 +60,7 @@ When a client decides these rules on its own, from component types and from the 
 
 6. **The Canvas field region advertises `structure: true` until a server-side lock exists.** A structure change to the Canvas field in a non-default translation applies to the shared tree, so every language gets it. A lock on that structure is a behavior change. It is enforced on the server first, and then advertised through `regions[id].structure` by amending this ADR.
 
-7. **Defaults for UUIDs without an entry.** Between a client-side insert and the next response, a node has no entry. A node that the client inserted gets `remove`, `duplicate` and `copy` as true, unless it or any node in its slots is a marker (any `marker.*` component), or its region has `structure: false`. Those cases get false. Any other UUID without an entry is denied. A region without an entry is treated as `structure: false`.
+7. **Defaults for UUIDs without an entry.** Between a client-side insert and the next response, a node has no entry. A node that the client inserted gets `remove`, `duplicate` and `copy` as true, unless it or any node in its slots is a marker (any `marker.*` component), or its region has `structure: false`. Those cases get false. Any other UUID without an entry is denied. A region without an entry is treated as `structure: false`. A node with an entry that is, or holds, a marker gets false too, whatever its entry says: a client-side move may have put a marker in its slots since the entry was built. This is only ever stricter than the server.
 
 8. **The empty slot marker is managed by the editor, not by editors.** The editor adds the empty slot marker when an overridden slot becomes empty, and removes it when content is added to that slot. Its entry in `nodes` is all false. `duplicate` and `copy` are false by decision 2. `remove` is false because removing the marker turns an empty override into no override: that is the slot's revert, which is a region operation gated by `structure` (decision 5). This is the only capability value without a refusal of its own.
 
@@ -77,7 +77,7 @@ When a client decides these rules on its own, from component types and from the 
 - The response grows with every component instance. Capabilities depend on the user and the translation, so a layout response is not cacheable across users.
 - The client relies on the server for these rules. A client that ignores `capabilities` still gets the same refusals and restored styles as before.
 - Adding a refusal to the write path without a capability is allowed, but the editor offers the operation until the capability is added.
-- Optimistic inserts use the default in decision 7 until the next response, so a subtree with a marker is never briefly offered for removal, duplication or copying.
+- Optimistic inserts and moves use decision 7 until the next response, so a subtree with a marker is never briefly offered for removal, duplication or copying.
 - The editor stores the last response's `capabilities` in the layout model, outside undo history. It reads them only through `selectNodeCapability()`, which applies the defaults of decision 7, and `selectStyleCapability()`. Before the first response, every region is locked and styles may not change.
 
 ## References

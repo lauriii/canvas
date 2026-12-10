@@ -1511,11 +1511,14 @@ export const selectIsPerContentMode = (state: StateWithHistoryWrapper) =>
 /**
  * Whether the server allows removing, duplicating or copying an instance.
  *
+ * An instance in the layout that is, or holds, a marker is denied, even when
+ * its entry allows the operation: an optimistic move may have put a marker in
+ * its slots since the last layout API response.
+ *
  * An instance without an entry in the capabilities was inserted on the client
  * since the last layout API response. It gets the default of ADR 0037: allowed,
- * unless it or an instance in its slots is a marker, or its region's structure
- * is locked. A region without an entry is locked. A UUID that is not in the
- * layout is denied.
+ * unless its region's structure is locked. A region without an entry is
+ * locked. A UUID that is not in the layout is denied.
  *
  * @see docs/adr/0037-editor-capabilities-are-advertised-by-the-server.md
  */
@@ -1528,20 +1531,20 @@ export const selectNodeCapability = (
     return false;
   }
   const { capabilities, layout } = state.layoutModel.present;
+  const node = findComponentByUuid(layout, uuid);
+  if (node && componentSubtreeMatchesType(node, isMarkerComponentType)) {
+    return false;
+  }
   const entry = capabilities?.nodes[uuid];
   if (entry) {
     return entry[operation];
   }
-  const node = findComponentByUuid(layout, uuid);
   const path = node ? findNodePathByUuid(layout, uuid) : null;
   if (!node || !path) {
     return false;
   }
   const region = layout[path[0]];
-  return (
-    Boolean(region && capabilities?.regions[region.id]?.structure) &&
-    !componentSubtreeMatchesType(node, isMarkerComponentType)
-  );
+  return Boolean(region && capabilities?.regions[region.id]?.structure);
 };
 
 const NO_STYLE_CAPABILITIES: StyleCapabilities = { use: false, custom: false };
