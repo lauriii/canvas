@@ -233,7 +233,11 @@ styles: [surface, spacing, tone]
 Changing the list creates a new component version. Styles always render with the
 latest version, so every instance gets the change right away, even one that
 still records an older version. Values the latest version no longer accepts are
-kept but don't render, and the Style tab lists them. When an editor opens a
+kept but don't render, and the Style tab lists them. A save keeps such values.
+A value that a save adds or changes must render, though: one the site doesn't
+offer, or the latest version doesn't accept there, keeps its previous value
+instead, and the save response lists the component in `stylesRestored` with the
+reason `unavailable_choice`. When an editor opens a
 page, Canvas updates the instances it can, as
 [Managing component changes](/headless/managing-component-changes#what-happens-to-your-pages)
 describes.

@@ -85,6 +85,7 @@ final class ApiLayoutController {
     private readonly AccountProxyInterface $currentUser,
     private readonly PageVariantResolver $pageVariantResolver,
     private readonly ThemeHandlerInterface $themeHandler,
+    private readonly ComponentStyles $componentStyles,
     // The synchronizer belongs to content_translation, an optional dependency,
     // so it is NULL when that module is not installed.
     // @see \Drupal\canvas\CanvasServiceProvider
@@ -1088,9 +1089,11 @@ final class ApiLayoutController {
    *   Preview entity. Required only if $entity is a ContentTemplate.
    *
    * @return array<string, array{styles: array<string, mixed>, reason: string}>
-   *   The styles restored because the user may not change them.
+   *   The styles restored because the user may not change them, or because a
+   *   new or changed entry would not render.
    *
    * @see \Drupal\canvas\Style\ComponentStyles::restoreUnchangeable()
+   * @see \Drupal\canvas\Style\ComponentStyles::restoreUnavailableChoices()
    */
   private function updateEntity(FieldableEntityInterface|ComponentTreeConfigEntityBase $entity, array $layout, array $model, ?array $entity_form_fields, ?FieldableEntityInterface $preview_entity): array {
     if ($entity instanceof FieldableEntityInterface) {
@@ -1106,7 +1109,9 @@ final class ApiLayoutController {
         'model' => $model,
         'entity_form_fields' => $entity_form_fields,
       ], $entity, validate: FALSE);
-      return ComponentStyles::restoreUnchangeable($this->componentTreeLoader->load($entity), $previous_styles, $this->currentUser, self::isNonDefaultTranslation($entity));
+      $tree = $this->componentTreeLoader->load($entity);
+      $restored = ComponentStyles::restoreUnchangeable($tree, $previous_styles, $this->currentUser, self::isNonDefaultTranslation($entity));
+      return $this->componentStyles->restoreUnavailableChoices($tree, $previous_styles, $restored);
     }
     else {
       \assert(\is_null($entity_form_fields));
@@ -1121,6 +1126,7 @@ final class ApiLayoutController {
       // A config entity's tree is a detached copy, so write the result back.
       $tree = $entity->getComponentTree();
       $restored = ComponentStyles::restoreUnchangeable($tree, $previous_styles, $this->currentUser, FALSE);
+      $restored = $this->componentStyles->restoreUnavailableChoices($tree, $previous_styles, $restored);
       if ($restored !== []) {
         $entity->setComponentTree($tree->getValue());
       }
@@ -1319,9 +1325,10 @@ final class ApiLayoutController {
    *
    * @return array<string, array{styles: array<string, mixed>, reason: string}>
    *   The styles restored in any slot field because the user may not change
-   *   them.
+   *   them, or because a new or changed entry would not render.
    *
    * @see \Drupal\canvas\Style\ComponentStyles::restoreUnchangeable()
+   * @see \Drupal\canvas\Style\ComponentStyles::restoreUnavailableChoices()
    */
   private function writeSlotRegions(FieldableEntityInterface $entity, array $slot_layouts, array $model, array $entity_form_fields, ContentTemplate $template, ?ContentTemplate $saved_template): array {
     // Component UUIDs must be unique across the template (draft and saved)
@@ -1382,7 +1389,11 @@ final class ApiLayoutController {
       $written = $entity->get($field_name);
       \assert($written instanceof ComponentTreeItemList);
       // UUIDs are unique across slot fields (checked above), so no key clashes.
-      $restored += ComponentStyles::restoreUnchangeable($written, $previous_styles, $this->currentUser, self::isNonDefaultTranslation($entity));
+      $restored += $this->componentStyles->restoreUnavailableChoices(
+        $written,
+        $previous_styles,
+        ComponentStyles::restoreUnchangeable($written, $previous_styles, $this->currentUser, self::isNonDefaultTranslation($entity)),
+      );
     }
     // Not ::convert(): it expects a single Canvas field, which a templated
     // entity does not have. Called after the slot fields are written, so the

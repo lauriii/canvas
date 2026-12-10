@@ -254,12 +254,40 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     };
     self::assertSame(['spacing' => 'large'], $hydrated_styles($page));
 
-    // A new version accepts `gap` instead. The instance stays on the old
-    // version, but renders with the new one, so it gets what that accepts.
-    $hero->set('styles', ['gap'])->save();
+    // A new version accepts `gap` and `alignment` instead. The instance stays
+    // on the old version, but renders with the new one, so it gets what that
+    // accepts.
+    $hero->set('styles', ['gap', 'alignment'])->save();
     self::assertNotSame($page->get('components')->get(0)?->get('component_version')->getValue(), self::component('js.canvas_test_styles_hero')->getActiveVersion());
     $this->container->get('entity_type.manager')->getStorage($page->getEntityTypeId())->resetCache();
     self::assertSame(['gap' => 'loose'], $hydrated_styles(self::loadPage((int) $page->id())));
+
+    // A write is judged against the active version too, and only for what it
+    // changes. The Component entity keeps the version it had loaded.
+    $tree = self::tree(self::loadPage((int) $page->id()));
+    $item = $tree->get(0);
+    self::assertInstanceOf(ComponentTreeItem::class, $item);
+    $uuid = $item->getUuid();
+    $component = $item->getComponent();
+    self::assertInstanceOf(Component::class, $component);
+    $component->loadVersion($item->getComponentVersion());
+    $alignment = ['base' => 'gone', 'md' => 'start'];
+    $previous = [$uuid => ['spacing' => 'large', 'gap' => 'loose', 'alignment' => $alignment]];
+    // The instance's version accepts `spacing`, the active one does not. Only
+    // `md` of `alignment` changed, so its unavailable `base` is not judged.
+    $item->setStyles(['spacing' => 'small', 'gap' => 'tight', 'alignment' => ['md' => 'center'] + $alignment]);
+    self::assertSame([$uuid => ['spacing' => 'not_accepted']], $this->styles->degradedChanges($tree, $previous));
+    self::assertSame($item->getComponentVersion(), $component->getLoadedVersion());
+    $item->setStyles(['spacing' => 'large', 'gap' => 'loose', 'alignment' => ['md' => 'missing'] + $alignment]);
+    self::assertSame([$uuid => ['alignment' => 'unavailable']], $this->styles->degradedChanges($tree, $previous));
+    // A value that moved to a part keeps its style and value: not a new choice.
+    $item->setStyles(['title.spacing' => 'large', 'gap' => 'loose', 'alignment' => $alignment]);
+    self::assertSame([], $this->styles->degradedChanges($tree, $previous));
+    // A judged entry gets its previous value back, or is removed when new.
+    $item->setStyles(['spacing' => 'small', 'gap' => 'tight', 'rounded' => 'on', 'alignment' => $alignment]);
+    $expected = ['spacing' => 'large', 'gap' => 'tight', 'alignment' => $alignment];
+    self::assertEquals([$uuid => ['styles' => $expected, 'reason' => 'unavailable_choice']], $this->styles->restoreUnavailableChoices($tree, $previous, []));
+    self::assertEquals($expected, $item->getStyles());
   }
 
   public function testEnablingStylesCreatesNoNewVersions(): void {

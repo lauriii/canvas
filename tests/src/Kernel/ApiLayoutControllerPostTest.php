@@ -473,6 +473,28 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
   }
 
   /**
+   * A new or changed style entry that would not render is not stored.
+   *
+   * The test component accepts no styles, so every entry is degraded: one
+   * stored before the POST stays, and one the POST adds is removed and
+   * reported.
+   */
+  public function testUnavailableChoicesRestored(): void {
+    $this->container->get(ModuleInstallerInterface::class)->install(['canvas_style_polyfill', 'canvas_test_styles']);
+    $entity = $this->getTestEntity('node');
+    $this->setUpCurrentUser([], [
+      self::getAdminPermission($entity),
+      ComponentStyles::USE_PERMISSION,
+      ComponentStyles::CUSTOM_PERMISSION,
+    ]);
+    $uuid = $this->getFirstComponentUuid($entity);
+    $this->container->get(ComponentTreeLoader::class)->load($entity)->getComponentTreeItemByUuid($uuid)?->setStyles(['spacing' => 'large']);
+    $entity->save();
+    self::assertEquals(['spacing' => 'large'], $this->postFirstComponentStyles($entity, ['spacing' => 'large', 'gap' => 'loose'], $restored));
+    self::assertEquals([$uuid => ['styles' => ['spacing' => 'large'], 'reason' => 'unavailable_choice']], $restored);
+  }
+
+  /**
    * Posts styles for the first component of an entity's layout.
    *
    * @param array<string, string> $styles

@@ -63,6 +63,7 @@ final class ApiConfigControllers extends ApiControllerBase {
     private readonly AccountProxyInterface $currentUser,
     private readonly ComponentSourceManager $componentSourceManager,
     private readonly ContentTemplateRepository $contentTemplateRepository,
+    private readonly ComponentStyles $componentStyles,
   ) {}
 
   /**
@@ -360,7 +361,8 @@ final class ApiConfigControllers extends ApiControllerBase {
    * Restores the styles the current user may not change in a component tree.
    *
    * Patterns, page variants and content templates are saved here as well as
-   * through the layout API, so the same style permissions apply.
+   * through the layout API, so the same style permissions apply, and new or
+   * changed entries that would not render get their previous value back.
    *
    * @param \Drupal\canvas\Entity\CanvasHttpApiEligibleConfigEntityInterface $canvas_config_entity
    *   The config entity, updated from the client side.
@@ -372,6 +374,7 @@ final class ApiConfigControllers extends ApiControllerBase {
    *   The styles restored. Empty for a config entity without a component tree.
    *
    * @see \Drupal\canvas\Style\ComponentStyles::restoreUnchangeable()
+   * @see \Drupal\canvas\Style\ComponentStyles::restoreUnavailableChoices()
    * @see \Drupal\canvas\Controller\ApiLayoutController::updateEntity()
    */
   private function restoreUnchangeableStyles(CanvasHttpApiEligibleConfigEntityInterface $canvas_config_entity, array $previous_styles): array {
@@ -381,6 +384,7 @@ final class ApiConfigControllers extends ApiControllerBase {
     // A config entity's tree is a detached copy, so write the result back.
     $tree = $canvas_config_entity->getComponentTree();
     $restored = ComponentStyles::restoreUnchangeable($tree, $previous_styles, $this->currentUser, FALSE);
+    $restored = $this->componentStyles->restoreUnavailableChoices($tree, $previous_styles, $restored);
     if ($restored !== []) {
       $canvas_config_entity->setComponentTree($tree->getValue());
     }

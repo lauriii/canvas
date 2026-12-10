@@ -733,6 +733,159 @@ final class ComponentStyles {
   }
 
   /**
+   * Lists the entries a write adds or changes that would not render.
+   *
+   * Each instance is judged against its component's active version, as it
+   * renders, and the draft brand kit, as the Style tab offers. Only the
+   * breakpoint values that changed are judged, so a degraded value the write
+   * keeps is not reported. An entry is not judged when the instance stored
+   * the same value for the same style under another key: a component version
+   * moved it between the root and a part. A fallback renders, so it is not
+   * reported.
+   *
+   * @param \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList $list
+   *   The updated component tree.
+   * @param array<string, array<string, mixed>> $previous
+   *   The selections before the update, from ::selectionsByUuid().
+   *
+   * @return array<string, array<string, string>>
+   *   Reasons from ::degraded(), any but `fallback`, keyed by instance UUID
+   *   and selection key.
+   *
+   * @see docs/adr/0027-component-styles-on-the-core-style-api.md
+   */
+  public function degradedChanges(ComponentTreeItemList $list, array $previous): array {
+    if (!$this->isActive()) {
+      return [];
+    }
+    return $this->runInPreview(function () use ($list, $previous): array {
+      $degraded = [];
+      foreach ($list->componentTreeItemsIterator() as $item) {
+        $component = $item->getComponent();
+        $uuid = $item->getUuid();
+        $old = $previous[$uuid] ?? [];
+        $changed = [];
+        foreach ($item->getStyles() as $key => $value) {
+          $key = (string) $key;
+          if (!self::isMovedValue($key, $value, $old)) {
+            $changed_value = self::changedValue($value, $old[$key] ?? NULL);
+            if ($changed_value !== NULL) {
+              $changed[$key] = $changed_value;
+            }
+          }
+        }
+        if ($changed === [] || $component === NULL) {
+          continue;
+        }
+        // The Component entity is shared for the rest of the request: load
+        // the version it had before.
+        $loaded = $component->getLoadedVersion();
+        try {
+          $reasons = \array_diff($this->degraded($changed, $component->loadVersion($component->getActiveVersion())), ['fallback']);
+        }
+        finally {
+          $component->loadVersion($loaded);
+        }
+        if ($reasons !== []) {
+          $degraded[$uuid] = $reasons;
+        }
+      }
+      return $degraded;
+    });
+  }
+
+  /**
+   * Restores the entries a write adds or changes that would not render.
+   *
+   * Each entry ::degradedChanges() reports gets its previous value back, or
+   * is removed when it is new. Runs after ::restoreUnchangeable(), whose
+   * restored entries are unchanged and so not judged.
+   *
+   * @param \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList $list
+   *   The updated component tree.
+   * @param array<string, array<string, mixed>> $previous
+   *   The selections before the update, from ::selectionsByUuid().
+   * @param array<string, array{styles: array<string, mixed>, reason: string}> $restored
+   *   The styles ::restoreUnchangeable() restored.
+   *
+   * @return array<string, array{styles: array<string, mixed>, reason: string}>
+   *   $restored, plus each instance restored here with the reason
+   *   `unavailable_choice`. An instance already in $restored keeps its reason
+   *   and gets its final styles.
+   */
+  public function restoreUnavailableChoices(ComponentTreeItemList $list, array $previous, array $restored): array {
+    foreach ($this->degradedChanges($list, $previous) as $uuid => $reasons) {
+      $item = $list->getComponentTreeItemByUuid($uuid);
+      \assert($item !== NULL);
+      $styles = $item->getStyles();
+      foreach (\array_keys($reasons) as $key) {
+        if (\array_key_exists($key, $previous[$uuid] ?? [])) {
+          $styles[$key] = $previous[$uuid][$key];
+        }
+        else {
+          unset($styles[$key]);
+        }
+      }
+      $item->setStyles($styles);
+      $restored[$uuid] = [
+        'styles' => $styles,
+        'reason' => $restored[$uuid]['reason'] ?? 'unavailable_choice',
+      ];
+    }
+    return $restored;
+  }
+
+  /**
+   * Whether the instance stored the same value for the same style elsewhere.
+   *
+   * @param array<string, mixed> $old
+   *   The instance's selection before the update.
+   *
+   * @see \Drupal\canvas\Style\StyleDeclaration::migrateSelection()
+   */
+  private static function isMovedValue(string $key, mixed $value, array $old): bool {
+    if (\array_key_exists($key, $old)) {
+      return FALSE;
+    }
+    [, $style_id] = self::splitKey($key);
+    foreach ($old as $old_key => $old_value) {
+      if (self::splitKey((string) $old_key)[1] === $style_id && $old_value === $value) {
+        return TRUE;
+      }
+    }
+    return FALSE;
+  }
+
+  /**
+   * The part of a stored value that differs from its previous value.
+   *
+   * @return mixed
+   *   NULL when nothing changed. Otherwise the changed breakpoint values, as
+   *   an option ID when only `base` changed. A value with an invalid shape is
+   *   returned whole.
+   */
+  private static function changedValue(mixed $value, mixed $old): mixed {
+    if ($value === $old) {
+      return NULL;
+    }
+    $values = \is_string($value) ? [self::BASE => $value] : $value;
+    if (!\is_array($values)) {
+      return $value;
+    }
+    $old_values = \is_string($old) ? [self::BASE => $old] : (\is_array($old) ? $old : []);
+    $changed = \array_filter(
+      $values,
+      static fn (mixed $option_id, int|string $breakpoint): bool => !\array_key_exists($breakpoint, $old_values) || $old_values[$breakpoint] !== $option_id,
+      ARRAY_FILTER_USE_BOTH,
+    );
+    return match (TRUE) {
+      $changed === [] => NULL,
+      \array_keys($changed) === [self::BASE] => $changed[self::BASE],
+      default => $changed,
+    };
+  }
+
+  /**
    * Builds the `stylesRestored` key of a response from restored styles.
    *
    * @param array<string, array{styles: array<string, mixed>, reason: string}> $restored

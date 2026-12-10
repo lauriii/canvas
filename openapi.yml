@@ -5343,9 +5343,12 @@ components:
         the default translation changes them), `new_instance` (an instance that
         did not exist before, such as a pattern insert or a duplicate, gets no
         styles without the "use component styles" permission), `permission`
-        (an existing instance keeps its styles without that permission), or
+        (an existing instance keeps its styles without that permission),
         `custom_permission` (a new or changed custom value is not stored
-        without the "use custom style values" permission).
+        without the "use custom style values" permission), or
+        `unavailable_choice` (a new or changed value would not render: the
+        site does not offer it, or the component's active version does not
+        accept it there, so the entry keeps its previous value or is removed).
       type: object
       additionalProperties:
         type: object
@@ -5360,7 +5363,7 @@ components:
                 maxProperties: 0
           reason:
             type: string
-            enum: [translation, new_instance, permission, custom_permission]
+            enum: [translation, new_instance, permission, custom_permission, unavailable_choice]
     StyleValue:
       title: StyleValue
       description: Experimental. An option ID, a custom value, or a brand kit color reference.

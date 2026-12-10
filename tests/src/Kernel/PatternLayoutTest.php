@@ -315,6 +315,16 @@ final class PatternLayoutTest extends ApiLayoutControllerTestBase {
     ], JSON_THROW_ON_ERROR))));
     self::assertArrayNotHasKey('stylesRestored', $body);
     self::assertSame(['gap' => '=24px'], $stored_styles());
+
+    // With a style source, a new entry that would not render is not stored:
+    // the test component accepts no styles. The stored entry stays.
+    $this->container->get(ModuleInstallerInterface::class)->install(['canvas_style_polyfill', 'canvas_test_styles']);
+    $body = self::decodeResponse($this->request(Request::create($patch_url, method: 'PATCH', content: \json_encode([
+      'layout' => [['styles' => ['gap' => '=24px', 'spacing' => 'large']] + $node],
+      'model' => $layout['model'],
+    ], JSON_THROW_ON_ERROR))));
+    self::assertSame([self::COMPONENT_UUID => ['styles' => ['gap' => '=24px'], 'reason' => 'unavailable_choice']], $body['stylesRestored']);
+    self::assertSame(['gap' => '=24px'], $stored_styles());
   }
 
 }
