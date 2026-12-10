@@ -3264,7 +3264,7 @@ paths:
                   pageVariant:
                     type: [object, "null"]
                     # @see \Drupal\canvas\PageVariantResolver
-                    description: For content entities, the page variant that renders this entity (null when core block layout renders the page). Its `id` equals `resolvedPageVariant`. `label` and `links` are present only when the current user may edit the variant. Absent when editing config entities.
+                    description: For content entities, the page variant that renders this entity (null when core block layout renders the page). Its `id` equals `resolvedPageVariant`. `label` and `links` are present only when the current user may edit the variant. Absent when editing config entities. Unlike the content API's `pageVariant`, which is the entity's own selection as a string (null for the site default), this is the variant that the selection resolves to.
                     additionalProperties: false
                     required:
                       - id
