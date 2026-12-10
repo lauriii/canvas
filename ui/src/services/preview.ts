@@ -3,6 +3,7 @@ import { createApi } from '@reduxjs/toolkit/query/react';
 
 import { setPostPreviewCompleted } from '@/components/review/PublishReview.slice';
 import {
+  setCapabilities,
   setLayoutModel,
   setTranslations,
 } from '@/features/layout/layoutModelSlice';
@@ -27,6 +28,7 @@ import type { UndoGroupMeta } from '@/app/undoGroup';
 import type {
   ComponentModel,
   EvaluatedComponentModel,
+  LayoutCapabilities,
   PropSource,
   ResolvedValues,
 } from '@/features/layout/layoutModelSlice';
@@ -42,6 +44,7 @@ export type UpdateComponentResultType = {
   model: any;
   autoSaves: AutoSavesHash;
   errors?: Array<ConflictError>;
+  capabilities?: LayoutCapabilities;
 };
 
 export type UpdateComponentQueryArg = {
@@ -118,7 +121,7 @@ export const previewApi = createApi({
         pushCanvasLayoutRequest();
         try {
           const { data, meta } = await queryFulfilled;
-          const { html, autoSaves, stylesRestored } = data;
+          const { html, autoSaves, stylesRestored, capabilities } = data;
           dispatch(
             pendingChangesApi.util.invalidateTags([
               { type: 'PendingChanges', id: 'LIST' },
@@ -126,6 +129,7 @@ export const previewApi = createApi({
           );
           dispatch(setHtml(html, editsAtRequest));
           dispatch(applyStylesRestored(arg.layout, stylesRestored));
+          dispatch(setCapabilities(capabilities));
           handleAutoSavesHashUpdate(dispatch, autoSaves, meta);
           previewSuccessCount++;
           dispatch(setPostPreviewCompleted(true));
@@ -239,7 +243,7 @@ export const previewApi = createApi({
           popCanvasLayoutRequest();
         }
         try {
-          const { html, layout, model, autoSaves } = data;
+          const { html, layout, model, autoSaves, capabilities } = data;
           dispatch(
             pendingChangesApi.util.invalidateTags([
               { type: 'PendingChanges', id: 'LIST' },
@@ -268,6 +272,7 @@ export const previewApi = createApi({
             ...setLayoutModel({ layout, model, updatePreview: false }),
             ...(undoGroup && { meta: { undoGroup } }),
           });
+          dispatch(setCapabilities(capabilities));
         } finally {
           endUpdateComponentRequest();
         }
@@ -395,6 +400,7 @@ type PostPreviewResult = {
   html: string;
   autoSaves: AutoSavesHash;
   stylesRestored?: StylesRestored;
+  capabilities?: LayoutCapabilities;
 };
 type PostPreviewArg = {
   layout: any;

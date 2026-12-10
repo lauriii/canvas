@@ -13,6 +13,9 @@ import {
   moveNode,
   selectLayout,
   selectLayoutHistory,
+  selectNodeCapability,
+  selectStyleCapability,
+  setCapabilities,
   setInitialLayoutModel,
   setLayoutModel,
   shiftNode,
@@ -393,6 +396,130 @@ describe('Duplicate node', () => {
     expect(stateAfterDuplication.model[newNode.uuid]).to.deep.equal(
       stateAfterDuplication.model[nodeToDuplicateUUID],
     );
+  });
+});
+
+describe('Capabilities', () => {
+  const capabilities = {
+    regions: { content: { structure: true } },
+    nodes: {
+      // A server-built entry wins over the default.
+      'static-static-card2df': { remove: false, duplicate: true, copy: false },
+    },
+    style: { use: false, custom: true },
+  };
+  const marker = {
+    nodeType: 'component',
+    uuid: 'new-marker',
+    type: 'marker.page_content@1',
+    slots: [],
+  };
+  const stateWith = (caps, extraComponents = []) => {
+    const store = makeStore({ ui: uiInitialState });
+    store.dispatch(
+      setInitialLayoutModel({
+        ...layout,
+        layout: [
+          {
+            ...layout.layout[0],
+            components: [...layout.layout[0].components, ...extraComponents],
+          },
+        ],
+        capabilities: caps,
+        updatePreview: false,
+      }),
+    );
+    return store;
+  };
+
+  it('Should use the entry of a known instance', () => {
+    const state = stateWith(capabilities).getState();
+    expect(selectNodeCapability(state, 'static-static-card2df', 'remove')).to.be
+      .false;
+    expect(selectNodeCapability(state, 'static-static-card2df', 'duplicate')).to
+      .be.true;
+    expect(selectNodeCapability(state, 'static-static-card2df', 'copy')).to.be
+      .false;
+  });
+
+  it('Should allow an instance inserted on the client without a marker', () => {
+    const state = stateWith(capabilities).getState();
+    // In a slot, not only at the root of the region.
+    for (const uuid of [
+      'ee07d472-a754-4427-b6d4-acfc6f92bbdc',
+      'static-image-udf7d',
+    ]) {
+      expect(selectNodeCapability(state, uuid, 'remove')).to.be.true;
+      expect(selectNodeCapability(state, uuid, 'duplicate')).to.be.true;
+      expect(selectNodeCapability(state, uuid, 'copy')).to.be.true;
+    }
+  });
+
+  it('Should deny an instance inserted on the client with a marker in it', () => {
+    const wrapper = {
+      nodeType: 'component',
+      uuid: 'new-wrapper',
+      type: 'sdc.canvas_test_sdc.two_column@f90c1f6cfb2fc04a',
+      slots: [
+        {
+          nodeType: 'slot',
+          id: 'new-wrapper/column_one',
+          name: 'column_one',
+          components: [marker],
+        },
+      ],
+    };
+    const state = stateWith(capabilities, [wrapper]).getState();
+    for (const uuid of ['new-wrapper', 'new-marker']) {
+      expect(selectNodeCapability(state, uuid, 'remove')).to.be.false;
+      expect(selectNodeCapability(state, uuid, 'duplicate')).to.be.false;
+      expect(selectNodeCapability(state, uuid, 'copy')).to.be.false;
+    }
+  });
+
+  it('Should deny an instance inserted on the client into a locked region', () => {
+    const locked = {
+      ...capabilities,
+      regions: { content: { structure: false } },
+    };
+    let state = stateWith(locked).getState();
+    expect(selectNodeCapability(state, 'static-static-card3rr', 'remove')).to.be
+      .false;
+    // A region without an entry is locked.
+    state = stateWith({ ...capabilities, regions: {} }).getState();
+    expect(selectNodeCapability(state, 'static-static-card3rr', 'copy')).to.be
+      .false;
+    // So is every region before any capabilities arrive.
+    state = stateWith(undefined).getState();
+    expect(selectNodeCapability(state, 'static-static-card3rr', 'remove')).to.be
+      .false;
+  });
+
+  it('Should deny a UUID that is not in the layout', () => {
+    const state = stateWith(capabilities).getState();
+    expect(selectNodeCapability(state, 'not-in-the-layout', 'remove')).to.be
+      .false;
+    expect(selectNodeCapability(state, undefined, 'remove')).to.be.false;
+  });
+
+  it('Should replace the capabilities outside undo history', () => {
+    const store = stateWith(capabilities);
+    expect(selectStyleCapability(store.getState())).to.deep.equal({
+      use: false,
+      custom: true,
+    });
+    store.dispatch(deleteNode('static-static-card3rr'));
+    const past = selectLayoutHistory(store.getState()).past.length;
+    store.dispatch(
+      setCapabilities({ ...capabilities, style: { use: true, custom: true } }),
+    );
+    expect(selectStyleCapability(store.getState()).use).to.be.true;
+    expect(selectLayoutHistory(store.getState()).past.length).to.eq(past);
+    expect(selectUndoItem(store.getState())).to.not.eq(undefined);
+    // Without capabilities, styles may not change.
+    expect(
+      selectStyleCapability(stateWith(undefined).getState()),
+    ).to.deep.equal({ use: false, custom: false });
   });
 });
 

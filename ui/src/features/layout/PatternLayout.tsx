@@ -32,7 +32,7 @@ const PatternLayout = () => {
 
   const { showBoundary, resetBoundary } = useErrorBoundary();
 
-  const { layout, model, translations } = fetchedLayout || {};
+  const { layout, model, translations, capabilities } = fetchedLayout || {};
 
   useEffect(() => {
     dispatch(setInitialized(false));
@@ -58,6 +58,7 @@ const PatternLayout = () => {
           layout,
           model,
           translations: translations || {},
+          capabilities,
           // We don't need to update the preview here - it is done in the layout
           // api's onQueryStarted method - @see componentAndLayout.ts
           updatePreview: false,
@@ -68,6 +69,7 @@ const PatternLayout = () => {
     layout,
     model,
     translations,
+    capabilities,
     isInitialized,
     error,
     showBoundary,

@@ -5,6 +5,8 @@ import { makeStore } from '@/app/store';
 import { initialState as configuration } from '@/features/configuration/configurationSlice';
 import {
   initialState as layoutModelInitialState,
+  selectNodeCapability,
+  selectStyleCapability,
   setComponentStyles,
   setInitialLayoutModel,
 } from '@/features/layout/layoutModelSlice';
@@ -75,7 +77,11 @@ describe('updateComponent', () => {
       configuration: { ...configuration, baseUrl: 'http://localhost/' },
       ...preloadedState,
     });
-    const patch = async (text: string, undoGroup?: string) => {
+    const patch = async (
+      text: string,
+      undoGroup?: string,
+      extra: Record<string, unknown> = {},
+    ) => {
       const request = store.dispatch(
         previewApi.endpoints.updateComponent.initiate({
           type: EditorFrameContext.ENTITY,
@@ -93,13 +99,17 @@ describe('updateComponent', () => {
           layout,
           model: { [C]: { resolved: { text } } },
           autoSaves: {},
+          ...extra,
         });
         await request;
         await flush();
       };
     };
     // A render built from the store, e.g. after a move.
-    const render = async (text: string) => {
+    const render = async (
+      text: string,
+      extra: Record<string, unknown> = {},
+    ) => {
       const request = store.dispatch(
         previewApi.endpoints.postPreview.initiate({
           entityType: 'node',
@@ -112,7 +122,11 @@ describe('updateComponent', () => {
       await flush();
       const index = respond.length - 1;
       return async () => {
-        respond[index]({ html: `<p>moved, ${text}</p>`, autoSaves: {} });
+        respond[index]({
+          html: `<p>moved, ${text}</p>`,
+          autoSaves: {},
+          ...extra,
+        });
         await request;
         await flush();
       };
@@ -183,6 +197,39 @@ describe('updateComponent', () => {
     } finally {
       document.removeEventListener(UPDATE_COMPONENT_COMPLETE_EVENT, onComplete);
     }
+  });
+
+  it('replaces the capabilities with each response, outside undo history', async () => {
+    const { store, patch, render } = setup({
+      layoutModel: {
+        present: { ...layoutModelInitialState, layout, model: {} },
+        past: [],
+        future: [],
+      },
+    });
+    const capabilities = (remove: boolean) => ({
+      regions: { content: { structure: true } },
+      nodes: { [C]: { remove, duplicate: true, copy: true } },
+      style: { use: remove, custom: false },
+    });
+    const settlePatch = await patch('new', undefined, {
+      capabilities: capabilities(false),
+    });
+    await settlePatch();
+    expect(selectNodeCapability(store.getState(), C, 'remove')).toBe(false);
+    expect(selectStyleCapability(store.getState()).use).toBe(false);
+    const past = store.getState().layoutModel.past.length;
+    const settleRender = await render('new', {
+      capabilities: capabilities(true),
+    });
+    await settleRender();
+    expect(selectNodeCapability(store.getState(), C, 'remove')).toBe(true);
+    expect(selectStyleCapability(store.getState()).use).toBe(true);
+    expect(store.getState().layoutModel.past.length).toBe(past);
+    // A response without capabilities keeps the previous ones.
+    const settleBare = await render('new');
+    await settleBare();
+    expect(selectNodeCapability(store.getState(), C, 'remove')).toBe(true);
   });
 
   it('adds the response to the undo group without sending the group', async () => {

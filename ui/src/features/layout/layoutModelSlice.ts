@@ -11,12 +11,14 @@ import {
   setSelection,
 } from '@/features/ui/uiSlice';
 import { afterPendingEdits } from '@/hooks/useUndoRedo';
+import { isMarkerComponentType } from '@/services/pageVariants';
 import { previewApi } from '@/services/preview';
 import { hasSlotDefinitions, isPropSourceComponent } from '@/types/Component';
 import { setCanvasDrupalSetting } from '@/utils/drupal-globals';
 
 import { isEmptySlotMarkerNode } from './exposedSlots';
 import {
+  componentSubtreeMatchesType,
   findComponentByUuid,
   findNodePathByUuid,
   insertNodeAtPath,
@@ -164,10 +166,54 @@ export type TemplateFieldProps = Record<
   Record<string, TemplateFieldProp>
 >;
 
+/**
+ * What the server allows on one component instance.
+ *
+ * @see LayoutCapabilities
+ */
+export interface NodeCapabilities {
+  remove: boolean;
+  duplicate: boolean;
+  /** Copy, and Create pattern. */
+  copy: boolean;
+}
+
+/**
+ * Entity-level style capability: whether styles may change at all, and
+ * whether custom style values may be used.
+ *
+ * @see \Drupal\canvas\Style\ComponentStyles::styleAccess()
+ */
+export interface StyleCapabilities {
+  use: boolean;
+  custom: boolean;
+}
+
+/**
+ * The layout edits the server allows, from every layout API response.
+ *
+ * Each capability is computed by the server code that refuses the edit on
+ * write. Use selectNodeCapability() and selectStyleCapability() instead of
+ * reading it directly: they apply the defaults for instances without an
+ * entry.
+ *
+ * @see docs/adr/0037-editor-capabilities-are-advertised-by-the-server.md
+ * @see \Drupal\canvas\Editor\LayoutCapabilities
+ */
+export interface LayoutCapabilities {
+  regions: Record<string, { structure: boolean }>;
+  nodes: Record<UUID, NodeCapabilities>;
+  style: StyleCapabilities;
+}
+
 export interface LayoutModelSliceState extends RootLayoutModel {
   updatePreview: boolean;
   isInitialized?: boolean;
   translations?: Record<string, any>;
+  // The capabilities of the last layout API response. Non-undoable metadata,
+  // like translations: set via setInitialLayoutModel and setCapabilities, and
+  // replaced as a whole by each response.
+  capabilities?: LayoutCapabilities;
   // Per-content editing (templated entity with exposed slots): the template's
   // exposed slot definitions and each slot's override state. Set only via
   // setInitialLayoutModel (non-undoable metadata, like translations).
@@ -929,6 +975,7 @@ export const layoutModelSlice = createSlice({
           updatePreview,
           isInitialized = true,
           translations,
+          capabilities,
           exposedSlots,
           slotOverrides,
           previewSlotOverrides,
@@ -943,6 +990,7 @@ export const layoutModelSlice = createSlice({
         state.updatePreview = updatePreview;
         state.isInitialized = isInitialized;
         state.translations = translations || {};
+        state.capabilities = capabilities;
         state.exposedSlots = exposedSlots;
         state.slotOverrides = slotOverrides;
         state.previewSlotOverrides = previewSlotOverrides;
@@ -964,6 +1012,19 @@ export const layoutModelSlice = createSlice({
     setPreviewSlotOverrides: create.reducer(
       (state, action: PayloadAction<Record<string, SlotOverrideState>>) => {
         state.previewSlotOverrides = action.payload;
+      },
+    ),
+    /**
+     * Replaces the capabilities with a layout API POST or PATCH response's.
+     *
+     * Not undoable. A response without capabilities, for example a mocked
+     * one, leaves the previous ones in place.
+     */
+    setCapabilities: create.reducer(
+      (state, action: PayloadAction<LayoutCapabilities | undefined>) => {
+        if (action.payload) {
+          state.capabilities = action.payload;
+        }
       },
     ),
   }),
@@ -1398,6 +1459,7 @@ export const {
   setInitialLayoutModel,
   setTranslations,
   setPreviewSlotOverrides,
+  setCapabilities,
   duplicateNode,
   moveNode,
   shiftNode,
@@ -1445,6 +1507,56 @@ export const selectTemplateFieldProps = (state: StateWithHistoryWrapper) =>
   state.layoutModel.present.templateFieldProps;
 export const selectIsPerContentMode = (state: StateWithHistoryWrapper) =>
   Boolean(state.layoutModel.present.perContentMode);
+
+/**
+ * Whether the server allows removing, duplicating or copying an instance.
+ *
+ * An instance without an entry in the capabilities was inserted on the client
+ * since the last layout API response. It gets the default of ADR 0037: allowed,
+ * unless it or an instance in its slots is a marker, or its region's structure
+ * is locked. A region without an entry is locked. A UUID that is not in the
+ * layout is denied.
+ *
+ * @see docs/adr/0037-editor-capabilities-are-advertised-by-the-server.md
+ */
+export const selectNodeCapability = (
+  state: StateWithHistoryWrapper,
+  uuid: string | null | undefined,
+  operation: keyof NodeCapabilities,
+): boolean => {
+  if (!uuid) {
+    return false;
+  }
+  const { capabilities, layout } = state.layoutModel.present;
+  const entry = capabilities?.nodes[uuid];
+  if (entry) {
+    return entry[operation];
+  }
+  const node = findComponentByUuid(layout, uuid);
+  const path = node ? findNodePathByUuid(layout, uuid) : null;
+  if (!node || !path) {
+    return false;
+  }
+  const region = layout[path[0]];
+  return (
+    Boolean(region && capabilities?.regions[region.id]?.structure) &&
+    !componentSubtreeMatchesType(node, isMarkerComponentType)
+  );
+};
+
+const NO_STYLE_CAPABILITIES: StyleCapabilities = { use: false, custom: false };
+
+/**
+ * Whether styles may change, for every instance of the edited entity.
+ *
+ * Without capabilities, styles may not change.
+ *
+ * @see \Drupal\canvas\Style\ComponentStyles::styleAccess()
+ */
+export const selectStyleCapability = (
+  state: StateWithHistoryWrapper,
+): StyleCapabilities =>
+  state.layoutModel.present.capabilities?.style ?? NO_STYLE_CAPABILITIES;
 
 // The editor edits a single content region (the page's, or a variant's, tree).
 // This selector returns that content region, synthesizing an empty one as a

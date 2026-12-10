@@ -78,6 +78,7 @@ When a client decides these rules on its own, from component types and from the 
 - The client relies on the server for these rules. A client that ignores `capabilities` still gets the same refusals and restored styles as before.
 - Adding a refusal to the write path without a capability is allowed, but the editor offers the operation until the capability is added.
 - Optimistic inserts use the default in decision 7 until the next response, so a subtree with a marker is never briefly offered for removal, duplication or copying.
+- The editor stores the last response's `capabilities` in the layout model, outside undo history. It reads them only through `selectNodeCapability()`, which applies the defaults of decision 7, and `selectStyleCapability()`. Before the first response, every region is locked and styles may not change.
 
 ## References
 

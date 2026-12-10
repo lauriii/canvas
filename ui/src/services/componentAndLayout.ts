@@ -2,6 +2,7 @@ import { createApi } from '@reduxjs/toolkit/query/react';
 
 import { setPostPreviewCompleted } from '@/components/review/PublishReview.slice';
 import {
+  setCapabilities,
   setLayoutModel,
   setPreviewSlotOverrides,
   setTranslations,
@@ -25,6 +26,7 @@ import { handleAutoSavesHashUpdate } from '@/utils/autoSaves';
 import type { ExposedSlotServerDefinition } from '@/features/layout/exposedSlots';
 import type {
   ExposedSlotDefinition,
+  LayoutCapabilities,
   PerContentTemplateInfo,
   RootLayoutModel,
   SlotDefaultContent,
@@ -55,6 +57,8 @@ export type LayoutApiResponse = RootLayoutModel & {
   html: string;
   autoSaves: AutoSavesHash;
   translations?: Record<string, any>;
+  // The layout edits the server allows the current user.
+  capabilities?: LayoutCapabilities;
   // Per-content editing (templated entity with exposed slots), emitted by the
   // slot-scoped Layout API GET. @see ApiLayoutController per-content mode.
   exposedSlots?: Record<string, ExposedSlotDefinition>;
@@ -407,6 +411,7 @@ export const componentAndLayoutApi = createApi({
         autoSaves: AutoSavesHash;
         previewSlotOverrides?: Record<string, SlotOverrideState>;
         stylesRestored?: StylesRestored;
+        capabilities?: LayoutCapabilities;
       },
       {
         layout: any;
@@ -424,7 +429,13 @@ export const componentAndLayoutApi = createApi({
       async onQueryStarted(arg, { dispatch, queryFulfilled }) {
         const editsAtRequest = previewEditCount();
         const { data, meta } = await queryFulfilled;
-        const { html, autoSaves, previewSlotOverrides, stylesRestored } = data;
+        const {
+          html,
+          autoSaves,
+          previewSlotOverrides,
+          stylesRestored,
+          capabilities,
+        } = data;
         dispatch(
           pendingChangesApi.util.invalidateTags([
             { type: 'PendingChanges', id: 'LIST' },
@@ -434,6 +445,7 @@ export const componentAndLayoutApi = createApi({
         // Update our template preview slice.
         dispatch(setHtml(html, editsAtRequest));
         dispatch(applyStylesRestored(arg.layout, stylesRestored));
+        dispatch(setCapabilities(capabilities));
         // Exposing or detaching a slot changes which of the preview entity's
         // overrides the preview shows.
         if (previewSlotOverrides) {
@@ -455,7 +467,7 @@ export const componentAndLayoutApi = createApi({
       async onQueryStarted(body, { dispatch, queryFulfilled }) {
         const editsAtRequest = previewEditCount();
         const { data, meta } = await queryFulfilled;
-        const { html, layout, model, autoSaves } = data;
+        const { html, layout, model, autoSaves, capabilities } = data;
         dispatch(
           pendingChangesApi.util.invalidateTags([
             { type: 'PendingChanges', id: 'LIST' },
@@ -467,6 +479,7 @@ export const componentAndLayoutApi = createApi({
         // Pass update preview false to prevent a subsequent preview update,
         // we have the data here.
         dispatch(setLayoutModel({ layout, model, updatePreview: false }));
+        dispatch(setCapabilities(capabilities));
       },
     }),
 
@@ -475,6 +488,7 @@ export const componentAndLayoutApi = createApi({
         html: string;
         autoSaves: AutoSavesHash;
         stylesRestored?: StylesRestored;
+        capabilities?: LayoutCapabilities;
       },
       { layout: any; model: any; entity_form_fields: any }
     >({
@@ -486,7 +500,7 @@ export const componentAndLayoutApi = createApi({
       async onQueryStarted(arg, { dispatch, queryFulfilled }) {
         const editsAtRequest = previewEditCount();
         const { data, meta } = await queryFulfilled;
-        const { html, autoSaves, stylesRestored } = data;
+        const { html, autoSaves, stylesRestored, capabilities } = data;
         dispatch(
           pendingChangesApi.util.invalidateTags([
             { type: 'PendingChanges', id: 'LIST' },
@@ -496,6 +510,7 @@ export const componentAndLayoutApi = createApi({
         // Update our pattern preview slice.
         dispatch(setHtml(html, editsAtRequest));
         dispatch(applyStylesRestored(arg.layout, stylesRestored));
+        dispatch(setCapabilities(capabilities));
         handleAutoSavesHashUpdate(dispatch, autoSaves, meta);
         dispatch(setPostPreviewCompleted(true));
       },
@@ -512,7 +527,7 @@ export const componentAndLayoutApi = createApi({
       async onQueryStarted(body, { dispatch, queryFulfilled }) {
         const editsAtRequest = previewEditCount();
         const { data, meta } = await queryFulfilled;
-        const { html, layout, model, autoSaves } = data;
+        const { html, layout, model, autoSaves, capabilities } = data;
         dispatch(
           pendingChangesApi.util.invalidateTags([
             { type: 'PendingChanges', id: 'LIST' },
@@ -524,6 +539,7 @@ export const componentAndLayoutApi = createApi({
         // Pass update preview false to prevent a subsequent preview update,
         // we have the data here.
         dispatch(setLayoutModel({ layout, model, updatePreview: false }));
+        dispatch(setCapabilities(capabilities));
       },
     }),
 

@@ -66,6 +66,7 @@ const LayoutLoader = () => {
           layout: fetchedLayout.layout,
           model: fetchedLayout.model,
           translations: fetchedLayout.translations || {},
+          capabilities: fetchedLayout.capabilities,
           // Per-content editing: exposed slot definitions, per-slot override
           // state, and each slot's template default content (as data for the
           // override fork) from the Layout API GET (undefined for page

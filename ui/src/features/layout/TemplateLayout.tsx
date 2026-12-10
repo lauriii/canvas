@@ -34,8 +34,14 @@ const TemplateLayout = () => {
 
   const { showBoundary, resetBoundary } = useErrorBoundary();
 
-  const { layout, model, translations, exposedSlots, previewSlotOverrides } =
-    fetchedLayout || {};
+  const {
+    layout,
+    model,
+    translations,
+    capabilities,
+    exposedSlots,
+    previewSlotOverrides,
+  } = fetchedLayout || {};
 
   useEffect(() => {
     dispatch(setInitialized(false));
@@ -61,6 +67,7 @@ const TemplateLayout = () => {
           layout,
           model,
           translations: translations || {},
+          capabilities,
           // The template editor's working set of exposed slots, as emitted by
           // the template layout GET (a pending draft's included). Omit
           // slotOverrides so this stays out of per-content mode.
@@ -76,6 +83,7 @@ const TemplateLayout = () => {
     layout,
     model,
     translations,
+    capabilities,
     exposedSlots,
     previewSlotOverrides,
     isInitialized,

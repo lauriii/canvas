@@ -19,6 +19,7 @@ import { formStateSlice } from '@/features/form/formStateSlice';
 import {
   layoutModelReducer,
   restoreServerStyles,
+  setCapabilities,
   setInitialized,
   setInitialLayoutModel,
   setPreviewSlotOverrides,
@@ -143,6 +144,7 @@ const rootReducer = combineSlices(
           action.type !== setInitialized.type &&
           action.type !== setTranslations.type &&
           action.type !== setPreviewSlotOverrides.type &&
+          action.type !== setCapabilities.type &&
           action.type !== restoreServerStyles.type &&
           action.type !== setUpdatePreview.type,
         groupBy: groupByUndoGroup,
@@ -251,6 +253,7 @@ const undoRedoActionIdMiddleware: Middleware<{}, RootState> =
       type === setInitialLayoutModel.type ||
       type === setTranslations.type ||
       type === setPreviewSlotOverrides.type ||
+      type === setCapabilities.type ||
       type === restoreServerStyles.type ||
       type === setInitialPageData.type ||
       type === resetPageData.type ||
