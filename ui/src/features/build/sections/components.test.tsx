@@ -451,7 +451,7 @@ describe('CodeComponentsSection', () => {
         screen.getByTestId('canvas-build-new-code-component-button'),
       ).toBeInTheDocument();
       expect(
-        screen.getByRole('textbox', { name: 'Search components' }),
+        screen.getByRole('textbox', { name: 'Search code components' }),
       ).toBeDisabled();
       expect(
         screen.getByRole('button', { name: 'Unpublished only' }),
@@ -495,7 +495,7 @@ describe('CodeComponentsSection', () => {
 
     expect(rowNames()).toEqual(['Pricing table', 'Retired banner']);
     fireEvent.change(
-      screen.getByRole('textbox', { name: 'Search components' }),
+      screen.getByRole('textbox', { name: 'Search code components' }),
       {
         target: { value: 'zzz' },
       },
@@ -534,7 +534,9 @@ describe('CodeComponentsSection', () => {
 
   it('clears the search with its button or Escape', () => {
     renderAt('/build/components?q=card');
-    const search = screen.getByRole('textbox', { name: 'Search components' });
+    const search = screen.getByRole('textbox', {
+      name: 'Search code components',
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(location()).not.toContain('q=');
     expect(search).toHaveFocus();

@@ -547,7 +547,7 @@ export const CodeComponentsSection = () => {
         section="components"
         description="React components written in Canvas. Add one to the Library so editors can use it on pages."
         action={<AddCodeComponentButton />}
-        searchLabel="Search components"
+        searchLabel="Search code components"
         filters={
           <>
             <FilterSelect

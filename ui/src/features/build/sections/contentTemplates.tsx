@@ -490,7 +490,7 @@ export const ContentTemplatesSection = () => {
         action={
           hasPermission('contentTemplates') && <AddTemplateButton isPrimary />
         }
-        searchLabel="Search templates"
+        searchLabel="Search content templates"
         filters={
           <>
             <FilterSelect
