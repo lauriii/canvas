@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
+import { ErrorBoundary } from 'react-error-boundary';
 import { Link, useLocation, useParams } from 'react-router';
-import { ArrowLeftIcon } from '@radix-ui/react-icons';
+import { ArrowLeftIcon, ExclamationTriangleIcon } from '@radix-ui/react-icons';
 import {
   Box,
   Button,
@@ -34,6 +35,7 @@ import {
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import useReturnTo from '@/hooks/useReturnTo';
 import { BUILD_PATH } from '@/hooks/useWorkspaceMode';
+import { useGetAllPendingChangesQuery } from '@/services/pendingChangesApi';
 
 import type { BuildSection } from '@/features/build/shell/buildSections';
 import type { ReturnNavigationState } from '@/hooks/useReturnTo';
@@ -272,6 +274,31 @@ export const BuildBreadcrumb = () => {
 };
 
 /**
+ * The review button, which fails on its own. When the unpublished changes
+ * can't be loaded, "Couldn't load changes" takes its place, and loads them
+ * again on a click; the rest of Build stays. The button comes back once they
+ * load, from here or from Unpublished changes' own "Try again".
+ */
+const ReviewChanges = () => {
+  const { fulfilledTimeStamp, refetch } = useGetAllPendingChangesQuery();
+  return (
+    <ErrorBoundary
+      resetKeys={[fulfilledTimeStamp]}
+      fallback={
+        <Tooltip content="Try again">
+          <Button variant="soft" color="red" onClick={() => refetch()}>
+            <ExclamationTriangleIcon />
+            {"Couldn't load changes"}
+          </Button>
+        </Tooltip>
+      }
+    >
+      <UnpublishedChanges />
+    </ErrorBoundary>
+  );
+};
+
+/**
  * Build's top bar.
  *
  * On list and item pages: the Drupal logo, the Edit | Build switch, the
@@ -350,7 +377,7 @@ const BuildTopbar = () => {
                 <NotificationBell />
                 {isCanvasEditor && <PreviewControls isPreview={false} />}
               </span>
-              <UnpublishedChanges />
+              <ReviewChanges />
               {isEditor && (
                 <DoneButton
                   fallbackPath={

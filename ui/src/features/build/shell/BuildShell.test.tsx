@@ -50,6 +50,8 @@ const mocks = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
   headless: undefined as unknown,
   codeComponents: undefined as unknown,
+  reviewFails: false,
+  refetchChanges: vi.fn(),
 }));
 
 vi.mock('@assets/icons/folder.svg?react', () => ({
@@ -96,7 +98,13 @@ vi.mock('@assets/icons/drop.svg?react', () => ({
 
 // The top bar's and editors' own parts are tested on their own.
 vi.mock('@/components/review/UnpublishedChanges', () => ({
-  default: () => <button type="button">Review changes</button>,
+  default: () => {
+    // As it does when the unpublished changes can't be loaded.
+    if (mocks.reviewFails) {
+      throw new Error('Internal Server Error');
+    }
+    return <button type="button">Review changes</button>;
+  },
 }));
 vi.mock('@/features/notifications/NotificationBell', () => ({
   default: () => null,
@@ -138,6 +146,7 @@ vi.mock('@/services/pendingChangesApi', async (importOriginal) => ({
       a: { entity_type: 'pattern' },
       b: { entity_type: 'canvas_page' },
     },
+    refetch: mocks.refetchChanges,
   }),
 }));
 
@@ -266,6 +275,7 @@ describe('BuildShell', () => {
     mocks.settings = {};
     mocks.headless = undefined;
     mocks.codeComponents = undefined;
+    mocks.reviewFails = false;
   });
 
   afterEach(() => {
@@ -407,6 +417,24 @@ describe('BuildShell', () => {
       within(crumbs).getByRole('link', { name: 'Back to Pricing' }),
     );
     expect(location()).toBe('/editor/canvas_page/7');
+  });
+
+  it('keeps Build when the review button fails, and loads the changes again from it', () => {
+    mocks.reviewFails = true;
+    // React reports the error the boundary catches.
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    try {
+      renderBuild('/build/patterns');
+      expect(nav()).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole('button', { name: "Couldn't load changes" }),
+      );
+      expect(mocks.refetchChanges).toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it('finds items of every kind with "Search Build", and opens the editor with Enter', async () => {
