@@ -518,12 +518,14 @@ describe('EditorsLibrarySection', () => {
     renderAt('/build/library');
 
     await userEvent.click(screen.getByRole('button', { name: 'New folder' }));
+    expect(
+      screen.getByRole('dialog', { name: 'New folder' }),
+    ).toHaveAccessibleDescription('Folders group components in Add.');
     await userEvent.type(
-      screen.getByRole('textbox', { name: 'Folder name' }),
+      screen.getByRole('textbox', { name: 'Name' }),
       'Forms',
     );
-    // jsdom submits the dialog's form on a dispatched click only.
-    fireEvent.click(screen.getByRole('button', { name: 'Create folder' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     expect(mocks.createFolder).toHaveBeenCalledWith({
       name: 'Forms',
       type: 'component',
@@ -537,12 +539,16 @@ describe('EditorsLibrarySection', () => {
       screen.getByRole('button', { name: 'More for Other' }),
     );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Rename…' }));
-    const field = screen.getByRole('textbox', { name: 'Folder name' });
+    expect(
+      screen.getByRole('dialog', { name: 'Rename folder' }),
+    ).toBeInTheDocument();
+    const field = screen.getByRole('textbox', { name: 'Name' });
     expect(field).toHaveValue('Other');
+    // Unchanged, there is nothing to save.
+    expect(screen.getByRole('button', { name: 'Rename' })).toBeDisabled();
     await userEvent.clear(field);
-    await userEvent.type(field, 'Misc');
-    // jsdom submits the dialog's form on a dispatched click only.
-    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    // Enter saves.
+    await userEvent.type(field, 'Misc{Enter}');
     expect(mocks.updateFolder).toHaveBeenCalledWith({
       id: 'other',
       changes: {
@@ -570,9 +576,12 @@ describe('EditorsLibrarySection', () => {
       screen.getByRole('button', { name: 'More for Archive' }),
     );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Delete folder' }),
+    expect(
+      screen.getByRole('dialog', { name: 'Delete folder' }),
+    ).toHaveAccessibleDescription(
+      'The Archive folder is empty. Nothing else changes.',
     );
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(mocks.deleteFolder).toHaveBeenCalledWith('empty');
   });
 

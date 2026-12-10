@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import parse from 'html-react-parser';
 import { Link } from 'react-router';
@@ -16,7 +16,6 @@ import {
   TrashIcon,
 } from '@radix-ui/react-icons';
 import {
-  AlertDialog,
   Box,
   Button,
   Dialog,
@@ -33,6 +32,7 @@ import {
   VisuallyHidden,
 } from '@radix-ui/themes';
 
+import FormDialog, { DialogFieldLabel } from '@/components/Dialog';
 import ErrorBoundary from '@/components/error/ErrorBoundary';
 import {
   FolderInEditSwitch,
@@ -330,10 +330,11 @@ type FolderDialogState =
   | null;
 
 /**
- * Names a new folder, or renames one.
+ * Names a new folder, or renames one, in the dialog Build's other Rename…
+ * dialogs use.
  *
- * A dialog, as a table row has no room for the side panel's inline field
- * (FolderNameInput). It validates the name the same way.
+ * It validates the name as the side panel's inline field (FolderNameInput)
+ * does. Enter saves.
  *
  * @see validateFolderNameClientSide()
  */
@@ -344,6 +345,7 @@ const FolderNameDialog = ({
   state: Extract<FolderDialogState, { mode: 'create' | 'rename' }>;
   onClose: () => void;
 }) => {
+  const fieldId = useId();
   const { data: folders } = useGetFoldersQuery();
   const [name, setName] = useState(state.mode === 'rename' ? state.name : '');
   const [createFolder, created] = useCreateFolderMutation();
@@ -352,16 +354,16 @@ const FolderNameDialog = ({
   const validationError = trimmed ? validateFolderNameClientSide(name) : '';
   const apiError = created.error ?? updated.error;
   const isSaving = created.isLoading || updated.isLoading;
+  const isUnchanged = state.mode === 'rename' && trimmed === state.name;
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async () => {
     if (!trimmed || validationError || isSaving) {
       return;
     }
     try {
       if (state.mode === 'create') {
         await createFolder({ name: trimmed, type: state.type }).unwrap();
-      } else if (trimmed !== state.name) {
+      } else if (!isUnchanged) {
         const folder = folders?.folders[state.id];
         await updateFolder({
           id: state.id,
@@ -379,54 +381,61 @@ const FolderNameDialog = ({
   };
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Content maxWidth="400px" aria-describedby={undefined}>
-        <Dialog.Title size="4">
-          {state.mode === 'create' ? 'New folder' : `Rename ${state.name}`}
-        </Dialog.Title>
-        <form onSubmit={submit}>
-          <Flex direction="column" gap="2">
-            <TextField.Root
-              autoFocus
-              aria-label="Folder name"
-              placeholder="Folder name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              aria-invalid={!!(validationError || apiError)}
-            />
-            {validationError && (
-              <Text size="1" color="red">
-                {validationError}
-              </Text>
-            )}
-            {apiError && (
-              <Text size="1" color="red">
-                {parse(extractErrorMessageFromApiResponse(apiError))}
-              </Text>
-            )}
-          </Flex>
-          <Flex justify="end" gap="3" mt="4">
-            <Dialog.Close>
-              <Button type="button" variant="soft" color="gray">
-                Cancel
-              </Button>
-            </Dialog.Close>
-            <Button
-              type="submit"
-              disabled={!trimmed || !!validationError}
-              loading={isSaving}
-            >
-              {state.mode === 'create' ? 'Create folder' : 'Rename'}
-            </Button>
-          </Flex>
-        </form>
-      </Dialog.Content>
-    </Dialog.Root>
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={state.mode === 'create' ? 'New folder' : 'Rename folder'}
+      description={
+        state.mode === 'create'
+          ? `Folders group ${state.type === 'pattern' ? 'patterns' : 'components'} in Add.`
+          : undefined
+      }
+      footer={{
+        cancelText: 'Cancel',
+        confirmText: state.mode === 'create' ? 'Create' : 'Rename',
+        onConfirm: () => void submit(),
+        isConfirmDisabled: !trimmed || !!validationError || isUnchanged,
+        isConfirmLoading: isSaving,
+      }}
+    >
+      <form
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <Flex direction="column" gap="2">
+          <DialogFieldLabel htmlFor={fieldId}>Name</DialogFieldLabel>
+          <TextField.Root
+            id={fieldId}
+            size="1"
+            autoFocus
+            autoComplete="off"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            // The current name is selected, to type over.
+            onFocus={(event) => event.currentTarget.select()}
+            aria-invalid={!!(validationError || apiError)}
+          />
+          {validationError && (
+            <Text size="1" color="red">
+              {validationError}
+            </Text>
+          )}
+          {apiError && (
+            <Text size="1" color="red">
+              {parse(extractErrorMessageFromApiResponse(apiError))}
+            </Text>
+          )}
+        </Flex>
+      </form>
+    </FormDialog>
   );
 };
 
 /**
- * Confirms deleting an empty folder.
+ * Confirms deleting a folder. Only an empty folder can be deleted: its "⋯"
+ * says so otherwise.
  */
 const DeleteFolderDialog = ({
   state,
@@ -437,35 +446,26 @@ const DeleteFolderDialog = ({
 }) => {
   const [deleteFolder, { isLoading }] = useDeleteFolderMutation();
   return (
-    <AlertDialog.Root open onOpenChange={(open) => !open && onClose()}>
-      <AlertDialog.Content maxWidth="400px">
-        <AlertDialog.Title size="4">Delete {state.name}?</AlertDialog.Title>
-        <AlertDialog.Description size="2">
-          The folder is empty. Nothing else changes.
-        </AlertDialog.Description>
-        <Flex justify="end" gap="3" mt="4">
-          <AlertDialog.Cancel>
-            <Button variant="soft" color="gray">
-              Cancel
-            </Button>
-          </AlertDialog.Cancel>
-          <Button
-            color="red"
-            loading={isLoading}
-            onClick={async () => {
-              try {
-                await deleteFolder(state.id).unwrap();
-              } catch {
-                toast.error(`Could not delete ${state.name}. Try again.`);
-              }
-              onClose();
-            }}
-          >
-            Delete folder
-          </Button>
-        </Flex>
-      </AlertDialog.Content>
-    </AlertDialog.Root>
+    <FormDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title="Delete folder"
+      description={`The ${state.name} folder is empty. Nothing else changes.`}
+      footer={{
+        cancelText: 'Cancel',
+        confirmText: 'Delete',
+        isDanger: true,
+        isConfirmLoading: isLoading,
+        onConfirm: async () => {
+          try {
+            await deleteFolder(state.id).unwrap();
+          } catch {
+            toast.error(`Couldn't delete the ${state.name} folder. Try again.`);
+          }
+          onClose();
+        },
+      }}
+    />
   );
 };
 

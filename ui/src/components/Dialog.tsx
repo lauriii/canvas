@@ -171,7 +171,8 @@ const Dialog = ({
               disabled={footer.isConfirmDisabled}
               loading={footer.isConfirmLoading}
               size="1"
-              color={footer.isDanger ? 'red' : 'blue'}
+              // The theme's accent: blue in Edit, violet in Build.
+              color={footer.isDanger ? 'red' : undefined}
             >
               {footer.confirmText}
             </Button>
