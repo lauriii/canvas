@@ -10,6 +10,8 @@ use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Style\ComponentStyles;
+use Drupal\canvas\Style\StyleValues;
+use Drupal\canvas_ai\CanvasAiComponentContextHelper;
 use Drupal\canvas_ai\CanvasAiPermissions;
 use Drupal\canvas_ai\Plugin\AiFunctionCall\GetComponentDetails;
 use Drupal\Component\Serialization\Yaml;
@@ -291,6 +293,13 @@ final class GetComponentDetailsTest extends CanvasKernelTestBase {
     $styles = $styles_of($all_permissions);
     $this->assertSame(['small' => 'Tight'], $styles['spacing']['options'] ?? NULL);
     $this->assertSame(['small' => 'Tight'], $styles['title.spacing']['options'] ?? NULL);
+
+    // Unitless numbers list their bounds at the top level, and bounds that
+    // are not declared are left out.
+    $describe_custom = static fn (array $custom): array => (new \ReflectionMethod(CanvasAiComponentContextHelper::class, 'describeCustom'))->invoke(NULL, StyleValues::normalizeCustom(['value' => 'x', 'property' => '--x', ...$custom]));
+    $this->assertSame(['type' => 'number', 'min' => 0.5], $describe_custom(['min' => 0.5]));
+    $this->assertSame(['type' => 'integer', 'min' => 1.0, 'max' => 6.0], $describe_custom(['type' => 'integer', 'min' => 1, 'max' => 6]));
+    $this->assertSame(['type' => 'length', 'units' => ['px' => [], 'rem' => ['max' => 4.0, 'step' => 0.25]]], $describe_custom(['units' => ['px' => NULL, 'rem' => ['max' => 4, 'step' => 0.25]]]));
   }
 
   /**
