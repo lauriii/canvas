@@ -15,6 +15,7 @@ import ComponentLayer from '@/features/layout/layers/ComponentLayer';
 import {
   selectExposedSlots,
   selectIsPerContentMode,
+  selectRegionStructure,
   selectSlotDefaults,
   selectSlotOverrides,
 } from '@/features/layout/layoutModelSlice';
@@ -103,8 +104,14 @@ const RegionLayer: React.FC<{
   const visibleComponents = isSlotRegion
     ? filterNonMarkerComponents(region.components)
     : region.components;
+  // The server locks the structure of an exposed slot whose tree all
+  // translations share, in a non-default translation. Overriding the slot and
+  // reverting the override change its structure too.
+  const structureLocked = !useAppSelector((state) =>
+    selectRegionStructure(state, region.id),
+  );
   const slotMenuItems =
-    isSlotRegion && (isInherited || isOverridden) ? (
+    isSlotRegion && !structureLocked && (isInherited || isOverridden) ? (
       <SlotOverrideMenuItems
         region={region}
         isInherited={isInherited}
@@ -245,6 +252,7 @@ const RegionLayer: React.FC<{
               component={component}
               parentNode={region}
               indent={indent + 1}
+              structureLocked={structureLocked}
             />
           ))}
         </Box>

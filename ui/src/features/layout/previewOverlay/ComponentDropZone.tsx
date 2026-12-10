@@ -4,7 +4,10 @@ import { kebabCase } from 'lodash';
 import { useDroppable } from '@dnd-kit/core';
 
 import { useAppSelector } from '@/app/hooks';
-import { selectLayout } from '@/features/layout/layoutModelSlice';
+import {
+  selectLayout,
+  selectPathStructure,
+} from '@/features/layout/layoutModelSlice';
 import { findNodePathByUuid } from '@/features/layout/layoutUtils';
 import useGetComponentName from '@/hooks/useGetComponentName';
 
@@ -45,13 +48,21 @@ const ComponentDropZone: React.FC<ComponentDropZoneProps> = (props) => {
     }
   }
 
+  // Nothing may be dropped into a region whose structure the server locks.
+  const canChangeStructure = useAppSelector((state) =>
+    selectPathStructure(state, dropPath),
+  );
+
   const {
     setNodeRef: setDropRef,
     isOver,
     active,
   } = useDroppable({
     id: `${component.uuid}_${position}`,
-    disabled: draggedItem === component.uuid || !accepts.includes(activeOrigin),
+    disabled:
+      draggedItem === component.uuid ||
+      !accepts.includes(activeOrigin) ||
+      !canChangeStructure,
     data: {
       component: component,
       parentSlot: parentSlot,

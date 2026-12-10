@@ -7,6 +7,7 @@ import { UnifiedMenu } from '@/components/UnifiedMenu';
 import {
   duplicateNode,
   selectNodeCapability,
+  selectNodeRegionStructure,
   shiftNode,
 } from '@/features/layout/layoutModelSlice';
 import ComponentContextMenuMoveInto from '@/features/layout/preview/ComponentContextMenuMoveInto';
@@ -101,6 +102,12 @@ export const ComponentContextMenuContent: React.FC<
   );
   const canCopy = useAppSelector((state) =>
     selectNodeCapability(state, componentUuid, 'copy'),
+  );
+  // Pasting after the component and moving it change its region's structure,
+  // which the server locks for example in a non-default translation of an
+  // exposed slot whose layout all translations share.
+  const canChangeStructure = useAppSelector((state) =>
+    selectNodeRegionStructure(state, componentUuid),
   );
   // Presentation only: a marker renders no element of its own to style.
   const isMarker = isMarkerComponentType(component.type);
@@ -244,9 +251,11 @@ export const ComponentContextMenuContent: React.FC<
           Copy
         </UnifiedMenu.Item>
       )}
-      <UnifiedMenu.Item onClick={handlePasteClick} shortcut="⌘ V">
-        Paste
-      </UnifiedMenu.Item>
+      {canChangeStructure && (
+        <UnifiedMenu.Item onClick={handlePasteClick} shortcut="⌘ V">
+          Paste
+        </UnifiedMenu.Item>
+      )}
       {styleClipboard.active && !isMarker && (
         <>
           <UnifiedMenu.Separator />
@@ -291,38 +300,39 @@ export const ComponentContextMenuContent: React.FC<
           </UnifiedMenu.Item>
         </PermissionCheck>
       )}
-      <UnifiedMenu.Separator />
-
       {/* Template editor: each slot's actions. */}
       {isTemplateContext && component.slots.length > 0 && (
         <>
+          <UnifiedMenu.Separator />
           <UnifiedMenu.Label>Slots</UnifiedMenu.Label>
           {component.slots.map((slot) => (
             <SlotSubmenu key={slot.id} slot={slot} component={component} />
           ))}
-          <UnifiedMenu.Separator />
         </>
       )}
 
-      <UnifiedMenu.Sub>
-        <UnifiedMenu.SubTrigger>Move</UnifiedMenu.SubTrigger>
-        <UnifiedMenu.SubContent>
-          <UnifiedMenu.Item onClick={handleMoveUpClick}>
-            Move up
-          </UnifiedMenu.Item>
-          <UnifiedMenu.Item onClick={handleMoveDownClick}>
-            Move down
-          </UnifiedMenu.Item>
+      {canChangeStructure && <UnifiedMenu.Separator />}
+      {canChangeStructure && (
+        <UnifiedMenu.Sub>
+          <UnifiedMenu.SubTrigger>Move</UnifiedMenu.SubTrigger>
+          <UnifiedMenu.SubContent>
+            <UnifiedMenu.Item onClick={handleMoveUpClick}>
+              Move up
+            </UnifiedMenu.Item>
+            <UnifiedMenu.Item onClick={handleMoveDownClick}>
+              Move down
+            </UnifiedMenu.Item>
 
-          <UnifiedMenu.Separator />
-          {components && Object.keys(components).length > 0 && (
-            <ComponentContextMenuMoveInto
-              component={component}
-              components={components}
-            />
-          )}
-        </UnifiedMenu.SubContent>
-      </UnifiedMenu.Sub>
+            <UnifiedMenu.Separator />
+            {components && Object.keys(components).length > 0 && (
+              <ComponentContextMenuMoveInto
+                component={component}
+                components={components}
+              />
+            )}
+          </UnifiedMenu.SubContent>
+        </UnifiedMenu.Sub>
+      )}
       {canRemove && (
         <>
           <UnifiedMenu.Separator />

@@ -1543,9 +1543,54 @@ export const selectNodeCapability = (
   if (!node || !path) {
     return false;
   }
-  const region = layout[path[0]];
-  return Boolean(region && capabilities?.regions[region.id]?.structure);
+  return selectPathStructure(state, path);
 };
+
+/**
+ * Whether the server allows changing a region's structure.
+ *
+ * Inserting, pasting, duplicating, moving and reordering components in a
+ * region change its structure, and so do overriding an exposed slot and
+ * reverting the override. The server locks the structure of an exposed slot
+ * whose tree all translations share, in a non-default translation. A region
+ * without an entry is locked.
+ *
+ * @see docs/adr/0037-editor-capabilities-are-advertised-by-the-server.md
+ * @see \Drupal\canvas\Editor\LayoutCapabilities::isSlotStructureLocked()
+ */
+export const selectRegionStructure = (
+  state: StateWithHistoryWrapper,
+  regionId: string | null | undefined,
+): boolean =>
+  Boolean(
+    regionId &&
+    state.layoutModel.present.capabilities?.regions[regionId]?.structure,
+  );
+
+/**
+ * Whether the server allows changing the structure of the region a layout path
+ * points into, for example a drop target or the path of a selected instance.
+ */
+export const selectPathStructure = (
+  state: StateWithHistoryWrapper,
+  path: number[] | null | undefined,
+): boolean =>
+  selectRegionStructure(
+    state,
+    path?.length ? state.layoutModel.present.layout[path[0]]?.id : undefined,
+  );
+
+/**
+ * Whether the server allows changing the structure of an instance's region.
+ */
+export const selectNodeRegionStructure = (
+  state: StateWithHistoryWrapper,
+  uuid: string | null | undefined,
+): boolean =>
+  selectPathStructure(
+    state,
+    uuid ? findNodePathByUuid(state.layoutModel.present.layout, uuid) : null,
+  );
 
 const NO_STYLE_CAPABILITIES: StyleCapabilities = { use: false, custom: false };
 

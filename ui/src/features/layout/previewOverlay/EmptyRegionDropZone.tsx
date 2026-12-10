@@ -11,6 +11,7 @@ import {
   selectExposedSlots,
   selectIsPerContentMode,
   selectLayout,
+  selectRegionStructure,
 } from '@/features/layout/layoutModelSlice';
 import { selectEditorFrameContext } from '@/features/ui/uiSlice';
 import { useTemplateCaption } from '@/hooks/useTemplateCaption';
@@ -39,6 +40,10 @@ const EmptyRegionDropZone: React.FC<EmptyRegionDropZoneProps> = (props) => {
   const regionIndex = layout.findIndex((r) => r.id === region.id);
   const regionPath = [regionIndex, 0];
   const accepts = ['overlay', 'library'];
+  // Nothing may be dropped into a region whose structure the server locks.
+  const canChangeStructure = useAppSelector((state) =>
+    selectRegionStructure(state, region.id),
+  );
 
   const {
     setNodeRef: setDropRef,
@@ -46,7 +51,7 @@ const EmptyRegionDropZone: React.FC<EmptyRegionDropZoneProps> = (props) => {
     active,
   } = useDroppable({
     id: region.id,
-    disabled: !accepts.includes(activeOrigin),
+    disabled: !accepts.includes(activeOrigin) || !canChangeStructure,
     data: {
       region: region,
       path: regionPath,

@@ -5,7 +5,7 @@ import { useDraggable } from '@dnd-kit/core';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { Theme } from '@radix-ui/themes';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppDispatch, useAppSelector, useAppStore } from '@/app/hooks';
 import ComponentPreview from '@/components/ComponentPreview';
 import HeadlessComponentPreview from '@/components/HeadlessComponentPreview';
 import CodeComponentItem from '@/components/list/CodeComponentItem';
@@ -21,6 +21,8 @@ import {
   addNewPatternToLayout,
   selectExposedSlots,
   selectLayout,
+  selectPathStructure,
+  selectRegionStructure,
   selectSlotDefaults,
   selectSlotOverrides,
 } from '@/features/layout/layoutModelSlice';
@@ -75,6 +77,7 @@ const ListItem: React.FC<{
   const { item, type } = props;
   const itemId = 'id' in item ? item.id : item.machineName;
   const dispatch = useAppDispatch();
+  const store = useAppStore();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const layout = useAppSelector(selectLayout);
   const [previewingComponent, setPreviewingComponent] = useState<
@@ -110,7 +113,7 @@ const ListItem: React.FC<{
   // or into the content region. Returns `inherited` when the target is an
   // inherited exposed slot, which rejects content changes until overridden,
   // and null when there is no target.
-  const resolveInsertPath = (): number[] | 'inherited' | null => {
+  const resolveTargetPath = (): number[] | 'inherited' | null => {
     if (selectedComponent) {
       return findNodePathByUuid(layout, selectedComponent);
     }
@@ -149,21 +152,39 @@ const ListItem: React.FC<{
       return null;
     }
     // Per-content layouts have no single content region: target the first
-    // editable (non-inherited) slot region instead. Elsewhere this is the
-    // content region at index 0.
-    const regionIndex = layout.findIndex(
+    // editable (non-inherited) slot region instead, preferring one whose
+    // structure is not locked. Elsewhere this is the content region at index 0.
+    const isEditable = (regionId: string) =>
+      !isInheritedSlotRegion(
+        regionId,
+        exposedSlots,
+        slotOverrides,
+        slotDefaults,
+      );
+    const unlockedIndex = layout.findIndex(
       (region) =>
-        !isInheritedSlotRegion(
-          region.id,
-          exposedSlots,
-          slotOverrides,
-          slotDefaults,
-        ),
+        isEditable(region.id) &&
+        selectRegionStructure(store.getState(), region.id),
     );
+    const regionIndex =
+      unlockedIndex !== -1
+        ? unlockedIndex
+        : layout.findIndex((region) => isEditable(region.id));
     if (regionIndex !== -1) {
       return [regionIndex, 0];
     }
     return layout.length ? 'inherited' : null;
+  };
+
+  // As resolveTargetPath(), but returns `locked` when the server locks the
+  // structure of the target's region, for example an exposed slot whose
+  // layout all translations share, in a non-default translation.
+  const resolveInsertPath = (): number[] | 'inherited' | 'locked' | null => {
+    const target = resolveTargetPath();
+    return Array.isArray(target) &&
+      !selectPathStructure(store.getState(), target)
+      ? 'locked'
+      : target;
   };
 
   const handleInsertClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -210,17 +231,21 @@ const ListItem: React.FC<{
   };
 
   const insertMenuItem = () => {
-    // While the layout (re)loads the model has no regions to insert into, and
-    // an inherited slot rejects content until overridden. A click then would
-    // be silently dropped, so disable Insert and, for an inherited slot, say
-    // why.
+    // While the layout (re)loads the model has no regions to insert into, an
+    // inherited slot rejects content until overridden, and a region whose
+    // structure is locked rejects it always. A click then would be silently
+    // dropped or refused, so disable Insert and, for a slot, say why.
     const target = layout.length === 0 ? null : resolveInsertPath();
     return (
       <UnifiedMenu.Item
         onClick={handleInsertClick}
         disabled={!Array.isArray(target)}
       >
-        {target === 'inherited' ? 'Insert (override the slot first)' : 'Insert'}
+        {target === 'inherited'
+          ? 'Insert (override the slot first)'
+          : target === 'locked'
+            ? 'Insert (the layout is shared by all languages)'
+            : 'Insert'}
       </UnifiedMenu.Item>
     );
   };

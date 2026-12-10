@@ -14,6 +14,9 @@ import {
   selectLayout,
   selectLayoutHistory,
   selectNodeCapability,
+  selectNodeRegionStructure,
+  selectPathStructure,
+  selectRegionStructure,
   selectStyleCapability,
   setCapabilities,
   setInitialLayoutModel,
@@ -520,6 +523,35 @@ describe('Capabilities', () => {
     state = stateWith(undefined).getState();
     expect(selectNodeCapability(state, 'static-static-card3rr', 'remove')).to.be
       .false;
+  });
+
+  it('Should lock the structure of a region the server locks, or does not list', () => {
+    let state = stateWith(capabilities).getState();
+    expect(selectRegionStructure(state, 'content')).to.be.true;
+    // A drop target in a slot, and an instance in a slot.
+    expect(selectPathStructure(state, [0, 4, 0, 0])).to.be.true;
+    expect(selectNodeRegionStructure(state, 'static-image-udf7d')).to.be.true;
+
+    state = stateWith({
+      ...capabilities,
+      regions: { content: { structure: false } },
+    }).getState();
+    expect(selectRegionStructure(state, 'content')).to.be.false;
+    expect(selectPathStructure(state, [0, 4, 0, 0])).to.be.false;
+    expect(selectNodeRegionStructure(state, 'static-image-udf7d')).to.be.false;
+
+    // A region without an entry, and every region before any capabilities
+    // arrive.
+    state = stateWith({ ...capabilities, regions: {} }).getState();
+    expect(selectRegionStructure(state, 'content')).to.be.false;
+    state = stateWith(undefined).getState();
+    expect(selectPathStructure(state, [0, 0])).to.be.false;
+    // No region, path or instance.
+    state = stateWith(capabilities).getState();
+    expect(selectRegionStructure(state, 'not-a-region')).to.be.false;
+    expect(selectPathStructure(state, [5, 0])).to.be.false;
+    expect(selectPathStructure(state, null)).to.be.false;
+    expect(selectNodeRegionStructure(state, undefined)).to.be.false;
   });
 
   it('Should deny a UUID that is not in the layout', () => {

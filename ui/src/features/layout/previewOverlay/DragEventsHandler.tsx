@@ -6,7 +6,11 @@ import {
   restrictToWindowEdges,
 } from '@dnd-kit/modifiers';
 
-import { useAppDispatch } from '@/app/hooks';
+import { useAppDispatch, useAppStore } from '@/app/hooks';
+import {
+  selectNodeRegionStructure,
+  selectPathStructure,
+} from '@/features/layout/layoutModelSlice';
 import {
   setCodeDragging,
   setListDragging,
@@ -38,6 +42,7 @@ import styles from './DragOverlay.module.css';
 
 const DragEventsHandler: React.FC = () => {
   const dispatch = useAppDispatch();
+  const store = useAppStore();
   const [componentName, setComponentName] = useState('...');
   const [dragOrigin, setDragOrigin] = useState('');
   const [isDraggingFolder, setIsDraggingFolder] = useState(false);
@@ -68,6 +73,20 @@ const DragEventsHandler: React.FC = () => {
     if (successful && componentUuid) {
       dispatch(setUpdatingComponent(componentUuid));
     }
+  };
+
+  // Whether the server allows the structure changes of a drop into the layout:
+  // the target region's, and for an existing instance, its current region's.
+  // The drags and drop zones of a locked region are disabled; this also
+  // refuses a drop that reaches one anyway.
+  const dropMayChangeStructure = (event: DragEndEvent): boolean => {
+    const state = store.getState();
+    const path = event.over?.data?.current?.path;
+    if (path && !selectPathStructure(state, path)) {
+      return false;
+    }
+    const uuid = event.active.data?.current?.component?.uuid;
+    return !uuid || selectNodeRegionStructure(state, uuid);
   };
 
   const getOrigin = (
@@ -203,6 +222,8 @@ const DragEventsHandler: React.FC = () => {
     ) {
       // Handle drop into folder from library or folder reordering.
       handleFolderDrop(event);
+    } else if (!dropMayChangeStructure(event)) {
+      afterDrag(elementsInsideIframe, false);
     } else if (
       origin === 'overlay' ||
       over.data.current?.destination === 'layers'

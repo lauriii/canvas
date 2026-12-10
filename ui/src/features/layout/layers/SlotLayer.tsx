@@ -40,6 +40,8 @@ interface SlotLayerProps {
   indent: number;
   parentNode?: ComponentNode;
   disableDrop?: boolean;
+  // The server locks the structure of the region that holds this slot.
+  structureLocked?: boolean;
 }
 
 const SlotLayer: React.FC<SlotLayerProps> = ({
@@ -47,6 +49,7 @@ const SlotLayer: React.FC<SlotLayerProps> = ({
   indent,
   parentNode,
   disableDrop = false,
+  structureLocked = false,
 }) => {
   const dispatch = useAppDispatch();
   const slotName = useGetComponentName(slot, parentNode);
@@ -168,11 +171,12 @@ const SlotLayer: React.FC<SlotLayerProps> = ({
               indent={indent + 1}
               parentNode={slot}
               disableDrop={disableDrop}
+              structureLocked={structureLocked}
             />
           ))}
         </CollapsibleContent>
       )}
-      {!slot.components.length && !disableDrop && (
+      {!slot.components.length && !disableDrop && !structureLocked && (
         <LayersDropZone layer={slot} position={'bottom'} indent={indent + 1} />
       )}
     </Collapsible.Root>

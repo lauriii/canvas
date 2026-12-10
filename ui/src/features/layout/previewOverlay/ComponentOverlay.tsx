@@ -44,6 +44,9 @@ export interface ComponentOverlayProps {
   parentRegion?: RegionNode;
   index: number;
   disableDrop?: boolean;
+  // The server locks the structure of the region that holds this component:
+  // it may not be dragged.
+  structureLocked?: boolean;
 }
 
 const ComponentOverlay: React.FC<ComponentOverlayProps> = (props) => {
@@ -53,6 +56,7 @@ const ComponentOverlay: React.FC<ComponentOverlayProps> = (props) => {
     parentRegion,
     index,
     disableDrop = false,
+    structureLocked = false,
   } = props;
 
   const componentsMap = usePreviewDom()?.componentsMap;
@@ -100,6 +104,7 @@ const ComponentOverlay: React.FC<ComponentOverlayProps> = (props) => {
     isDragging: isComponentDragged,
   } = useDraggable({
     id: `${component.uuid}`,
+    disabled: structureLocked,
     data: {
       origin: 'overlay',
       component: component,
@@ -232,6 +237,7 @@ const ComponentOverlay: React.FC<ComponentOverlayProps> = (props) => {
           parentDragListeners={listeners}
           slot={slot}
           disableDrop={disableDrop || isComponentDragged}
+          structureLocked={structureLocked}
         />
       ))}
 

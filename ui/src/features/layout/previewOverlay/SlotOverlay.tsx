@@ -57,6 +57,8 @@ export interface SlotOverlayProps {
   // parent's drag handle, so pressing it must start the parent's drag.
   parentDragListeners?: DraggableSyntheticListeners;
   disableDrop: boolean;
+  // The server locks the structure of the region that holds this slot.
+  structureLocked?: boolean;
 }
 
 const SlotOverlay: React.FC<SlotOverlayProps> = ({
@@ -64,6 +66,7 @@ const SlotOverlay: React.FC<SlotOverlayProps> = ({
   parentComponent,
   parentDragListeners,
   disableDrop,
+  structureLocked = false,
 }) => {
   const { geometryMap } = usePreviewGeometry();
   const slotId = slot.id;
@@ -360,6 +363,7 @@ const SlotOverlay: React.FC<SlotOverlayProps> = ({
           component={childComponent}
           index={index}
           disableDrop={disableDrop}
+          structureLocked={structureLocked}
         />
       ))}
 

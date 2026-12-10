@@ -46,6 +46,9 @@ interface ComponentLayerProps {
   parentNode?: LayoutNode;
   index: number;
   disableDrop?: boolean;
+  // The server locks the structure of the region that holds this component:
+  // it may not be dragged, and nothing may be dropped next to or into it.
+  structureLocked?: boolean;
 }
 
 const ComponentLayer: React.FC<ComponentLayerProps> = ({
@@ -53,6 +56,7 @@ const ComponentLayer: React.FC<ComponentLayerProps> = ({
   indent,
   index,
   disableDrop = false,
+  structureLocked = false,
 }) => {
   const dispatch = useAppDispatch();
   const isHovered = useAppSelector((state) => {
@@ -70,6 +74,7 @@ const ComponentLayer: React.FC<ComponentLayerProps> = ({
   );
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `${component.uuid}_layers`,
+    disabled: structureLocked,
     data: {
       origin: 'layers',
       component: component,
@@ -129,7 +134,12 @@ const ComponentLayer: React.FC<ComponentLayerProps> = ({
       {...attributes}
       ref={setNodeRef}
       role="treeitem"
-      aria-roledescription="Draggable component"
+      // A row that may not be dragged can still be selected: dnd-kit marks a
+      // disabled draggable as aria-disabled, which would hide that.
+      aria-disabled={false}
+      aria-roledescription={
+        structureLocked ? 'Component' : 'Draggable component'
+      }
       data-canvas-uuid={componentId}
       data-canvas-type={component.nodeType}
       data-canvas-selected={isSelected}
@@ -152,7 +162,7 @@ const ComponentLayer: React.FC<ComponentLayerProps> = ({
             onMouseLeave={handleItemMouseLeave}
             className="canvas-drag-handle"
             title={nodeName}
-            draggable={true}
+            draggable={!structureLocked}
             variant={
               isMarkerComponentType(component.type) ? 'marker' : 'component'
             }
@@ -226,13 +236,14 @@ const ComponentLayer: React.FC<ComponentLayerProps> = ({
                   indent={indent + 1}
                   parentNode={component}
                   disableDrop={disableDrop || isDragging}
+                  structureLocked={structureLocked}
                 />
               ))}
             </CollapsibleContent>
           )}
         </Collapsible.Root>
       </ComponentContextMenu>
-      {!isDragging && !disableDrop && (
+      {!isDragging && !disableDrop && !structureLocked && (
         <>
           {index === 0 && (
             <LayersDropZone

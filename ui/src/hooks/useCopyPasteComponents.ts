@@ -1,11 +1,12 @@
 import { useParams } from 'react-router';
 import { v4 as uuidv4 } from 'uuid';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppDispatch, useAppSelector, useAppStore } from '@/app/hooks';
 import {
   insertNodes,
   selectLayout,
   selectModel,
+  selectPathStructure,
 } from '@/features/layout/layoutModelSlice';
 import {
   findComponentByUuid,
@@ -25,6 +26,7 @@ interface CopyPasteFunctions {
 }
 function useCopyPasteComponents(): CopyPasteFunctions {
   const dispatch = useAppDispatch();
+  const store = useAppStore();
   const { componentId: selectedComponent } = useParams();
   const model = useAppSelector(selectModel);
   const layout = useAppSelector(selectLayout);
@@ -72,7 +74,8 @@ function useCopyPasteComponents(): CopyPasteFunctions {
     }
 
     const to = findNodePathByUuid(layout, destinationUUID);
-    if (!to) {
+    // The server may lock the structure of the destination's region.
+    if (!to || !selectPathStructure(store.getState(), to)) {
       return;
     }
     to[to.length - 1]++;

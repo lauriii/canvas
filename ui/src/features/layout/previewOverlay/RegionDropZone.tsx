@@ -4,7 +4,10 @@ import { kebabCase } from 'lodash';
 import { useDroppable } from '@dnd-kit/core';
 
 import { useAppSelector } from '@/app/hooks';
-import { selectLayout } from '@/features/layout/layoutModelSlice';
+import {
+  selectLayout,
+  selectRegionStructure,
+} from '@/features/layout/layoutModelSlice';
 
 import type React from 'react';
 import type { RegionNode } from '@/features/layout/layoutModelSlice';
@@ -31,13 +34,17 @@ const RegionDropZone: React.FC<RegionDropZoneProps> = (props) => {
   }
 
   const positionLabel = position === 'before' ? 'start' : 'end';
+  // Nothing may be dropped into a region whose structure the server locks.
+  const canChangeStructure = useAppSelector((state) =>
+    selectRegionStructure(state, region.id),
+  );
   const {
     setNodeRef: setDropRef,
     isOver,
     active,
   } = useDroppable({
     id: `${region.id}_${position}`,
-    disabled: !accepts.includes(activeOrigin),
+    disabled: !accepts.includes(activeOrigin) || !canChangeStructure,
     data: {
       region: region,
       path: regionPath,

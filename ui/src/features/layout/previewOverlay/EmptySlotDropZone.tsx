@@ -5,7 +5,10 @@ import { useDroppable } from '@dnd-kit/core';
 import { BoxModelIcon } from '@radix-ui/react-icons';
 
 import { useAppSelector } from '@/app/hooks';
-import { selectLayout } from '@/features/layout/layoutModelSlice';
+import {
+  selectLayout,
+  selectPathStructure,
+} from '@/features/layout/layoutModelSlice';
 import { findNodePathByUuid } from '@/features/layout/layoutUtils';
 import useGetComponentName from '@/hooks/useGetComponentName';
 
@@ -41,6 +44,10 @@ const EmptySlotDropZone: React.FC<EmptySlotDropZoneProps> = (props) => {
   slotPath.push(0);
 
   const accepts = ['overlay', 'library'];
+  // Nothing may be dropped into a region whose structure the server locks.
+  const canChangeStructure = useAppSelector((state) =>
+    selectPathStructure(state, slotPath),
+  );
 
   const {
     setNodeRef: setDropRef,
@@ -48,7 +55,7 @@ const EmptySlotDropZone: React.FC<EmptySlotDropZoneProps> = (props) => {
     active,
   } = useDroppable({
     id: `${slot.id}`,
-    disabled: !accepts.includes(activeOrigin),
+    disabled: !accepts.includes(activeOrigin) || !canChangeStructure,
     data: {
       component: parentComponent,
       parentSlot: slot,

@@ -13,6 +13,7 @@ import {
 import {
   selectExposedSlots,
   selectIsPerContentMode,
+  selectRegionStructure,
   selectSlotDefaults,
   selectSlotOverrides,
 } from '@/features/layout/layoutModelSlice';
@@ -77,6 +78,12 @@ const RegionOverlay: React.FC<RegionOverlayProps> = ({
   const isOverridden = !!(
     isSlotRegion && slotOverrides?.[region.id]?.overridden
   );
+  // The server locks the structure of an exposed slot whose tree all
+  // translations share, in a non-default translation. Overriding the slot and
+  // reverting the override change its structure too.
+  const structureLocked = !useAppSelector((state) =>
+    selectRegionStructure(state, region.id),
+  );
   const selectedComponent = useAppSelector(selectSelectedComponentUuid);
   // Dragging a new or existing component in the preview.
   const { listDragging, previewDragging } = useAppSelector(selectDragging);
@@ -139,10 +146,11 @@ const RegionOverlay: React.FC<RegionOverlayProps> = ({
     >
       {/* Per-content editing: an inherited slot region is one selectable unit.
           Left-click selects it (its contextual panel offers Override);
-          right-click offers Override directly. */}
+          right-click offers Override directly, unless the slot's structure
+          is locked. */}
       {isSlotRegion && isInherited && slotSelectionId && (
         <ContextMenu.Root>
-          <ContextMenu.Trigger>
+          <ContextMenu.Trigger disabled={structureLocked}>
             <button
               type="button"
               aria-label={`Slot ${region.name} (template default)`}
@@ -183,7 +191,7 @@ const RegionOverlay: React.FC<RegionOverlayProps> = ({
 
       {/* Per-content editing: reverting an override is a rare action, so it
           lives in the slot region's right-click menu. */}
-      {isSlotRegion && isOverridden && (
+      {isSlotRegion && isOverridden && !structureLocked && (
         <ContextMenu.Root>
           <ContextMenu.Trigger>
             <div
@@ -224,6 +232,7 @@ const RegionOverlay: React.FC<RegionOverlayProps> = ({
               component={component}
               parentRegion={region}
               index={index}
+              structureLocked={structureLocked}
             />
           ))}
 
