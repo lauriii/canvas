@@ -59,10 +59,20 @@ const KINDS: Record<string, string> = {
 };
 const KIND_ORDER = Object.values(KINDS);
 
-const HINTS: PickerHint[] = [
+/**
+ * Returns the key hints for the active result: what Enter opens, and ⌥Enter
+ * where there is an item page ("Overview") too.
+ */
+const getHints = (active: SearchResult | undefined): PickerHint[] => [
   { keys: '↑↓', label: 'Move', needsItem: true },
-  { keys: '↵', label: 'Open editor', needsItem: true },
-  { keys: '⌥↵', label: 'Open overview', needsItem: true },
+  {
+    keys: '↵',
+    label: active?.kind === 'Color' ? 'Show in Brand kit' : 'Open editor',
+    needsItem: true,
+  },
+  ...(active?.itemPath
+    ? [{ keys: '⌥↵', label: 'Open overview', needsItem: true }]
+    : []),
   { keys: 'esc', label: 'Close', end: true },
 ];
 
@@ -180,7 +190,7 @@ const BuildSearchResults = ({ onClose }: { onClose: () => void }) => {
       grouped
       groupOrder={KIND_ORDER}
       groupLimit={PER_KIND}
-      hints={HINTS}
+      hints={getHints}
       onOpen={open}
     />
   );

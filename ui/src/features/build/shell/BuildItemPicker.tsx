@@ -63,7 +63,9 @@ interface BuildItemPickerProps<T extends BuildItem> {
   // Without a search, the most items each group lists: its header counts
   // them all.
   groupLimit?: number;
-  hints?: PickerHint[];
+  // The key hints, or a function that gives them for the active item, e.g.
+  // without ⌥↵ for an item that has one place to open.
+  hints?: PickerHint[] | ((active: T | undefined) => PickerHint[]);
   // The most items listed at a time.
   limit?: number;
   // Opens an item. `alt` is set by ⌥Enter and ⌥click.
@@ -422,7 +424,9 @@ const BuildItemPicker = <T extends BuildItem>({
     });
   }
 
-  const shownHints = hints.filter((hint) => !hint.needsItem || hasActive);
+  const shownHints = (
+    typeof hints === 'function' ? hints(options[active]) : hints
+  ).filter((hint) => !hint.needsItem || hasActive);
 
   return (
     <div className={clsx(styles.picker, isPalette && styles.palette)}>
