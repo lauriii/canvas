@@ -3,6 +3,7 @@ import { configureStore } from '@reduxjs/toolkit';
 
 import { BRAND_KIT_ID } from '@/features/brandKit/constants';
 import { brandKitApi } from '@/services/brandKit';
+import { stylesApi } from '@/services/styles';
 
 import type { BrandKit, BrandKitColor } from '@/types/CodeComponent';
 
@@ -23,6 +24,9 @@ let releaseWrite: (status: number) => void = () => {};
 /** When set, the auto-save read waits on this before responding. */
 let heldAutoSave: Promise<void> | null = null;
 
+/** How many times the Style tab's styles were fetched. */
+let stylesFetches = 0;
+
 const jsonResponse = (body: unknown, status: number) =>
   new Response(JSON.stringify(body), {
     status,
@@ -38,6 +42,7 @@ const brandKitBody = (): BrandKit => ({
 
 beforeEach(() => {
   heldAutoSave = null;
+  stylesFetches = 0;
   vi.stubGlobal(
     'fetch',
     async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -52,6 +57,10 @@ beforeEach(() => {
       // Reads, including the reconcile refetch that invalidation triggers,
       // always return current server truth.
       if (method === 'GET') {
+        if (url.includes('/api/v0/styles')) {
+          stylesFetches += 1;
+          return jsonResponse({}, 200);
+        }
         if (url.includes('/config/auto-save/brand_kit/')) {
           if (heldAutoSave) {
             await heldAutoSave;
@@ -107,10 +116,14 @@ const setup = async (colors: BrandKitColor[]) => {
   const store = configureStore({
     reducer: {
       [brandKitApi.reducerPath]: brandKitApi.reducer,
+      [stylesApi.reducerPath]: stylesApi.reducer,
       configuration: () => ({ baseUrl: 'http://localhost/' }),
     },
     middleware: (getDefaultMiddleware) =>
-      getDefaultMiddleware().concat(brandKitApi.middleware),
+      getDefaultMiddleware().concat(
+        brandKitApi.middleware,
+        stylesApi.middleware,
+      ),
   });
 
   // Ensure the initial data load finishes before returning the store.
@@ -332,5 +345,52 @@ describe('brand kit color optimistic edits', () => {
 
     expect(readHex('a')).toBe('#ff0000');
     expect(readName('a')).toBe('a');
+  });
+
+  it('reloads the Style tab styles after each stored color write', async () => {
+    const { store, editColor, createColor } = await setup([
+      makeColor('a', '#ff0000'),
+    ]);
+    // The editor holds the styles subscription the Style tab reads.
+    store.dispatch(stylesApi.endpoints.getStyles.initiate());
+    await flush();
+    expect(stylesFetches).toBe(1);
+
+    // A rejected write leaves the styles as they are.
+    const rejected = editColor('a', '#00ff00');
+    await flush();
+    releaseWrite(422);
+    await rejected;
+    await flush();
+    expect(stylesFetches).toBe(1);
+
+    // Color options carry the color's name and description.
+    const edit = store.dispatch(
+      brandKitApi.endpoints.updateColor.initiate({
+        id: 'a',
+        changes: { description: 'For calls to action' },
+      }),
+    );
+    await flush();
+    releaseWrite(200);
+    await edit;
+    await flush();
+    expect(stylesFetches).toBe(2);
+
+    const create = createColor('b');
+    await flush();
+    releaseWrite(201);
+    await create;
+    await flush();
+    expect(stylesFetches).toBe(3);
+
+    const remove = store.dispatch(
+      brandKitApi.endpoints.deleteColor.initiate('a'),
+    );
+    await flush();
+    releaseWrite(200);
+    await remove;
+    await flush();
+    expect(stylesFetches).toBe(4);
   });
 });

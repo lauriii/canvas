@@ -5,6 +5,7 @@ import { BRAND_KIT_ID } from '@/features/brandKit/constants';
 import { setUpdatePreview } from '@/features/layout/layoutModelSlice';
 import { baseQueryWithAutoSaves } from '@/services/baseQuery';
 import { pendingChangesApi } from '@/services/pendingChangesApi';
+import { stylesApi } from '@/services/styles';
 import { handleAutoSavesHashUpdate } from '@/utils/autoSaves';
 
 import type { AutoSavesHash } from '@/types/AutoSaves';
@@ -27,6 +28,15 @@ const patchColors = (mutate: (colors: BrandKitColor[]) => void) =>
     draft.colors ??= [];
     mutate(draft.colors);
   });
+
+/**
+ * Reloads the styles the Style tab is built from.
+ *
+ * Styles that offer brand kit colors list each color as an option, with its
+ * name and description, so every color write changes those options.
+ */
+const refreshStyles = () =>
+  stylesApi.util.invalidateTags([{ type: 'Styles', id: 'LIST' }]);
 
 /**
  * Tracks the latest pending write per color id.
@@ -182,6 +192,7 @@ export const brandKitApi = createApi({
               }
             }),
           );
+          dispatch(refreshStyles());
         } catch {
           patchResult.undo();
         }
@@ -214,6 +225,7 @@ export const brandKitApi = createApi({
         try {
           await queryFulfilled;
           dispatch(setUpdatePreview(true)); // trigger server preview refresh
+          dispatch(refreshStyles());
         } catch {
           // Skip undo if a newer write for this color has since been applied —
           // rolling back here would revert a change the user made after this one.
@@ -236,6 +248,14 @@ export const brandKitApi = createApi({
         url: `canvas/api/v0/config/color/${id}`,
         method: 'DELETE',
       }),
+      async onQueryStarted(id, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(refreshStyles());
+        } catch {
+          // The caller handles the error.
+        }
+      },
       invalidatesTags: [
         { type: 'BrandKits', id: 'LIST' },
         { type: 'BrandKits', id: BRAND_KIT_ID },
