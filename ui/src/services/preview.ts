@@ -25,6 +25,7 @@ import { getEntityTitle } from '@/utils/entityTitle';
 
 import type { RootState } from '@/app/store';
 import type { UndoGroupMeta } from '@/app/undoGroup';
+import type { ExposedSlotServerDefinition } from '@/features/layout/exposedSlots';
 import type {
   ComponentModel,
   EvaluatedComponentModel,
@@ -109,6 +110,8 @@ export const previewApi = createApi({
         layout: any;
         model: any;
         entity_form_fields: any;
+        // A page variant's exposed slots, persisted with the layout.
+        exposed_slots?: Record<string, ExposedSlotServerDefinition>;
       }
     >({
       query: ({ entityType, entityId, ...body }) => ({
@@ -408,6 +411,7 @@ type PostPreviewArg = {
   entity_form_fields: any;
   entityId: string;
   entityType: string;
+  exposed_slots?: Record<string, ExposedSlotServerDefinition>;
 };
 
 // Module-level queue state for postPreview requests.

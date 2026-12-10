@@ -9,6 +9,7 @@ import {
   EXPOSED_SLOTS_VIEW_MODE,
   findExposedSlotEntry,
   findSlotNestingConflict,
+  slotContainsComponent,
 } from '@/features/layout/exposedSlots';
 import {
   selectExposedSlots,
@@ -16,7 +17,9 @@ import {
 } from '@/features/layout/layoutModelSlice';
 import { setDialogWithDataOpen } from '@/features/ui/dialogSlice';
 import useEditFieldsUrl from '@/hooks/useEditFieldsUrl';
+import useExposedSlotOwner from '@/hooks/useExposedSlotOwner';
 import useGetComponentName from '@/hooks/useGetComponentName';
+import { PAGE_CONTENT_MARKER_ID } from '@/services/pageVariants';
 
 import type React from 'react';
 import type { UnifiedMenuType } from '@/components/UnifiedMenu';
@@ -37,6 +40,9 @@ interface SlotMenuProps {
 /**
  * The slot's actions, for a slot menu or a slot submenu of its component's
  * menu (@see ComponentContextMenuContent).
+ *
+ * In a content template, exposing a slot enables editing it per item. In a
+ * page variant, exposing a slot lets content templates fill it.
  */
 export const SlotMenuItems: React.FC<SlotMenuProps> = ({
   slot,
@@ -48,6 +54,7 @@ export const SlotMenuItems: React.FC<SlotMenuProps> = ({
   const slotTitle = useGetComponentName(slot, parentComponent);
   const editFieldsUrl = useEditFieldsUrl();
   const { viewMode, entityType } = useParams();
+  const isPageVariant = useExposedSlotOwner() === 'pageVariant';
   const componentUuid = parentComponent.uuid;
   const slotName = slot.name;
 
@@ -58,10 +65,22 @@ export const SlotMenuItems: React.FC<SlotMenuProps> = ({
     ? null
     : findSlotNestingConflict(exposedSlots, layout, slot, componentUuid);
   // Only one entity type and one view mode can expose slots; other templates
-  // can't enable editing.
+  // can't enable editing. Page variants have no such limit.
   const isExposeBlocked =
-    viewMode !== EXPOSED_SLOTS_VIEW_MODE ||
-    entityType !== EXPOSED_SLOTS_ENTITY_TYPE_ID;
+    !isPageVariant &&
+    (viewMode !== EXPOSED_SLOTS_VIEW_MODE ||
+      entityType !== EXPOSED_SLOTS_ENTITY_TYPE_ID);
+  // A page variant cannot expose the slot that holds its page content.
+  const holdsPageContent =
+    isPageVariant &&
+    !exposed &&
+    slotContainsComponent(slot, PAGE_CONTENT_MARKER_ID);
+  const exposeText = isPageVariant
+    ? 'Let content templates fill'
+    : 'Enable editing';
+  const detachText = isPageVariant
+    ? 'Stop content templates filling'
+    : 'Disable editing';
 
   const openExposeDialog = () => {
     const data: ExposeSlotDialogData = {
@@ -111,19 +130,30 @@ export const SlotMenuItems: React.FC<SlotMenuProps> = ({
           Enable editing (only for content types in the Full content view mode)
         </UnifiedMenu.Item>
       )}
-      {!exposed && !isExposeBlocked && !nestingConflict && (
-        <UnifiedMenu.Item onClick={openExposeDialog}>
-          Enable editing
+      {!exposed && holdsPageContent && (
+        <UnifiedMenu.Item
+          disabled
+          data-testid={`canvas-expose-slot-page-content-blocked-${componentUuid}/${slotName}`}
+        >
+          {exposeText} (holds the page content)
         </UnifiedMenu.Item>
       )}
-      {!exposed && !isExposeBlocked && nestingConflict && (
+      {!exposed &&
+        !isExposeBlocked &&
+        !holdsPageContent &&
+        !nestingConflict && (
+          <UnifiedMenu.Item onClick={openExposeDialog}>
+            {exposeText}
+          </UnifiedMenu.Item>
+        )}
+      {!exposed && !isExposeBlocked && !holdsPageContent && nestingConflict && (
         <UnifiedMenu.Item
           disabled
           data-testid={`canvas-expose-slot-blocked-${componentUuid}/${slotName}`}
         >
           {nestingConflict.direction === 'inside'
-            ? `Enable editing (inside editable slot "${nestingConflict.definition.label}")`
-            : `Enable editing (contains editable slot "${nestingConflict.definition.label}")`}
+            ? `${exposeText} (inside ${isPageVariant ? 'exposed' : 'editable'} slot "${nestingConflict.definition.label}")`
+            : `${exposeText} (contains ${isPageVariant ? 'exposed' : 'editable'} slot "${nestingConflict.definition.label}")`}
         </UnifiedMenu.Item>
       )}
       {exposed && (
@@ -131,8 +161,9 @@ export const SlotMenuItems: React.FC<SlotMenuProps> = ({
           <UnifiedMenu.Item onClick={openEditLabelDialog}>
             Edit label
           </UnifiedMenu.Item>
-          {/* Slot fields are created here but deleted in Field UI. */}
-          {editFieldsUrl && (
+          {/* Slot fields are created here but deleted in Field UI. A page
+              variant's exposed slots have no fields. */}
+          {!isPageVariant && editFieldsUrl && (
             <UnifiedMenu.Item
               onClick={() =>
                 window.open(editFieldsUrl, '_blank', 'noopener,noreferrer')
@@ -146,7 +177,7 @@ export const SlotMenuItems: React.FC<SlotMenuProps> = ({
           )}
           <UnifiedMenu.Separator />
           <UnifiedMenu.Item onClick={openRemoveDialog}>
-            Disable editing
+            {detachText}
           </UnifiedMenu.Item>
         </>
       )}

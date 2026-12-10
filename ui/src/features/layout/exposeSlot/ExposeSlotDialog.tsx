@@ -19,6 +19,7 @@ import {
   deriveSlotFieldName,
   validateSlotFieldName,
 } from '@/features/validation/validation';
+import useExposedSlotOwner from '@/hooks/useExposedSlotOwner';
 import {
   useCreateSlotFieldMutation,
   useGetSlotFieldCandidatesQuery,
@@ -27,8 +28,18 @@ import {
 // The value of the "Add new slot" option in the slot field select.
 const NEW_SLOT = '__new__';
 
+/**
+ * Exposes a slot, or relabels an exposed slot.
+ *
+ * In a content template, a field on the bundle backs each exposed slot: the
+ * dialog reuses one or creates one. A page variant's exposed slots have no
+ * field: the dialog only asks for a label and a machine name.
+ */
 const ExposeSlotDialog = () => {
   const dispatch = useAppDispatch();
+  const isPageVariant = useExposedSlotOwner() === 'pageVariant';
+  // A page variant's slot machine names have no field name prefix.
+  const machineNamePrefix = isPageVariant ? '' : undefined;
   const { entityType, bundle, viewMode } = useParams();
   const contentTemplateId =
     entityType && bundle && viewMode
@@ -54,7 +65,9 @@ const ExposeSlotDialog = () => {
   // bundles, which share storage), for the "use existing" path.
   const { data: candidates, isFetching: candidatesLoading } =
     useGetSlotFieldCandidatesQuery(
-      !isEditMode && open && contentTemplateId ? contentTemplateId : skipToken,
+      !isEditMode && !isPageVariant && open && contentTemplateId
+        ? contentTemplateId
+        : skipToken,
     );
 
   // Reset fields on open during render, not in an effect, so the first frame
@@ -65,7 +78,9 @@ const ExposeSlotDialog = () => {
     if (open) {
       const initialLabel = data.label ?? data.slotTitle ?? '';
       setLabel(initialLabel);
-      setFieldName(data.fieldName ?? deriveSlotFieldName(initialLabel));
+      setFieldName(
+        data.fieldName ?? deriveSlotFieldName(initialLabel, machineNamePrefix),
+      );
       setFieldNameEdited(data.mode === 'editLabel');
       setSlotChoice('');
       setSubmitError('');
@@ -96,7 +111,8 @@ const ExposeSlotDialog = () => {
       setSlotChoice(availableCandidates[0]?.fieldName ?? NEW_SLOT);
     }
   }, [open, isEditMode, slotChoice, candidatesLoading, availableCandidates]);
-  const isCreatingNew = !isEditMode && slotChoice === NEW_SLOT;
+  const isCreatingNew =
+    !isEditMode && (isPageVariant || slotChoice === NEW_SLOT);
   const chosenCandidate = availableCandidates.find(
     (candidate) => candidate.fieldName === slotChoice,
   );
@@ -104,7 +120,7 @@ const ExposeSlotDialog = () => {
   const trimmedLabel = label.trim();
   const labelError = !trimmedLabel ? 'This field is required.' : '';
   const fieldNameError = isCreatingNew
-    ? validateSlotFieldName(fieldName, referencedFields)
+    ? validateSlotFieldName(fieldName, referencedFields, machineNamePrefix)
     : '';
   // Each visible error is announced and linked to its input via aria-describedby.
   const showLabelError = open && !!labelError;
@@ -114,7 +130,7 @@ const ExposeSlotDialog = () => {
     setLabel(value);
     // Auto-derive the machine name from the label until it is edited by hand.
     if (isCreatingNew && !fieldNameEdited) {
-      setFieldName(deriveSlotFieldName(value));
+      setFieldName(deriveSlotFieldName(value, machineNamePrefix));
     }
   };
 
@@ -189,6 +205,20 @@ const ExposeSlotDialog = () => {
       return;
     }
 
+    // A page variant's exposed slot has no backing field.
+    if (isPageVariant) {
+      dispatch(
+        addExposedSlot({
+          fieldName: fieldName.trim(),
+          label: trimmedLabel,
+          slotName: data.slotName,
+          componentUuid: data.componentUuid,
+        }),
+      );
+      close();
+      return;
+    }
+
     // Create new slot: create the backing field, then reference it.
     if (!contentTemplateId) {
       setSubmitError('Could not determine the content template.');
@@ -228,15 +258,27 @@ const ExposeSlotDialog = () => {
           close();
         }
       }}
-      title={isEditMode ? 'Edit slot label' : 'Enable editing'}
+      title={
+        isEditMode
+          ? 'Edit slot label'
+          : isPageVariant
+            ? 'Let content templates fill'
+            : 'Enable editing'
+      }
       description={
         isEditMode
-          ? 'Rename this editable slot. The machine name cannot be changed.'
-          : 'Enable editing on this slot to let editors customize the content on each item.'
+          ? `Rename this ${isPageVariant ? 'exposed' : 'editable'} slot. The machine name cannot be changed.`
+          : isPageVariant
+            ? 'Content templates that use this page template can replace the content of this slot.'
+            : 'Enable editing on this slot to let editors customize the content on each item.'
       }
       footer={{
         cancelText: 'Cancel',
-        confirmText: isEditMode ? 'Save' : 'Enable editing',
+        confirmText: isEditMode
+          ? 'Save'
+          : isPageVariant
+            ? 'Expose slot'
+            : 'Enable editing',
         onConfirm: handleConfirm,
         isConfirmDisabled: !canSubmit,
       }}
@@ -248,7 +290,7 @@ const ExposeSlotDialog = () => {
         }}
       >
         <Flex direction="column" gap="2">
-          {!isEditMode && (
+          {!isEditMode && !isPageVariant && (
             <>
               <DialogFieldLabel htmlFor="exposedSlotChoice">
                 Slot field
@@ -345,7 +387,7 @@ const ExposeSlotDialog = () => {
                 }
                 value={fieldName}
                 onChange={(e) => handleFieldNameChange(e.target.value)}
-                placeholder="canvas_slot_example"
+                placeholder={isPageVariant ? 'example' : 'canvas_slot_example'}
                 size="1"
                 disabled={isEditMode}
                 readOnly={isEditMode}
@@ -368,8 +410,9 @@ const ExposeSlotDialog = () => {
                     </Text>
                   )}
                   <Text id="exposedSlotFieldNameHint" size="1" color="gray">
-                    This adds a new field to the content type. Its content is
-                    edited on the canvas, not on the content form.
+                    {isPageVariant
+                      ? 'Content templates fill this slot by its machine name.'
+                      : 'This adds a new field to the content type. Its content is edited on the canvas, not on the content form.'}
                   </Text>
                 </>
               )}

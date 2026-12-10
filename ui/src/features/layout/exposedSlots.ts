@@ -1,5 +1,6 @@
 /**
- * Pure helpers for the template editor's exposed-slot working set.
+ * Pure helpers for the exposed-slot working set of the template and page
+ * variant editors.
  *
  * The slice stores them camelCased, keyed by backing field name; the server
  * uses snake_case.
@@ -217,6 +218,26 @@ export const collectComponentUuids = (component: ComponentNode): string[] => {
     uuids.push(node.uuid);
   });
   return uuids;
+};
+
+/**
+ * Whether a slot's subtree holds a component with the given component ID.
+ *
+ * A page variant cannot expose a slot that holds its "Page content" marker: a
+ * content template's fill replaces the slot's content, which would drop the
+ * page's main content (@see ValidExposedSlot).
+ */
+export const slotContainsComponent = (
+  slot: SlotNode,
+  componentId: string,
+): boolean => {
+  let found = false;
+  recurseNodes(slot, (node: ComponentNode) => {
+    if (node.type.split('@')[0] === componentId) {
+      found = true;
+    }
+  });
+  return found;
 };
 
 /**

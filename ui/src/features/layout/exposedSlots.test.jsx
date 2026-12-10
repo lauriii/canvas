@@ -19,6 +19,7 @@ import {
   isEmptySlotMarkerNode,
   isInheritedSlotRegion,
   measureTemplateFieldRects,
+  slotContainsComponent,
 } from '@/features/layout/exposedSlots';
 import DeleteComponentWithExposedSlotsDialog from '@/features/layout/exposeSlot/DeleteComponentWithExposedSlotsDialog';
 import {
@@ -122,6 +123,11 @@ describe('deriveSlotFieldName', () => {
     expect(deriveSlotFieldName('!!!')).toBe('');
     expect(deriveSlotFieldName('   ')).toBe('');
   });
+
+  it('derives an unprefixed page variant slot machine name', () => {
+    expect(deriveSlotFieldName('My Hero', '')).toBe('my_hero');
+    expect(deriveSlotFieldName('!!!', '')).toBe('');
+  });
 });
 
 describe('validateSlotFieldName', () => {
@@ -140,6 +146,14 @@ describe('validateSlotFieldName', () => {
     expect(validateSlotFieldName('my_hero')).toBe(
       'Machine name must start with "canvas_slot_".',
     );
+  });
+
+  it('accepts unprefixed page variant slot machine names', () => {
+    expect(validateSlotFieldName('my_hero', [], '')).toBe('');
+    expect(validateSlotFieldName('hero', ['hero'], '')).toBe(
+      'This machine name is already in use in this template.',
+    );
+    expect(validateSlotFieldName('hero_', [], '')).not.toBe('');
   });
 
   it('rejects invalid patterns', () => {
@@ -172,6 +186,41 @@ describe('validateSlotFieldName', () => {
 });
 
 describe('exposedSlots helpers', () => {
+  it('finds a component anywhere in a slot subtree', () => {
+    const slot = {
+      nodeType: 'slot',
+      id: 'comp-1/the_body',
+      name: 'the_body',
+      components: [
+        {
+          nodeType: 'component',
+          uuid: 'comp-2',
+          type: 'sdc.canvas_test_all_props@1',
+          slots: [
+            {
+              nodeType: 'slot',
+              id: 'comp-2/the_body',
+              name: 'the_body',
+              components: [
+                {
+                  nodeType: 'component',
+                  uuid: 'marker',
+                  type: 'marker.page_content@3b12c0b99a6caecc',
+                  slots: [],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    expect(slotContainsComponent(slot, 'marker.page_content')).toBe(true);
+    expect(slotContainsComponent(slot, 'marker.empty_slot')).toBe(false);
+    expect(
+      slotContainsComponent({ ...slot, components: [] }, 'marker.page_content'),
+    ).toBe(false);
+  });
+
   it('describes a failed slot field request from the server response', () => {
     const fallback = 'Could not create the slot field.';
     // A 4xx response carries the reason, e.g. an existing field (409).

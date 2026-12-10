@@ -25,6 +25,7 @@ import {
   unsetHoveredComponent,
 } from '@/features/ui/uiSlice';
 import useComponentSelection from '@/hooks/useComponentSelection';
+import useExposedSlotOwner from '@/hooks/useExposedSlotOwner';
 import useGetComponentName from '@/hooks/useGetComponentName';
 
 import type React from 'react';
@@ -57,12 +58,14 @@ const SlotLayer: React.FC<SlotLayerProps> = ({
   const slotId = slot.id;
   const isCollapsed = collapsedLayers.includes(slotId);
 
-  // Template editor: relabel + mark exposed slots and expose the slot menu.
+  // Template and page variant editors: relabel + mark exposed slots and
+  // expose the slot menu.
   const editorFrameContext = useAppSelector(selectEditorFrameContext);
   const isTemplateContext = editorFrameContext === EditorFrameContext.TEMPLATE;
+  const canExposeSlots = useExposedSlotOwner() !== null;
   const exposedSlots = useAppSelector(selectExposedSlots);
   const exposed =
-    isTemplateContext && parentNode
+    canExposeSlots && parentNode
       ? findExposedSlotEntry(exposedSlots, parentNode.uuid, slot.name)
       : null;
   const displayName = exposed ? exposed.definition.label : slotName;
@@ -114,7 +117,7 @@ const SlotLayer: React.FC<SlotLayerProps> = ({
             <Flex
               align="center"
               data-testid={`slot-layer-exposed-marker-${slotId}`}
-              aria-label="Editable slot"
+              aria-label={isTemplateContext ? 'Editable slot' : 'Exposed slot'}
             >
               <BoxIcon />
             </Flex>
@@ -123,7 +126,7 @@ const SlotLayer: React.FC<SlotLayerProps> = ({
         disabled={disableDrop}
         indent={indent}
         dropdownMenuContent={
-          isTemplateContext && parentNode ? (
+          canExposeSlots && parentNode ? (
             <SlotContextMenuContent
               slot={slot}
               parentComponent={parentNode}
@@ -200,10 +203,10 @@ const SlotLayer: React.FC<SlotLayerProps> = ({
         }
       }}
     >
-      {isTemplateContext && parentNode ? (
-        // Template editor: right-click offers the same slot menu as the canvas
-        // overlay and the row's "..." button (Enable editing, or Edit label /
-        // Disable editing once exposed).
+      {canExposeSlots && parentNode ? (
+        // Template and page variant editors: right-click offers the same slot
+        // menu as the canvas overlay and the row's "..." button (Enable
+        // editing, or Edit label / Disable editing once exposed).
         <ContextMenu.Root>
           <ContextMenu.Trigger>{slotRow}</ContextMenu.Trigger>
           <SlotContextMenuContent

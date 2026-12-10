@@ -15,8 +15,6 @@ import { SlotMenuItems } from '@/features/layout/preview/SlotContextMenu';
 import { useStyleClipboard } from '@/features/styles/useStyleClipboard';
 import { setDialogOpen } from '@/features/ui/dialogSlice';
 import {
-  EditorFrameContext,
-  selectEditorFrameContext,
   selectEditorViewPortScale,
   selectSelectedComponentUuid,
   unsetHoveredComponent,
@@ -24,6 +22,7 @@ import {
 import useComponentSelection from '@/hooks/useComponentSelection';
 import useCopyPasteComponents from '@/hooks/useCopyPasteComponents';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
+import useExposedSlotOwner from '@/hooks/useExposedSlotOwner';
 import useGetComponentName from '@/hooks/useGetComponentName';
 import useProtectedDeleteNode from '@/hooks/useProtectedDeleteNode';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
@@ -76,8 +75,8 @@ export const ComponentContextMenuContent: React.FC<
     useCopyPasteComponents();
   const { navigateToCodeEditor } = useEditorNavigation();
   const styleClipboard = useStyleClipboard();
-  const isTemplateContext =
-    useAppSelector(selectEditorFrameContext) === EditorFrameContext.TEMPLATE;
+  // Content templates and page variants expose slots.
+  const canExposeSlots = useExposedSlotOwner() !== null;
 
   // Check if this is a code component
   const [componentType] = (component.type || '').split('@');
@@ -300,8 +299,8 @@ export const ComponentContextMenuContent: React.FC<
           </UnifiedMenu.Item>
         </PermissionCheck>
       )}
-      {/* Template editor: each slot's actions. */}
-      {isTemplateContext && component.slots.length > 0 && (
+      {/* Template and page variant editors: each slot's actions. */}
+      {canExposeSlots && component.slots.length > 0 && (
         <>
           <UnifiedMenu.Separator />
           <UnifiedMenu.Label>Slots</UnifiedMenu.Label>

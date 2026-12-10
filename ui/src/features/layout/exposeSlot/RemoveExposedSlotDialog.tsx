@@ -9,12 +9,14 @@ import {
   setDialogWithDataClosed,
 } from '@/features/ui/dialogSlice';
 import useEditFieldsUrl from '@/hooks/useEditFieldsUrl';
+import useExposedSlotOwner from '@/hooks/useExposedSlotOwner';
 
 const RemoveExposedSlotDialog = () => {
   const dispatch = useAppDispatch();
   const { removeExposedSlotConfirm } = useAppSelector(selectDialogOpen);
   const { open, data } = removeExposedSlotConfirm;
   const editFieldsUrl = useEditFieldsUrl();
+  const isPageVariant = useExposedSlotOwner() === 'pageVariant';
 
   const close = () => {
     dispatch(setDialogWithDataClosed('removeExposedSlotConfirm'));
@@ -36,31 +38,44 @@ const RemoveExposedSlotDialog = () => {
           close();
         }
       }}
-      title="Disable editing"
+      title={
+        isPageVariant ? 'Stop content templates filling' : 'Disable editing'
+      }
       footer={{
         cancelText: 'Cancel',
-        confirmText: 'Disable editing',
+        confirmText: isPageVariant
+          ? 'Stop content templates filling'
+          : 'Disable editing',
         onConfirm: handleDetach,
       }}
     >
-      <Flex direction="column" gap="3">
+      {isPageVariant ? (
         <Text size="2">
-          This will remove the ability to customize &ldquo;{data.label}&rdquo;
-          per item. Content already entered by editors is preserved and
-          reappears if you enable editing on this slot again.
+          Content templates can no longer replace the content of &ldquo;
+          {data.label}&rdquo;. The slot shows its own content again. A content
+          template&rsquo;s content for this slot is kept, and reappears if you
+          expose the slot again under the same machine name.
         </Text>
-        <Text size="2">
-          To permanently delete the slot and its content, delete its field from
-          the content type&rsquo;s field settings.
-        </Text>
-        {editFieldsUrl && (
+      ) : (
+        <Flex direction="column" gap="3">
           <Text size="2">
-            <Link href={editFieldsUrl} target="_blank" rel="noreferrer">
-              Manage fields <ExternalLinkIcon width="12" height="12" />
-            </Link>
+            This will remove the ability to customize &ldquo;{data.label}&rdquo;
+            per item. Content already entered by editors is preserved and
+            reappears if you enable editing on this slot again.
           </Text>
-        )}
-      </Flex>
+          <Text size="2">
+            To permanently delete the slot and its content, delete its field
+            from the content type&rsquo;s field settings.
+          </Text>
+          {editFieldsUrl && (
+            <Text size="2">
+              <Link href={editFieldsUrl} target="_blank" rel="noreferrer">
+                Manage fields <ExternalLinkIcon width="12" height="12" />
+              </Link>
+            </Text>
+          )}
+        </Flex>
+      )}
     </Dialog>
   );
 };

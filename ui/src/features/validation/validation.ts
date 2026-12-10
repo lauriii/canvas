@@ -25,8 +25,6 @@ export const SLOT_FIELD_PREFIX = 'canvas_slot_';
 
 /** Drupal caps field machine names at 32 characters. */
 const MAX_FIELD_NAME_LENGTH = 32;
-const MAX_SLOT_FIELD_SUFFIX_LENGTH =
-  MAX_FIELD_NAME_LENGTH - SLOT_FIELD_PREFIX.length;
 
 /**
  * Derives a `canvas_slot_`-prefixed field machine name from a slot label.
@@ -35,16 +33,21 @@ const MAX_SLOT_FIELD_SUFFIX_LENGTH =
  * 32-character field name limit.
  *
  * @param label - The human-readable slot label.
+ * @param prefix - The required prefix. A page variant's exposed slots have no
+ *   field, so their machine names pass ''.
  * @returns The derived field machine name, or '' if no valid suffix remains.
  */
-export const deriveSlotFieldName = (label: string): string => {
+export const deriveSlotFieldName = (
+  label: string,
+  prefix: string = SLOT_FIELD_PREFIX,
+): string => {
   const suffix = label
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+/g, '')
-    .slice(0, MAX_SLOT_FIELD_SUFFIX_LENGTH)
+    .slice(0, MAX_FIELD_NAME_LENGTH - prefix.length)
     .replace(/_+$/g, '');
-  return suffix ? `${SLOT_FIELD_PREFIX}${suffix}` : '';
+  return suffix ? `${prefix}${suffix}` : '';
 };
 
 /** Drupal field machine names: start with a letter, [a-z0-9_], no trailing underscore. */
@@ -55,18 +58,21 @@ const FIELD_NAME_PATTERN = /^[a-z][a-z0-9_]*[a-z0-9]$/;
  *
  * @param name - The machine name to validate.
  * @param existingNames - Names already used in this template (for uniqueness).
+ * @param prefix - The required prefix. A page variant's exposed slots have no
+ *   field, so their machine names pass ''.
  * @returns An error message if invalid, or an empty string if valid.
  */
 export const validateSlotFieldName = (
   name: string,
   existingNames: string[] = [],
+  prefix: string = SLOT_FIELD_PREFIX,
 ) => {
   const trimmed = name.trim();
   if (!trimmed) {
     return 'Machine name is required.';
   }
-  if (!trimmed.startsWith(SLOT_FIELD_PREFIX)) {
-    return `Machine name must start with "${SLOT_FIELD_PREFIX}".`;
+  if (!trimmed.startsWith(prefix)) {
+    return `Machine name must start with "${prefix}".`;
   }
   if (trimmed.length > MAX_FIELD_NAME_LENGTH) {
     return `Machine name may be at most ${MAX_FIELD_NAME_LENGTH} characters.`;

@@ -36,6 +36,7 @@ import {
   usePostPatternLayoutMutation,
   usePostTemplateLayoutMutation,
 } from '@/services/componentAndLayout';
+import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 import {
   selectUpdateComponentLoadingState,
   useQueuedPostPreviewMutation,
@@ -124,6 +125,11 @@ const Preview: React.FC = () => {
             entity_form_fields,
             entityId,
             entityType,
+            // A page variant persists its exposed slots with the layout, as a
+            // content template does.
+            ...(entityType === PAGE_VARIANT_ENTITY_TYPE
+              ? { exposed_slots: exposedSlotsToServer(exposedSlots) }
+              : {}),
           });
         } else if (context === 'template') {
           await postTemplatePreview({

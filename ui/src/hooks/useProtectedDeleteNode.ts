@@ -12,20 +12,17 @@ import {
   getDisplayNameForNode,
 } from '@/features/layout/layoutUtils';
 import { setDialogWithDataOpen } from '@/features/ui/dialogSlice';
-import {
-  EditorFrameContext,
-  selectEditorFrameContext,
-  unsetHoveredComponent,
-} from '@/features/ui/uiSlice';
+import { unsetHoveredComponent } from '@/features/ui/uiSlice';
+import useExposedSlotOwner from '@/hooks/useExposedSlotOwner';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
 
 import type { ComponentsList } from '@/types/Component';
 
 /**
- * Deletes a component through the template editor's exposed-slot protection.
+ * Deletes a component through the exposed-slot protection.
  *
- * In the template editor, deleting a component that hosts an exposed slot
- * opens a confirmation dialog instead.
+ * In the template and page variant editors, deleting a component that hosts
+ * an exposed slot opens a confirmation dialog instead.
  *
  * @returns A callback that deletes the component, or opens the confirmation
  *   dialog when exposed slots are at stake. The callback returns TRUE when
@@ -35,13 +32,13 @@ export default function useProtectedDeleteNode() {
   const dispatch = useAppDispatch();
   const layout = useAppSelector(selectLayout);
   const exposedSlots = useAppSelector(selectExposedSlots);
-  const isTemplateContext =
-    useAppSelector(selectEditorFrameContext) === EditorFrameContext.TEMPLATE;
+  // Content templates and page variants expose slots.
+  const canExposeSlots = useExposedSlotOwner() !== null;
   const { data: components } = useGetComponentsQuery();
 
   return useCallback(
     (componentUuid: string): boolean => {
-      if (isTemplateContext) {
+      if (canExposeSlots) {
         const componentNode = findComponentByUuid(layout, componentUuid);
         const hostedSlots = componentNode
           ? findExposedSlotsInSubtree(exposedSlots, componentNode)
@@ -69,6 +66,6 @@ export default function useProtectedDeleteNode() {
       dispatch(deleteNode(componentUuid));
       return false;
     },
-    [isTemplateContext, layout, exposedSlots, components, dispatch],
+    [canExposeSlots, layout, exposedSlots, components, dispatch],
   );
 }
