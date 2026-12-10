@@ -161,6 +161,106 @@ class PageVariantValidationTest extends BetterConfigEntityValidationTestBase {
   }
 
   /**
+   * Tests exposed slots: shared rules, plus the variant-only marker rule.
+   *
+   * @see \Drupal\canvas\Plugin\Validation\Constraint\ValidExposedSlotConstraintValidator
+   */
+  public function testExposedSlots(): void {
+    \assert($this->entity instanceof PageVariant);
+    $host = '4f785025-9bd9-4752-9dd6-068b957b03ee';
+    $nested = '0aa7b525-1ae1-4bfc-b342-0a8246bd19c1';
+    // A component in the host's footer: the default content of the exposed
+    // footer, and itself a host of slots.
+    $tree = $this->entity->getComponentTree()->getValue();
+    $tree[] = [
+      'uuid' => $nested,
+      'component_id' => 'sdc.canvas_test_sdc.props-slots',
+      'component_version' => '0e79e884426a53ae',
+      'parent_uuid' => $host,
+      'slot' => 'the_footer',
+      'inputs' => [
+        'heading' => 'Default footer',
+      ],
+    ];
+    $this->entity->setComponentTree($tree);
+
+    // No field backs a variant's exposed slot, and default content is allowed.
+    $this->entity->set('exposed_slots', [
+      'footer' => [
+        'component_uuid' => $host,
+        'slot_name' => 'the_footer',
+        'label' => 'Footer',
+      ],
+    ]);
+    $this->assertValidationErrors([]);
+
+    $this->entity->set('exposed_slots', [
+      'unknown' => [
+        'component_uuid' => '6348ee20-cf62-49e3-bc86-cf62abc09c74',
+        'slot_name' => 'the_footer',
+        'label' => 'Unknown',
+      ],
+      'undefined' => [
+        'component_uuid' => $host,
+        'slot_name' => 'not_a_real_slot',
+        'label' => 'Undefined',
+      ],
+      '_invalid' => [
+        'component_uuid' => $host,
+        'slot_name' => 'the_colophon',
+        'label' => 'Invalid name',
+      ],
+    ]);
+    $this->assertValidationErrors([
+      'exposed_slots' => '<em class="placeholder">&quot;_invalid&quot;</em> is not a valid exposed slot name.',
+      'exposed_slots.unknown' => 'The component <em class="placeholder">6348ee20-cf62-49e3-bc86-cf62abc09c74</em> does not exist in the tree.',
+      'exposed_slots.undefined' => 'The component <em class="placeholder">4f785025-9bd9-4752-9dd6-068b957b03ee</em> does not have a <em class="placeholder">not_a_real_slot</em> slot.',
+    ]);
+
+    // Exposed slots must not nest, as in content templates.
+    $this->entity->set('exposed_slots', [
+      'footer' => [
+        'component_uuid' => $host,
+        'slot_name' => 'the_footer',
+        'label' => 'Footer',
+      ],
+      'inner' => [
+        'component_uuid' => $nested,
+        'slot_name' => 'the_body',
+        'label' => 'Inner',
+      ],
+    ]);
+    $this->assertValidationErrors([
+      'exposed_slots.inner' => 'The <em class="placeholder">the_body</em> slot of component <em class="placeholder">0aa7b525-1ae1-4bfc-b342-0a8246bd19c1</em> cannot be exposed because that component is inside another exposed slot.',
+    ]);
+
+    // A fill replaces the slot's default content, so a slot whose subtree
+    // holds the "Page content" marker cannot be exposed.
+    $this->entity->set('exposed_slots', [
+      'body' => [
+        'component_uuid' => $host,
+        'slot_name' => 'the_body',
+        'label' => 'Body',
+      ],
+    ]);
+    $this->assertValidationErrors([
+      'exposed_slots.body' => 'The <em class="placeholder">the_body</em> slot of component <em class="placeholder">4f785025-9bd9-4752-9dd6-068b957b03ee</em> cannot be exposed because it contains the "Page content" placement.',
+    ]);
+
+    // Saving drops an exposed slot whose host component is gone.
+    $this->entity->set('exposed_slots', [
+      'colophon' => [
+        'component_uuid' => $nested,
+        'slot_name' => 'the_colophon',
+        'label' => 'Colophon',
+      ],
+    ]);
+    $this->entity->setComponentTree(\array_slice($tree, 0, 2));
+    $this->entity->save();
+    self::assertSame([], $this->entity->getExposedSlots());
+  }
+
+  /**
    * Tests invalid component tree.
    */
   #[DataProvider('providerInvalidComponentTree')]

@@ -218,6 +218,7 @@ final class PageVariantsInstallAndMigrateUpdateTest extends CanvasUpdatePathTest
           ],
         ],
       ],
+      'exposed_slots' => [],
     ];
     $sync_storage = \Drupal::service('config.storage.sync');
     \assert($sync_storage instanceof StorageInterface);

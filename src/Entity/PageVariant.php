@@ -40,6 +40,13 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  * sources are not. The route's entity is the host of `host-entity-url` when
  * the variant renders.
  *
+ * A variant may expose named slots of its components, as a content template
+ * does (see ADR 0022). An exposed slot's existing children are its default
+ * content. Unlike a content template's exposed slots, no field backs them:
+ * content templates that select the variant fill them by name.
+ *
+ * @phpstan-import-type ExposedSlotDefinitions from \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList
+ *
  * @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant
  * @see `type: canvas.page_variant.*`
  */
@@ -63,6 +70,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
     'label',
     'description',
     'component_tree',
+    'exposed_slots',
   ],
   constraints: [
     'ImmutableProperties' => [
@@ -102,12 +110,29 @@ final class PageVariant extends ComponentTreeConfigEntityBase implements CanvasH
   protected ?string $description = NULL;
 
   /**
+   * The exposed slots, keyed by slot machine name.
+   *
+   * @var ExposedSlotDefinitions|null
+   */
+  protected ?array $exposed_slots = [];
+
+  /**
    * {@inheritdoc}
    */
   public function getComponentTree(): ComponentTreeItemList {
     $field_items = $this->createDanglingComponentTreeItemList($this);
     $field_items->setValue(\array_values($this->component_tree ?? []));
     return $field_items;
+  }
+
+  /**
+   * Returns the slots this variant exposes, keyed by slot machine name.
+   *
+   * @return ExposedSlotDefinitions
+   *   Each exposed slot's host component instance, slot and label.
+   */
+  public function getExposedSlots(): array {
+    return $this->get('exposed_slots') ?? [];
   }
 
   /**
@@ -145,6 +170,23 @@ final class PageVariant extends ComponentTreeConfigEntityBase implements CanvasH
   /**
    * {@inheritdoc}
    */
+  public function preSave(EntityStorageInterface $storage): void {
+    // Drop exposed slots whose host component is gone, as content templates
+    // do.
+    // @see \Drupal\canvas\Entity\ContentTemplate::preSave()
+    if (!$this->isSyncing()) {
+      $tree = $this->getComponentTree();
+      $this->set('exposed_slots', \array_filter(
+        $this->getExposedSlots(),
+        static fn (array $definition): bool => $tree->getComponentTreeItemByUuid($definition['component_uuid']) !== NULL,
+      ));
+    }
+    parent::preSave($storage);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function calculateDependencies(): static {
     parent::calculateDependencies();
     $this->addDependencies($this->getComponentTree()->calculateDependencies());
@@ -176,6 +218,10 @@ final class PageVariant extends ComponentTreeConfigEntityBase implements CanvasH
         'description' => $this->description,
         'status' => $this->status(),
         'component_tree' => $component_tree,
+        // Keyed by slot machine name, in the stored shape, as for content
+        // templates.
+        // @see \Drupal\canvas\Entity\ContentTemplate::normalizeForClientSide()
+        'exposed_slots' => $this->getExposedSlots(),
       ],
       preview: NULL,
     )->addCacheableDependency($cacheability);
@@ -207,6 +253,9 @@ final class PageVariant extends ComponentTreeConfigEntityBase implements CanvasH
     }
     if (\array_key_exists('component_tree', $data)) {
       $this->setComponentTree($data['component_tree'] ?? []);
+    }
+    if (\array_key_exists('exposed_slots', $data)) {
+      $this->set('exposed_slots', $data['exposed_slots'] ?? []);
     }
     if (\array_key_exists('status', $data)) {
       $this->setStatus($data['status']);

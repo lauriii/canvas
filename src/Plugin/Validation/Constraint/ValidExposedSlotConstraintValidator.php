@@ -6,6 +6,8 @@ namespace Drupal\canvas\Plugin\Validation\Constraint;
 
 use Drupal\canvas\ComponentSource\ComponentSourceWithSlotsInterface;
 use Drupal\canvas\Entity\ContentTemplate;
+use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\Core\Config\ConfigManagerInterface;
 use Drupal\Core\DependencyInjection\ContainerInjectionInterface;
@@ -19,6 +21,12 @@ use Symfony\Component\Validator\Exception\UnexpectedTypeException;
 
 /**
  * Validates the `ValidExposedSlot` constraint.
+ *
+ * The exposed slot belongs to a content template or a page variant. Both
+ * share the component, slot, duplicate and nesting checks. Only a content
+ * template's exposed slots are limited to one entity type and view mode and
+ * backed by fields. Only a page variant's exposed slots must not contain the
+ * "Page content" marker.
  */
 final class ValidExposedSlotConstraintValidator extends ConstraintValidator implements ContainerInjectionInterface {
 
@@ -46,21 +54,21 @@ final class ValidExposedSlotConstraintValidator extends ConstraintValidator impl
     \assert(\is_array($value), new UnexpectedTypeException($value, 'array'));
     $root = $this->context->getRoot();
     if ($root instanceof EntityAdapter) {
-      $template = $root->getEntity();
+      $owner = $root->getEntity();
     }
     else {
-      $template = $this->configManager->loadConfigEntityByName($root->getName());
+      $owner = $this->configManager->loadConfigEntityByName($root->getName());
     }
-    \assert($template instanceof ContentTemplate);
+    \assert($owner instanceof ContentTemplate || $owner instanceof PageVariant);
 
-    if ($template->getTargetEntityTypeId() !== $constraint->entityTypeId) {
+    if ($owner instanceof ContentTemplate && $owner->getTargetEntityTypeId() !== $constraint->entityTypeId) {
       $this->context->addViolation($constraint->entityTypeMismatchMessage, [
         '%type' => $constraint->entityTypeId,
       ]);
       return;
     }
 
-    $component_tree_item_list = $template->getComponentTree();
+    $component_tree_item_list = $owner->getComponentTree();
     $item = $component_tree_item_list->getComponentTreeItemByUuid($value['component_uuid']);
     if ($item === NULL) {
       // The component that contains the exposed slot isn't in the tree at all,
@@ -85,10 +93,10 @@ final class ValidExposedSlotConstraintValidator extends ConstraintValidator impl
       return;
     }
 
-    // The validated entry's key, which is its backing field's name: the
-    // property path's final segment. Not looked up by value: two entries with
-    // identical values are duplicates, and a translation's label override
-    // changes the value.
+    // The validated entry's key, which is its backing field's name (for a
+    // page variant: the slot's machine name): the property path's final
+    // segment. Not looked up by value: two entries with identical values are
+    // duplicates, and a translation's label override changes the value.
     $segments = \preg_split('/[.\[\]]+/', $this->context->getPropertyPath(), -1, \PREG_SPLIT_NO_EMPTY);
     $field_name = ($segments === FALSE || $segments === []) ? '' : (string) \end($segments);
 
@@ -102,7 +110,7 @@ final class ValidExposedSlotConstraintValidator extends ConstraintValidator impl
     for ($ancestor = $item; $ancestor !== NULL && $ancestor->getParentUuid() !== NULL; $ancestor = $component_tree_item_list->getComponentTreeItemByUuid($ancestor->getParentUuid())) {
       $ancestor_slots[$ancestor->getParentUuid() . ':' . $ancestor->getSlot()] = TRUE;
     }
-    foreach ($template->getExposedSlots() as $alias => $definition) {
+    foreach ($owner->getExposedSlots() as $alias => $definition) {
       if ($alias === $field_name) {
         continue;
       }
@@ -126,7 +134,29 @@ final class ValidExposedSlotConstraintValidator extends ConstraintValidator impl
       }
     }
 
-    if ($template->getMode() !== $constraint->viewMode) {
+    if ($owner instanceof PageVariant) {
+      // A fill replaces the exposed slot's default content. If that default
+      // contained the "Page content" marker, a fill would drop the route's
+      // main content.
+      foreach ($component_tree_item_list->componentTreeItemsIterator() as $candidate) {
+        \assert($candidate instanceof ComponentTreeItem);
+        if ($candidate->getComponentId() !== Marker::PAGE_CONTENT_COMPONENT_ID) {
+          continue;
+        }
+        for ($ancestor = $candidate; $ancestor !== NULL && $ancestor->getParentUuid() !== NULL; $ancestor = $component_tree_item_list->getComponentTreeItemByUuid($ancestor->getParentUuid())) {
+          if ($ancestor->getParentUuid() === $value['component_uuid'] && $ancestor->getSlot() === $value['slot_name']) {
+            $this->context->addViolation($constraint->containsPageContentMessage, [
+              '%id' => $value['component_uuid'],
+              '%slot' => $value['slot_name'],
+            ]);
+            return;
+          }
+        }
+      }
+      return;
+    }
+
+    if ($owner->getMode() !== $constraint->viewMode) {
       $this->context->addViolation($constraint->viewModeMismatchMessage, [
         '%mode' => $constraint->viewMode,
       ]);
@@ -143,7 +173,7 @@ final class ValidExposedSlotConstraintValidator extends ConstraintValidator impl
 
     // The key must name a `component_tree` field on the bundle: the slot's
     // per-entity storage.
-    $field_config = $this->entityTypeManager->getStorage('field_config')->load(\sprintf('%s.%s.%s', $template->getTargetEntityTypeId(), $template->getTargetBundle(), $field_name));
+    $field_config = $this->entityTypeManager->getStorage('field_config')->load(\sprintf('%s.%s.%s', $owner->getTargetEntityTypeId(), $owner->getTargetBundle(), $field_name));
     if (!$field_config instanceof FieldConfigInterface || $field_config->getType() !== ComponentTreeItem::PLUGIN_ID) {
       $this->context->addViolation($constraint->missingFieldMessage, [
         '%field' => $field_name,

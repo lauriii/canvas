@@ -924,6 +924,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
         'inputs_resolved' => [],
       ],
       ],
+      'exposed_slots' => [],
     ];
     $this->assertSame($expected_normalization, $body);
 

@@ -492,6 +492,53 @@ canvas.page_variant.*:
           tree:
             absence: ~
             presence: ~
+    exposed_slots:
+      type: sequence
+      label: 'Exposed slots'
+      # Ordered by key. Each key is the slot's machine name: content templates that select this variant fill the slot
+      # by that name. The slot's existing children are its default content. Unlike a content template's exposed slots,
+      # no field backs them.
+      # @see \Drupal\canvas\Entity\PageVariant::getFilledComponentTree()
+      # @see \Drupal\canvas\Plugin\Validation\Constraint\ValidExposedSlotConstraintValidator
+      orderby: key
+      # Optional, so that variants saved before exposed slots existed stay valid.
+      requiredKey: false
+      sequence:
+        type: canvas.exposed_slot
+        constraints:
+          # Example:
+          #
+          # exposed_slots:
+          #  hero:
+          #    label: 'Hero'
+          #    component_uuid: 28bcab26-e434-4ad4-9eaf-0520bdb32fcc
+          #    slot_name: column_two
+          ValidExposedSlot: ~
+      constraints:
+        SequenceKeysMatchRegex:
+          # Each key is a slot machine name: lowercase letters, digits and underscores.
+          pattern: '/^[a-z0-9]+([a-z0-9_]+)[a-z0-9]+$/'
+          message: "%value is not a valid exposed slot name."
+
+# One exposed slot: a component instance's slot, plus a label for editors.
+# @see `type: canvas.content_template.*.*.*`
+# @see `type: canvas.page_variant.*`
+# @see \Drupal\canvas\Plugin\Validation\Constraint\ValidExposedSlotConstraintValidator
+canvas.exposed_slot:
+  type: mapping
+  label: 'Exposed slot'
+  mapping:
+    component_uuid:
+      type: uuid
+      label: 'UUID of the component instance that contains the exposed slot'
+    slot_name:
+      type: string
+      label: 'The machine name of the component slot being exposed'
+      constraints:
+        ValidSlotName: []
+    label:
+      type: required_label
+      label: 'A human-readable label for the exposed slot'
 
 # Site-wide Drupal Canvas settings.
 canvas.settings:
@@ -1455,7 +1502,7 @@ canvas.content_template.*.*.*:
       # creators to do other than enter values for the content entity form (under the
       # "Page Data" tab in the designs).
       sequence:
-        type: mapping
+        type: canvas.exposed_slot
         constraints:
           # Exposed slots are only supported by the "canonical" view mode, which is generally
           # assumed to be `full` (see \Drupal\Core\Entity\Controller\EntityViewController::view()
@@ -1474,18 +1521,6 @@ canvas.content_template.*.*.*:
           ValidExposedSlot:
             viewMode: full
             entityTypeId: node
-        mapping:
-          component_uuid:
-            type: uuid
-            label: 'UUID of the component instance that contains the exposed slot'
-          slot_name:
-            type: string
-            label: 'The machine name of the component slot being exposed'
-            constraints:
-              ValidSlotName: []
-          label:
-            type: required_label
-            label: 'A human-readable label for the exposed slot'
       constraints:
         SequenceKeysMatchRegex:
           # Each key is a field machine name: lowercase letters, digits and underscores.

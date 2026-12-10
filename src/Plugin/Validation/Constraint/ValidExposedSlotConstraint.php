@@ -10,11 +10,11 @@ use Symfony\Component\Validator\Attribute\HasNamedArguments;
 use Symfony\Component\Validator\Constraint as SymfonyConstraint;
 
 /**
- * Validates an exposed slot of a content template.
+ * Validates an exposed slot of a content template or a page variant.
  *
- * Exposed slots are only allowed in templates of one entity type (`node`) and
- * one view mode (`full`). Both are constraint options, set in the config
- * schema.
+ * A content template's exposed slots are only allowed in templates of one
+ * entity type (`node`) and one view mode (`full`). Both are constraint
+ * options, set in the config schema. A page variant ignores them.
  *
  * @see \Drupal\canvas\Plugin\Validation\Constraint\ValidExposedSlotConstraintValidator
  */
@@ -73,6 +73,9 @@ final class ValidExposedSlotConstraint extends SymfonyConstraint {
     // The violation message when the exposed slot is defined for a disallowed
     // entity type.
     public string $entityTypeMismatchMessage = 'Exposed slots are only allowed for the %type entity type.',
+    // The violation message when a page variant's exposed slot contains the
+    // "Page content" marker.
+    public string $containsPageContentMessage = 'The %slot slot of component %id cannot be exposed because it contains the "Page content" placement.',
     ?array $groups = NULL,
     mixed $payload = NULL,
   ) {

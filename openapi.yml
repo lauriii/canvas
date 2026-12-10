@@ -6495,6 +6495,9 @@ components:
         component_tree:
           description: The full-page component tree, containing exactly one "Page content" marker.
           $ref: '#/components/schemas/ConfigComponentTree'
+        exposed_slots:
+          $ref: '#/components/schemas/ExposedSlots'
+          description: Slots of the tree's components that content templates selecting this variant fill, keyed by slot machine name. No field backs them. An exposed slot must not contain the "Page content" marker. Omitting it on a write keeps the stored exposed slots.
         stylesRestored:
           $ref: '#/components/schemas/StylesRestored'
           readOnly: true
@@ -7296,10 +7299,12 @@ components:
           readOnly: true
           description: Response only. The styles the server did not store, because the current user may not change them.
     ExposedSlots:
-      title: Exposed slot definitions keyed by backing field machine name.
+      title: Exposed slot definitions keyed by machine name.
       description: >
-        Each key is the machine name of a `component_tree` field on the
-        template's bundle, which stores each entity's content for that slot.
+        For a content template, each key is the machine name of a
+        `component_tree` field on the template's bundle, which stores each
+        entity's content for that slot. For a page variant, each key is the
+        slot's machine name, and no field backs it.
       type: object
       additionalProperties:
         type: object
@@ -7311,7 +7316,7 @@ components:
         properties:
           component_uuid:
             type: string
-            description: UUID of the template component instance that contains the exposed slot.
+            description: UUID of the template or page variant component instance that contains the exposed slot.
           slot_name:
             type: string
             description: Machine name of the component slot being exposed.
