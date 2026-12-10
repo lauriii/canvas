@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
+  AvatarIcon,
   ComponentInstanceIcon,
-  EyeOpenIcon,
   Pencil1Icon,
 } from '@radix-ui/react-icons';
 import {
@@ -86,7 +86,7 @@ const ModeSwitch = () => {
       data-accent-color="amber"
       data-testid="canvas-preview-as-editor"
     >
-      <EyeOpenIcon aria-hidden="true" />
+      <AvatarIcon aria-hidden="true" />
       <Text size="1" weight="medium">
         Previewing as editor
       </Text>
@@ -142,15 +142,18 @@ const ModeSwitch = () => {
       <VisuallyHidden id={buildDescriptionId}>{BUILD_TOOLTIP}</VisuallyHidden>
       {canPreviewAsEditor && mode === 'edit' && (
         <Tooltip content={PREVIEW_AS_EDITOR_TOOLTIP}>
+          {/* A person, not an eye: the eye is the top bar's Preview. Set
+              apart from the switch, as a tool of its own. */}
           <IconButton
             ref={startPreviewRef}
             size="1"
             variant="ghost"
             color="gray"
+            ml="1"
             aria-label="Preview as editor"
             onClick={() => togglePreview(true)}
           >
-            <EyeOpenIcon />
+            <AvatarIcon />
           </IconButton>
         </Tooltip>
       )}
