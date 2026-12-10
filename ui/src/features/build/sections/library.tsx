@@ -447,6 +447,9 @@ const ItemIcon = ({
 
 /**
  * What provides an item: "Code component", or a module or theme, locked.
+ *
+ * A locked source says why in a tooltip, over the lock and the name only,
+ * and to screen readers in the same text: "Blocks. Provided by…".
  */
 const SourceCell = ({ item }: { item: LibraryItem }) => {
   const { source } = item as CanvasComponent;
@@ -455,7 +458,13 @@ const SourceCell = ({ item }: { item: LibraryItem }) => {
   }
   return (
     <Tooltip content={LOCKED_SOURCE}>
-      <Flex align="center" gap="1" minWidth="0">
+      <Flex
+        display="inline-flex"
+        align="center"
+        gap="1"
+        minWidth="0"
+        maxWidth="100%"
+      >
         <LockClosedIcon
           width="12"
           height="12"
@@ -464,8 +473,8 @@ const SourceCell = ({ item }: { item: LibraryItem }) => {
         />
         <Text size="2" color="gray" truncate>
           {source}
+          <VisuallyHidden>. {LOCKED_SOURCE}</VisuallyHidden>
         </Text>
-        <VisuallyHidden>. {LOCKED_SOURCE}</VisuallyHidden>
       </Flex>
     </Tooltip>
   );

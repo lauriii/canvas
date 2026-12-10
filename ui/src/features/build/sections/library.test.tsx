@@ -439,7 +439,9 @@ describe('EditorsLibrarySection', () => {
     expect(card.getByText('from folder')).toBeInTheDocument();
 
     const heading = within(row('Heading'));
-    expect(heading.getByText('Module component')).toBeInTheDocument();
+    expect(heading.getByText('Module component')).toHaveTextContent(
+      "Module component. Provided by a module or theme. It can't be changed in Canvas.",
+    );
     // Provided by a module: nothing in Build to open.
     expect(heading.queryByRole('link')).toBeNull();
     expect(heading.getByRole('switch')).not.toBeChecked();
