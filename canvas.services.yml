@@ -97,6 +97,11 @@ services:
       # content_translation is an optional dependency; the '?' keeps the
       # converter buildable when it is not installed (argument is then NULL).
       $translationSynchronizer: '@?content_translation.synchronizer'
+  Drupal\canvas\Editor\LayoutCapabilities:
+    arguments:
+      # content_translation is an optional dependency; the '?' keeps the
+      # service buildable when it is not installed (argument is then NULL).
+      $translationSynchronizer: '@?content_translation.synchronizer'
   Drupal\canvas\AutoSave\AutoSaveManager: {}
   # Non-serializing in-memory cache for AutoSaveManager's reconstructed entities.
   # Bounded (LRU) like core's entity.memory_cache so it cannot grow without

@@ -8,7 +8,7 @@ use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\ClientDataToEntityConverter;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
-use Drupal\canvas\ContentTranslation\ComponentTreeFieldSymmetricalTranslationSynchronizer;
+use Drupal\canvas\Editor\LayoutCapabilities;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
@@ -28,7 +28,6 @@ use Drupal\canvas\Render\PreviewEnvelope;
 use Drupal\canvas\Storage\ComponentTreeLoader;
 use Drupal\canvas\Style\ComponentStyles;
 use Drupal\Component\Utility\NestedArray;
-use Drupal\content_translation\FieldTranslationSynchronizerInterface;
 use Drupal\Core\Config\Entity\ConfigEntityStorageInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityInterface;
@@ -86,10 +85,7 @@ final class ApiLayoutController {
     private readonly PageVariantResolver $pageVariantResolver,
     private readonly ThemeHandlerInterface $themeHandler,
     private readonly ComponentStyles $componentStyles,
-    // The synchronizer belongs to content_translation, an optional dependency,
-    // so it is NULL when that module is not installed.
-    // @see \Drupal\canvas\CanvasServiceProvider
-    private readonly ?FieldTranslationSynchronizerInterface $translationSynchronizer = NULL,
+    private readonly LayoutCapabilities $layoutCapabilities,
   ) {
     $theme = $this->themeManager->getActiveTheme()->getName();
     $theme_regions = $this->themeHandler->getTheme($theme)->listAllRegions();
@@ -1375,7 +1371,7 @@ final class ApiLayoutController {
       // all translations when the tree is synchronized. A non-default
       // translation may only edit the inputs.
       // @todo Revisit once non-default translations can be published in https://git.drupalcode.org/project/canvas/-/work_items/3591703
-      if ($entity instanceof TranslatableInterface && !$entity->isDefaultTranslation() && $this->isTreeShared($slot_field) && self::treeStructure($rows) !== self::treeStructure($slot_field->getValue())) {
+      if ($this->layoutCapabilities->isSlotStructureLocked($entity, $slot_field) && self::treeStructure($rows) !== self::treeStructure($slot_field->getValue())) {
         throw new AccessDeniedHttpException(\sprintf('The structure of the %s field can only be changed in the default translation.', $field_name));
       }
       foreach ($rows as $row) {
@@ -1426,24 +1422,6 @@ final class ApiLayoutController {
         }
       }
     }
-  }
-
-  /**
-   * Whether all translations share a slot field's component tree structure.
-   *
-   * @param \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList $slot_field
-   *   The slot field.
-   *
-   * @return bool
-   *   TRUE when the field is not translatable, or synchronizes its tree.
-   */
-  private function isTreeShared(ComponentTreeItemList $slot_field): bool {
-    $field_definition = $slot_field->getFieldDefinition();
-    if (!$field_definition->isTranslatable()) {
-      return TRUE;
-    }
-    return $this->translationSynchronizer !== NULL
-      && ComponentTreeFieldSymmetricalTranslationSynchronizer::isTreeSynced($this->translationSynchronizer, $field_definition);
   }
 
   /**
