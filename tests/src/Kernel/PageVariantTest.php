@@ -1291,6 +1291,27 @@ final class PageVariantTest extends CanvasKernelTestBase {
     ));
     $subscriber->onSelectPageDisplayVariant($event);
     self::assertSame('simple_page', $event->getPluginId());
+
+    // In a preview of a saved entity with an auto-saved draft, the variant
+    // receives the draft as context, not the saved entity.
+    $page = Page::create(['title' => 'Published title']);
+    self::assertSaveWithoutViolations($page);
+    $page_draft = Page::load($page->id());
+    self::assertInstanceOf(Page::class, $page_draft);
+    $page_draft->set('title', 'Draft title');
+    $this->container->get(AutoSaveManager::class)->saveEntity($page_draft);
+    $event = new PageDisplayVariantSelectionEvent('simple_page', new RouteMatch(
+      'canvas.test.page_preview',
+      new Route('/canvas/api/v0/layout/canvas_page/{entity}', options: ['_canvas_use_template_draft' => TRUE]),
+      ['entity' => $page],
+      ['entity' => (string) $page->id()],
+    ));
+    $subscriber->onSelectPageDisplayVariant($event);
+    self::assertSame(CanvasPageVariant::PLUGIN_ID, $event->getPluginId());
+    $context_entity = $event->getContexts()[CanvasPageVariant::ROUTE_ENTITY_CONTEXT]->getContextValue();
+    self::assertInstanceOf(Page::class, $context_entity);
+    self::assertNotSame($page, $context_entity);
+    self::assertSame('Draft title', $context_entity->label());
   }
 
   /**
