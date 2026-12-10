@@ -15,7 +15,9 @@ import {
   Text,
 } from '@radix-ui/themes';
 
+import { useAppSelector } from '@/app/hooks';
 import { BRAND_KIT_ID } from '@/features/brandKit/constants';
+import { selectStyleCapability } from '@/features/layout/layoutModelSlice';
 import StyleControl from '@/features/styles/StyleControl';
 import { useStyleDecorations } from '@/features/styles/styleDecorations';
 import { useStylePartFocus } from '@/features/styles/stylePartFocus';
@@ -218,8 +220,11 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
       setTimeout(() => setFocusedPart(null), 1200);
     }, []),
   );
+  // The server's style capability includes the translation lock. The lock
+  // hook only names the language for the notice.
+  const mayUseStyles = useAppSelector(selectStyleCapability).use;
   const lockedToLanguage = useStyleTranslationLock();
-  const readOnly = !canEdit || lockedToLanguage !== null;
+  const readOnly = !canEdit || !mayUseStyles;
 
   // The component's own styles; parts are listed after them.
   const offered = useMemo(

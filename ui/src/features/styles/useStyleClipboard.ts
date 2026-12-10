@@ -3,7 +3,10 @@ import { useHotkeys } from 'react-hotkeys-hook';
 import { toast } from 'sonner';
 
 import { useAppSelector } from '@/app/hooks';
-import { selectLayout } from '@/features/layout/layoutModelSlice';
+import {
+  selectLayout,
+  selectStyleCapability,
+} from '@/features/layout/layoutModelSlice';
 import { findComponentByUuid } from '@/features/layout/layoutUtils';
 import {
   describeSkipped,
@@ -15,7 +18,6 @@ import {
   useSetStyles,
   useStyleDefinitions,
   useStyleLimits,
-  useStyleTranslationLock,
 } from '@/features/styles/useComponentStyles';
 import {
   selectSelectedComponentUuid,
@@ -46,8 +48,9 @@ export function useStyleClipboard() {
   const acceptedFor = useAcceptedStyles();
   const limitsFor = useStyleLimits();
   const setStyles = useSetStyles();
-  const lockedToLanguage = useStyleTranslationLock();
-  const canChange = active && canEdit && lockedToLanguage === null;
+  // The server's style capability, which includes the translation lock.
+  const { use } = useAppSelector(selectStyleCapability);
+  const canChange = active && canEdit && use;
 
   const targetsFor = useCallback(
     (uuid?: string): ComponentNode[] => {

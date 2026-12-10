@@ -1,10 +1,10 @@
 import { useCallback, useMemo } from 'react';
 import { STYLE_BASE } from 'drupal-canvas';
-import { useSearchParams } from 'react-router';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import {
   selectLayout,
+  selectStyleCapability,
   selectTranslations,
   setComponentStyles,
 } from '@/features/layout/layoutModelSlice';
@@ -151,18 +151,28 @@ export function useEditingBreakpoint(): { id: string; label: string } {
 }
 
 /**
- * Styles are shared across translations: in a non-default translation they
- * are read-only.
+ * The language to change styles in, for the Style tab's notice.
  *
- * @return The default language's name when editing another translation.
+ * Styles are shared by all translations, so the server refuses style changes
+ * in a non-default translation. When the style capability denies styles to a
+ * user whose permission allows them, the translation is the reason. This only
+ * words the notice: whether styles may change comes from
+ * selectStyleCapability().
+ *
+ * @return The default language's name when the edited translation may not
+ *   change styles, but the user may. NULL otherwise.
  */
 export function useStyleTranslationLock(): string | null {
-  const [searchParams] = useSearchParams();
+  const { canEdit } = useStyleDefinitions();
+  const { use } = useAppSelector(selectStyleCapability);
   const translations = useAppSelector(selectTranslations);
-  const language = searchParams.get('language');
-  const defaultLangcode = translations?.available?.[0];
-  if (!language || !defaultLangcode || language === defaultLangcode) {
+  if (use || !canEdit) {
     return null;
+  }
+  // The layout API lists the default language first.
+  const defaultLangcode = translations?.available?.[0];
+  if (!defaultLangcode) {
+    return 'the default language';
   }
   const languages = getLanguages();
   return (

@@ -3,7 +3,7 @@ import { expect } from '@playwright/test';
 import { isolatedPerTest as test } from '../../fixtures/test.js';
 import { addStyle, installStylePolyfill } from '../../utils/styles.js';
 
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 
 /**
  * The Style tab for a component with a named part (experimental).
@@ -33,6 +33,16 @@ async function previewAt(page: Page, name: string): Promise<void> {
   await page
     .getByRole('menuitem', { name: new RegExp(`^${name} \\(`) })
     .click();
+}
+
+/** Denies styles in a layout API response's capabilities. */
+async function denyStyles(route: Route): Promise<void> {
+  const response = await route.fetch();
+  const json = await response.json();
+  if (json?.capabilities) {
+    json.capabilities.style.use = false;
+  }
+  await route.fulfill({ response, json });
 }
 const ARTICLE = 'article.teaser';
 const TITLE = 'article.teaser h2.teaser__title';
@@ -172,6 +182,37 @@ test.describe('Style tab', () => {
       'title',
       'For dense content, such as lists.\nClick to turn off. Double-click to rename.',
     );
+  });
+
+  test('Styles are read-only where the layout API denies them', async ({
+    page,
+    drupal,
+    canvas,
+  }) => {
+    await drupal.loginAsAdmin();
+    await installStylePolyfill(page);
+    const canvasPage = await canvas.createCanvas();
+    // A non-default translation's layout responses deny styles, because
+    // styles are shared by all translations. Stand in for one.
+    await page.route('**/canvas/api/v0/layout/**', denyStyles);
+    await canvas.openCanvas(canvasPage);
+    await canvas.openLibraryPanel();
+    await canvas.addComponent({ id: TEASER });
+    await canvas.clickPreviewComponent(TEASER);
+    await page.getByTestId('canvas-settings-tab-style').click();
+    const tab = page.getByTestId('canvas-style-tab');
+    await expect(tab).toContainText(
+      'Style is shared with all languages. Change it in English.',
+    );
+    await expect(tab.getByTestId('canvas-style-add-part-title')).toHaveCount(0);
+
+    // With the layout API's own capabilities, the admin may change styles.
+    await page.unroute('**/canvas/api/v0/layout/**', denyStyles);
+    await page.reload();
+    await canvas.clickPreviewComponent(TEASER);
+    await page.getByTestId('canvas-settings-tab-style').click();
+    await expect(tab.getByTestId('canvas-style-add-part-title')).toBeVisible();
+    await expect(tab).not.toContainText('Style is shared with all languages.');
   });
 
   test('Responsive styles are edited where they are set', async ({

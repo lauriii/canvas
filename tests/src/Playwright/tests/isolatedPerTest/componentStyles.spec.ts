@@ -192,6 +192,9 @@ test.describe('Component styles', () => {
     await page.getByTestId('canvas-settings-tab-style').click();
     await expect(page.getByTestId('canvas-style-tab')).toBeVisible();
     await expect(page.getByTestId('canvas-style-spacing')).toHaveCount(0);
+    await expect(page.getByTestId('canvas-style-tab')).toContainText(
+      "You don't have permission to change styles.",
+    );
     // The reconciled layout is POSTed once more, and that restores nothing.
     await expect
       .poll(async () => {
