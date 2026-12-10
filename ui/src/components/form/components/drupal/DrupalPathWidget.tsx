@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { skipToken } from '@reduxjs/toolkit/query';
 
+import { useAppSelector, useAppStore } from '@/app/hooks';
 import { markPageDataFollowUp } from '@/app/undoGroup';
 import TextField from '@/components/form/components/TextField';
 import { useFieldContext } from '@/components/form/contexts/FieldContext';
 import { withRHF } from '@/components/form/react-hook-form/withRHF';
+import { selectLatestUndoRedoActionId } from '@/features/ui/uiSlice';
 import { useEntityTitle } from '@/hooks/useEntityTitle';
 import { a2p } from '@/local_packages/utils.js';
 import { useGetPageLayoutQuery } from '@/services/componentAndLayout';
@@ -67,6 +69,9 @@ const DrupalPathWidget = ({
   const [userHasEditedPath, setUserHasEditedPath] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
   const fieldContext = useFieldContext();
+  const store = useAppStore();
+  const latestUndoRedoActionId = useAppSelector(selectLatestUndoRedoActionId);
+  const undoRedoActionIdRef = useRef(latestUndoRedoActionId);
 
   const { entityId, entityType } = useParams();
   const titleInput = useEntityTitle();
@@ -124,6 +129,23 @@ const DrupalPathWidget = ({
 
     const generatedPath = getPathAlias(titleInput);
 
+    // Undo and redo restore the alias together with the title. Show the
+    // restored alias instead of generating it again, which would add an undo
+    // step and empty the redo stack.
+    if (undoRedoActionIdRef.current !== latestUndoRedoActionId) {
+      undoRedoActionIdRef.current = latestUndoRedoActionId;
+      if (fieldContext) {
+        const restoredPath = String(
+          store.getState().pageData.present[fieldContext.fieldName] ?? '',
+        );
+        setPathValue(restoredPath);
+        if (!restoredPath || restoredPath === generatedPath) {
+          setLastGeneratedPath(restoredPath);
+        }
+      }
+      return;
+    }
+
     // Never update if published with a path
     if (isPublished && pathValue) {
       return;
@@ -178,6 +200,8 @@ const DrupalPathWidget = ({
     handleChange,
     attributes.name,
     fieldContext,
+    latestUndoRedoActionId,
+    store,
   ]);
 
   const processedAttrs = a2p(attributes, {
