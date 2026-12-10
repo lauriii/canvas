@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import {
+  CheckIcon,
   ChevronDownIcon,
-  DotsVerticalIcon,
+  DotsHorizontalIcon,
   ExternalLinkIcon,
   FileTextIcon,
 } from '@radix-ui/react-icons';
@@ -21,6 +22,7 @@ import { buildContentEditActions } from '@/features/navigator/templatedContent';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 
 import type React from 'react';
+import type { KeyboardEvent } from 'react';
 
 import styles from './ContentPreviewSelector.module.css';
 
@@ -35,16 +37,69 @@ interface ContentPreviewSelectorProps {
   items?: { [key: string]: ContentItem };
   selectedItemId?: string;
   onSelectionChange?: (entityId: string) => void;
+  // What is said without content to preview, e.g. "No Article content to
+  // preview".
+  emptyLabel?: string;
 }
+
+/**
+ * Moves focus within the list with the arrow keys: up and down between rows,
+ * right to a row's "..." and left back. Home and End go to the first and last
+ * row. Each row keeps its column.
+ */
+const handleListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const target = event.target as HTMLElement;
+  const row = target.closest<HTMLElement>('[data-preview-row]');
+  if (!row) {
+    return;
+  }
+  const rows = Array.from(
+    event.currentTarget.querySelectorAll<HTMLElement>('[data-preview-row]'),
+  );
+  const index = rows.indexOf(row);
+  const column = target.matches('[data-preview-options]')
+    ? '[data-preview-options]'
+    : '[data-preview-option]';
+  const focusRow = (next: HTMLElement | undefined) =>
+    (
+      next?.querySelector<HTMLElement>(column) ??
+      next?.querySelector<HTMLElement>('[data-preview-option]')
+    )?.focus();
+  switch (event.key) {
+    case 'ArrowDown':
+      focusRow(rows[(index + 1) % rows.length]);
+      break;
+    case 'ArrowUp':
+      focusRow(rows[(index - 1 + rows.length) % rows.length]);
+      break;
+    case 'Home':
+      focusRow(rows[0]);
+      break;
+    case 'End':
+      focusRow(rows[rows.length - 1]);
+      break;
+    case 'ArrowRight':
+      row.querySelector<HTMLElement>('[data-preview-options]')?.focus();
+      break;
+    case 'ArrowLeft':
+      row.querySelector<HTMLElement>('[data-preview-option]')?.focus();
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+};
 
 const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
   items = {},
   selectedItemId,
   onSelectionChange,
+  emptyLabel = 'No content to preview',
 }) => {
   const itemsArray = Object.values(items);
   const itemsCount = itemsArray.length;
   const [open, setOpen] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
 
   // Default to first item if no selection and items are available
   const effectiveSelectedId =
@@ -70,11 +125,9 @@ const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
     <Flex gap="2" align="center" minWidth="0">
       <FileTextIcon className={styles.triggerIcon} />
       <span className={styles.triggerLabel}>
-        {itemsCount === 0
-          ? 'No content available'
-          : (selectedItem?.label ?? 'Select content to preview')}
+        {selectedItem?.label ?? 'Select content to preview'}
       </span>
-      {itemsCount > 0 && <ChevronDownIcon className={styles.triggerIcon} />}
+      <ChevronDownIcon className={styles.triggerIcon} />
     </Flex>
   );
   const label = (
@@ -83,14 +136,19 @@ const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
     </Text>
   );
 
+  // Nothing to pick: one quiet line says so, not a label and a disabled
+  // chip that read as a broken sentence.
   if (itemsCount === 0) {
     return (
-      <Flex align="center" gap="2" minWidth="0">
-        {label}
-        <Button variant="soft" color="gray" size="1" disabled>
-          {triggerContent}
-        </Button>
-      </Flex>
+      <Text
+        size="1"
+        color="gray"
+        truncate
+        className={styles.empty}
+        data-testid="select-content-preview-item"
+      >
+        {emptyLabel}
+      </Text>
     );
   }
 
@@ -135,6 +193,16 @@ const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
           minWidth="var(--radix-popover-trigger-width)"
           maxWidth="360px"
           align="center"
+          // Focus starts on the content previewed now.
+          onOpenAutoFocus={(event) => {
+            const current = listRef.current?.querySelector<HTMLElement>(
+              '[data-preview-option][aria-current]',
+            );
+            if (current) {
+              event.preventDefault();
+              current.focus();
+            }
+          }}
         >
           {/* Plain overflow Box, not Radix ScrollArea: the ScrollArea viewport
             wraps its children in a display:table element that shrink-wraps to
@@ -142,11 +210,17 @@ const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
             clips each row's "..." menu off the right edge. A block Box lets the
             labels truncate (min-width:0 below) and keeps the "..." reachable. */}
           <Box className={styles.list}>
+            {/* One tab stop: the arrow keys move between the rows, and to
+                a row's "...". The current row has a check. */}
             <Flex
+              ref={listRef}
               direction="column"
               gap="1"
               width="100%"
               style={{ minWidth: 0 }}
+              role="list"
+              aria-label="Preview with"
+              onKeyDown={handleListKeyDown}
             >
               {itemsArray.map((item) => {
                 const editActions = buildContentEditActions(
@@ -154,20 +228,29 @@ const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
                   entityType,
                   item,
                 );
+                const isCurrent = item.id === effectiveSelectedId;
                 return (
-                  <Flex key={item.id} align="center" className={styles.item}>
+                  <Flex
+                    key={item.id}
+                    align="center"
+                    className={styles.item}
+                    role="listitem"
+                    data-preview-row
+                  >
                     <button
                       type="button"
                       className={styles.itemLabel}
                       onClick={() => handleItemSelect(item.id)}
+                      tabIndex={isCurrent ? 0 : -1}
+                      title={item.label}
+                      data-preview-option
                       data-testid={`preview-item-${item.id}`}
-                      data-selected={
-                        item.id === effectiveSelectedId ? true : undefined
-                      }
-                      aria-current={
-                        item.id === effectiveSelectedId ? true : undefined
-                      }
+                      data-selected={isCurrent ? true : undefined}
+                      aria-current={isCurrent ? true : undefined}
                     >
+                      <span className={styles.check} aria-hidden="true">
+                        {isCurrent && <CheckIcon />}
+                      </span>
                       <Text size="1" truncate>
                         {item.label}
                       </Text>
@@ -179,10 +262,12 @@ const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
                             variant="ghost"
                             color="gray"
                             size="1"
+                            tabIndex={-1}
                             aria-label={`Options for ${item.label}`}
+                            data-preview-options
                             data-testid={`preview-item-options-${item.id}`}
                           >
-                            <DotsVerticalIcon />
+                            <DotsHorizontalIcon />
                           </IconButton>
                         </DropdownMenu.Trigger>
                         <DropdownMenu.Content>
