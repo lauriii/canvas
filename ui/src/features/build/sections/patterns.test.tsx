@@ -1,9 +1,16 @@
 import { useState } from 'react';
 import { Provider } from 'react-redux';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { Theme } from '@radix-ui/themes';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { makeStore } from '@/app/store';
@@ -426,7 +433,40 @@ describe('PatternCrumb', () => {
     expect(location()).toBe('/build/patterns/hero');
   });
 
+  it('names the only pattern without a switcher: plain on its page, a link in its editor', () => {
+    const { hero } = patterns;
+    delete (patterns as Record<string, unknown>).hero;
+    onTestFinished(() => {
+      Object.assign(patterns, { hero });
+    });
+
+    renderAt('/build/patterns/about');
+    const crumb = screen.getByTestId('canvas-build-item-crumb');
+    expect(crumb).toHaveTextContent('About layout');
+    expect(crumb).toHaveAttribute('aria-current', 'page');
+    expect(crumb.querySelector('[aria-haspopup]')).toBeNull();
+    cleanup();
+
+    renderAt('/pattern/about');
+    expect(screen.getByTestId('canvas-build-item-crumb')).toHaveAttribute(
+      'href',
+      '/build/patterns/about',
+    );
+  });
+
   it('finds patterns by name or machine name, flat, and says when none match', () => {
+    // More than a few patterns: the switcher has a search field.
+    const fillers = Array.from({ length: 6 }, (_, index) => `filler_${index}`);
+    fillers.forEach((id) => {
+      (patterns as Record<string, unknown>)[id] = {
+        ...patterns.hero,
+        id,
+        name: `Filler ${id}`,
+      };
+    });
+    onTestFinished(() =>
+      fillers.forEach((id) => delete (patterns as Record<string, unknown>)[id]),
+    );
     renderAt('/build/patterns/about');
     fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
     const search = screen.getByRole('combobox', { name: 'Search patterns' });
@@ -444,7 +484,7 @@ describe('PatternCrumb', () => {
       screen.getByRole('combobox', { name: 'Search patterns' }),
       { target: { value: 'zzz' } },
     );
-    expect(screen.getByText('No results for "zzz".')).toBeInTheDocument();
+    expect(screen.getByText('No results for “zzz”')).toBeInTheDocument();
 
     // Tab leaves the switcher.
     fireEvent.keyDown(

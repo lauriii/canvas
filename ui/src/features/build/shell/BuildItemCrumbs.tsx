@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
   ChevronDownIcon,
@@ -66,6 +66,9 @@ export interface BuildItems {
   refetch: () => void;
 }
 
+// Above how many items the switcher has a search field.
+const SEARCH_THRESHOLD = 7;
+
 // What one item of each section is called, e.g. "Switch code component".
 const ITEM_NOUNS: Partial<Record<BuildSectionId, string>> = {
   components: 'code component',
@@ -93,13 +96,18 @@ interface ItemCrumbProps {
  * The open item in Build's breadcrumb: its icon, its name, and a switcher to
  * open another item of the same section.
  *
- * The switcher is a search field over every item of the section, the open
- * one checked: builders move between items without going back to the list.
- * It is keyboard driven (see BuildItemPicker). Enter or a click opens an
+ * The switcher lists every item of the section, the open one checked:
+ * builders move between items without going back to the list. Above
+ * SEARCH_THRESHOLD items, a search field is over the list. It is keyboard
+ * driven (see BuildItemPicker). Enter or a click opens an
  * item where the user is: in its editor from an editor, on its item page
  * from an item page. ⌥Enter or ⌥click opens the other one, as in "Search
  * Build". Tab closes it. A link keeps the page Build was opened from
  * (?from=).
+ *
+ * The only item of its section has nothing to switch to: its crumb has no
+ * chevron and no switcher. On its item page it is the current page; in its
+ * editor it links to its item page.
  *
  * Until the items load, the crumb holds a placeholder of a name's size, not
  * a stand-in name that would then change. On an item page, an item that
@@ -166,6 +174,55 @@ export const ItemCrumb = ({
       >
         Not found
       </Text>
+    );
+  }
+
+  // The only item of its section: a name, or a link to its item page.
+  if (current && !list.isLoading && items.length === 1) {
+    const content = (
+      <>
+        <span className={styles.itemCrumbIcon} aria-hidden>
+          {current.icon ?? buildSection?.icon}
+        </span>
+        <span ref={labelRef} className={styles.crumbLabel} data-crumb-label>
+          {label}
+        </span>
+      </>
+    );
+    const overview = !toItemPages ? current.itemPath : undefined;
+    return (
+      <Tooltip
+        content={label}
+        open={isTipOpen && isTruncated}
+        onOpenChange={setIsTipOpen}
+      >
+        {overview ? (
+          <Button
+            asChild
+            size="1"
+            variant="ghost"
+            color="gray"
+            className={clsx(styles.itemCrumb, styles.itemCrumbLink)}
+            data-testid="canvas-build-item-crumb"
+            data-item-crumb
+          >
+            <Link to={withFrom(overview, from)}>{content}</Link>
+          </Button>
+        ) : (
+          <Text
+            as="span"
+            size="2"
+            weight="medium"
+            aria-current="page"
+            tabIndex={isTruncated ? 0 : undefined}
+            className={clsx(styles.itemCrumb, styles.itemCrumbPlain)}
+            data-testid="canvas-build-item-crumb"
+            data-item-crumb
+          >
+            {content}
+          </Text>
+        )}
+      </Tooltip>
     );
   }
 
@@ -252,6 +309,7 @@ export const ItemCrumb = ({
           onRetry={list.refetch}
           emptyText={`No ${sectionLabel} yet.`}
           grouped={grouped}
+          searchable={items.length > SEARCH_THRESHOLD}
           hints={[
             {
               keys: getAltLabel('↵'),

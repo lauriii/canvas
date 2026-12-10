@@ -214,6 +214,31 @@
   box-shadow: none;
 }
 
+/* The only item of its section: no pill and no chevron, as there is
+   nothing to switch to. As the current page, its text sits where it would
+   in the pill; in an editor, it is a link to its item page, filled on
+   hover as the other crumbs are. */
+.itemCrumbPlain.itemCrumbPlain {
+  display: inline-flex;
+  align-items: center;
+  height: var(--space-5);
+  padding-inline: var(--space-2);
+  color: var(--gray-12);
+}
+
+.itemCrumbPlain.itemCrumbPlain:hover {
+  background: none;
+}
+
+.itemCrumbLink.itemCrumbLink {
+  margin: 0;
+  color: var(--gray-12);
+}
+
+.itemCrumbLink.itemCrumbLink:hover {
+  background-color: var(--gray-a3);
+}
+
 .itemCrumbIcon {
   display: inline-flex;
   flex-shrink: 0;

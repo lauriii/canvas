@@ -112,6 +112,9 @@ interface BuildItemPickerProps<T extends BuildItem> {
     | ((active: T | undefined, action?: PickerAction) => PickerHint[]);
   // The most items listed at a time.
   limit?: number;
+  // Whether there is a search field. Without one, the list itself takes
+  // focus and the keys, e.g. in a switcher of a few items. Defaults to true.
+  searchable?: boolean;
   // Opens an item. `alt` is set by ⌥Enter and ⌥click.
   onOpen: (item: T, alt: boolean) => void;
 }
@@ -292,7 +295,11 @@ const Highlighted = ({
  * of results as a search is typed.
  *
  * The palette, Search Build, is a field over a list of fixed height, so the
- * dialog keeps its size, and a bar of key hints.
+ * dialog keeps its size, and a bar of key hints. A hint for the active row
+ * keeps its place while there is none, so the bar doesn't come and go.
+ *
+ * A switcher of a few items has no search field (see `searchable`): the
+ * listbox takes focus and the same keys.
  */
 const BuildItemPicker = <T extends BuildItem>({
   items,
@@ -313,6 +320,7 @@ const BuildItemPicker = <T extends BuildItem>({
   showAll,
   hints = [],
   limit,
+  searchable = true,
   onOpen,
 }: BuildItemPickerProps<T>) => {
   const id = useId();
@@ -498,7 +506,7 @@ const BuildItemPicker = <T extends BuildItem>({
   } else if (entries.length === 0 && !isWaiting) {
     note = (
       <Text as="p" size="2" color="gray" className={styles.note}>
-        {isSearching ? `No results for "${query.trim()}".` : emptyText}
+        {isSearching ? `No results for “${query.trim()}”` : emptyText}
       </Text>
     );
   }
@@ -507,7 +515,7 @@ const BuildItemPicker = <T extends BuildItem>({
   const announcement = !isSearching
     ? ''
     : itemCount === 0 && !isWaiting
-      ? `No results for "${query.trim()}".`
+      ? `No results for “${query.trim()}”`
       : `${itemCount} ${itemCount === 1 ? 'result' : 'results'}`;
   const [announced, setAnnounced] = useState('');
   useEffect(() => {
@@ -605,12 +613,21 @@ const BuildItemPicker = <T extends BuildItem>({
     );
   };
 
+  const activeEntry = entries[active];
   const listbox = (
     <div
       id={listId}
       role="listbox"
       aria-label={listLabel}
       aria-busy={isWaiting || undefined}
+      // Without a search field, the list takes focus and the keys.
+      {...(!searchable && {
+        tabIndex: 0,
+        autoFocus: true,
+        className: styles.focusList,
+        onKeyDown: handleKeyDown,
+        'aria-activedescendant': activeEntry ? optionId(active) : undefined,
+      })}
     >
       {groups.map((group, groupIndex) => {
         const rows = groupEntries[groupIndex].map((entry) =>
@@ -656,7 +673,8 @@ const BuildItemPicker = <T extends BuildItem>({
     </div>
   );
 
-  const activeEntry = entries[active];
+  // A hint for the active row keeps its place while there is none, e.g. with
+  // no results, so the picker keeps its height.
   const shownHints = (
     typeof hints === 'function'
       ? hints(
@@ -664,40 +682,42 @@ const BuildItemPicker = <T extends BuildItem>({
           activeEntry?.type === 'action' ? activeEntry.action : undefined,
         )
       : hints
-  ).filter((hint) => !hint.needsItem || !!activeEntry);
+  ).map((hint) => ({ ...hint, isIdle: !!hint.needsItem && !activeEntry }));
 
   return (
     <div className={clsx(styles.picker, isPalette && styles.palette)}>
-      <TextField.Root
-        size={isPalette ? '3' : '2'}
-        autoFocus
-        className={styles.field}
-        placeholder={placeholder}
-        aria-label={label}
-        value={query}
-        onChange={(event) => {
-          setQuery(event.target.value);
-          setActiveKey(undefined);
-          if (listRef.current) {
-            listRef.current.scrollTop = 0;
+      {searchable && (
+        <TextField.Root
+          size={isPalette ? '3' : '2'}
+          autoFocus
+          className={styles.field}
+          placeholder={placeholder}
+          aria-label={label}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActiveKey(undefined);
+            if (listRef.current) {
+              listRef.current.scrollTop = 0;
+            }
+          }}
+          onKeyDown={handleKeyDown}
+          role="combobox"
+          aria-expanded={!note}
+          aria-autocomplete="list"
+          aria-controls={note ? undefined : listId}
+          aria-activedescendant={
+            !note && activeEntry ? optionId(active) : undefined
           }
-        }}
-        onKeyDown={handleKeyDown}
-        role="combobox"
-        aria-expanded={!note}
-        aria-autocomplete="list"
-        aria-controls={note ? undefined : listId}
-        aria-activedescendant={
-          !note && activeEntry ? optionId(active) : undefined
-        }
-      >
-        <TextField.Slot>
-          <MagnifyingGlassIcon
-            width={isPalette ? 16 : 15}
-            height={isPalette ? 16 : 15}
-          />
-        </TextField.Slot>
-      </TextField.Root>
+        >
+          <TextField.Slot>
+            <MagnifyingGlassIcon
+              width={isPalette ? 16 : 15}
+              height={isPalette ? 16 : 15}
+            />
+          </TextField.Slot>
+        </TextField.Root>
+      )}
       {isPalette && <Separator size="4" />}
       <div ref={listRef} className={styles.list}>
         {note ?? listbox}
@@ -711,7 +731,12 @@ const BuildItemPicker = <T extends BuildItem>({
               <Text
                 key={hint.keys}
                 size="1"
-                className={clsx(styles.hint, hint.end && styles.hintEnd)}
+                aria-hidden={hint.isIdle || undefined}
+                className={clsx(
+                  styles.hint,
+                  hint.end && styles.hintEnd,
+                  hint.isIdle && styles.hintIdle,
+                )}
               >
                 <Kbd size="1">{hint.keys}</Kbd>
                 {hint.label}

@@ -616,17 +616,19 @@ describe('BuildShell', () => {
     expect(machineName.querySelector('strong')).toHaveTextContent('promo');
     fireEvent.change(search, { target: { value: 'zzz' } });
     // In place of the list, which holds only options.
-    expect(screen.getByText('No results for "zzz".')).toBeInTheDocument();
+    expect(screen.getByText('No results for “zzz”')).toBeInTheDocument();
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     expect(search).toHaveAttribute('aria-expanded', 'false');
     // Said once typing pauses.
     await waitFor(() =>
       expect(screen.getByRole('status')).toHaveTextContent(
-        'No results for "zzz".',
+        'No results for “zzz”',
       ),
     );
-    // Nothing to open: only Close is hinted.
-    expect(screen.queryByText('Open editor')).not.toBeInTheDocument();
+    // Nothing to open: only Close is hinted. The others keep their place.
+    expect(
+      screen.getByText('Open editor').closest('[aria-hidden="true"]'),
+    ).not.toBeNull();
     expect(screen.getByText('Close')).toBeInTheDocument();
   });
 
@@ -806,18 +808,21 @@ describe('BuildShell', () => {
       // The page Build was opened from goes along.
       expect(location()).toBe('/pattern/card?from=%2Feditor%2Fcanvas_page%2F7');
 
-      // Enter in the search field opens the active match.
+      // Enter opens the active item. A few items have no search field.
       fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
-      const search = screen.getByRole('combobox', { name: 'Search patterns' });
-      fireEvent.change(search, { target: { value: 'her' } });
-      fireEvent.keyDown(search, { key: 'Enter' });
+      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+      const list = screen.getByRole('listbox', { name: 'Patterns' });
+      fireEvent.keyDown(list, { key: 'ArrowDown' });
+      fireEvent.keyDown(list, { key: 'Enter' });
       expect(location()).toBe('/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7');
     });
 
     it('moves through the switcher with the keyboard, from the open item', () => {
       renderBuild('/pattern/card');
       fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
-      const search = screen.getByRole('combobox', { name: 'Search patterns' });
+      // A few items: the list takes focus and the keys.
+      const search = screen.getByRole('listbox', { name: 'Patterns' });
+      expect(search).toHaveFocus();
       // The open item is checked and active at first.
       const card = screen.getByRole('option', { name: 'Card' });
       expect(card).toHaveAttribute('aria-current', 'true');

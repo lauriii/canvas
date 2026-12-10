@@ -159,6 +159,16 @@
   margin-left: auto;
 }
 
+/* A hint for the active row, while there is none: it keeps its place. */
+.hintIdle {
+  visibility: hidden;
+}
+
+/* Without a search field, the list has focus: its active row shows it. */
+.focusList:focus-visible {
+  outline: none;
+}
+
 /* Search Build: a borderless field over a list of fixed height, so the
    dialog never resizes, and a bar of key hints. */
 .palette .field {
