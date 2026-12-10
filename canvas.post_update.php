@@ -938,3 +938,16 @@ function canvas_post_update_0034_create_missing_required_config(): void {
 function canvas_post_update_0035_add_sample_entity_generator_argument(): void {
   // Empty update to trigger container rebuild.
 }
+
+/**
+ * Rebuilds the container after the layout API controller gained a service.
+ *
+ * The autowired controller now gets the new LayoutCapabilities service in
+ * place of the content translation synchronizer.
+ *
+ * @see \Drupal\canvas\Editor\LayoutCapabilities
+ * @see \Drupal\canvas\Controller\ApiLayoutController
+ */
+function canvas_post_update_0036_add_layout_capabilities_service(): void {
+  // Empty update to trigger container rebuild.
+}
