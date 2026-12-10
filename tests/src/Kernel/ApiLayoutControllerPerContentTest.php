@@ -24,6 +24,7 @@ use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\SampleEntityGenerator;
 use Drupal\content_translation\BundleTranslationSettingsInterface;
 use Drupal\Core\Access\AccessManagerInterface;
+use Drupal\Core\Access\AccessResultReasonInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\Entity\ConfigEntityStorageInterface;
 use Drupal\Core\Entity\EntityPublishedInterface;
@@ -1674,6 +1675,9 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     $plain_access = $access->access($plain, $account);
     self::assertFalse($plain_access->isAllowed());
     self::assertTrue($plain_access->isForbidden());
+    // The reason is what ApiExceptionSubscriber maps to the refusal code.
+    self::assertInstanceOf(AccessResultReasonInterface::class, $plain_access);
+    self::assertSame(RefusalCode::NoEditableTree, RefusalCode::fromMessage((string) $plain_access->getReason()));
   }
 
   /**
