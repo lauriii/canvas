@@ -136,4 +136,24 @@ describe('DrupalPathWidget undo and redo', () => {
     });
     expect(present()[PATH]).toBe('/newer');
   });
+
+  it('generates the alias after an undo that restores an empty title', () => {
+    act(() => {
+      store.dispatch(setPageData({ [TITLE]: '' }));
+    });
+    act(() => {
+      store.dispatch(setPageData({ [TITLE]: 'New' }));
+    });
+    expect(present()[PATH]).toBe('/new');
+
+    act(() => {
+      store.dispatch(UndoRedoActionCreators.undo('pageData'));
+    });
+    expect(present()).toEqual({ [TITLE]: '', [PATH]: '' });
+
+    act(() => {
+      store.dispatch(setPageData({ [TITLE]: 'Again' }));
+    });
+    expect(present()[PATH]).toBe('/again');
+  });
 });

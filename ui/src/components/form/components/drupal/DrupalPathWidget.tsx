@@ -125,13 +125,10 @@ const DrupalPathWidget = ({
 
   // Auto-generate path from title
   useEffect(() => {
-    if (!titleInput || !isInitialized) return;
-
-    const generatedPath = getPathAlias(titleInput);
-
     // Undo and redo restore the alias together with the title. Show the
     // restored alias instead of generating it again, which would add an undo
-    // step and empty the redo stack.
+    // step and empty the redo stack. This runs even when the restored title is
+    // empty, so the next title change is not taken for an undo or redo.
     if (undoRedoActionIdRef.current !== latestUndoRedoActionId) {
       undoRedoActionIdRef.current = latestUndoRedoActionId;
       if (fieldContext) {
@@ -139,16 +136,20 @@ const DrupalPathWidget = ({
           store.getState().pageData.present[fieldContext.fieldName] ?? '',
         );
         setPathValue(restoredPath);
-        if (!restoredPath || restoredPath === generatedPath) {
+        if (!restoredPath || restoredPath === getPathAlias(titleInput ?? '')) {
           setLastGeneratedPath(restoredPath);
         }
       }
       // An empty alias is generated only after the title changes from the
       // restored title. Otherwise an undo that restores an empty alias but
       // keeps a changed title generates the alias again.
-      setInitialTitle(titleInput);
+      setInitialTitle(titleInput ?? null);
       return;
     }
+
+    if (!titleInput || !isInitialized) return;
+
+    const generatedPath = getPathAlias(titleInput);
 
     // Never update if published with a path
     if (isPublished && pathValue) {
