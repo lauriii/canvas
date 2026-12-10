@@ -11,7 +11,7 @@ import {
   PlusCircledIcon,
   TrashIcon,
 } from '@radix-ui/react-icons';
-import { Badge, Button, Flex, Table, Text } from '@radix-ui/themes';
+import { Badge, Button, Flex, Spinner, Table, Text } from '@radix-ui/themes';
 
 import { useAppDispatch } from '@/app/hooks';
 import { ShownInEditSwitch } from '@/components/list/EditModeVisibility';
@@ -605,20 +605,30 @@ export const CodeComponentsSection = () => {
         empty="Code components are React components written in Canvas. Make one, then add it to the Library so editors can use it."
         footer={
           onPage?.isSelected && (notShown > 0 || isCounting) ? (
-            <Flex gap="1" align="center">
-              <Text size="2" color="gray">
-                {isCounting
-                  ? `Checking which components ${onPage.label} uses…`
-                  : `Not on ${onPage.label} · ${notShown} more ·`}
-              </Text>
-              {!isCounting && (
-                <button
-                  type="button"
-                  className={styles.linkButton}
-                  onClick={() => onPage.setSelected(false)}
-                >
-                  Show all
-                </button>
+            <Flex align="center" gap="2">
+              {isCounting ? (
+                <>
+                  <Spinner size="1" />
+                  <Text size="2" color="gray">
+                    Checking which components {onPage.label} uses…
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text size="2" color="gray">
+                    {notShown === 1
+                      ? `1 more component isn't on ${onPage.label}.`
+                      : `${notShown} more components aren't on ${onPage.label}.`}
+                  </Text>
+                  <Button
+                    size="1"
+                    variant="ghost"
+                    className={styles.footerButton}
+                    onClick={() => onPage.setSelected(false)}
+                  >
+                    Show all {filtered.length}
+                  </Button>
+                </>
               )}
             </Flex>
           ) : undefined

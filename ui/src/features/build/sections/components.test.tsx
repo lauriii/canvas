@@ -289,9 +289,11 @@ describe('CodeComponentsSection', () => {
       screen.getByRole('button', { name: 'On Services 2' }),
     ).toHaveAttribute('aria-pressed', 'true');
     expect(rowNames()).toEqual(['Paragraph', 'Retired banner']);
-    expect(screen.getByText('Not on Services · 2 more ·')).toBeInTheDocument();
+    expect(
+      screen.getByText("2 more components aren't on Services."),
+    ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 4' }));
     expect(rowNames()).toEqual([
       'Card',
       'Paragraph',

@@ -179,8 +179,19 @@
   color: var(--gray-10);
 }
 
+/* A last row about the rows that don't show, e.g. "5 more components aren't
+   on Services." with "Show all 12". */
 .footerRow > td {
+  height: 40px;
+  padding-top: 0;
+  padding-bottom: 0;
+  vertical-align: middle;
   background-color: var(--gray-a2);
+  box-shadow: inset 0 1px var(--gray-a5);
+}
+
+.footerButton.footerButton {
+  margin: 0;
 }
 
 .rowName {
@@ -252,21 +263,6 @@
 .provenance {
   margin-left: var(--space-1);
   color: var(--gray-10);
-}
-
-.linkButton.linkButton {
-  height: auto;
-  padding: 0;
-  cursor: pointer;
-  text-decoration: none;
-  color: var(--accent-11);
-  border: 0;
-  background: none;
-  font: inherit;
-}
-
-.linkButton:hover {
-  text-decoration: underline;
 }
 
 /* Item page */
