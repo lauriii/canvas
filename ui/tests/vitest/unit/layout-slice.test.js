@@ -6,6 +6,7 @@ import { makeStore } from '@/app/store';
 import { useRespondToComponentFormUpdates } from '@/components/form/react-hook-form/fields/componentFormHandlers';
 import {
   _addNewComponentToLayout,
+  _linkPropToEntityValue,
   deleteNode,
   duplicateNode,
   initialState,
@@ -27,6 +28,7 @@ import {
 } from '@/features/layout/layoutModelSlice';
 import { setPageData } from '@/features/pageData/pageDataSlice';
 import {
+  EditorFrameContext,
   selectSelection,
   selectUndoItem,
   setSelection,
@@ -820,4 +822,32 @@ describe('Update existing component values', () => {
       href: '/typed',
     });
   });
+
+  // Content templates and page variants both offer linking a prop.
+  it.each([EditorFrameContext.TEMPLATE, EditorFrameContext.ENTITY])(
+    'Should send a linked prop to the layout API of the %s being edited',
+    async (editorFrameContext) => {
+      const newSource = { sourceType: 'host-entity-url', absolute: false };
+      await store.dispatch(
+        _linkPropToEntityValue({
+          propName: 'href',
+          componentToUpdateId: uuid,
+          newSource,
+          inputUIData: {
+            selectedComponentType: 'sdc.canvas_test_sdc.my-cta',
+            version: 'abc',
+            editorFrameContext,
+          },
+        }),
+      );
+
+      expect(updateComponent).toHaveBeenCalledOnce();
+      const [payload] = updateComponent.mock.calls[0];
+      expect(payload.type).toBe(editorFrameContext);
+      expect(payload.componentType).toBe('sdc.canvas_test_sdc.my-cta@abc');
+      expect(payload.model.source.href).toEqual(newSource);
+      // The server resolves the newly linked prop.
+      expect(payload.model.resolved).not.toHaveProperty('href');
+    },
+  );
 });
