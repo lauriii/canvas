@@ -91,7 +91,8 @@ const isItemShortened = (root: HTMLElement): boolean => {
  * The top bar takes the steps of FIT_STEPS one by one, in its data-fit
  * attribute, until the name has room or there is no step left. It measures
  * again from no step whenever its width or its breadcrumb changes, before
- * the browser paints: so it gives way only when room runs out, the same on an
+ * the browser paints, and when the breadcrumb's content changes, e.g. as the
+ * item's name loads: so it gives way only when room runs out, the same on an
  * item page and in its editor. The attribute is set on the element, not
  * rendered, so measuring never renders again.
  */
@@ -129,7 +130,20 @@ const useTopbarFit = () => {
     const observer = new ResizeObserver(fit);
     observer.observe(root);
     root.querySelectorAll('nav').forEach((nav) => observer.observe(nav));
-    return () => observer.disconnect();
+    // The item's name may load after the breadcrumb: its crumb is then cut
+    // to the room left, so its size doesn't change. Its content does.
+    const mutations = new MutationObserver(fit);
+    root.querySelectorAll('nav').forEach((nav) =>
+      mutations.observe(nav, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      }),
+    );
+    return () => {
+      observer.disconnect();
+      mutations.disconnect();
+    };
   }, [pathname]);
 
   return ref;
