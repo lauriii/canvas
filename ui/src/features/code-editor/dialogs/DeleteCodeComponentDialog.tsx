@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
+import { Flex, Spinner, Strong, Text } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog from '@/components/Dialog';
@@ -139,60 +140,18 @@ const DeleteCodeComponentDialog = () => {
     }
   }, [isComponentUsageListError, componentUsageListError]);
 
-  const deleteErrorOutput = {
-    title: 'Failed to delete component',
-    message: `An error ${
-      error && 'status' in error ? '(HTTP ' + error.status + ')' : ''
-    } occurred while deleting the component. Please check the browser console for more details.`,
-    resetButtonText: 'Try again',
-    onReset: handleDelete,
-  };
-
-  const componentUsageListErrorOutput = {
-    title: 'Failed to fetch component list',
-    message: `An error ${
-      componentUsageListError && 'status' in componentUsageListError
-        ? '(HTTP ' + componentUsageListError.status + ')'
-        : ''
-    } occurred while fetching the component usage list. Please check the browser console for more details.`,
-  };
-
-  const usageErrorOutput = {
-    title: 'Failed to fetch component usage details',
-    message: `An error ${
-      usageError && 'status' in usageError
-        ? '(HTTP ' + usageError.status + ')'
-        : ''
-    } occurred while fetching component usage. Please check the browser console for more details.`,
-  };
-
   if (!selectedComponent) return null;
 
-  let pastRevisionsWarning: React.ReactNode | null = null;
-  if (
-    !isUsageFetching &&
-    statefulUsageDetails?.content &&
-    statefulUsageDetails?.content?.length > 0
-  ) {
-    if (statefulUsageDetails) {
-      const length = statefulUsageDetails.content.length;
-      pastRevisionsWarning = (
-        <>
-          This will break <b>{length}</b> past version{length > 1 ? 's' : ''}.
-          Reverting to past versions that rely on this component will appear
-          broken.
-        </>
-      );
-    }
-  }
+  const name = selectedComponent.name;
+  const pastVersions =
+    !isUsageFetching && statefulUsageDetails?.content
+      ? statefulUsageDetails.content.length
+      : 0;
 
   const formImpactingErrors = isUsageError || isComponentUsageListError;
-  // Only show the dialog if no fetching in progress AND:
-  // - there is no component usage to check OR
-  // - component usage data is available OR
-  // - there are errors loading usage or the component list (in which case
-  //   the dialog exits to display the error and provide the option to cancel).
-  const dialogReady =
+  // The usage check is done when there is no usage to check, its details
+  // loaded, or it failed (the dialog then says so, with Cancel only).
+  const isUsageChecked =
     (noUsageToCheck ||
       usageLoadingSuccess ||
       isUsageError ||
@@ -200,42 +159,52 @@ const DeleteCodeComponentDialog = () => {
     !isFetching &&
     !isUsageFetching;
 
-  const description = (
-    <>
-      You are about to permanently delete the <b>{selectedComponent.name}</b>{' '}
-      component.
-      {pastRevisionsWarning && (
-        <>
-          <br />
-          <br />
-          {pastRevisionsWarning}
-        </>
-      )}
-    </>
-  );
+  let dialogError: { title: string } | undefined;
+  if (isError) {
+    dialogError = { title: `Couldn't delete ${name}. Try again.` };
+  } else if (formImpactingErrors) {
+    dialogError = {
+      title: `Couldn't check where ${name} is used. Close this and try again.`,
+    };
+  }
+
   return (
-    dialogReady && (
-      <Dialog
-        open={isDeleteDialogOpen}
-        onOpenChange={handleOpenChange}
-        title="Delete component"
-        error={
-          (isError && deleteErrorOutput) ||
-          (isUsageError && usageErrorOutput) ||
-          (isComponentUsageListError && componentUsageListErrorOutput) ||
-          undefined
-        }
-        footer={{
-          cancelText: 'Cancel',
-          confirmText: (!formImpactingErrors && 'Delete') || undefined,
-          onConfirm: (!formImpactingErrors && handleDelete) || undefined,
-          isConfirmDisabled: false,
-          isConfirmLoading: isLoading,
-          isDanger: true,
-        }}
-        description={!formImpactingErrors && description}
-      />
-    )
+    <Dialog
+      open={isDeleteDialogOpen}
+      onOpenChange={handleOpenChange}
+      title="Delete code component"
+      error={dialogError}
+      footer={{
+        cancelText: 'Cancel',
+        confirmText: (!formImpactingErrors && 'Delete') || undefined,
+        onConfirm: (!formImpactingErrors && handleDelete) || undefined,
+        // It opens at once, and can be confirmed once the usage check is
+        // done.
+        isConfirmDisabled: false,
+        isConfirmLoading: isLoading || !isUsageChecked,
+        isDanger: true,
+      }}
+      description={
+        !formImpactingErrors && (
+          <>
+            <Strong>{name}</Strong> will be deleted. You can&apos;t undo this.
+          </>
+        )
+      }
+    >
+      {!isUsageChecked && (
+        <Flex justify="center" py="4" role="status" aria-label="Loading">
+          <Spinner />
+        </Flex>
+      )}
+      {isUsageChecked && pastVersions > 0 && (
+        <Text as="p" size="2" color="gray">
+          {pastVersions === 1
+            ? 'A past version uses it, and will look broken if restored.'
+            : `${pastVersions} past versions use it, and will look broken if restored.`}
+        </Text>
+      )}
+    </Dialog>
   );
 };
 
