@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Allotment } from 'allotment';
 import { CodeIcon, PlusIcon } from '@radix-ui/react-icons';
 import { Box, Button, Flex, Skeleton, Spinner, Text } from '@radix-ui/themes';
@@ -40,6 +40,7 @@ import { useGetBrandKitQuery } from '@/services/brandKit';
 import { useGetCodeComponentsQuery } from '@/services/componentAndLayout';
 import { hasPermission } from '@/utils/permissions';
 
+import type { AllotmentHandle } from 'allotment';
 import type { CodeComponentSerialized } from '@/types/CodeComponent';
 
 import styles from '@/features/build/shell/BuildShell.module.css';
@@ -69,6 +70,9 @@ const SPLIT_KEY = 'canvas.build.globalCss.split';
 const DEFAULT_SPLIT = [3, 2];
 const EDITOR_MIN_WIDTH = 360;
 const PREVIEW_MIN_WIDTH = 280;
+
+// The sample's card is never shorter, e.g. before the component renders.
+const MIN_SAMPLE_HEIGHT = 120;
 
 const readSplit = (): number[] => {
   try {
@@ -125,6 +129,40 @@ const SamplePreview = ({ sample }: { sample: CodeComponentSerialized }) => {
     [sample],
   );
   const [srcDoc, setSrcDoc] = useState('');
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  // The component's height: the card is as tall as the component.
+  const [contentHeight, setContentHeight] = useState(MIN_SAMPLE_HEIGHT);
+  const observerRef = useRef<ResizeObserver | null>(null);
+  const observeContentHeight = () => {
+    observerRef.current?.disconnect();
+    const frameWindow = frameRef.current?.contentWindow;
+    const body = frameRef.current?.contentDocument?.body;
+    if (!frameWindow || !body) {
+      return;
+    }
+    const measure = () => {
+      const { marginTop, marginBottom } = frameWindow.getComputedStyle(body);
+      setContentHeight(
+        Math.max(
+          MIN_SAMPLE_HEIGHT,
+          Math.ceil(
+            body.getBoundingClientRect().height +
+              parseFloat(marginTop) +
+              parseFloat(marginBottom),
+          ),
+        ),
+      );
+    };
+    // The component renders after the document loads: it is measured as it
+    // changes.
+    const observer = new (
+      frameWindow as Window & typeof globalThis
+    ).ResizeObserver(measure);
+    observer.observe(body);
+    observerRef.current = observer;
+    measure();
+  };
+  useEffect(() => () => observerRef.current?.disconnect(), []);
 
   useEffect(() => {
     if (!isJavaScriptCompilerReady) {
@@ -163,13 +201,15 @@ const SamplePreview = ({ sample }: { sample: CodeComponentSerialized }) => {
   ]);
 
   // On a stage, as the brand kit's page: the component on a white card,
-  // with room around it. The spinner shows in the card while the first
-  // document is built, so the card keeps its size.
+  // as tall as the component, with room around it. The spinner shows in
+  // the card while the first document is built.
   return (
-    <Box p="5" height="100%">
-      <Box p="5" height="100%" className={styles.globalCssCard}>
+    <Box p="5" height="100%" className={styles.globalCssStageScroll}>
+      <Box p="5" className={styles.globalCssCard}>
         <iframe
+          ref={frameRef}
           className={styles.globalCssFrame}
+          style={{ height: contentHeight }}
           title={`${sample.name} with this global CSS`}
           srcDoc={srcDoc}
           data-testid="canvas-build-global-css-preview"
@@ -177,6 +217,7 @@ const SamplePreview = ({ sample }: { sample: CodeComponentSerialized }) => {
           // copy from this site.
           // @todo: Remove 'allow-same-origin' in https://www.drupal.org/i/3527515.
           sandbox="allow-scripts allow-same-origin"
+          onLoad={observeContentHeight}
         />
         {!srcDoc && (
           <Flex align="center" justify="center" className={styles.cover}>
@@ -304,16 +345,67 @@ const SaveState = () => {
   );
 };
 
+// How far an arrow key moves the split.
+const SPLIT_STEP = 16;
+
+/**
+ * The split's handle for the keyboard: a separator on the CSS column's
+ * right edge, under the line that is dragged with the pointer. Left and
+ * right arrows move the split.
+ */
+const SplitHandle = ({
+  sizes,
+  onResize,
+}: {
+  // The columns' widths, in pixels: the CSS's, then the preview's.
+  sizes: number[] | null;
+  onResize: (sizes: number[]) => void;
+}) => {
+  const [editor = 0, preview = 0] = sizes ?? [];
+  const total = editor + preview;
+  const percent = (width: number) =>
+    total ? Math.round((width / total) * 100) : 0;
+  return (
+    <div
+      role="separator"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-label="Resize the CSS and the preview"
+      aria-valuenow={percent(editor)}
+      aria-valuemin={percent(EDITOR_MIN_WIDTH)}
+      aria-valuemax={percent(total - PREVIEW_MIN_WIDTH)}
+      className={styles.globalCssSplitHandle}
+      onKeyDown={(event) => {
+        const step = { ArrowLeft: -SPLIT_STEP, ArrowRight: SPLIT_STEP }[
+          event.key
+        ];
+        if (!step || !total) {
+          return;
+        }
+        event.preventDefault();
+        const next = Math.min(
+          Math.max(editor + step, EDITOR_MIN_WIDTH),
+          total - PREVIEW_MIN_WIDTH,
+        );
+        onResize([next, total - next]);
+      }}
+    />
+  );
+};
+
 /**
  * Build's Global CSS section.
  *
  * The CSS and the preview are side by side. The split between them can be
- * dragged, and is kept in this browser.
+ * dragged, or moved with the arrow keys from its handle, and is kept in
+ * this browser.
  */
 export const GlobalCssSection = () => {
   const { isLoading, error } = useGlobalCssEditor();
   const change = usePendingChanges('asset_library')[GLOBAL_ASSET_LIBRARY_ID];
   const [defaultSizes] = useState(readSplit);
+  const splitRef = useRef<AllotmentHandle>(null);
+  const [sizes, setSizes] = useState<number[] | null>(null);
 
   return (
     <BuildEditorSection
@@ -330,11 +422,20 @@ export const GlobalCssSection = () => {
         </Box>
       ) : (
         <Allotment
+          ref={splitRef}
           defaultSizes={defaultSizes}
+          onChange={setSizes}
           onDragEnd={writeSplit}
           className={styles.globalCssSplit}
         >
           <Allotment.Pane minSize={EDITOR_MIN_WIDTH}>
+            <SplitHandle
+              sizes={sizes}
+              onResize={(next) => {
+                splitRef.current?.resize(next);
+                writeSplit(next);
+              }}
+            />
             <Flex direction="column" height="100%">
               <BuildPaneBar end={<SaveState />}>
                 <Text size="1" weight="medium">

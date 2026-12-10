@@ -282,6 +282,12 @@
   background: var(--gray-3);
 }
 
+/* The stage scrolls when the sample is taller than it. */
+.globalCssStageScroll {
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
 .globalCssCard {
   position: relative;
   overflow: hidden;
@@ -291,12 +297,30 @@
   background: white;
 }
 
+/* As tall as the component in it: see SamplePreview. */
 .globalCssFrame {
   display: block;
   width: 100%;
-  height: 100%;
   border: 0;
   background: white;
+}
+
+/* The split's keyboard handle: on the CSS column's right edge, under the
+   line dragged with the pointer, which takes the pointer. On focus, it is
+   the line, in the accent. */
+.globalCssSplitHandle {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 2px;
+  pointer-events: none;
+  outline: none;
+}
+
+.globalCssSplitHandle:focus-visible {
+  background: var(--focus-8);
 }
 
 .cover {
