@@ -347,8 +347,10 @@ export const summarizeEditorsLibrary = (
  * undone: Build saves every change at once.
  *
  * The default toast is sized for a word or two, in Edit's blue. Build's is
- * as wide as its message, neutral as Build's other chrome, and its Undo is
- * the accent's light shade.
+ * as wide as its message, up to 480px, neutral as Build's other chrome, and
+ * its Undo is the accent's light shade. A long message, e.g. with a long
+ * folder name, wraps to two lines and then ends in "…"; Undo stays inside,
+ * at the end.
  *
  * @param message
  *   What changed, without a period, e.g. "Footer moved to Menus".
@@ -361,16 +363,24 @@ export const toastWithUndo = (message: string, undo?: () => void) =>
     style: {
       background: 'var(--gray-12)',
       color: 'var(--gray-1)',
-      width: 'auto',
-      maxWidth: '480px',
+      width: 'max-content',
+      maxWidth: 'min(480px, calc(100vw - 32px))',
       height: 'auto',
       minHeight: '36px',
-      padding: undo ? '0 var(--space-2) 0 var(--space-3)' : '0 var(--space-3)',
+      padding: undo
+        ? 'var(--space-1) var(--space-2) var(--space-1) var(--space-3)'
+        : 'var(--space-1) var(--space-3)',
       gap: 'var(--space-4)',
+      justifyContent: 'space-between',
+      whiteSpace: 'normal',
       borderRadius: 'var(--radius-3)',
       fontSize: 'var(--font-size-2)',
     },
-    classNames: { actionButton: toastStyles.undo },
+    classNames: {
+      content: toastStyles.content,
+      title: toastStyles.title,
+      actionButton: toastStyles.undo,
+    },
     actionButtonStyle: {
       height: '28px',
       padding: '0 var(--space-2)',

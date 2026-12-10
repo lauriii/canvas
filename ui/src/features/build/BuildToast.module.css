@@ -1,6 +1,26 @@
 /* Build's toasts: see toastWithUndo(). Their size and colors are inline, as
    the Toaster's defaults are; these are what inline styles can't say. */
 
+/* The message takes the room Undo leaves, and wraps. */
+.content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* At most two lines, then "…". */
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: var(--line-height-2);
+  overflow-wrap: anywhere;
+}
+
+.undo.undo {
+  flex-shrink: 0;
+}
+
 .undo.undo:hover {
   text-decoration: underline;
 }
