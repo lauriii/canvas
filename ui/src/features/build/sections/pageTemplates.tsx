@@ -588,7 +588,7 @@ export const PageTemplateItemPage = () => {
             {!variant.status && (
               <HeaderBadge color="gray">Disabled</HeaderBadge>
             )}
-            {row.isDefault && <HeaderBadge>Default</HeaderBadge>}
+            {row.isDefault && <HeaderBadge color="gray">Default</HeaderBadge>}
           </>
         }
         action={

@@ -628,8 +628,9 @@ export const HeaderBadge = ({
   color,
   children,
 }: {
-  // The accent when unset, e.g. for "Default".
-  color?: ComponentProps<typeof Badge>['color'];
+  // Gray for a fact, e.g. "Default", as the lists show it; amber for
+  // "Draft".
+  color: ComponentProps<typeof Badge>['color'];
   children: ReactNode;
 }) => (
   <Badge size="1" variant="soft" color={color}>
