@@ -367,7 +367,7 @@ const BuildTopbar = () => {
       >
         <header ref={ref} data-testid="canvas-topbar" data-workspace="build">
           {/* The left column gives way: the breadcrumb shortens. The
-              center keeps room for "Preview with:", which shortens first. */}
+              center keeps room for "Preview with", which shortens first. */}
           <Grid
             columns={`minmax(0, max-content) minmax(${isTemplateEditor ? '160px' : '0'}, 1fr) max-content`}
             gap="4"

@@ -132,7 +132,7 @@ const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
   );
   const label = (
     <Text size="1" color="gray" className={styles.label} aria-hidden="true">
-      Preview with:
+      Preview with
     </Text>
   );
 
@@ -162,7 +162,7 @@ const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
         <Tooltip
           content={
             selectedItem
-              ? `Preview with: ${selectedItem.label}`
+              ? `Preview with ${selectedItem.label}`
               : 'Preview content'
           }
           side="bottom"
@@ -175,7 +175,7 @@ const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
               className={styles.trigger}
               aria-label={
                 selectedItem
-                  ? `Preview with: ${selectedItem.label}`
+                  ? `Preview with ${selectedItem.label}`
                   : 'Preview content'
               }
               data-testid="select-content-preview-item"

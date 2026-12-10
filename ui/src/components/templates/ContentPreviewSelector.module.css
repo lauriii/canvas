@@ -1,10 +1,10 @@
-/* "Preview with:" keeps its words while it shows. */
+/* "Preview with" keeps its words while it shows. */
 .label {
   flex-shrink: 0;
   white-space: nowrap;
 }
 
-/* In Build's top bar, short of room, "Preview with:" goes first: the chip's
+/* In Build's top bar, short of room, "Preview with" goes first: the chip's
    name says it too. Then the chip shortens the content's title. */
 @container preview-with (max-width: 300px) {
   .label {

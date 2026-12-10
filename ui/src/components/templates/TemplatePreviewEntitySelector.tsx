@@ -8,7 +8,7 @@ import {
 } from '@/services/componentAndLayout';
 
 /**
- * "Preview with: <entity>" for the content template being edited.
+ * "Preview with <entity>" for the content template being edited.
  *
  * Lists the bundle's content entities and switches the template editor's
  * preview entity. Render it only in the template editor.
