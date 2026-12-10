@@ -328,12 +328,13 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
     }
 
     // Two turns, each placing a component with one tool loop. The test
-    // tokenizer counts words, so the history holds 24 tokens.
+    // tokenizer counts words, so the history holds 44 tokens: the hero tool
+    // loop 25, the hero answer 4 and the footer turn 12.
     $hero_call = new ToolsFunctionOutput(tool_id: 'place-components-1');
     $hero_call->setName('place_components');
     $hero_assistant = new ChatMessage('assistant', 'Adding hero');
     $hero_assistant->setTools([$hero_call]);
-    $hero_result = new ChatMessage('tool', 'Components placed successfully.');
+    $hero_result = new ChatMessage('tool', 'The hero component was placed in the first region of the page, above the main content, with its heading and image filled in.');
     $hero_result->setToolsId('place-components-1');
     $footer_call = new ToolsFunctionOutput(tool_id: 'place-components-2');
     $footer_call->setName('place_components');
@@ -456,16 +457,17 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
    * Data provider for testCleanTurnEndKeepsTheConversationState().
    */
   public static function providerCleanTurnEnd(): array {
-    // The first message and the latest tool loops that fit in half the budget.
-    $sliced = ['hero request', 'footer answer'];
+    // The first message and the latest turns that fit in half the budget. The
+    // hero answer fits too, but its turn does not, so it is left out.
+    $sliced = ['hero request', 'footer request', 'footer call', 'footer result', 'footer answer'];
     return [
       'no budget' => [0, TRUE, 'none', FALSE, NULL],
       'under budget' => [100, TRUE, 'none', FALSE, NULL],
-      'over budget, summarized' => [20, TRUE, 'summarizes', FALSE, ['hero request', 'summary', 'footer call', 'footer result', 'footer answer']],
-      'over budget, the summarizer skips' => [20, TRUE, 'skips', FALSE, $sliced],
-      'over budget, the summarizer throws' => [20, TRUE, 'throws', FALSE, $sliced],
-      'over budget, no structured response provider' => [20, FALSE, 'none', FALSE, $sliced],
-      'the tokenizer throws' => [20, TRUE, 'none', TRUE, NULL],
+      'over budget, summarized' => [40, TRUE, 'summarizes', FALSE, ['hero request', 'summary', 'footer call', 'footer result', 'footer answer']],
+      'over budget, the summarizer skips' => [40, TRUE, 'skips', FALSE, $sliced],
+      'over budget, the summarizer throws' => [40, TRUE, 'throws', FALSE, $sliced],
+      'over budget, no structured response provider' => [40, FALSE, 'none', FALSE, $sliced],
+      'the tokenizer throws' => [40, TRUE, 'none', TRUE, NULL],
     ];
   }
 

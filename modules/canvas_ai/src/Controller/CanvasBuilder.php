@@ -715,7 +715,7 @@ final class CanvasBuilder extends ControllerBase {
   }
 
   /**
-   * Keeps the first message and the latest tool loops that fit in a limit.
+   * Keeps the first message and the latest turns that fit in a limit.
    *
    * @param \Drupal\ai\OperationType\Chat\ChatMessage[] $history
    *   The chat history.
@@ -724,8 +724,9 @@ final class CanvasBuilder extends ControllerBase {
    *
    * @return \Drupal\ai\OperationType\Chat\ChatMessage[]
    *   The first message, when it stands on its own, followed by the latest
-   *   tool loops and other messages that fit. No tool call is split from its
-   *   results.
+   *   turns that fit. A kept turn starts at its user message, so every kept
+   *   answer and tool loop keeps the request it answers. No tool call is split
+   *   from its results.
    */
   private function sliceHistory(array $history, int $limit): array {
     $history = array_values($history);
@@ -734,18 +735,20 @@ final class CanvasBuilder extends ControllerBase {
       $first = [array_shift($history)];
       $limit -= $this->countTokens(self::getKeptText($first[0]));
     }
-    $loops = 0;
-    $blocks = array_filter(ChatHistorySlicer::groupIntoBlocks($history), static fn (array $block): bool => $block['keepable']);
-    foreach (array_reverse($blocks) as $block) {
-      foreach ($block['messages'] as $message) {
-        $limit -= $this->countTokens(self::getKeptText($message));
-      }
+    // Leave out the tool calls and results that cannot be sent to a provider.
+    $rest = ChatHistorySlicer::sliceLastToolLoops($history, \count($history));
+    // The kept tail starts right after the first message, or at a user message.
+    $start = \count($rest);
+    for ($i = $start - 1; $i >= 0; $i--) {
+      $limit -= $this->countTokens(self::getKeptText($rest[$i]));
       if ($limit < 0) {
         break;
       }
-      $loops++;
+      if ($i === 0 || $rest[$i]->getRole() === 'user') {
+        $start = $i;
+      }
     }
-    return [...$first, ...ChatHistorySlicer::sliceLastToolLoops($history, $loops)];
+    return [...$first, ...\array_slice($rest, $start)];
   }
 
   /**
