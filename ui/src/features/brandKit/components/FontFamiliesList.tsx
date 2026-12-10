@@ -3,15 +3,24 @@ import {
   TrashIcon,
   UploadIcon,
 } from '@radix-ui/react-icons';
-import { Box, DropdownMenu, Flex, Popover, Text } from '@radix-ui/themes';
+import {
+  Box,
+  DropdownMenu,
+  Flex,
+  IconButton,
+  Popover,
+  Text,
+} from '@radix-ui/themes';
 
 import UnifiedMenu from '@/components/UnifiedMenu';
 import FontFamilyFlyout from '@/features/brandKit/components/FontFamilyFlyout';
 import {
+  buildFontFaceStyles,
   buildFontFamilyFormatsLabel,
   buildFontFamilySummary,
   isVariableFontFamily,
 } from '@/features/brandKit/fontCss';
+import { getFontPreviewStyle } from '@/features/brandKit/variableFontState';
 
 import type {
   AssetLibraryFont,
@@ -40,7 +49,8 @@ type FontFamiliesListProps = {
   onCopySnippet: (text: string, snippetId: string) => Promise<void>;
   onFamilyCommit: (currentFamily: string) => Promise<void>;
   onOpenFamilyChange: (family: string | null) => void;
-  onRemoveFamily: (family: string) => Promise<void>;
+  // Asks to delete a whole family: it opens a confirmation.
+  onDeleteFamily: (family: string) => void;
   onRemoveFont: (fontId: string) => Promise<void>;
   onSelectFont: (font: AssetLibraryFont) => void;
   onSetFamilyDraft: (value: string) => void;
@@ -62,7 +72,7 @@ const FontFamiliesList = ({
   onCopySnippet,
   onFamilyCommit,
   onOpenFamilyChange,
-  onRemoveFamily,
+  onDeleteFamily,
   onRemoveFont,
   onSelectFont,
   onSetFamilyDraft,
@@ -73,6 +83,10 @@ const FontFamiliesList = ({
   selectedFont,
 }: FontFamiliesListProps) => (
   <Box className={styles.familyList}>
+    {/* Each row's "Aa" is set in its family. */}
+    <style>
+      {buildFontFaceStyles(groupedFonts.flatMap(({ fonts }) => fonts))}
+    </style>
     {groupedFonts.map((fontGroup) => {
       const isOpen = openFamily === fontGroup.family;
       const isVariable = isVariableFontFamily(fontGroup.fonts);
@@ -105,6 +119,18 @@ const FontFamiliesList = ({
                   fontGroup.fonts,
                 )}`}
               >
+                {/* In the color rows' swatch column, so both tabs' names
+                    start at one edge. */}
+                <span
+                  className={styles.familySpecimen}
+                  style={{
+                    fontFamily: getFontPreviewStyle(fontGroup.fonts[0])
+                      .fontFamily,
+                  }}
+                  aria-hidden="true"
+                >
+                  Aa
+                </span>
                 <Flex direction="column" className={styles.familyMeta}>
                   <Text size="2" weight="medium" className={styles.familyName}>
                     {fontGroup.family}
@@ -120,14 +146,16 @@ const FontFamiliesList = ({
             </Popover.Trigger>
             <DropdownMenu.Root>
               <DropdownMenu.Trigger>
-                <button
-                  type="button"
+                <IconButton
+                  size="1"
+                  variant="ghost"
+                  color="gray"
                   className={styles.familyMenuButton}
-                  aria-label={`Open ${fontGroup.family} contextual menu`}
+                  aria-label={`Actions for ${fontGroup.family}`}
                   data-testid={`canvas-brand-kit-font-family-menu-${fontGroup.family}`}
                 >
                   <DotsHorizontalIcon />
-                </button>
+                </IconButton>
               </DropdownMenu.Trigger>
               <UnifiedMenu.Content
                 menuType="dropdown"
@@ -149,15 +177,16 @@ const FontFamiliesList = ({
                   </UnifiedMenu.Item>
                 )}
                 {!isVariable && <UnifiedMenu.Separator />}
+                {/* As a color's: a confirmation follows. */}
                 <UnifiedMenu.Item
                   className={menuStyles.item}
                   color="red"
                   disabled={isBusy}
-                  onClick={() => void onRemoveFamily(fontGroup.family)}
+                  onClick={() => onDeleteFamily(fontGroup.family)}
                   data-testid="canvas-brand-kit-font-family-delete"
                 >
                   <TrashIcon />
-                  Delete font
+                  Delete…
                 </UnifiedMenu.Item>
               </UnifiedMenu.Content>
             </DropdownMenu.Root>

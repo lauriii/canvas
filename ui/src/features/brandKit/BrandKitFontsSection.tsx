@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { MagnifyingGlassIcon, UploadIcon } from '@radix-ui/react-icons';
+import {
+  MagnifyingGlassIcon,
+  TrashIcon,
+  UploadIcon,
+} from '@radix-ui/react-icons';
 import { Button, Flex, Spinner, Text, TextField } from '@radix-ui/themes';
 
+import Dialog from '@/components/Dialog';
 import FontFamiliesList from '@/features/brandKit/components/FontFamiliesList';
 import {
   groupFontsByFamily,
@@ -24,8 +29,12 @@ import type {
   AssetLibraryFontAxis,
 } from '@/types/CodeComponent';
 
+import deleteStyles from '@/features/brandKit/components/DeleteColorDialog.module.css';
+
 const BrandKitFontsSection = () => {
   const [searchTerm, setSearchTerm] = useState('');
+  // The family whose deletion is being confirmed.
+  const [familyToDelete, setFamilyToDelete] = useState<string | null>(null);
   const {
     errorMessage: fontsErrorMessage,
     fonts,
@@ -205,6 +214,10 @@ const BrandKitFontsSection = () => {
     await saveFonts(nextFonts);
   };
 
+  const familyFileCount = fonts.filter(
+    (font) => normalizeFontFamilyName(font) === familyToDelete,
+  ).length;
+
   const handleRemoveFont = async (fontId: string) => {
     const nextFonts = fonts.filter((font) => font.id !== fontId);
     if (
@@ -306,7 +319,7 @@ const BrandKitFontsSection = () => {
           onCopySnippet={copySnippet}
           onFamilyCommit={handleFamilyCommit}
           onOpenFamilyChange={setOpenFamily}
-          onRemoveFamily={handleRemoveFamily}
+          onDeleteFamily={setFamilyToDelete}
           onRemoveFont={handleRemoveFont}
           onSelectFont={selectFont}
           onSetFamilyDraft={setFamilyDraft}
@@ -317,6 +330,39 @@ const BrandKitFontsSection = () => {
           selectedFont={selectedFont}
         />
       )}
+
+      {/* As a color's deletion: a confirmation, then saved as a draft. */}
+      <Dialog
+        width="320px"
+        open={familyToDelete !== null}
+        onOpenChange={(open) => !open && setFamilyToDelete(null)}
+        title={
+          <>
+            <TrashIcon className={deleteStyles.titleIcon} />
+            Delete font
+          </>
+        }
+        description={
+          <>
+            Delete <b>{familyToDelete}</b>
+            {familyFileCount > 1 && ` and its ${familyFileCount} font files`}?
+            The deletion publishes with your other changes.
+          </>
+        }
+        footer={{
+          cancelText: 'Cancel',
+          confirmText: 'Delete',
+          onConfirm: () => {
+            const family = familyToDelete;
+            setFamilyToDelete(null);
+            if (family) {
+              void handleRemoveFamily(family);
+            }
+          },
+          isConfirmDisabled: isBusy,
+          isDanger: true,
+        }}
+      />
     </Flex>
   );
 };

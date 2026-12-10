@@ -92,7 +92,7 @@ test.describe('brand kit fonts', () => {
     // The Brand Kit panel opens on the Colors tab; fonts live behind a tab.
     await page.locator(SEL.tab).click();
     await expect(page.locator(SEL.uploadButton)).toBeVisible();
-    await expect(page.getByText('No fonts uploaded yet.')).toBeVisible();
+    await expect(page.getByText('No fonts yet')).toBeVisible();
 
     await uploadFont(page, 'mona-sans.woff2');
 
@@ -199,6 +199,8 @@ test.describe('brand kit fonts', () => {
     await page
       .locator('[data-testid="canvas-brand-kit-font-family-delete"]')
       .click();
-    await expect(page.getByText('No fonts uploaded yet.')).toBeVisible();
+    // As with colors, a confirmation follows.
+    await page.getByTestId('dialog-confirm-button').click();
+    await expect(page.getByText('No fonts yet')).toBeVisible();
   });
 });

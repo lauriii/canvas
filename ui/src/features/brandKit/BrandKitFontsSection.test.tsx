@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import BrandKitFontsSection from '@/features/brandKit/BrandKitFontsSection';
 
@@ -175,7 +175,7 @@ describe('BrandKitFontsSection', () => {
     });
   });
 
-  it('deletes every file uploaded under a family', async () => {
+  it('deletes every file uploaded under a family, once confirmed', async () => {
     const saveFonts = vi.fn().mockResolvedValue(undefined);
     const buildFont = (id: string, family: string) => ({
       id,
@@ -202,7 +202,13 @@ describe('BrandKitFontsSection', () => {
 
     render(<BrandKitFontsSection />);
 
-    await fontFamiliesListProps?.onRemoveFamily('Mona Sans');
+    act(() => fontFamiliesListProps?.onDeleteFamily('Mona Sans'));
+    // A confirmation says how many files go with the family.
+    expect(
+      await screen.findByRole('dialog', { name: 'Delete font' }),
+    ).toHaveTextContent('Delete Mona Sans and its 2 font files?');
+    expect(saveFonts).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
     expect(saveFonts).toHaveBeenCalledWith([
       expect.objectContaining({ id: 'inter-400' }),
