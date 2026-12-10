@@ -327,9 +327,12 @@ describe('EditorsLibrarySection', () => {
     // Unchanged, its blocks hidden by default.
     expect(within(row('System')).getByRole('switch')).not.toBeChecked();
     expect(within(row('System')).getByText('0 of 2 shown')).toBeInTheDocument();
+    // The count leaves out Page title, and says so.
     expect(
       within(row('System')).getByRole('switch'),
-    ).toHaveAccessibleDescription('0 of 2 shown by default');
+    ).toHaveAccessibleDescription(
+      '0 of 2 shown by default · 1 only in page templates',
+    );
     // Nothing to count: items added later follow it.
     expect(within(row('Archive')).getByText('Empty')).toBeInTheDocument();
     expect(within(row('Archive')).getByText('Hidden')).toBeInTheDocument();

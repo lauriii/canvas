@@ -225,7 +225,8 @@ const WithDisabledReason = ({
  * The switch shows or hides the folder's items in Edit, except those with a
  * setting of their own, and items put in the folder later follow it. Each
  * change says so in a toast with Undo. Items that are only in page templates
- * are not counted. A folder with nothing Edit can offer says "Shown", or
+ * are not counted, and are noted after it: "12 of 12 shown · 1 only in page
+ * templates". A folder with nothing Edit can offer says "Shown", or
  * "Hidden" and that new items follow. The switch is only enabled for users
  * who may change folders; otherwise its tooltip says why.
  *
@@ -251,20 +252,25 @@ export const FolderInEditSwitch: React.FC<{
     }
   };
   let state: string;
-  let provenance: string | null = null;
+  const notes: string[] = [];
   if (inEditMode.total > 0) {
     state = `${inEditMode.shown} of ${inEditMode.total} shown`;
     // Unchanged, and hiding its items only because each is hidden by
     // default, such as Drupal's System blocks.
     if (folder.hiddenInEditMode == null && inEditMode.hidden) {
-      provenance = 'by default';
+      notes.push('by default');
     }
   } else {
     state = inEditMode.hidden ? 'Hidden' : 'Shown';
     if (inEditMode.hidden) {
-      provenance = 'new items follow';
+      notes.push('new items follow');
     }
   }
+  // The items the count leaves out, so that it adds up with the rows.
+  if (inEditMode.never > 0) {
+    notes.push(`${inEditMode.never} ${NEVER_IN_EDIT_MODE.toLowerCase()}`);
+  }
+  const provenance = notes.length ? notes.join(' · ') : null;
   return (
     <Flex align="center" gap="2" minWidth="0">
       <WithDisabledReason

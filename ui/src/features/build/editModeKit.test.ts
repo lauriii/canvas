@@ -199,7 +199,7 @@ describe('Edit-mode kit resolution', () => {
           item('b', true),
           item('c', null, 'hidden'),
         ]),
-      ).toEqual({ shown: 1, total: 3, hidden: false, next: true });
+      ).toEqual({ shown: 1, total: 3, never: 0, hidden: false, next: true });
     });
 
     it('shows a folder whose items are all hidden by default', () => {
@@ -209,7 +209,7 @@ describe('Edit-mode kit resolution', () => {
           item('a', null, 'hidden'),
           item('b', null, 'hidden'),
         ]),
-      ).toEqual({ shown: 0, total: 2, hidden: true, next: false });
+      ).toEqual({ shown: 0, total: 2, never: 0, hidden: true, next: false });
     });
 
     it('goes back to the defaults rather than storing them', () => {
@@ -218,7 +218,7 @@ describe('Edit-mode kit resolution', () => {
           item('a'),
           item('b', false),
         ]),
-      ).toEqual({ shown: 1, total: 2, hidden: true, next: null });
+      ).toEqual({ shown: 1, total: 2, never: 0, hidden: true, next: null });
     });
 
     it('stores the flip of a folder whose items differ by default', () => {
@@ -226,14 +226,14 @@ describe('Edit-mode kit resolution', () => {
       // Without a setting, it shows because one of its items is shown.
       expect(
         describeFolderInEditMode({ hiddenInEditMode: null }, items),
-      ).toEqual({ shown: 1, total: 2, hidden: false, next: true });
+      ).toEqual({ shown: 1, total: 2, never: 0, hidden: false, next: true });
       // Showing it again stores that, so it shows its default-hidden items.
       expect(
         describeFolderInEditMode({ hiddenInEditMode: true }, items),
-      ).toEqual({ shown: 0, total: 2, hidden: true, next: false });
+      ).toEqual({ shown: 0, total: 2, never: 0, hidden: true, next: false });
       expect(
         describeFolderInEditMode({ hiddenInEditMode: false }, items),
-      ).toEqual({ shown: 2, total: 2, hidden: false, next: true });
+      ).toEqual({ shown: 2, total: 2, never: 0, hidden: false, next: true });
     });
 
     it('does not count items that are never offered', () => {
@@ -242,18 +242,19 @@ describe('Edit-mode kit resolution', () => {
           item('a', null, 'never'),
           item('b'),
         ]),
-      ).toEqual({ shown: 1, total: 1, hidden: false, next: true });
+      ).toEqual({ shown: 1, total: 1, never: 1, hidden: false, next: true });
       expect(
         describeFolderInEditMode({ hiddenInEditMode: null }, [
           item('a', null, 'never'),
         ]),
-      ).toEqual({ shown: 0, total: 0, hidden: false, next: true });
+      ).toEqual({ shown: 0, total: 0, never: 1, hidden: false, next: true });
     });
 
     it('hides a folder with no items, so that items put in it follow it', () => {
       expect(describeFolderInEditMode({ hiddenInEditMode: null }, [])).toEqual({
         shown: 0,
         total: 0,
+        never: 0,
         hidden: false,
         next: true,
       });
@@ -261,6 +262,7 @@ describe('Edit-mode kit resolution', () => {
       expect(describeFolderInEditMode({ hiddenInEditMode: true }, [])).toEqual({
         shown: 0,
         total: 0,
+        never: 0,
         hidden: true,
         next: null,
       });

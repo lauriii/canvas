@@ -251,6 +251,8 @@ export interface FolderInEditMode {
   // that are never offered are not counted.
   shown: number;
   total: number;
+  // How many of its items are never offered, e.g. page template components.
+  never: number;
   // Whether the folder hides its items, by its own setting or, without one,
   // because each item that can be offered is hidden by default.
   hidden: boolean;
@@ -280,6 +282,7 @@ export const describeFolderInEditMode = (
         !resolveEditModeVisibility(item, folder.hiddenInEditMode).hidden,
     ).length,
     total: offerable.length,
+    never: items.length - offerable.length,
     hidden,
     // A folder whose items' defaults differ stores the flip, so that it shows
     // or hides each of them. A folder with no item Edit can offer, such as a
