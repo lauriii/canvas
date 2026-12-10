@@ -355,7 +355,7 @@ export const FolderFact = ({ item }: { item: MovableItem }) => {
             variant="surface"
             aria-label="Folder"
             placeholder="No folder"
-            className={styles.factSelect}
+            style={{ width: '100%' }}
           />
           <Select.Content position="popper" sideOffset={4}>
             {folders.map((folder) => (

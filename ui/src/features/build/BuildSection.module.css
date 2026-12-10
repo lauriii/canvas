@@ -547,10 +547,6 @@
   min-width: 0;
 }
 
-.factSelect {
-  width: 100%;
-}
-
 /* A card's rows: their hover fill stays inside the card, and their text
    starts at the card title's edge. */
 .rows {
