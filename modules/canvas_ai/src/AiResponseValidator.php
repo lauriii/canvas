@@ -268,9 +268,13 @@ class AiResponseValidator {
     // otherwise pass validation.
     // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::clientModelToInput()
     foreach (\array_diff_key($props, $propSources) as $propName => $propValue) {
+      $message = \sprintf('Component `%s`: the `%s` prop is not defined.', $componentId, $propName);
+      if (\in_array($propName, ['class', 'id', 'style'], TRUE) || \str_starts_with((string) $propName, 'data-') || \str_starts_with((string) $propName, 'aria-')) {
+        $message .= ' HTML attributes are not props; use only the props get_component_details lists.';
+      }
       $this->addGarbageInputViolation(
         $violations,
-        \sprintf('Component `%s`: the `%s` prop is not defined.', $componentId, $propName),
+        $message,
         \sprintf('%s.props.%s', $componentPath, $propName),
         $propValue,
       );

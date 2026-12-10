@@ -780,6 +780,22 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
         ],
         'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.heading].props.text: The property text is required. components.0.[sdc.canvas_test_sdc.heading].text: Component `sdc.canvas_test_sdc.heading`: `text` is not a key a component takes — put prop values under `props:`. (code garbage)',
       ],
+      'html_attributes_as_props' => [
+        'layout_type' => 'multi_region_empty',
+        'operations' => [
+          self::buildOperation(<<<YAML
+            - sdc.canvas_test_sdc.heading:
+                props:
+                  text: 'A heading'
+                  element: 'h2'
+                  class: 'big'
+                  data-variant: 'loud'
+                  aria-label: 'Section heading'
+                  nonexistent_prop: 'Bogus'
+            YAML),
+        ],
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.heading].props.class: Component `sdc.canvas_test_sdc.heading`: the `class` prop is not defined. HTML attributes are not props; use only the props get_component_details lists. (code garbage) components.0.[sdc.canvas_test_sdc.heading].props.data-variant: Component `sdc.canvas_test_sdc.heading`: the `data-variant` prop is not defined. HTML attributes are not props; use only the props get_component_details lists. (code garbage) components.0.[sdc.canvas_test_sdc.heading].props.aria-label: Component `sdc.canvas_test_sdc.heading`: the `aria-label` prop is not defined. HTML attributes are not props; use only the props get_component_details lists. (code garbage) components.0.[sdc.canvas_test_sdc.heading].props.nonexistent_prop: Component `sdc.canvas_test_sdc.heading`: the `nonexistent_prop` prop is not defined. (code garbage)',
+      ],
     ];
   }
 
