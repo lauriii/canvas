@@ -906,11 +906,16 @@ const AiWizard = () => {
         // Every layout change of one turn, across all its hops, is one undo
         // step. A layout change the user makes between two hops ends that step,
         // and the rest of the turn starts a new one. Page data changes stay
-        // separate undo steps: only layout changes are grouped.
+        // separate undo steps: only layout changes are grouped. The Undo and
+        // Redo buttons name the step "assistant changes".
         const undoGroup = turnRef.current?.undoGroup;
         const turnDispatch = undoGroup
           ? (action: Parameters<typeof dispatch>[0]) =>
-              runInUndoGroup(undoGroup, () => dispatch(action))
+              runInUndoGroup(
+                undoGroup,
+                () => dispatch(action),
+                'assistant changes',
+              )
           : dispatch;
         for (const handler of handlers) {
           // Await every handler, operationsHandler included: the hop loop

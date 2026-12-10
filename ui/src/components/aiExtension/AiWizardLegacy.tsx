@@ -897,7 +897,11 @@ const AiWizardLegacy = () => {
               operationsHandler.handle({
                 message,
                 dispatch: (action: Parameters<typeof dispatch>[0]) =>
-                  runInUndoGroup(undoGroup, () => dispatch(action)),
+                  runInUndoGroup(
+                    undoGroup,
+                    () => dispatch(action),
+                    'assistant changes',
+                  ),
                 availableComponents: componentsRef.current,
                 layoutUtils,
                 setSelectedComponent,

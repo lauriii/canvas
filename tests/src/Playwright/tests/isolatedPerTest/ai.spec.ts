@@ -366,8 +366,15 @@ test.describe('AI chat', () => {
     // The turn's placements, across both of its hops, are one undo step. The
     // hero stays: the first component placed on an empty page is not
     // undoable. Undo restores the route of the step, where the hero was
-    // selected, and Redo puts the placements back.
-    await page.getByRole('button', { name: 'Undo' }).click();
+    // selected, and Redo puts the placements back. Both buttons name the
+    // step.
+    const undoButton = page.getByRole('button', { name: 'Undo' });
+    await expect(undoButton).toHaveAccessibleName('Undo assistant changes');
+    await undoButton.hover();
+    await expect(page.getByRole('tooltip')).toHaveText(
+      'Undo assistant changes',
+    );
+    await undoButton.click();
     await canvas.testInPreviewFrame(
       '[data-component-id^="canvas_test_sdc:"]',
       async (components) => {
@@ -381,7 +388,7 @@ test.describe('AI chat', () => {
     await expect(page).toHaveURL(
       /\/component\/00000000-0000-4000-8000-000000000001/,
     );
-    await page.getByRole('button', { name: 'Redo' }).click();
+    await page.getByRole('button', { name: 'Redo assistant changes' }).click();
     await canvas.testInPreviewFrame(
       '[data-component-id^="canvas_test_sdc:"]',
       async (components) => {
