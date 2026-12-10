@@ -52,16 +52,17 @@ stores per-node selections in the same shape: a map of style ID to option ID.
    site builder sets the Component's settings. Settings equal to the default
    are excluded from the version hash, so enabling styles creates no new
    component versions.
-4. **Validate shapes only.** Unavailable or no-longer-accepted entries are
-   kept, filtered out before anything renders, reported by data health, and
-   recoverable in the editor. Every instance is filtered against the
-   component's active version, whatever version it records, and the Style tab
-   reads the same version (2026-12-07). A theme switch never blocks saves. This
-   deliberately differs from UI Styles' `selected_mapping`. An SDC's
-   declaration shape is checked when it is discovered, against
-   `component-metadata.schema.json`: a malformed one makes the SDC ineligible,
-   with the reasons at `/admin/appearance/component/status`. Style IDs the
-   site does not provide are not a shape error (2026-12-07).
+4. **Validate shapes only** (amended 2026-12-09: new or changed entries are
+   judged). Unavailable or no-longer-accepted entries are kept, filtered out
+   before anything renders, reported by data health, and recoverable in the
+   editor. Every instance is filtered against the component's active version,
+   whatever version it records, and the Style tab reads the same version
+   (2026-12-07). A theme switch never blocks saves. This deliberately differs
+   from UI Styles' `selected_mapping`. An SDC's declaration shape is checked
+   when it is discovered, against `component-metadata.schema.json`: a
+   malformed one makes the SDC ineligible, with the reasons at
+   `/admin/appearance/component/status`. Style IDs the site does not provide
+   are not a shape error (2026-12-07).
    The AI assistant's `place_components` and `edit_components` tools are
    stricter than storage (2026-12-09): they refuse a style value that
    `ComponentStyles::degraded()` reports or `restoreUnchangeable()` would
@@ -74,18 +75,18 @@ stores per-node selections in the same shape: a map of style ID to option ID.
    version and the draft brand kit, as the Style tab and the AI tools do. Only
    the breakpoint values that changed are judged. An entry it reports, except
    one that renders through a `fallback`, gets its previous value back, or is
-   removed when it is new, after the style permissions are applied. A
-   fallback at one breakpoint does not exempt a value at another breakpoint
-   that does not render. The
-   response lists the instance in `stylesRestored` with the reason
-   `unavailable_choice`, and the editor says that a choice is no longer
-   available. Unchanged entries keep the lenient rule, so a theme switch or a
-   brand kit edit still never blocks or changes a save. A value that moves
-   between the root and a part (ADR 0033 decision 6) keeps its style ID and
-   value and leaves its old key, so it is not judged as a new choice. Every entry of a new instance,
-   such as a pattern insert or a duplicate, is judged. Stripping and reporting,
-   rather than a 422, keeps auto-saves working: they POST without validation,
-   and the editor shows a failed POST poorly.
+   removed when it is new, after the style permissions are applied. A fallback
+   at one breakpoint does not exempt a value at another breakpoint that does
+   not render. The response lists the instance in `stylesRestored` with the
+   reason `unavailable_choice`, and the editor says the choice is not
+   available for this component. Unchanged entries keep the lenient rule, so a
+   theme switch or a brand kit edit still never blocks or changes a save. A
+   value that moves between the root and a part (ADR 0033 decision 6) keeps
+   its style ID and value and leaves its old key, so it is not judged as a new
+   choice. Every entry of a new instance, such as a pattern insert or a
+   duplicate, is judged. Stripping and reporting, rather than a 422, keeps
+   auto-saves working: they POST without validation, and the editor shows a
+   failed POST poorly.
 5. **Rendering.** For SDCs and blocks, Canvas merges each option into
    `#attributes` itself, with core's algorithm
    (`StyleDefinition::applyOrBubbleOnArray()` for local targets), instead of
