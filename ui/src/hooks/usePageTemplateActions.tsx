@@ -63,7 +63,12 @@ const VariantFormDialog = ({
 }) => {
   const [label, setLabel] = useState(initialValues.label);
   const [description, setDescription] = useState(initialValues.description);
-  const canSubmit = !isConfirmDisabled && !!label.trim() && !isSubmitting;
+  // A rename that changes nothing has nothing to save.
+  const isUnchanged =
+    label.trim() === initialValues.label &&
+    description.trim() === initialValues.description;
+  const canSubmit =
+    !isConfirmDisabled && !!label.trim() && !isUnchanged && !isSubmitting;
   const submit = () => {
     if (canSubmit) {
       onSubmit({ label: label.trim(), description: description.trim() });
@@ -95,7 +100,7 @@ const VariantFormDialog = ({
       footer={{
         cancelText: 'Cancel',
         confirmText,
-        isConfirmDisabled: isConfirmDisabled || !label.trim(),
+        isConfirmDisabled: isConfirmDisabled || !label.trim() || isUnchanged,
         isConfirmLoading: isSubmitting,
         onConfirm: submit,
       }}
