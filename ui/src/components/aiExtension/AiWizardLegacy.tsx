@@ -13,6 +13,7 @@ import { ExclamationTriangleIcon } from '@radix-ui/react-icons';
 import { Box, Callout, Flex, Text } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { runInUndoGroup } from '@/app/undoGroup';
 import {
   selectCodeComponentProperty,
   setCodeComponentProperty,
@@ -888,11 +889,15 @@ const AiWizardLegacy = () => {
         for (const handler of handlers) {
           // If the handler is operationsHandler, do not await it here.
           if (handler === operationsHandler) {
+            // The components placed for one response are one undo step.
+            // @see app/undoGroup.ts
+            const undoGroup = `ai:${Date.now()}`;
             setTimeout(() => {
               // Do the async work in the background.
               operationsHandler.handle({
                 message,
-                dispatch,
+                dispatch: (action: Parameters<typeof dispatch>[0]) =>
+                  runInUndoGroup(undoGroup, () => dispatch(action)),
                 availableComponents: componentsRef.current,
                 layoutUtils,
                 setSelectedComponent,

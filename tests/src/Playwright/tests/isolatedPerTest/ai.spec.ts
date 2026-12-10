@@ -363,6 +363,34 @@ test.describe('AI chat', () => {
       },
     );
 
+    // The turn's placements, across both of its hops, are one undo step. The
+    // hero stays: the first component placed on an empty page is not
+    // undoable. Undo restores the route of the step, where the hero was
+    // selected, and Redo puts the placements back.
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await canvas.testInPreviewFrame(
+      '[data-component-id^="canvas_test_sdc:"]',
+      async (components) => {
+        await expect(components).toHaveCount(1);
+        await expect(components.nth(0)).toHaveAttribute(
+          'data-component-id',
+          'canvas_test_sdc:my-hero',
+        );
+      },
+    );
+    await expect(page).toHaveURL(
+      /\/component\/00000000-0000-4000-8000-000000000001/,
+    );
+    await page.getByRole('button', { name: 'Redo' }).click();
+    await canvas.testInPreviewFrame(
+      '[data-component-id^="canvas_test_sdc:"]',
+      async (components) => {
+        await expect(components).toHaveCount(5);
+      },
+    );
+    await chip.getByRole('button', { name: 'Deselect Hero' }).click();
+    await expect(chip).toBeHidden();
+
     // The same order shows in the layers panel, by component name.
     await canvas.openLayersPanel();
     await expect(
@@ -376,8 +404,8 @@ test.describe('AI chat', () => {
       /Multivalue Props Component/,
     ]);
 
-    // The turn left nothing selected, so the chip is hidden. Selecting a
-    // component shows it in the chip, and its button clears the selection.
+    // Nothing is selected now, so the chip is hidden. Selecting a component
+    // shows it in the chip, and its button clears the selection.
     await expect(chip).toBeHidden();
     await canvas.clickPreviewComponent('sdc.canvas_test_sdc.heading');
     await expect(chip).toHaveText('Selected component: Heading');

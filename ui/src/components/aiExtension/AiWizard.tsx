@@ -23,6 +23,7 @@ import AiWelcome from '@assets/icons/ai-welcome.svg?react';
 import { Box, Flex, Text } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector, useAppStore } from '@/app/hooks';
+import { runInUndoGroup } from '@/app/undoGroup';
 import {
   selectCodeComponentProperty,
   setCodeComponentProperty,
@@ -335,11 +336,13 @@ const componentUpdatesHandler = {
     dispatch,
     layoutUtils,
     isStopped,
+    undoGroup,
   }: {
     message: any;
     dispatch: any;
     layoutUtils: any;
     isStopped: () => boolean;
+    undoGroup?: string;
   }) => {
     // The edit_components tool returns prop changes keyed by component UUID;
     // apply each to the layout so the canvas reflects the edit.
@@ -355,6 +358,9 @@ const componentUpdatesHandler = {
         layoutUtils.updateExistingComponentValues({
           componentToUpdateId,
           values,
+          // The PATCH response sets the layout model after an await, outside
+          // runInUndoGroup(), so the edit names the turn's undo group.
+          undoGroup,
         }),
       );
     }
@@ -719,6 +725,9 @@ type Turn = {
   stopped: boolean;
   placed: boolean;
   answered: boolean;
+  // The undo group of the turn's layout changes, so one Undo reverts them.
+  // @see app/undoGroup.ts
+  undoGroup: string;
 };
 
 // Memoized DeepChat so it only re-renders when its props change identity.
@@ -894,13 +903,24 @@ const AiWizard = () => {
     async (message: any) => {
       try {
         const handlers = getHandlersForMessage(message);
+        // Every layout change of one turn, across all its hops, is one undo
+        // step. A layout change the user makes between two hops ends that step,
+        // and the rest of the turn starts a new one. Page data changes stay
+        // separate undo steps: only layout changes are grouped.
+        const undoGroup = turnRef.current?.undoGroup;
+        const turnDispatch = undoGroup
+          ? (action: Parameters<typeof dispatch>[0]) =>
+              runInUndoGroup(undoGroup, () => dispatch(action))
+          : dispatch;
         for (const handler of handlers) {
           // Await every handler, operationsHandler included: the hop loop
           // rebuilds current_layout from the store for the next request, so
           // placements must have landed before this promise resolves.
           await handler.handle({
             message,
-            dispatch,
+            dispatch:
+              handler === canvasPageDataHandler ? dispatch : turnDispatch,
+            undoGroup,
             createCodeComponent,
             navigate,
             availableComponents: componentsRef.current,
@@ -1140,6 +1160,7 @@ const AiWizard = () => {
           stopped: false,
           placed: false,
           answered: false,
+          undoGroup: `ai:${requestId}`,
         };
         turnRef.current = turn;
         // The component the user had selected when they sent the message is
