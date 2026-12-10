@@ -793,6 +793,20 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
         ],
         'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.heading].props.text: The property text is required. components.0.[sdc.canvas_test_sdc.heading].linked: Component `sdc.canvas_test_sdc.heading`: `linked` is read-only in the layout; omit it — placed components do not copy prop links. (code garbage)',
       ],
+      'styles_copied_from_the_layout' => [
+        'layout_type' => 'multi_region_empty',
+        'operations' => [
+          self::buildOperation(<<<YAML
+            - sdc.canvas_test_sdc.heading:
+                props:
+                  text: 'A heading'
+                  element: 'h2'
+                styles:
+                  spacing: small
+            YAML),
+        ],
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.heading].styles: Component `sdc.canvas_test_sdc.heading`: `styles` is read-only in the layout; omit it — place_components does not set styles. (code garbage)',
+      ],
       'html_attributes_as_props' => [
         'layout_type' => 'multi_region_empty',
         'operations' => [

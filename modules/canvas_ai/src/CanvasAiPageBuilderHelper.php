@@ -1775,7 +1775,8 @@ class CanvasAiPageBuilderHelper {
    * an entity field, is left out of `props` and named under `linked`. An
    * instance's style selection prints under `styles`, only when styles are
    * active and the current user may use them, as get_component_details lists
-   * the styles a component offers.
+   * the styles a component offers. The header then names `styles` read-only
+   * too, as place_components does not set styles.
    *
    * The page agent gets this from the per-turn context, not a tool, and
    * \Drupal\canvas_ai\Plugin\AiFunctionCall\GetCurrentLayout keeps returning
@@ -1801,7 +1802,8 @@ class CanvasAiPageBuilderHelper {
       $components = \is_array($region_data) ? ($region_data['components'] ?? []) : [];
       $regions[$region] = $this->printComponentsForAgent(\is_array($components) ? $components : [], $print_styles);
     }
-    $header = "# `uuid` and `linked` are read-only: omit them when you copy a component into place_components, which assigns new UUIDs. `linked` names props whose value comes from elsewhere, such as an entity field.\n";
+    $read_only_keys = $print_styles ? '`uuid`, `linked` and `styles`' : '`uuid` and `linked`';
+    $header = "# $read_only_keys are read-only: omit them when you copy a component into place_components, which assigns new UUIDs. `linked` names props whose value comes from elsewhere, such as an entity field.\n";
     if ($regions === []) {
       return $header . "{}\n";
     }

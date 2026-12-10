@@ -844,8 +844,9 @@ XML;
     // A layout without regions prints an empty mapping.
     $this->assertStringEndsWith("\n{}\n", $this->canvasAiPageBuilderHelper->printLayoutForAgent([]));
 
-    // With styles active, the style selection prints next to `props` for a
-    // user who may use styles, and only for them.
+    // With styles active, the style selection prints next to `props`, and the
+    // header names `styles` read-only, for a user who may use styles, and only
+    // for them.
     $this->enableModules(['canvas_style_polyfill']);
     $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
     $this->assertTrue($this->container->get(ComponentStyles::class)->isActive());
@@ -853,10 +854,15 @@ XML;
       $this->container->get(AccountProxyInterface::class)->setAccount($this->createUser($permissions));
       return $this->container->get('canvas_ai.page_builder_helper')->printLayoutForAgent($input);
     };
-    $with_styles = \str_replace(<<<YAML
+    $with_styles = \str_replace([
+      '# `uuid` and `linked` are read-only',
+      <<<YAML
               href: 'https://example.com'
 
-      YAML, <<<YAML
+      YAML,
+    ], [
+      '# `uuid`, `linked` and `styles` are read-only',
+      <<<YAML
               href: 'https://example.com'
             styles:
               spacing: small
@@ -864,7 +870,8 @@ XML;
                 base: small
                 md: large
 
-      YAML, $expected);
+      YAML,
+    ], $expected);
     $this->assertSame($with_styles, $print_as([ComponentStyles::USE_PERMISSION]));
     $this->assertSame($expected, $print_as([ComponentStyles::CUSTOM_PERMISSION]));
   }

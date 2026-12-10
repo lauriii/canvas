@@ -120,9 +120,10 @@ class AiResponseValidator {
         $pathMapping[$componentUuid] = $componentPath;
 
         // The printed layout shows each component's `uuid` and `linked` keys,
-        // so a copied subtree may carry them. Placement would keep a UUID and
-        // duplicate a component already on the page, and does not copy prop
-        // links. Props written directly under the component ID would
+        // and its `styles` for a user who may use styles, so a copied subtree
+        // may carry them. Placement would keep a UUID and duplicate a
+        // component already on the page, does not copy prop links, and does
+        // not set styles. Props written directly under the component ID would
         // otherwise be dropped, and the component placed with its default
         // values.
         // @see \Drupal\canvas_ai\CanvasAiPageBuilderHelper::printLayoutForAgent()
@@ -134,6 +135,7 @@ class AiResponseValidator {
               match ($key) {
                 'uuid' => \sprintf('Component `%s`: `uuid` is read-only in the layout; omit it — placed components get new UUIDs.', $componentId),
                 'linked' => \sprintf('Component `%s`: `linked` is read-only in the layout; omit it — placed components do not copy prop links.', $componentId),
+                'styles' => \sprintf('Component `%s`: `styles` is read-only in the layout; omit it — place_components does not set styles.', $componentId),
                 default => \sprintf('Component `%s`: `%s` is not a key a component takes; a component takes only `props:` and `slots:` — put prop values under `props:`.', $componentId, $key),
               },
               \sprintf('%s.%s', $componentPath, $key),
