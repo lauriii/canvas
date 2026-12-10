@@ -137,6 +137,20 @@
   background: var(--color-panel-solid);
 }
 
+/* Shorter, e.g. in the brand kit's panel. */
+.empty.emptyCompact {
+  min-height: 0;
+  padding: var(--space-5) var(--space-4);
+}
+
+/* No card: centered in what it fills, e.g. a preview column. */
+.empty.emptyBare {
+  flex: 1;
+  min-height: 100%;
+  border: 0;
+  background: none;
+}
+
 .emptyIcon {
   display: inline-flex;
   align-items: center;
@@ -952,4 +966,66 @@
   border-radius: var(--radius-1);
   outline: 2px solid var(--focus-8);
   outline-offset: 1px;
+}
+
+/* A section that is its own editor (Brand kit, Global CSS): the header in a
+   band, as on list pages, over a body that fills the page. */
+.editorHeader {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--gray-5);
+  background: var(--gray-1);
+}
+
+/* The change state sits on the title's line. */
+.editorHeaderAction {
+  height: var(--heading-line-height-6);
+}
+
+.editorBody {
+  overflow: hidden;
+}
+
+/* A 40px bar over a column of an editor section: "Preview on <page>", or
+   the editor's name and save state. Columns side by side share its line. */
+.paneBar {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 40px;
+  border-bottom: 1px solid var(--gray-5);
+  background: var(--color-background);
+}
+
+.paneBarSelect {
+  min-width: 0;
+  max-width: 280px;
+}
+
+.paneBarSelect :global(.rt-SelectTriggerInner) {
+  min-width: 0;
+}
+
+.paneBarSelect svg {
+  flex-shrink: 0;
+}
+
+/* A page's path beside its title, when titles repeat. */
+.paneBarItemDetail {
+  margin-left: var(--space-2);
+  font-family: var(--code-font-family);
+}
+
+.paneBarMenu {
+  max-width: 360px;
+  max-height: 320px;
+}
+
+.paneBarMenu :global(.rt-SelectItem) > span:last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.noShrink {
+  flex-shrink: 0;
 }

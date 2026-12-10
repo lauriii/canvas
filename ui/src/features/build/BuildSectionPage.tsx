@@ -239,22 +239,71 @@ export const BuildSectionHeader = ({
   section,
   description,
   action,
+  mb = '5',
+}: {
+  section: BuildSectionId;
+  description?: ReactNode;
+  action?: ReactNode;
+  // The space under it: none in an editor section's header band.
+  mb?: '0' | '5';
+}) => (
+  // The action keeps to the title's line when the sentence wraps.
+  <Flex justify="between" align="start" gap="4" mb={mb}>
+    <Box minWidth="0">
+      <Heading as="h1" size="6" mb={description ? '1' : '0'}>
+        {getBuildSection(section)?.label}
+      </Heading>
+      {description && (
+        <Text as="p" size="2" color="gray">
+          {description}
+        </Text>
+      )}
+    </Box>
+    {action && <Flex flexShrink="0">{action}</Flex>}
+  </Flex>
+);
+
+/**
+ * A section that is its own editor, such as Brand kit or Global CSS: the
+ * section's header in a band across the top, as list pages have it, over a
+ * body that fills the rest of the page, e.g. an editor beside a preview.
+ *
+ * The header shows whether the section has unpublished changes.
+ */
+export const BuildEditorSection = ({
+  section,
+  description,
+  change,
+  children,
 }: {
   section: BuildSectionId;
   description: ReactNode;
-  action?: ReactNode;
+  // The section's unpublished change, if any.
+  change?: PendingChange | null;
+  children: ReactNode;
 }) => (
-  // The action keeps to the title's line when the sentence wraps.
-  <Flex justify="between" align="start" gap="4" mb="5">
-    <Box>
-      <Heading as="h1" size="6" mb="1">
-        {getBuildSection(section)?.label}
-      </Heading>
-      <Text as="p" size="2" color="gray">
-        {description}
-      </Text>
+  <Flex
+    direction="column"
+    height="100%"
+    data-testid={`canvas-build-section-${section}`}
+  >
+    <Box px="6" pt="6" pb="4" className={styles.editorHeader}>
+      <BuildSectionHeader
+        section={section}
+        description={description}
+        mb="0"
+        action={
+          // On the title's line, whether or not there is a change, so the
+          // header keeps its height when a draft appears.
+          <Flex align="center" className={styles.editorHeaderAction}>
+            <ChangeCell change={change} />
+          </Flex>
+        }
+      />
     </Box>
-    {action && <Flex flexShrink="0">{action}</Flex>}
+    <Flex flexGrow="1" minHeight="0" className={styles.editorBody}>
+      {children}
+    </Flex>
   </Flex>
 );
 
@@ -262,34 +311,48 @@ export const BuildSectionHeader = ({
  * A section with nothing to list, or an item page's card with nothing to
  * show: the section's icon, a title, a sentence and, if any, the action that
  * makes the first one.
+ *
+ * Compact, it is shorter, e.g. in the brand kit's panel. Bare, it has no
+ * card and fills its container, centered, e.g. in a preview column.
  */
 export const BuildEmptyState = ({
   icon,
   title,
   description,
   action,
+  compact = false,
+  variant = 'card',
 }: {
-  icon: ReactNode;
+  icon?: ReactNode;
   title: string;
-  description: ReactNode;
+  description?: ReactNode;
   action?: ReactNode;
+  compact?: boolean;
+  variant?: 'card' | 'bare';
 }) => (
   <Flex
     direction="column"
     align="center"
     justify="center"
     gap="2"
-    className={styles.empty}
+    className={clsx(styles.empty, {
+      [styles.emptyCompact]: compact,
+      [styles.emptyBare]: variant === 'bare',
+    })}
   >
-    <span className={styles.emptyIcon} aria-hidden="true">
-      {icon}
-    </span>
+    {icon && (
+      <span className={styles.emptyIcon} aria-hidden="true">
+        {icon}
+      </span>
+    )}
     <Heading as="h2" size="3">
       {title}
     </Heading>
-    <Text as="p" size="2" color="gray" className={styles.emptyText}>
-      {description}
-    </Text>
+    {description && (
+      <Text as="p" size="2" color="gray" className={styles.emptyText}>
+        {description}
+      </Text>
+    )}
     {action && <Flex mt="2">{action}</Flex>}
   </Flex>
 );
@@ -307,7 +370,7 @@ export const LoadError = ({
   section?: BuildSectionId;
   // What couldn't be loaded, when it isn't a section's items, e.g.
   // "Couldn't load where it's used."
-  message?: string;
+  message?: ReactNode;
   // Loads the items again. Without it, there is no "Try again".
   onRetry?: () => void;
 }) => (
