@@ -446,7 +446,7 @@ describe('PatternCrumb', () => {
       screen.getByRole('combobox', { name: 'Search patterns' }),
       { target: { value: 'zzz' } },
     );
-    expect(screen.getByText('No matches for “zzz”.')).toBeInTheDocument();
+    expect(screen.getByText('No results for “zzz”.')).toBeInTheDocument();
 
     // Tab leaves the switcher.
     fireEvent.keyDown(
