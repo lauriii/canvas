@@ -50,7 +50,10 @@ import BuildSectionPage, {
   useSeenRows,
 } from '@/features/build/BuildSectionPage';
 import { getItemFolder } from '@/features/build/editModeKit';
-import { useMoveToFolderAction } from '@/features/build/itemActions';
+import {
+  omitActions,
+  useMoveToFolderAction,
+} from '@/features/build/itemActions';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import {
   ItemCrumb,
@@ -960,11 +963,16 @@ export const CodeComponentItemPage = () => {
           Edit code
         </Button>
       }
-      actions={actions(row, {
-        overview: false,
-        edit: false,
-        usage: usage ? { status: 'done', usage } : undefined,
-      })}
+      // The page has a Folder select, and "Add to Library…" for a code only
+      // component.
+      actions={omitActions(
+        actions(row, {
+          overview: false,
+          edit: false,
+          usage: usage ? { status: 'done', usage } : undefined,
+        }),
+        row.inLibrary ? ['move'] : ['move', 'library'],
+      )}
       facts={
         <>
           <ChangesFact change={row.change} />

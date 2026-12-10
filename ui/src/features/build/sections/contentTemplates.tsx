@@ -50,6 +50,7 @@ import BuildSectionPage, {
   usePendingChanges,
   useSeenRows,
 } from '@/features/build/BuildSectionPage';
+import { omitActions } from '@/features/build/itemActions';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import { getPageTemplateItemPath } from '@/features/build/sections/pageTemplates';
 import {
@@ -705,7 +706,12 @@ export const ContentTemplateItemPage = () => {
             Edit layout
           </Button>
         }
-        actions={rowActions(row, { overview: false, edit: false })}
+        // The page has a Status switch, Page template's Change menu and an
+        // Edit fields link.
+        actions={omitActions(
+          rowActions(row, { overview: false, edit: false }),
+          ['status', 'page-template', 'fields'],
+        )}
         facts={
           <>
             <ChangesFact change={row.change} />

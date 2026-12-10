@@ -34,7 +34,10 @@ import BuildSectionPage, {
   usePendingChanges,
 } from '@/features/build/BuildSectionPage';
 import { getItemFolder } from '@/features/build/editModeKit';
-import { useMoveToFolderAction } from '@/features/build/itemActions';
+import {
+  omitActions,
+  useMoveToFolderAction,
+} from '@/features/build/itemActions';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import { getCodeComponentItemPath } from '@/features/build/sections/components';
 import {
@@ -470,7 +473,10 @@ export const PatternItemPage = () => {
           Edit layout
         </Button>
       }
-      actions={rowActions(row, { overview: false, edit: false })}
+      // The page has a Folder select.
+      actions={omitActions(rowActions(row, { overview: false, edit: false }), [
+        'move',
+      ])}
       facts={
         <>
           <ChangesFact change={row.change} />

@@ -28,7 +28,8 @@ import type { FolderType } from '@/types/Component';
  * A label ends in "…" only when a dialog follows. Leave out the action for
  * the place the user is already in, e.g. Overview on the item page, and
  * what a list row already does: a click on the row opens the item page, so
- * row menus have no Overview.
+ * row menus have no Overview. An item page's "⋯" also leaves out what the
+ * page has a control for, e.g. its Folder select: see omitActions().
  *
  * @see ItemActionsMenu
  */
@@ -194,3 +195,13 @@ export const useMoveToFolderAction = () => {
     [foldersOf, move],
   );
 };
+
+/**
+ * Returns the actions without the given ones, e.g. an item page's "⋯"
+ * without Move to folder, as the page has a Folder select: an action shows
+ * in one place on a screen.
+ */
+export const omitActions = (
+  actions: BuildItemAction[],
+  ids: string[],
+): BuildItemAction[] => actions.filter((action) => !ids.includes(action.id));

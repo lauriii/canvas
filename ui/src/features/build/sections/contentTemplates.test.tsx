@@ -421,6 +421,12 @@ describe('ContentTemplateItemPage', () => {
     await userEvent.click(
       screen.getByRole('button', { name: 'More for Image · Full content' }),
     );
+    // The page's own controls aren't in its "⋯" again.
+    expect(
+      screen
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent?.replace(/\(.*\)$/, '')),
+    ).toEqual(['Delete…']);
     await userEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(location()).toBe('/build/content-templates'));

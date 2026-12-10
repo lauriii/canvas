@@ -34,6 +34,7 @@ import BuildSectionPage, {
   useLeaveDeletedItem,
   usePendingChanges,
 } from '@/features/build/BuildSectionPage';
+import { omitActions } from '@/features/build/itemActions';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import {
   getContentTemplateItemPath,
@@ -589,7 +590,11 @@ export const PageTemplateItemPage = () => {
             Edit layout
           </Button>
         }
-        actions={rowActions(row, { overview: false, edit: false })}
+        // The page has a Status switch and "Set as default".
+        actions={omitActions(
+          rowActions(row, { overview: false, edit: false }),
+          ['status', 'default'],
+        )}
         facts={
           <>
             <ChangesFact change={row.change} />
