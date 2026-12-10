@@ -1068,11 +1068,12 @@ const KindTree = ({
 /**
  * The Editors' library section, /build/library.
  *
- * A sentence sums up what editors can add. "See as editors" shows Edit's Add
- * panel in a sheet, and "New folder" adds a folder to the open tab. The tabs,
- * Components and Patterns, list the kinds the user manages, as a tree of
- * folders and items. The tab, the search and the "Show" filter are in the
- * query string (?tab=, ?q=, ?show=).
+ * "See as editors" shows Edit's Add panel in a sheet. The tabs, Components
+ * and Patterns, list the kinds the user manages, each with how many editors
+ * can add ("14 of 18"), as a tree of folders and items; a hidden live region
+ * sums it up for screen readers. The toolbar has the search, the "Show"
+ * filter and "New folder", which adds a folder to the open tab. The tab, the
+ * search and the filter are in the query string (?tab=, ?q=, ?show=).
  */
 export const EditorsLibrarySection = () => {
   const { kinds, folders, isLoading, isError, refetch } =
