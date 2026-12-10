@@ -74,6 +74,7 @@ services:
     arguments:
       $root: packages/astro-hydration
   Drupal\canvas\CanvasNotificationHandler: {}
+  Drupal\canvas\GeneratedAssetCleanup: {}
   Drupal\canvas\AssetRenderer: {}
   Drupal\canvas\Utility\HomePageHelper: {}
   Drupal\canvas\Utility\ColorResolver: {}
