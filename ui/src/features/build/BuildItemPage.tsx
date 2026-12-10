@@ -179,7 +179,7 @@ export const ItemRow = ({
   go = 'Open',
   label,
 }: {
-  // A 15px icon, in a 16px box. Rows of a card either all have one or none.
+  // A 15px icon, in a 16px box, so every row's title starts at one edge.
   icon?: ReactNode;
   title: string;
   // E.g. a machine name, in monospace after the title.
@@ -481,11 +481,23 @@ const Columns = ({
 );
 
 /**
+ * A card while the page loads: its header with a gray title, and gray rows.
+ */
+const ItemCardSkeleton = ({ titleWidth }: { titleWidth: string }) => (
+  <div className={styles.card}>
+    <div className={styles.cardHeader}>
+      <Skeleton width={titleWidth} height="14px" />
+    </div>
+    <ItemRowsSkeleton />
+  </div>
+);
+
+/**
  * The page while the section's items load: its header and cards in gray,
- * where they will be.
+ * where they will be, as cards with headers and rows.
  */
 const ItemPageSkeleton = () => (
-  <Box aria-busy="true" aria-label="Loading">
+  <Box role="status" aria-busy="true" aria-label="Loading">
     <header className={styles.itemHeader}>
       <Skeleton className={styles.itemIcon} />
       <Flex align="center" className={styles.itemTitle}>
@@ -495,9 +507,9 @@ const ItemPageSkeleton = () => (
         <Skeleton width="120px" height="14px" />
       </Flex>
     </header>
-    <Columns details={<Skeleton height="320px" className={styles.card} />}>
-      <Skeleton height="120px" className={styles.card} />
-      <Skeleton height="200px" className={styles.card} />
+    <Columns details={<ItemCardSkeleton titleWidth="56px" />}>
+      <ItemCardSkeleton titleWidth="110px" />
+      <ItemCardSkeleton titleWidth="48px" />
     </Columns>
   </Box>
 );
