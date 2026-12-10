@@ -7,6 +7,7 @@ import { skipToken } from '@reduxjs/toolkit/query';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import twigToJSXComponentMap from '@/components/form/twig-to-jsx-component-map';
 import FormSkeleton from '@/components/FormSkeleton';
+import { isNoEditableTreeError } from '@/features/editor/ContentNotEditable';
 import { FORM_TYPES } from '@/features/form/constants';
 import { selectFormValues } from '@/features/form/formStateSlice';
 import { setUpdatePreview } from '@/features/layout/layoutModelSlice';
@@ -109,11 +110,14 @@ const PageDataFormRenderer = () => {
     pageDataOwner?.entityType === entityType &&
     pageDataOwner?.entityId === entityId;
 
+  // Content its template no longer lets Canvas edit: the canvas says so,
+  // with the way out, so the panel stays empty rather than repeat it.
+  const hasNoEditableTree = isNoEditableTreeError(error);
   useEffect(() => {
-    if (error) {
+    if (error && !hasNoEditableTree) {
       showBoundary(error);
     }
-  }, [error, showBoundary]);
+  }, [error, hasNoEditableTree, showBoundary]);
 
   useEffect(() => {
     if (entityId && entityType) {
@@ -218,6 +222,9 @@ const PageDataFormRenderer = () => {
     };
   }, [formState, dispatch]);
 
+  if (hasNoEditableTree) {
+    return null;
+  }
   if (isFetching || isFetchingLayout || !pageDataExists) {
     return <FormSkeleton />;
   }
