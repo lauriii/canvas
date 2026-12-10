@@ -18,12 +18,14 @@
   overflow-wrap: anywhere;
 }
 
-/* An error's warning icon, at the size of Build's other icons, 8px from
-   its message: the toast's gap is for the message and its action. */
-.icon.icon {
-  width: 15px;
-  height: 15px;
-  margin: 0 calc(var(--space-2) - var(--space-3)) 0 0;
+/* An icon, e.g. an error's warning, 8px from its message: the toast's gap
+   is for the message and its action. Sonner's rule for icons is more
+   specific than this one, but takes its margins from these properties,
+   which are read on the icon itself. */
+.icon {
+  --toast-icon-margin-start: 0;
+  --toast-icon-margin-end: calc(var(--space-2) - var(--space-3));
+  --toast-svg-margin-start: 0;
 }
 
 .action.action {

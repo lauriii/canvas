@@ -1,6 +1,9 @@
 import { useEffect } from 'react';
 import { toast } from 'sonner';
-import { ExclamationTriangleIcon } from '@radix-ui/react-icons';
+import {
+  ExclamationTriangleIcon,
+  InfoCircledIcon,
+} from '@radix-ui/react-icons';
 
 import type { ExternalToast } from 'sonner';
 
@@ -113,6 +116,8 @@ export const buildToastError = (message: string) =>
 export const buildToastInfo = (message: string, id?: string) =>
   toast.info(message, {
     ...BUILD_TOAST_OPTIONS,
+    // The same outline icons as an error's, quieter.
+    icon: <InfoCircledIcon color="var(--gray-8)" />,
     ...(id && { id }),
     duration: LONG_DURATION,
   });
