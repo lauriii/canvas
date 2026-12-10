@@ -739,7 +739,9 @@
   top: 0;
   right: 0;
   bottom: 0;
+  display: flex;
   overflow-y: auto;
+  flex-direction: column;
   width: min(440px, 100vw);
   max-width: none;
   max-height: none;
@@ -792,7 +794,25 @@
 }
 
 .sheetBody {
+  flex: 1 0 auto;
   padding-bottom: var(--space-5);
+}
+
+.sheetPadded {
+  padding: var(--space-4);
+}
+
+.sheetFooterButton.sheetFooterButton {
+  width: 100%;
+}
+
+/* Stays at the bottom, however short the body. */
+.sheetFooter {
+  position: sticky;
+  bottom: 0;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--gray-a5);
+  background: var(--color-panel-solid);
 }
 
 /* A component that uses a color, in a color's "Where it's used" sheet. */

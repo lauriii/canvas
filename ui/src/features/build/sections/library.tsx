@@ -16,7 +16,6 @@ import {
   ChevronRightIcon,
   CodeIcon,
   Component1Icon,
-  Cross2Icon,
   CursorTextIcon,
   EyeOpenIcon,
   LockClosedIcon,
@@ -26,7 +25,6 @@ import {
 import {
   Box,
   Button,
-  Dialog,
   Flex,
   IconButton,
   Link as RadixLink,
@@ -40,6 +38,7 @@ import {
   VisuallyHidden,
 } from '@radix-ui/themes';
 
+import { useAppDispatch } from '@/app/hooks';
 import FormDialog, { DialogFieldLabel } from '@/components/Dialog';
 import ErrorBoundary from '@/components/error/ErrorBoundary';
 import {
@@ -67,6 +66,7 @@ import {
   TruncatedText,
   useBuildListParams,
 } from '@/features/build/BuildSectionPage';
+import BuildSheet from '@/features/build/BuildSheet';
 import {
   canChooseEditModeKit,
   countInEditMode,
@@ -89,6 +89,7 @@ import {
 } from '@/features/build/shell/workspaceReturn';
 import { count } from '@/features/build/usage';
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
+import { setLibraryTab } from '@/features/ui/primaryPanelSlice';
 import { validateFolderNameClientSide } from '@/features/validation/validation';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
 import {
@@ -503,7 +504,8 @@ const DeleteFolderDialog = ({
 };
 
 /**
- * Edit's Add panel in a sheet, as people who only edit pages get it.
+ * Edit's Add panel in a sheet, as people who only edit pages get it, as
+ * wide as Edit's side panel.
  *
  * It is Edit's own Library, insert only, previewed as an editor: hidden items
  * are left out, and so are the links to change shared parts. "Open <page> as
@@ -522,35 +524,20 @@ export const SeeAsEditorsSheet = ({
   const seeAsEditors = useSeeAsEditors();
   const { editReturnLabel } = useWorkspaceReturn();
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Content
-        className={styles.sheet}
-        style={{ width: 'min(360px, 100vw)' }}
-        data-testid="canvas-build-see-as-editors"
-      >
-        <Flex justify="between" align="start" gap="3" mb="1">
-          <Dialog.Title size="4" mb="0">
-            What editors can add
-          </Dialog.Title>
-          <Dialog.Close>
-            <IconButton
-              size="1"
-              variant="ghost"
-              color="gray"
-              aria-label="Close"
-            >
-              <Cross2Icon />
-            </IconButton>
-          </Dialog.Close>
-        </Flex>
-        <Dialog.Description size="2" color="gray" mb="4">
-          Edit&apos;s Add panel, as people who only edit pages see it.
-        </Dialog.Description>
-        {seeAsEditors && (
+    <BuildSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="See as editors"
+      description="The Add panel, as people who only edit pages see it."
+      width={360}
+      padded
+      testId="canvas-build-see-as-editors"
+      footer={
+        seeAsEditors && (
           <Button
-            size="1"
+            size="2"
             variant="soft"
-            mb="4"
+            className={styles.sheetFooterButton}
             onClick={() => {
               onOpenChange(false);
               seeAsEditors();
@@ -559,17 +546,18 @@ export const SeeAsEditorsSheet = ({
             <EyeOpenIcon />
             Open {editReturnLabel ?? 'the page'} as editors
           </Button>
-        )}
-        {/* Edit's accent, as in Edit. */}
-        <Theme accentColor="blue">
-          <PreviewAsEditorScope.Provider value={true}>
-            <ErrorBoundary>
-              <Library />
-            </ErrorBoundary>
-          </PreviewAsEditorScope.Provider>
-        </Theme>
-      </Dialog.Content>
-    </Dialog.Root>
+        )
+      }
+    >
+      {/* Edit's accent, as in Edit. */}
+      <Theme accentColor="blue">
+        <PreviewAsEditorScope.Provider value={true}>
+          <ErrorBoundary>
+            <Library />
+          </ErrorBoundary>
+        </PreviewAsEditorScope.Provider>
+      </Theme>
+    </BuildSheet>
   );
 };
 
@@ -1088,6 +1076,7 @@ const KindTree = ({
 export const EditorsLibrarySection = () => {
   const { kinds, folders, isLoading, isError, refetch } =
     useEditorsLibraryItems();
+  const dispatch = useAppDispatch();
   const { searchParams, setParam } = useBuildListParams();
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [dialog, setDialog] = useState<FolderDialogState>(null);
@@ -1123,7 +1112,16 @@ export const EditorsLibrarySection = () => {
       action={
         kinds.length > 0 && (
           <Tooltip content={SEE_AS_EDITORS_TOOLTIP}>
-            <Button variant="soft" onClick={() => setIsSheetOpen(true)}>
+            <Button
+              variant="soft"
+              onClick={() => {
+                // The sheet opens on the tab the page is on.
+                if (current) {
+                  dispatch(setLibraryTab(TAB_PARAM[current.kind]));
+                }
+                setIsSheetOpen(true);
+              }}
+            >
               <EyeOpenIcon />
               See as editors
             </Button>

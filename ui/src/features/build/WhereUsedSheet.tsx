@@ -1,19 +1,7 @@
 import { useState } from 'react';
 import { Link as RouterLink } from 'react-router';
-import {
-  Cross2Icon,
-  FileTextIcon,
-  InfoCircledIcon,
-} from '@radix-ui/react-icons';
-import {
-  Box,
-  Button,
-  Dialog,
-  Flex,
-  IconButton,
-  Text,
-  Tooltip,
-} from '@radix-ui/themes';
+import { FileTextIcon, InfoCircledIcon } from '@radix-ui/react-icons';
+import { Box, Button, Flex, Text } from '@radix-ui/themes';
 
 import EmptyStateCallout from '@/components/EmptyStateCallout';
 import {
@@ -23,6 +11,7 @@ import {
   ShowMoreButton,
 } from '@/features/build/BuildItemPage';
 import { LoadError } from '@/features/build/BuildSectionPage';
+import BuildSheet from '@/features/build/BuildSheet';
 import { getBuildSection } from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
@@ -220,66 +209,26 @@ const Sheet = ({
   summary,
   children,
 }: SheetProps & { summary?: ReactNode; children: ReactNode }) => (
-  <Dialog.Root open={open} onOpenChange={onOpenChange}>
-    <Dialog.Content
-      className={styles.sheet}
-      data-testid="canvas-build-where-used-sheet"
-      // The sheet itself takes focus, not its Close button, so Close doesn't
-      // show its ring and tooltip as the sheet opens.
-      onOpenAutoFocus={(event) => {
-        event.preventDefault();
-        (event.currentTarget as HTMLElement | null)?.focus();
-      }}
-      onCloseAutoFocus={(event) => {
-        if (returnFocusTo?.isConnected) {
-          event.preventDefault();
-          returnFocusTo.focus();
-        }
-      }}
-      {...(summary ? {} : { 'aria-describedby': undefined })}
-    >
-      <Flex
-        align="center"
-        justify="between"
-        gap="3"
-        className={styles.sheetHeader}
-      >
-        <Box minWidth="0">
-          <Dialog.Title size="3" weight="bold" mb="0">
-            Where {name} is used
-          </Dialog.Title>
-          {summary && (
-            <Dialog.Description size="1" color="gray" mt="1">
-              {summary}
-            </Dialog.Description>
-          )}
-        </Box>
-        <Flex align="center" gap="3" flexShrink="0">
-          {itemPath && (
-            <Button size="1" variant="soft" color="gray" asChild>
-              <RouterLink to={itemPath} onClick={() => onOpenChange(false)}>
-                <InfoCircledIcon />
-                Overview
-              </RouterLink>
-            </Button>
-          )}
-          <Tooltip content="Close">
-            <Dialog.Close>
-              <IconButton
-                size="2"
-                variant="ghost"
-                color="gray"
-                aria-label="Close"
-              >
-                <Cross2Icon />
-              </IconButton>
-            </Dialog.Close>
-          </Tooltip>
-        </Flex>
-      </Flex>
-      <div className={styles.sheetBody}>{children}</div>
-    </Dialog.Content>
-  </Dialog.Root>
+  <BuildSheet
+    open={open}
+    onOpenChange={onOpenChange}
+    title={`Where ${name} is used`}
+    description={summary || undefined}
+    returnFocusTo={returnFocusTo}
+    testId="canvas-build-where-used-sheet"
+    actions={
+      itemPath && (
+        <Button size="1" variant="soft" color="gray" asChild>
+          <RouterLink to={itemPath} onClick={() => onOpenChange(false)}>
+            <InfoCircledIcon />
+            Overview
+          </RouterLink>
+        </Button>
+      )
+    }
+  >
+    {children}
+  </BuildSheet>
 );
 
 /**

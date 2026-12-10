@@ -660,8 +660,10 @@ describe('EditorsLibrarySection', () => {
       screen.getByRole('button', { name: 'See as editors' }),
     );
     expect(
-      screen.getByRole('dialog', { name: 'What editors can add' }),
-    ).toBeInTheDocument();
+      screen.getByRole('dialog', { name: 'See as editors' }),
+    ).toHaveAccessibleDescription(
+      'The Add panel, as people who only edit pages see it.',
+    );
     expect(screen.getByTestId('library')).toHaveTextContent(
       "Edit's items, as editor",
     );
