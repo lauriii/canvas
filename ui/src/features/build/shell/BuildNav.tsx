@@ -223,8 +223,9 @@ const groupEntries = (entries: NavEntry[]) =>
   }, []);
 
 /**
- * A navigation entry's count: a number, or "14/18" for what editors are
- * shown, spelled out for screen readers and in a tooltip.
+ * A navigation entry's count: a number, or "14 of 18" for what editors are
+ * shown, as the Editors' library's tabs say it, spelled out for screen
+ * readers and in a tooltip.
  */
 const EntryCount = ({ count }: { count: NavCount }) => {
   const description = describeCount(count);
@@ -235,7 +236,7 @@ const EntryCount = ({ count }: { count: NavCount }) => {
     <Tooltip content={description} side="right">
       <span className={styles.count}>
         <span aria-hidden="true">
-          {count.shown}/{count.total}
+          {count.shown} of {count.total}
         </span>
         <VisuallyHidden>{description}</VisuallyHidden>
       </span>

@@ -133,9 +133,10 @@ import styles from '../BuildSection.module.css';
  * Builders choose which components and patterns Edit's Add offers, folder by
  * folder, and item by item where an item differs from its folder. Each change
  * saves at once, with a toast and Undo. An item's "⋯" has Build's other
- * lists' actions: Edit code or Edit layout, Where it's used, Move to folder. It uses the same mutations and cache
- * as the Patterns section and Edit's Library, so they always agree, and the
- * navigation's count ("14/37") follows.
+ * lists' actions: Edit code or Edit layout, Where it's used, Move to folder.
+ * It uses the same mutations and cache as the Patterns section and Edit's
+ * Library, so they always agree, and the navigation's count ("14 of 37")
+ * follows.
  *
  * "See as editors" shows Edit's Add panel in a sheet, as people who only edit
  * pages get it.

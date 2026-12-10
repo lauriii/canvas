@@ -344,7 +344,7 @@ describe('BuildShell', () => {
       'Content templates',
       'Brand kit',
       // The patterns editors can add: the user manages patterns only.
-      "Editors' library2/22 of 2 shown to editors",
+      "Editors' library2 of 22 of 2 shown to editors",
       // Pinned to the end, apart. One change to a Build item; page changes
       // are not counted.
       'Unpublished changes1',
