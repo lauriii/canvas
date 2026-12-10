@@ -108,10 +108,12 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
               {PANEL_TITLES[activePanel]}
             </Heading>
             {/* What Edit's Add offers editors, chosen in Build. */}
+            {/* A flex box: in a block one, the ghost button's negative
+                margins would lift it off the header's center line. */}
             {showSeeAsEditors && (
-              <Box ml="auto" mr="3">
+              <Flex ml="auto" mr="3" align="center">
                 <SeeAsEditorsButton />
-              </Box>
+              </Flex>
             )}
             <Box ml={showSeeAsEditors ? undefined : 'auto'}>
               <Button
