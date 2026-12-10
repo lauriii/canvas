@@ -8,6 +8,9 @@
  *   `useStyleOptions()` is typed per component from its `component.yml`.
  * - `styles.css`: `@source inline()` with every option class, for front ends
  *   that build Tailwind themselves.
+ * - `pulled.json`: hashes of the style libraries and brand kit style options
+ *   as `canvas pull` or `canvas push` last left them on the site. Push uses
+ *   them as the base of a three-way comparison.
  */
 
 import fs from 'fs/promises';
@@ -25,6 +28,19 @@ import type { StyleLibraryPayload } from './style-library';
 
 export const CANVAS_OUTPUT_DIR = '.canvas';
 export const STYLES_SNAPSHOT_FILENAME = 'styles.json';
+export const PULLED_BASES_FILENAME = 'pulled.json';
+
+/**
+ * Hashes of what the site last had, as `canvas pull` wrote it or `canvas push`
+ * sent it. A missing hash means no base: push then compares local files with
+ * the site only.
+ */
+export interface PulledBases {
+  /** Style library hashes by library ID, from styleLibraryHash(). */
+  styleLibraries: Record<string, string>;
+  /** The brand kit style options hash, from brandKitStylesHash(). */
+  brandKitStyles: string | null;
+}
 
 /** The parts of a style definition the CLI reads. */
 export type StyleDefinitionSummary = Pick<StyleDefinition, 'id'> &
@@ -378,4 +394,55 @@ export async function writeCanvasStyleOutputs(
     ),
   );
   return Object.keys(files).map((name) => path.join(CANVAS_OUTPUT_DIR, name));
+}
+
+/** Reads `.canvas/pulled.json`, or empty bases when it is missing or invalid. */
+export async function readPulledBases(
+  projectRoot: string,
+): Promise<PulledBases> {
+  const bases: PulledBases = { styleLibraries: {}, brandKitStyles: null };
+  try {
+    const parsed = JSON.parse(
+      await fs.readFile(
+        path.join(projectRoot, CANVAS_OUTPUT_DIR, PULLED_BASES_FILENAME),
+        'utf-8',
+      ),
+    ) as Partial<PulledBases> | null;
+    for (const [id, hash] of Object.entries(parsed?.styleLibraries ?? {})) {
+      if (typeof hash === 'string') {
+        bases.styleLibraries[id] = hash;
+      }
+    }
+    if (typeof parsed?.brandKitStyles === 'string') {
+      bases.brandKitStyles = parsed.brandKitStyles;
+    }
+  } catch {
+    // No base: push falls back to comparing local files with the site.
+  }
+  return bases;
+}
+
+/**
+ * Merges new hashes into `.canvas/pulled.json`. Library hashes not given are
+ * kept; `brandKitStyles` is replaced only when given.
+ */
+export async function updatePulledBases(
+  projectRoot: string,
+  update: Partial<PulledBases>,
+): Promise<void> {
+  const bases = await readPulledBases(projectRoot);
+  const next: PulledBases = {
+    styleLibraries: { ...bases.styleLibraries, ...update.styleLibraries },
+    brandKitStyles:
+      update.brandKitStyles !== undefined
+        ? update.brandKitStyles
+        : bases.brandKitStyles,
+  };
+  const outputDir = path.join(projectRoot, CANVAS_OUTPUT_DIR);
+  await fs.mkdir(outputDir, { recursive: true });
+  await fs.writeFile(
+    path.join(outputDir, PULLED_BASES_FILENAME),
+    `${JSON.stringify(next, null, 2)}\n`,
+    'utf-8',
+  );
 }

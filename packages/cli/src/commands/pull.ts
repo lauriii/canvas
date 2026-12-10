@@ -23,13 +23,23 @@ import {
   updateBrandKitConfig,
   variantKey,
 } from '../lib/fonts/font-pull.js';
-import { writeBrandKitStylesConfig } from '../lib/styles/brand-kit-styles';
+import {
+  brandKitStylesHash,
+  writeBrandKitStylesConfig,
+} from '../lib/styles/brand-kit-styles';
 import {
   readLocalStyleLibraries,
   serializeStyleLibrary,
   STYLE_LIBRARY_FILE_SUFFIX,
+  styleLibraryHash,
 } from '../lib/styles/style-library';
-import { styleIds, writeCanvasStyleOutputs } from '../lib/styles/style-outputs';
+import {
+  CANVAS_OUTPUT_DIR,
+  PULLED_BASES_FILENAME,
+  styleIds,
+  updatePulledBases,
+  writeCanvasStyleOutputs,
+} from '../lib/styles/style-outputs';
 import { createApiService, ensureAuthConfig } from '../services/api';
 import {
   applySyncOptionAliasesAndWarnings,
@@ -1469,11 +1479,20 @@ export function createBrandKitPullTask(
         await writeBrandKitColorsConfig(projectRoot, colorPlan.colors);
       }
       // Style options mirror the site: written when set, removed when not.
+      // Their hash is the base `canvas push` compares with.
       if (await writeBrandKitStylesConfig(projectRoot, remoteStyles)) {
         results.push({
           itemName: 'style options',
           success: true,
           details: [{ content: remoteStyles ? 'Updated' : 'Removed' }],
+        });
+      }
+      if (
+        Object.keys(remoteStyles ?? {}).length > 0 ||
+        config.brandKitStyles !== undefined
+      ) {
+        await updatePulledBases(projectRoot, {
+          brandKitStyles: brandKitStylesHash(remoteStyles),
         });
       }
       if (colorPlan.localOnly.length > 0) {
@@ -1563,6 +1582,7 @@ export function createStylesPullTask(
         notes.push(`Style libraries were not pulled: ${librariesUnavailable}`);
       }
       const localIds = new Set(localLibraries.map((l) => l.library.id));
+      const bases: Record<string, string> = {};
       if (remoteLibraries.length > 0) {
         await fs.mkdir(stylesDir, { recursive: true });
       }
@@ -1582,10 +1602,27 @@ export function createStylesPullTask(
             serializeStyleLibrary(library),
             'utf-8',
           );
+          bases[library.id] = styleLibraryHash(library);
           results.push({ itemName: fileName, success: true });
         } catch (error) {
           results.push({
             itemName: fileName,
+            success: false,
+            details: [{ content: formatErrorMessage(error) }],
+          });
+        }
+      }
+      // The written libraries are the base `canvas push` compares with.
+      if (Object.keys(bases).length > 0) {
+        const itemName = path.join(CANVAS_OUTPUT_DIR, PULLED_BASES_FILENAME);
+        try {
+          await updatePulledBases(options.projectRoot, {
+            styleLibraries: bases,
+          });
+          results.push({ itemName, success: true });
+        } catch (error) {
+          results.push({
+            itemName,
             success: false,
             details: [{ content: formatErrorMessage(error) }],
           });

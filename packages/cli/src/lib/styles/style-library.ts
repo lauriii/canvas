@@ -14,6 +14,7 @@
  * @see `canvas.style_library.*` in config/schema/canvas.schema.yml
  */
 
+import { createHash } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import { isMap, LineCounter, parseDocument, stringify } from 'yaml';
@@ -641,13 +642,21 @@ function canonical(value: unknown, keepOrder = false): unknown {
   return keys.map((key) => [key, canonical(value[key], key === 'options')]);
 }
 
+/**
+ * A hash of what push compares: the label and the styles, with style keys in
+ * any order. `canvas pull` records it in `.canvas/pulled.json` as the base of
+ * a three-way push.
+ */
+export function styleLibraryHash(library: StyleLibraryPayload): string {
+  return createHash('sha256')
+    .update(JSON.stringify([library.label, canonical(library.styles)]))
+    .digest('hex');
+}
+
 /** Whether pushing the local library would change the site's library. */
 export function styleLibrariesEqual(
   a: StyleLibraryPayload,
   b: StyleLibraryPayload,
 ): boolean {
-  return (
-    a.label === b.label &&
-    JSON.stringify(canonical(a.styles)) === JSON.stringify(canonical(b.styles))
-  );
+  return styleLibraryHash(a) === styleLibraryHash(b);
 }

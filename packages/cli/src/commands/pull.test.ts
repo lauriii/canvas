@@ -8,6 +8,8 @@ import * as p from '@clack/prompts';
 import { detectHeadlessSdk } from '@drupal-canvas/discovery';
 
 import { setConfig } from '../config';
+import { brandKitStylesHash } from '../lib/styles/brand-kit-styles';
+import { readPulledBases } from '../lib/styles/style-outputs';
 import { readValidatedComponentMetadata } from '../utils/component-metadata';
 import {
   COMMAND_RESULT_REPORT_OPTIONS,
@@ -2631,6 +2633,32 @@ export default function Header() { return <h1>{page.pageTitle}</h1>; }`,
         $schema:
           'https://unpkg.com/@drupal-canvas/workbench/dist/client/src/lib/schemas/brand-kit.schema.json',
         colors: { 'brand-red': '#cc0000' },
+      });
+    });
+
+    it('records the style options hash in .canvas/pulled.json as the push base', async () => {
+      const styles = { gap: { options: ['sm'] } };
+      const api = {
+        getBrandKit: vi
+          .fn()
+          .mockResolvedValue({ id: 'global', fonts: [], colors: [], styles }),
+        getFolders: vi.fn().mockResolvedValue([]),
+        downloadFile: vi.fn(),
+      } as unknown as ApiService;
+      const task = createBrandKitPullTask(
+        api,
+        tmpDir,
+        false,
+        { colors: [] },
+        { folders: [] },
+      );
+
+      await task.prepare();
+      await task.execute();
+
+      expect(await readPulledBases(tmpDir)).toEqual({
+        styleLibraries: {},
+        brandKitStyles: brandKitStylesHash(styles),
       });
     });
 

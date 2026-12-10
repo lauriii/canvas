@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import {
@@ -21,6 +22,18 @@ export interface BrandKitStyleEntry {
 }
 
 export type BrandKitStyles = Record<string, BrandKitStyleEntry>;
+
+/**
+ * A hash of the style options as push compares them, where none and an empty
+ * map are the same. `canvas pull` records it in `.canvas/pulled.json` as the
+ * base of a three-way push.
+ */
+export function brandKitStylesHash(
+  styles: BrandKitStyles | null | undefined,
+): string {
+  const value = styles && Object.keys(styles).length > 0 ? styles : null;
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
 
 /**
  * Checks what the JSON Schema cannot: each fallback must point at an option

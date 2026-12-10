@@ -9,8 +9,9 @@ import {
 } from '../../commands/pull';
 import { readValidatedComponentMetadata } from '../../utils/component-metadata';
 import { createComponentPayload } from '../../utils/process-component-files';
-import { readLocalStyleLibraries } from './style-library';
+import { readLocalStyleLibraries, styleLibraryHash } from './style-library';
 import { planStyleLibraryPush } from './style-library-push';
+import { readPulledBases } from './style-outputs';
 
 import type { StyleDefinition } from '@drupal-canvas/ui/types/Styles';
 import type { ApiService } from '../../services/api';
@@ -232,6 +233,9 @@ describe('styles pull and push round trip', () => {
     expect(planStyleLibraryPush(local!, [library])).toEqual([
       expect.objectContaining({ operation: 'unchanged' }),
     ]);
+    // Pull records the base for a three-way push.
+    const { styleLibraries } = await readPulledBases(tmpDir);
+    expect(styleLibraries).toEqual({ brand: styleLibraryHash(library) });
 
     const canvasDir = path.join(tmpDir, '.canvas');
     expect(
