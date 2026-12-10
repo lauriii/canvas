@@ -445,22 +445,23 @@
   grid-column: 3;
 }
 
-/* The machine name's copy button shows while the header has the pointer or
-   focus. Doubled to win over Radix's button reset. */
+/* The machine name's copy button shows while the header has the pointer,
+   or the button has focus: it is transparent, not hidden, so Tab reaches
+   it. Doubled to win over Radix's button reset. */
 .copy.copy {
-  visibility: hidden;
   margin: 0;
+  opacity: 0;
 }
 
 .itemHeader:hover .copy.copy,
-.itemHeader:focus-within .copy.copy,
+.copy.copy:focus-visible,
 .copy.isCopied {
-  visibility: visible;
+  opacity: 1;
 }
 
 @media (hover: none) {
   .copy.copy {
-    visibility: visible;
+    opacity: 1;
   }
 }
 

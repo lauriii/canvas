@@ -21,6 +21,7 @@ import {
   Skeleton,
   Text,
   Tooltip,
+  VisuallyHidden,
 } from '@radix-ui/themes';
 
 import {
@@ -409,18 +410,25 @@ const CopyButton = ({ value }: { value: string }) => {
     return () => window.clearTimeout(timer);
   }, [isCopied]);
   return (
-    <Tooltip content={isCopied ? 'Copied' : 'Copy machine name'}>
-      <IconButton
-        size="1"
-        variant="ghost"
-        color={isCopied ? 'green' : 'gray'}
-        aria-label="Copy machine name"
-        className={clsx(styles.copy, isCopied && styles.isCopied)}
-        onClick={async () => setIsCopied(await copyText(value))}
-      >
-        {isCopied ? <CheckIcon /> : <CopyIcon />}
-      </IconButton>
-    </Tooltip>
+    <>
+      <Tooltip content={isCopied ? 'Copied' : 'Copy machine name'}>
+        <IconButton
+          size="1"
+          variant="ghost"
+          color={isCopied ? 'green' : 'gray'}
+          aria-label="Copy machine name"
+          className={clsx(styles.copy, isCopied && styles.isCopied)}
+          onClick={async () => setIsCopied(await copyText(value))}
+        >
+          {isCopied ? <CheckIcon /> : <CopyIcon />}
+        </IconButton>
+      </Tooltip>
+      {/* Screen readers hear "Copied" too, not only those who see the
+          tooltip. */}
+      <VisuallyHidden aria-live="polite">
+        {isCopied ? 'Copied' : ''}
+      </VisuallyHidden>
+    </>
   );
 };
 
@@ -464,7 +472,7 @@ const Columns = ({
 }) => (
   <div className={styles.itemColumns}>
     <div className={styles.itemMain}>{children}</div>
-    <aside className={styles.itemFacts}>{details}</aside>
+    <div className={styles.itemFacts}>{details}</div>
   </div>
 );
 
