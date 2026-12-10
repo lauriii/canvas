@@ -980,6 +980,7 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
    * default translation may change the slot's structure.
    *
    * @legacy-covers \Drupal\canvas\Controller\ApiLayoutController::get
+   * @legacy-covers \Drupal\canvas\Controller\ApiLayoutController::patch
    * @legacy-covers \Drupal\canvas\Controller\ApiLayoutController::post
    */
   public function testPerContentEditingOfATranslation(): void {
@@ -1049,6 +1050,25 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     $draft = $auto_save_manager->getAutoSaveEntity($node->getTranslation('fr'))->entity;
     self::assertInstanceOf(NodeInterface::class, $draft);
     self::assertSame(['Edited French content'], $headings($draft->getTranslation('fr')));
+
+    // A PATCH to the French translation advertises the same capabilities.
+    $fr_get = self::decodeResponse($this->request(Request::create($fr_url)));
+    $model = $fr_get['model'][$row_uuid];
+    $model['resolved']['heading'] = 'Patched French content';
+    $model['source']['heading']['value'] = 'Patched French content';
+    $patch = self::decodeResponse($this->request(Request::create($fr_url, method: 'PATCH', content: \json_encode([
+      'componentInstanceUuid' => $row_uuid,
+      'componentType' => $fr_get['layout'][0]['components'][0]['type'],
+      'model' => $model,
+      'autoSaves' => $fr_get['autoSaves'],
+      'clientInstanceId' => $this->randomMachineName(),
+    ], JSON_THROW_ON_ERROR))));
+    self::assertSame([self::SLOT_FIELD => ['structure' => FALSE]], $patch['capabilities']['regions']);
+    self::assertSame([$row_uuid => ['remove' => FALSE, 'duplicate' => FALSE, 'copy' => TRUE]], $patch['capabilities']['nodes']);
+    self::assertFalse($patch['capabilities']['style']['use']);
+    $draft = $auto_save_manager->getAutoSaveEntity($node->getTranslation('fr'))->entity;
+    self::assertInstanceOf(NodeInterface::class, $draft);
+    self::assertSame(['Patched French content'], $headings($draft->getTranslation('fr')));
 
     // The template's part follows the language, with or without a template
     // draft: auto-saved drafts hold the untranslated base, so the language's
