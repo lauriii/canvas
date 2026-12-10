@@ -22,3 +22,13 @@ export const isMacPlatform = (): boolean => {
  */
 export const getShortcutLabel = (key: string): string =>
   isMacPlatform() ? `⌘${key}` : `Ctrl ${key}`;
+
+/**
+ * Returns how a key pressed with Option (Alt) reads, e.g. "⌥↵" on a Mac and
+ * "Alt ↵" elsewhere.
+ *
+ * @param key
+ *   The key pressed with Option, e.g. "↵".
+ */
+export const getAltLabel = (key: string): string =>
+  isMacPlatform() ? `⌥${key}` : `Alt ${key}`;

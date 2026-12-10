@@ -25,6 +25,7 @@ import {
 } from '@/services/componentAndLayout';
 import { useGetPageVariantsQuery } from '@/services/pageVariants';
 import { useGetPatternsQuery } from '@/services/patterns';
+import { getAltLabel } from '@/utils/shortcuts';
 
 import type { ReactNode } from 'react';
 import type { BuildSectionId } from '@/features/build/shell/buildSections';
@@ -246,7 +247,7 @@ export const ItemCrumb = ({
           grouped={grouped}
           hints={[
             {
-              keys: '⌥↵',
+              keys: getAltLabel('↵'),
               label: toItemPages ? 'Open editor' : 'Open overview',
               needsItem: true,
             },

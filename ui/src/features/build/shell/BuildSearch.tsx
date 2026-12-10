@@ -19,7 +19,10 @@ import {
   usePatternItems,
 } from '@/features/build/shell/BuildItemCrumbs';
 import BuildItemPicker from '@/features/build/shell/BuildItemPicker';
-import { useBuildSectionAccess } from '@/features/build/shell/buildSections';
+import {
+  getBuildSectionPath,
+  useBuildSectionAccess,
+} from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
   withFrom,
@@ -28,13 +31,22 @@ import useMediaQuery from '@/hooks/useMediaQuery';
 import { BUILD_PATH } from '@/hooks/useWorkspaceMode';
 import { useGetBrandKitQuery } from '@/services/brandKit';
 import { getCssColorValue } from '@/utils/brandKitColor';
-import { getShortcutLabel, isMacPlatform } from '@/utils/shortcuts';
+import {
+  getAltLabel,
+  getShortcutLabel,
+  isMacPlatform,
+} from '@/utils/shortcuts';
 
 import type {
   BuildItem,
   BuildItems,
 } from '@/features/build/shell/BuildItemCrumbs';
-import type { PickerHint } from '@/features/build/shell/BuildItemPicker';
+import type {
+  PickerAction,
+  PickerGroupState,
+  PickerHint,
+} from '@/features/build/shell/BuildItemPicker';
+import type { BuildSectionId } from '@/features/build/shell/buildSections';
 
 import styles from './BuildShell.module.css';
 
@@ -48,37 +60,45 @@ interface SearchResult extends BuildItem {
   kind: string;
 }
 
-// The kinds of items, and what a group of each is called, in the
-// navigation's order.
-const KINDS: Record<string, string> = {
-  'Code component': 'Code components',
-  Pattern: 'Patterns',
-  'Content template': 'Content templates',
-  'Page template': 'Page templates',
-  Color: 'Colors',
+// The kinds of items: what a group of each is called, and its section, in
+// the navigation's order.
+const KINDS: Record<string, { group: string; section: BuildSectionId }> = {
+  'Code component': { group: 'Code components', section: 'components' },
+  Pattern: { group: 'Patterns', section: 'patterns' },
+  'Content template': {
+    group: 'Content templates',
+    section: 'content-templates',
+  },
+  'Page template': { group: 'Page templates', section: 'page-templates' },
+  Color: { group: 'Colors', section: 'brand-kit' },
 };
-const KIND_ORDER = Object.values(KINDS);
+const KIND_ORDER = Object.values(KINDS).map(({ group }) => group);
 
 /**
- * Returns the key hints for the active result: what Enter opens, and ⌥Enter
+ * Returns the key hints for the active row: what Enter opens, and ⌥Enter
  * where there is an item page ("Overview") too.
  */
-const getHints = (active: SearchResult | undefined): PickerHint[] => [
+const getHints = (
+  active: SearchResult | undefined,
+  action?: PickerAction,
+): PickerHint[] => [
   { keys: '↑↓', label: 'Move', needsItem: true },
   {
     keys: '↵',
-    label: active?.kind === 'Color' ? 'Show in Brand kit' : 'Open editor',
+    label:
+      action?.hint ??
+      (active?.kind === 'Color' ? 'Show in Brand kit' : 'Open editor'),
     needsItem: true,
   },
   ...(active?.itemPath
-    ? [{ keys: '⌥↵', label: 'Open overview', needsItem: true }]
+    ? [{ keys: getAltLabel('↵'), label: 'Open overview', needsItem: true }]
     : []),
   { keys: 'esc', label: 'Close', end: true },
 ];
 
 /**
  * Returns every item Build can open, labeled with its kind, and whether
- * they are still loading or failed to.
+ * each kind is still loading or failed to.
  *
  * Only the kinds the user may use are listed. The lists are those Build's
  * navigation counts and its sections show, from the query cache.
@@ -98,24 +118,23 @@ const useSearchResults = () => {
   const brandKit = useGetBrandKitQuery(BRAND_KIT_ID, {
     skip: !isPermitted('brand-kit'),
   });
-  const lists: [string, BuildItems | null][] = [
-    ['Code component', isPermitted('components') ? codeComponents : null],
-    ['Pattern', isPermitted('patterns') ? patterns : null],
-    [
-      'Content template',
-      isPermitted('content-templates') ? contentTemplates : null,
-    ],
-    ['Page template', isPermitted('page-templates') ? pageTemplates : null],
-  ];
   const { data: brandKitData } = brandKit;
+  const lists: [string, BuildItems][] = (
+    [
+      ['Code component', codeComponents],
+      ['Pattern', patterns],
+      ['Content template', contentTemplates],
+      ['Page template', pageTemplates],
+    ] as [string, BuildItems][]
+  ).filter(([kind]) => isPermitted(KINDS[kind].section));
   const results = useMemo(
     (): SearchResult[] => [
       ...lists.flatMap(([kind, list]) =>
-        (list?.items ?? []).map((item): SearchResult => ({
+        list.items.map((item): SearchResult => ({
           ...item,
           kind,
           // Listed by kind, under their full names.
-          group: KINDS[kind],
+          group: KINDS[kind].group,
           groupLabel: undefined,
         })),
       ),
@@ -132,7 +151,7 @@ const useSearchResults = () => {
           // Brand kit scrolls to its row.
           path: `${BUILD_PATH}/brand-kit?${COLOR_PARAM}=${encodeURIComponent(color.id)}`,
           kind: 'Color',
-          group: KINDS.Color,
+          group: KINDS.Color.group,
         }),
       ),
     ],
@@ -147,13 +166,35 @@ const useSearchResults = () => {
       brandKitData,
     ],
   );
-  const permitted = lists.flatMap(([, list]) => (list ? [list] : []));
-  return {
-    results,
-    isLoading: permitted.some((list) => list.isLoading) || brandKit.isLoading,
-    isError: permitted.some((list) => list.isError) || brandKit.isError,
-    refetch: () => permitted.forEach((list) => list.refetch()),
-  };
+  // Whether each permitted kind is loading, or failed to.
+  const states: Record<string, PickerGroupState> = Object.fromEntries(
+    [
+      ...lists.map(([kind, list]) => [kind, list] as const),
+      ...(isPermitted('brand-kit')
+        ? [
+            [
+              'Color',
+              {
+                isLoading: brandKit.isLoading,
+                isError: brandKit.isError,
+                refetch: brandKit.refetch,
+              },
+            ] as const,
+          ]
+        : []),
+    ].map(([kind, { isLoading, isError, refetch }]) => [
+      KINDS[kind].group,
+      {
+        isLoading,
+        isError,
+        errorText: `Couldn't load ${KINDS[kind].group.toLowerCase()}.`,
+        onRetry: () => {
+          refetch();
+        },
+      },
+    ]),
+  );
+  return { results, states };
 };
 
 /**
@@ -162,16 +203,21 @@ const useSearchResults = () => {
 const BuildSearchResults = ({ onClose }: { onClose: () => void }) => {
   const navigate = useNavigate();
   const { from } = useWorkspaceReturn();
-  const { results, isLoading, isError, refetch } = useSearchResults();
+  const { results, states } = useSearchResults();
 
-  const open = (result: SearchResult, toItemPage: boolean) => {
+  const go = (path: string) => {
     onClose();
-    navigate(
-      withFrom(
-        toItemPage && result.itemPath ? result.itemPath : result.path,
-        from,
-      ),
-    );
+    navigate(withFrom(path, from));
+  };
+  const open = (result: SearchResult, toItemPage: boolean) =>
+    go(toItemPage && result.itemPath ? result.itemPath : result.path);
+  const showAll = (group: string, count: number): PickerAction => {
+    const kind = Object.values(KINDS).find((entry) => entry.group === group);
+    return {
+      label: `Show all ${count} ${group.toLowerCase()}`,
+      hint: 'Show all',
+      onSelect: () => kind && go(getBuildSectionPath(kind.section)),
+    };
   };
 
   return (
@@ -181,15 +227,13 @@ const BuildSearchResults = ({ onClose }: { onClose: () => void }) => {
       label="Search Build"
       placeholder="Search Build…"
       listLabel="Results"
-      isLoading={isLoading}
-      isError={isError}
-      errorText="Couldn't load Build's items."
-      onRetry={refetch}
       emptyText="Nothing in Build yet."
       limit={MAX_RESULTS}
       grouped
       groupOrder={KIND_ORDER}
+      groupStates={states}
       groupLimit={PER_KIND}
+      showAll={showAll}
       hints={getHints}
       onOpen={open}
     />
@@ -202,8 +246,10 @@ const BuildSearchResults = ({ onClose }: { onClose: () => void }) => {
  * A dialog over every kind of Build item: code components, patterns,
  * content templates, page templates and colors, listed under their kind in
  * the navigation's order, each kind's count in its header. Without a
- * search, each kind lists its first 5; a search lists every match, up to
- * 50, the kinds in the same order. Enter opens the item's editor, ⌥Enter its
+ * search, each kind lists its first 5, then a row that shows all of it in
+ * its section; a search lists every match, up to 50, the kinds in the same
+ * order. A kind that is still loading shows placeholder rows in its place,
+ * and one that failed to load, a row that tries again. Enter opens the item's editor, ⌥Enter its
  * item page ("Overview") where it has one. It searches the lists Build has
  * already loaded: there is no search request. ⌘K (Ctrl K) opens it anywhere
  * in Build.

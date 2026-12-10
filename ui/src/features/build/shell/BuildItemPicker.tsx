@@ -1,6 +1,11 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { CheckIcon, MagnifyingGlassIcon } from '@radix-ui/react-icons';
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  ExclamationTriangleIcon,
+  MagnifyingGlassIcon,
+} from '@radix-ui/react-icons';
 import {
   Button,
   Flex,
@@ -10,6 +15,7 @@ import {
   Strong,
   Text,
   TextField,
+  VisuallyHidden,
 } from '@radix-ui/themes';
 
 import GroupLabel from '@/features/build/shell/GroupLabel';
@@ -21,6 +27,10 @@ import styles from './BuildItemPicker.module.css';
 
 // How far PageUp and PageDown move.
 const PAGE = 8;
+// How long typing pauses before the number of results is announced.
+const ANNOUNCE_DELAY = 500;
+// The placeholder rows of a group that is loading.
+const PLACEHOLDER_WIDTHS = ['60%', '45%', '70%'];
 
 /**
  * A key hint under the list, e.g. "⌥↵ Open overview".
@@ -29,10 +39,33 @@ export interface PickerHint {
   // The key or keys, as a Kbd shows them, e.g. "⌥↵".
   keys: string;
   label: string;
-  // Whether it acts on the active item: it shows only while there is one.
+  // Whether it acts on the active row: it shows only while there is one.
   needsItem?: boolean;
   // Whether it sits at the bar's end, e.g. "esc Close".
   end?: boolean;
+}
+
+/**
+ * Whether a group's items are loading or failed to, e.g. one kind of item in
+ * Search Build.
+ */
+export interface PickerGroupState {
+  isLoading: boolean;
+  isError: boolean;
+  // E.g. "Couldn't load code components."
+  errorText: string;
+  onRetry: () => void;
+}
+
+/**
+ * A row that does something other than open an item, e.g. "Show all 12 code
+ * components".
+ */
+export interface PickerAction {
+  label: string;
+  // What Enter does on it, in the hint bar, e.g. "Show all".
+  hint: string;
+  onSelect: () => void;
 }
 
 interface BuildItemPickerProps<T extends BuildItem> {
@@ -46,6 +79,9 @@ interface BuildItemPickerProps<T extends BuildItem> {
   placeholder: string;
   // What the list holds, e.g. "Patterns".
   listLabel: string;
+  // Whether all the items are loading, or failed to: the list then says so
+  // instead. Grouped lists with a set order say it per group: see
+  // `groupStates`.
   isLoading?: boolean;
   isError?: boolean;
   // E.g. "Couldn't load patterns."
@@ -60,23 +96,53 @@ interface BuildItemPickerProps<T extends BuildItem> {
   // order. Their order is then the same with or without a search, and a
   // search keeps the groups, each with its count of matches.
   groupOrder?: string[];
-  // Without a search, the most items each group lists: its header counts
-  // them all.
+  // Whether each group of `groupOrder` is loading or failed to, by label. A
+  // loading group shows placeholder rows in its place; a failed one, a row
+  // that tries again.
+  groupStates?: Record<string, PickerGroupState>;
+  // Without a search, the most items each group lists.
   groupLimit?: number;
-  // The key hints, or a function that gives them for the active item, e.g.
-  // without ⌥↵ for an item that has one place to open.
-  hints?: PickerHint[] | ((active: T | undefined) => PickerHint[]);
+  // The row that ends a group cut short by `groupLimit`, e.g. "Show all 12
+  // code components".
+  showAll?: (group: string, count: number) => PickerAction;
+  // The key hints, or a function that gives them for the active item or
+  // action, e.g. without ⌥↵ for an item that has one place to open.
+  hints?:
+    | PickerHint[]
+    | ((active: T | undefined, action?: PickerAction) => PickerHint[]);
   // The most items listed at a time.
   limit?: number;
   // Opens an item. `alt` is set by ⌥Enter and ⌥click.
   onOpen: (item: T, alt: boolean) => void;
 }
 
+/**
+ * One row of the list: an item, or an action, e.g. "Show all" or "Try
+ * again".
+ */
+type Entry<T> =
+  | {
+      type: 'item';
+      key: string;
+      item: T;
+      // Where the search is in its name, or -1.
+      at: number;
+      // Where the search is in its machine name, or -1.
+      atId: number;
+    }
+  | {
+      type: 'action';
+      key: string;
+      action: PickerAction;
+      icon: ReactNode;
+      // A failed group's "Try again".
+      isError?: boolean;
+    };
+
 interface Match<T> {
   item: T;
-  // Where the search is in its name, or -1 when only its machine name has
-  // it.
   at: number;
+  atId: number;
 }
 
 /**
@@ -85,11 +151,15 @@ interface Match<T> {
  */
 const match = <T extends BuildItem>(items: T[], term: string): Match<T>[] => {
   if (!term) {
-    return items.map((item) => ({ item, at: -1 }));
+    return items.map((item) => ({ item, at: -1, atId: -1 }));
   }
   return items
-    .map((item) => ({ item, at: item.label.toLowerCase().indexOf(term) }))
-    .filter(({ item, at }) => at >= 0 || item.id.toLowerCase().includes(term))
+    .map((item) => ({
+      item,
+      at: item.label.toLowerCase().indexOf(term),
+      atId: item.id.toLowerCase().indexOf(term),
+    }))
+    .filter(({ at, atId }) => at >= 0 || atId >= 0)
     .sort(
       (a, b) =>
         Number(b.at === 0) - Number(a.at === 0) ||
@@ -107,17 +177,21 @@ interface Group<T> {
 
 /**
  * Returns the matches in groups: by `group`, or one group without a header.
- * Items keep their order within a group.
+ * Items keep their order within a group. The groups named in `pending`
+ * list even without matches: they are loading, or failed to.
  */
 const groupMatches = <T extends BuildItem>(
   matches: Match<T>[],
   grouped: boolean,
   groupOrder?: string[],
+  pending: string[] = [],
 ): Group<T>[] => {
   if (!grouped) {
     return [{ label: null, matches, count: matches.length }];
   }
-  const groups = new Map<string, Match<T>[]>();
+  const groups = new Map<string, Match<T>[]>(
+    pending.map((label) => [label, []]),
+  );
   matches.forEach((entry) => {
     const key = entry.item.group ?? '';
     groups.set(key, [...(groups.get(key) ?? []), entry]);
@@ -169,7 +243,7 @@ const scrollToOption = (
 };
 
 /**
- * An item's name, with the part that matches the search in bold.
+ * A name, with the part that matches the search in bold.
  */
 const Highlighted = ({
   label,
@@ -195,19 +269,27 @@ const Highlighted = ({
  * and "Search Build ⌘K".
  *
  * A combobox and its listbox: focus stays in the field, and the arrow keys
- * move the active item (wrapping around), Home and End go to the first and
+ * move the active row (wrapping around), Home and End go to the first and
  * last, PageUp and PageDown move by 8. Enter opens the active item, ⌥Enter
  * its other place (see onOpen). Items aren't tabbable: the breadcrumb's
  * switcher closes on Tab. Every row is the same: its kind's icon, its name
  * (in bold where it matches the search, with its machine name after it when
  * only that matches), and a check on the open item, which is active at
  * first, scrolled into view. The active row has the accent's fill, as in
- * Build's menus.
+ * Build's menus, and stays on the same item while more items load.
  *
  * Grouped items list under their group, e.g. their folder, groups after the
  * first set off by a rule. In the switcher, a search lists matches flat.
  * With a set group order, as in Search Build, a search keeps the groups, in
  * the same order, each with its count, so rows don't jump between groups.
+ * Each group then says on its own that it is loading (placeholder rows) or
+ * failed to (a row that tries again), and a group cut short ends in a row
+ * that shows all of it: these rows are options too, reached with the arrow
+ * keys.
+ *
+ * The listbox holds only options and groups: "No results", and the whole
+ * list loading or failing, show in its place. A status announces the number
+ * of results as a search is typed.
  *
  * The palette, Search Build, is a field over a list of fixed height, so the
  * dialog keeps its size, and a bar of key hints.
@@ -226,7 +308,9 @@ const BuildItemPicker = <T extends BuildItem>({
   emptyText,
   grouped = false,
   groupOrder,
+  groupStates,
   groupLimit,
+  showAll,
   hints = [],
   limit,
   onOpen,
@@ -240,9 +324,27 @@ const BuildItemPicker = <T extends BuildItem>({
   const isSearching = term !== '';
   const isPalette = variant === 'palette';
 
+  const groupState = (groupLabel: string | null) => {
+    const state = groupLabel === null ? undefined : groupStates?.[groupLabel];
+    if (state?.isLoading) {
+      return 'loading';
+    }
+    return state?.isError ? 'error' : null;
+  };
+  const pending = Object.keys(groupStates ?? {}).filter(
+    (groupLabel) => groupState(groupLabel) !== null,
+  );
+  // The groups' labels, as one value the memo can compare.
+  const pendingKey = pending.join('\n');
+
   const groups = useMemo(() => {
     const keepsGroups = grouped && (!isSearching || !!groupOrder);
-    const all = groupMatches(match(items, term), keepsGroups, groupOrder);
+    const all = groupMatches(
+      match(items, term),
+      keepsGroups,
+      groupOrder,
+      keepsGroups && pendingKey ? pendingKey.split('\n') : [],
+    );
     // Without a search, each group lists its first few; with one, every
     // match, up to the limit for all.
     let room = limit ?? Infinity;
@@ -252,24 +354,78 @@ const BuildItemPicker = <T extends BuildItem>({
       room -= shown.length;
       return { ...group, matches: shown };
     });
-  }, [items, term, limit, grouped, groupOrder, groupLimit, isSearching]);
-  const options = useMemo(
-    () => groups.flatMap((group) => group.matches.map(({ item }) => item)),
-    [groups],
-  );
+  }, [
+    items,
+    term,
+    limit,
+    grouped,
+    groupOrder,
+    groupLimit,
+    isSearching,
+    pendingKey,
+  ]);
 
-  const currentIndex = options.findIndex((item) => item.id === currentId);
-  const [active, setActive] = useState(Math.max(0, currentIndex));
+  // Every row, in order: what the arrow keys move through.
+  const groupEntries = groups.map((group): Entry<T>[] => {
+    const state = groupState(group.label);
+    if (state === 'error' && group.label !== null) {
+      const { errorText: text, onRetry: retry } = groupStates![group.label];
+      return [
+        {
+          type: 'action',
+          key: `retry:${group.label}`,
+          action: { label: text, hint: 'Try again', onSelect: retry },
+          icon: <ExclamationTriangleIcon />,
+          isError: true,
+        },
+      ];
+    }
+    const entries: Entry<T>[] = group.matches.map(({ item, at, atId }) => ({
+      type: 'item',
+      key: `${item.path}:${item.id}`,
+      item,
+      at,
+      atId,
+    }));
+    if (
+      showAll &&
+      group.label !== null &&
+      !isSearching &&
+      state === null &&
+      group.count > group.matches.length
+    ) {
+      entries.push({
+        type: 'action',
+        key: `all:${group.label}`,
+        action: showAll(group.label, group.count),
+        icon: <ArrowRightIcon />,
+      });
+    }
+    return entries;
+  });
+  const entries = groupEntries.flat();
+  const itemCount = entries.filter((entry) => entry.type === 'item').length;
+
+  const currentKey = entries.find(
+    (entry) => entry.type === 'item' && entry.item.id === currentId,
+  )?.key;
+  // The active row, by key, so it stays on its item as rows load above it.
+  const [activeKey, setActiveKey] = useState<string | undefined>(currentKey);
+  const foundIndex = entries.findIndex((entry) => entry.key === activeKey);
+  const active = Math.max(0, foundIndex);
   // Until the items load, the open item can't be found: it becomes active
   // once it can be.
-  const hasFoundCurrent = useRef(currentIndex >= 0);
+  const hasFoundCurrent = useRef(!!currentKey);
   useEffect(() => {
-    if (!hasFoundCurrent.current && !isSearching && currentIndex >= 0) {
+    if (!hasFoundCurrent.current && !isSearching && currentKey) {
       hasFoundCurrent.current = true;
-      setActive(currentIndex);
-      scrollToOption(listRef.current, currentIndex, true);
+      setActiveKey(currentKey);
+      const index = entries.findIndex((entry) => entry.key === currentKey);
+      scrollToOption(listRef.current, index, true);
     }
-  }, [currentIndex, isSearching]);
+    // `entries` follows `currentKey`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentKey, isSearching]);
   // On open, the open item shows in the middle of the list.
   useEffect(() => {
     scrollToOption(listRef.current, active, true);
@@ -278,12 +434,20 @@ const BuildItemPicker = <T extends BuildItem>({
   }, []);
 
   const moveTo = (index: number) => {
-    setActive(index);
+    setActiveKey(entries[index]?.key);
     scrollToOption(listRef.current, index);
   };
 
+  const select = (entry: Entry<T>, alt: boolean) => {
+    if (entry.type === 'item') {
+      onOpen(entry.item, alt);
+    } else {
+      entry.action.onSelect();
+    }
+  };
+
   const handleKeyDown = (event: KeyboardEvent) => {
-    const last = options.length - 1;
+    const last = entries.length - 1;
     if (last < 0) {
       return;
     }
@@ -298,31 +462,25 @@ const BuildItemPicker = <T extends BuildItem>({
     if (keys[event.key]) {
       event.preventDefault();
       moveTo(keys[event.key]());
-    } else if (event.key === 'Enter' && options[active]) {
+    } else if (event.key === 'Enter' && entries[active]) {
       event.preventDefault();
-      onOpen(options[active], event.altKey);
+      select(entries[active], event.altKey);
     }
   };
 
-  const hasActive = !!options[active];
-  let body: ReactNode;
+  // What shows in place of the listbox, if anything.
+  let note: ReactNode = null;
+  const isWaiting = pending.length > 0 && grouped && !!groupOrder;
   if (isLoading && items.length === 0) {
-    body = (
+    note = (
       <div aria-busy="true" aria-label="Loading">
-        {['60%', '45%', '70%', '50%'].map((width) => (
-          <div
-            key={width}
-            className={clsx(styles.option, styles.skeletonRow)}
-            aria-hidden
-          >
-            <Skeleton className={styles.skeletonIcon} />
-            <Skeleton className={styles.skeletonLabel} width={width} />
-          </div>
+        {PLACEHOLDER_WIDTHS.map((width) => (
+          <PlaceholderRow key={width} width={width} />
         ))}
       </div>
     );
   } else if (isError && items.length === 0) {
-    body = (
+    note = (
       <Flex direction="column" align="start" gap="2" className={styles.note}>
         <Text size="2" color="gray">
           {errorText}
@@ -334,99 +492,176 @@ const BuildItemPicker = <T extends BuildItem>({
         )}
       </Flex>
     );
-  } else if (options.length === 0) {
-    body = (
+  } else if (entries.length === 0 && !isWaiting) {
+    note = (
       <Text as="p" size="2" color="gray" className={styles.note}>
-        {isSearching ? `No results for “${query.trim()}”.` : emptyText}
+        {isSearching ? `No results for "${query.trim()}".` : emptyText}
       </Text>
     );
-  } else {
-    let index = -1;
-    body = groups.map((group, groupIndex) => {
-      const groupOptions = group.matches.map(({ item, at }) => {
-        index += 1;
-        const optionIndex = index;
-        const isActive = optionIndex === active;
-        const isCurrent = item.id === currentId;
-        // Under a group that names it, e.g. its content type, an item
-        // shows its short name, unless it was found by its full name.
-        const showsShortName =
-          group.label !== null && !!item.groupLabel && !isSearching;
-        const optionLabel = showsShortName ? item.groupLabel! : item.label;
-        const matchedIdOnly = isSearching && at < 0;
-        return (
-          <div
-            key={`${item.path}:${item.id}`}
-            id={optionId(optionIndex)}
-            data-index={optionIndex}
-            role="option"
-            aria-selected={isActive}
-            aria-current={isCurrent || undefined}
-            className={styles.option}
-            onMouseMove={() => setActive(optionIndex)}
-            // Focus stays in the search field.
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={(event) => onOpen(item, event.altKey)}
-          >
-            <span className={styles.icon} aria-hidden>
-              {item.icon}
-            </span>
-            <Text
-              size="2"
-              truncate
-              weight={isCurrent ? 'medium' : undefined}
-              className={styles.label}
-              title={optionLabel}
-            >
-              <Highlighted
-                label={optionLabel}
-                at={showsShortName ? -1 : at}
-                length={term.length}
-              />
-            </Text>
-            {matchedIdOnly && (
-              <Text size="1" truncate className={styles.machineName}>
-                {item.id}
-              </Text>
-            )}
-            {isCurrent && <CheckIcon className={styles.check} aria-hidden />}
-          </div>
-        );
-      });
-      if (group.label === null) {
-        return <Fragment key="">{groupOptions}</Fragment>;
-      }
-      const headerId = `${id}-group-${groupIndex}`;
-      return (
-        <div
-          key={group.label}
-          role="group"
-          className={styles.group}
-          aria-labelledby={headerId}
-        >
-          <Flex
-            align="center"
-            justify="between"
-            gap="2"
-            className={styles.groupLabel}
-            role="presentation"
-          >
-            <GroupLabel id={headerId}>{group.label}</GroupLabel>
-            {groupOrder && (
-              <Text size="1" className={styles.groupCount} aria-hidden>
-                {group.count}
-              </Text>
-            )}
-          </Flex>
-          {groupOptions}
-        </div>
-      );
-    });
   }
 
+  // Said as a search is typed, once typing pauses.
+  const announcement = !isSearching
+    ? ''
+    : itemCount === 0 && !isWaiting
+      ? `No results for "${query.trim()}".`
+      : `${itemCount} ${itemCount === 1 ? 'result' : 'results'}`;
+  const [announced, setAnnounced] = useState('');
+  useEffect(() => {
+    const timeout = window.setTimeout(
+      () => setAnnounced(announcement),
+      ANNOUNCE_DELAY,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [announcement]);
+
+  let index = -1;
+  const renderEntry = (entry: Entry<T>, group: Group<T>) => {
+    index += 1;
+    const entryIndex = index;
+    const isActive = entryIndex === active;
+    const rowProps = {
+      id: optionId(entryIndex),
+      'data-index': entryIndex,
+      role: 'option',
+      'aria-selected': isActive,
+      onMouseMove: () => setActiveKey(entry.key),
+      // Focus stays in the search field.
+      onMouseDown: (event: { preventDefault: () => void }) =>
+        event.preventDefault(),
+      onClick: (event: { altKey: boolean }) => select(entry, event.altKey),
+    };
+    if (entry.type === 'action') {
+      return (
+        <div
+          key={entry.key}
+          {...rowProps}
+          className={clsx(
+            styles.option,
+            styles.actionOption,
+            entry.isError && styles.errorOption,
+          )}
+        >
+          <span className={styles.icon} aria-hidden>
+            {entry.icon}
+          </span>
+          <Text size="2" truncate className={styles.label}>
+            {entry.action.label}
+          </Text>
+          {entry.isError && (
+            <Text size="2" className={styles.retry}>
+              Try again
+            </Text>
+          )}
+        </div>
+      );
+    }
+    const { item, at, atId } = entry;
+    const isCurrent = item.id === currentId;
+    // Under a group that names it, e.g. its content type, an item shows its
+    // short name, unless it was found by its full name.
+    const showsShortName =
+      group.label !== null && !!item.groupLabel && !isSearching;
+    const optionLabel = showsShortName ? item.groupLabel! : item.label;
+    const matchedIdOnly = isSearching && at < 0;
+    return (
+      <div
+        key={entry.key}
+        {...rowProps}
+        aria-current={isCurrent || undefined}
+        className={styles.option}
+      >
+        <span className={styles.icon} aria-hidden>
+          {item.icon}
+        </span>
+        <Text
+          size="2"
+          truncate
+          weight={isCurrent ? 'medium' : undefined}
+          className={styles.label}
+          title={optionLabel}
+        >
+          <Highlighted
+            label={optionLabel}
+            at={showsShortName ? -1 : at}
+            length={term.length}
+          />
+        </Text>
+        {matchedIdOnly && (
+          <Text
+            size="1"
+            truncate
+            className={styles.machineName}
+            title={item.id}
+          >
+            <Highlighted label={item.id} at={atId} length={term.length} />
+          </Text>
+        )}
+        {isCurrent && <CheckIcon className={styles.check} aria-hidden />}
+      </div>
+    );
+  };
+
+  const listbox = (
+    <div
+      id={listId}
+      role="listbox"
+      aria-label={listLabel}
+      aria-busy={isWaiting || undefined}
+    >
+      {groups.map((group, groupIndex) => {
+        const rows = groupEntries[groupIndex].map((entry) =>
+          renderEntry(entry, group),
+        );
+        if (group.label === null) {
+          return <Fragment key="">{rows}</Fragment>;
+        }
+        const state = groupState(group.label);
+        const hasCount = !!groupOrder && state === null;
+        return (
+          <div
+            key={group.label}
+            role="group"
+            className={styles.group}
+            aria-label={
+              hasCount ? `${group.label}, ${group.count}` : group.label
+            }
+            aria-busy={state === 'loading' || undefined}
+          >
+            <Flex
+              align="center"
+              justify="between"
+              gap="2"
+              className={styles.groupLabel}
+              aria-hidden
+            >
+              <GroupLabel>{group.label}</GroupLabel>
+              {hasCount && (
+                <Text size="1" className={styles.groupCount}>
+                  {group.count}
+                </Text>
+              )}
+            </Flex>
+            {state === 'loading'
+              ? PLACEHOLDER_WIDTHS.map((width) => (
+                  <PlaceholderRow key={width} width={width} />
+                ))
+              : rows}
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  const activeEntry = entries[active];
   const shownHints = (
-    typeof hints === 'function' ? hints(options[active]) : hints
-  ).filter((hint) => !hint.needsItem || hasActive);
+    typeof hints === 'function'
+      ? hints(
+          activeEntry?.type === 'item' ? activeEntry.item : undefined,
+          activeEntry?.type === 'action' ? activeEntry.action : undefined,
+        )
+      : hints
+  ).filter((hint) => !hint.needsItem || !!activeEntry);
 
   return (
     <div className={clsx(styles.picker, isPalette && styles.palette)}>
@@ -439,17 +674,19 @@ const BuildItemPicker = <T extends BuildItem>({
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
-          setActive(0);
+          setActiveKey(undefined);
           if (listRef.current) {
             listRef.current.scrollTop = 0;
           }
         }}
         onKeyDown={handleKeyDown}
         role="combobox"
-        aria-expanded
+        aria-expanded={!note}
         aria-autocomplete="list"
-        aria-controls={listId}
-        aria-activedescendant={hasActive ? optionId(active) : undefined}
+        aria-controls={note ? undefined : listId}
+        aria-activedescendant={
+          !note && activeEntry ? optionId(active) : undefined
+        }
       >
         <TextField.Slot>
           <MagnifyingGlassIcon
@@ -459,15 +696,10 @@ const BuildItemPicker = <T extends BuildItem>({
         </TextField.Slot>
       </TextField.Root>
       {isPalette && <Separator size="4" />}
-      <div
-        ref={listRef}
-        id={listId}
-        role="listbox"
-        aria-label={listLabel}
-        className={styles.list}
-      >
-        {body}
+      <div ref={listRef} className={styles.list}>
+        {note ?? listbox}
       </div>
+      <VisuallyHidden role="status">{announced}</VisuallyHidden>
       {shownHints.length > 0 && (
         <>
           {isPalette && <Separator size="4" />}
@@ -488,5 +720,15 @@ const BuildItemPicker = <T extends BuildItem>({
     </div>
   );
 };
+
+/**
+ * A row shaped as an option, an icon and a name, while items load.
+ */
+const PlaceholderRow = ({ width }: { width: string }) => (
+  <div className={clsx(styles.option, styles.skeletonRow)} aria-hidden>
+    <Skeleton className={styles.skeletonIcon} />
+    <Skeleton className={styles.skeletonLabel} width={width} />
+  </div>
+);
 
 export default BuildItemPicker;

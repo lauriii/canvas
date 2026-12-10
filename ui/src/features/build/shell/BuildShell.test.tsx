@@ -50,6 +50,9 @@ const mocks = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
   headless: undefined as unknown,
   codeComponents: undefined as unknown,
+  // How the code components' request is going, e.g. { isError: true }.
+  codeComponentsState: {} as { isLoading?: boolean; isError?: boolean },
+  refetchCodeComponents: vi.fn(),
   reviewFails: false,
   refetchChanges: vi.fn(),
 }));
@@ -131,9 +134,17 @@ vi.mock('@/services/patterns', async (importOriginal) => ({
 }));
 vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useGetCodeComponentsQuery: () => ({ data: mocks.codeComponents }),
+  useGetCodeComponentsQuery: () => ({
+    data: mocks.codeComponents,
+    ...mocks.codeComponentsState,
+    refetch: mocks.refetchCodeComponents,
+  }),
   useGetContentTemplatesQuery: () => ({ data: undefined }),
   useGetFoldersQuery: () => ({ data: undefined }),
+}));
+vi.mock('@/services/brandKit', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useGetBrandKitQuery: () => ({ data: { colors: [] } }),
 }));
 vi.mock('@/services/pageVariants', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -275,6 +286,7 @@ describe('BuildShell', () => {
     mocks.settings = {};
     mocks.headless = undefined;
     mocks.codeComponents = undefined;
+    mocks.codeComponentsState = {};
     mocks.reviewFails = false;
   });
 
@@ -488,29 +500,48 @@ describe('BuildShell', () => {
       name: 'Search Build',
     });
     const optionsOf = (kind: string) =>
-      within(screen.getByRole('group', { name: kind }))
+      within(screen.getByRole('group', { name: new RegExp(`^${kind},`) }))
         .getAllByRole('option')
         .map((option) => option.textContent);
     // Without a search, each kind lists its first 5, in the navigation's
     // order, and counts them all.
     expect(
-      screen.getAllByRole('group').map((group) => group.textContent),
-    ).toEqual([
-      expect.stringMatching(/^Code components6/),
-      expect.stringMatching(/^Patterns2/),
-    ]);
+      screen
+        .getAllByRole('group')
+        .map((group) => group.getAttribute('aria-label')),
+    ).toEqual(['Code components, 6', 'Patterns, 2']);
+    // Then a row that shows them all, reached with the arrow keys.
     expect(optionsOf('Code components')).toEqual([
       'Card',
       'Footer',
       'Grid',
       'Header',
       'Hero',
+      'Show all 6 code components',
     ]);
+    fireEvent.keyDown(search, { key: 'ArrowUp' });
+    fireEvent.keyDown(search, { key: 'ArrowUp' });
+    fireEvent.keyDown(search, { key: 'ArrowUp' });
+    expect(
+      screen.getByRole('option', { name: 'Show all 6 code components' }),
+    ).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Show all')).toBeInTheDocument();
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(location()).toBe(
+      '/build/components?from=%2Feditor%2Fcanvas_page%2F7',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Search Build' }));
+    await screen.findByRole('combobox', { name: 'Search Build' });
     // A search keeps the kinds.
-    fireEvent.change(search, { target: { value: 'card' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search Build' }), {
+      target: { value: 'card' },
+    });
     expect(optionsOf('Code components')).toEqual(['Card']);
     expect(optionsOf('Patterns')).toEqual(['Card']);
-    fireEvent.keyDown(search, { key: 'Enter', altKey: true });
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Search Build' }), {
+      key: 'Enter',
+      altKey: true,
+    });
     expect(location()).toBe(
       '/build/components/card?from=%2Feditor%2Fcanvas_page%2F7',
     );
@@ -532,15 +563,69 @@ describe('BuildShell', () => {
     });
     expect(screen.getByText('Open editor')).toBeInTheDocument();
     fireEvent.change(search, { target: { value: 'promo' } });
-    // Its machine name follows its name.
-    expect(
-      within(screen.getByRole('option')).getByText('promo_banner'),
-    ).toBeInTheDocument();
+    // Its machine name follows its name, the match in bold.
+    const machineName = within(screen.getByRole('option')).getByTitle(
+      'promo_banner',
+    );
+    expect(machineName.querySelector('strong')).toHaveTextContent('promo');
     fireEvent.change(search, { target: { value: 'zzz' } });
-    expect(screen.getByText('No results for “zzz”.')).toBeInTheDocument();
+    // In place of the list, which holds only options.
+    expect(screen.getByText('No results for "zzz".')).toBeInTheDocument();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(search).toHaveAttribute('aria-expanded', 'false');
+    // Said once typing pauses.
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'No results for "zzz".',
+      ),
+    );
     // Nothing to open: only Close is hinted.
     expect(screen.queryByText('Open editor')).not.toBeInTheDocument();
     expect(screen.getByText('Close')).toBeInTheDocument();
+  });
+
+  it('keeps a place in "Search Build" for a kind that is loading', async () => {
+    mocks.permissions.push('codeComponents');
+    mocks.codeComponentsState = { isLoading: true };
+    renderBuild('/build/patterns');
+    fireEvent.click(screen.getByRole('button', { name: 'Search Build' }));
+    const search = await screen.findByRole('combobox', {
+      name: 'Search Build',
+    });
+    // A kind that is loading keeps its place, with placeholder rows.
+    expect(
+      screen.getByRole('group', { name: 'Code components' }),
+    ).toHaveAttribute('aria-busy', 'true');
+    // While it loads, a search that the loaded kinds don't match isn't "No
+    // results".
+    fireEvent.change(search, { target: { value: 'zzz' } });
+    expect(screen.queryByText(/No results/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('group', { name: 'Code components' }),
+    ).toBeInTheDocument();
+  });
+
+  it('says in "Search Build" which kinds failed to load, and tries again with Enter', async () => {
+    mocks.permissions.push('codeComponents');
+    mocks.codeComponentsState = { isError: true };
+    renderBuild('/build/patterns');
+    fireEvent.click(screen.getByRole('button', { name: 'Search Build' }));
+    const search = await screen.findByRole('combobox', {
+      name: 'Search Build',
+    });
+    const retry = within(
+      screen.getByRole('group', { name: 'Code components' }),
+    ).getByRole('option', { name: /Couldn't load code components\./ });
+    expect(retry).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByText('Try again')).toHaveLength(2);
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(mocks.refetchCodeComponents).toHaveBeenCalled();
+    // A search for what didn't load says so, not "No results".
+    fireEvent.change(search, { target: { value: 'zzz' } });
+    expect(screen.queryByText(/No results/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: /Couldn't load code components\./ }),
+    ).toBeInTheDocument();
   });
 
   it.each(['/build/components', '/build/global-css'])(

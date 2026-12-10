@@ -81,6 +81,27 @@
   color: var(--accent-contrast);
 }
 
+/* A row that does something, e.g. "Show all 12 code components": quieter
+   than an item, its icon in the item icons' column. */
+.actionOption .label {
+  color: var(--gray-11);
+}
+
+/* A failed group's row: its warning in red, then "Try again". */
+.errorOption .icon {
+  color: var(--red-9);
+}
+
+.retry {
+  flex: none;
+  color: var(--accent-11);
+}
+
+.option[aria-selected="true"] .label,
+.option[aria-selected="true"] .retry {
+  color: inherit;
+}
+
 .groupLabel {
   height: 24px;
   padding-inline: var(--space-2);
