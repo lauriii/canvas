@@ -665,6 +665,29 @@ final class ComponentStyles {
   }
 
   /**
+   * Which styles a user may change.
+   *
+   * Styles are shared by all translations, so in a non-default translation no
+   * style may change. ::restoreUnchangeable() enforces the result.
+   *
+   * @param \Drupal\Core\Session\AccountInterface $account
+   *   The user.
+   * @param bool $is_translation
+   *   Whether the change is to a non-default translation.
+   *
+   * @return array{use: bool, custom: bool}
+   *   `use`: whether the user may change styles at all. `custom`: whether the
+   *   user may add or change custom values, which only matters when `use` is
+   *   TRUE.
+   */
+  public static function styleAccess(AccountInterface $account, bool $is_translation): array {
+    return [
+      'use' => !$is_translation && $account->hasPermission(self::USE_PERMISSION),
+      'custom' => $account->hasPermission(self::CUSTOM_PERMISSION),
+    ];
+  }
+
+  /**
    * Restores the styles a user may not change after a client-side update.
    *
    * Without the "use component styles" permission, or in a non-default
@@ -690,8 +713,7 @@ final class ComponentStyles {
    *   style values", it is `custom_permission`.
    */
   public static function restoreUnchangeable(ComponentTreeItemList $list, array $previous, AccountInterface $account, bool $is_translation): array {
-    $may_style = !$is_translation && $account->hasPermission(self::USE_PERMISSION);
-    $may_use_custom = $account->hasPermission(self::CUSTOM_PERMISSION);
+    ['use' => $may_style, 'custom' => $may_use_custom] = self::styleAccess($account, $is_translation);
     $restored = [];
     if ($may_style && $may_use_custom) {
       return $restored;
