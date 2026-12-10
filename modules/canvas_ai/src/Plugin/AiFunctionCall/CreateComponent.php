@@ -144,7 +144,7 @@ final class CreateComponent extends FunctionCallBase implements ExecutableFuncti
       $required_props = [];
       if (\is_array($props_array)) {
         foreach ($props_array as $prop) {
-          if (!empty($prop['id']) && !empty($prop['name']) && !empty($prop['type']) && !empty($prop['example'])) {
+          if (!empty($prop['id']) && !empty($prop['name']) && !empty($prop['type']) && \array_key_exists('example', $prop)) {
             $transformed = [
               'title' => $prop['name'],
               'type' => $prop['type'],
