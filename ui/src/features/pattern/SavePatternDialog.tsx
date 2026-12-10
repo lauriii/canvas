@@ -127,10 +127,8 @@ const SavePatternDialog: React.FC = () => {
       error={
         isError
           ? {
-              title: 'Failed to save pattern',
+              title: "Couldn't save the pattern. Try again.",
               message: getErrorMessage(error),
-              resetButtonText: 'Try again',
-              onReset: handleSaveClick,
             }
           : undefined
       }

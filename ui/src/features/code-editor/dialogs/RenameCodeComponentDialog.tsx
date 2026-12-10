@@ -95,12 +95,7 @@ const RenameCodeComponentDialog = () => {
       error={
         isError
           ? {
-              title: 'Failed to rename component',
-              message: `An error ${
-                'status' in error ? '(HTTP ' + error.status + ')' : ''
-              } occurred while renaming the component. Please check the browser console for more details.`,
-              resetButtonText: 'Try again',
-              onReset: handleSave,
+              title: `Couldn't rename ${selectedComponent?.name}. Try again.`,
             }
           : undefined
       }

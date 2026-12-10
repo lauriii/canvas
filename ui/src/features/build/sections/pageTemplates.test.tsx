@@ -119,7 +119,10 @@ vi.mock('@/services/pageVariants', async (importOriginal) => ({
     },
     { isLoading: false, reset: () => {} },
   ],
-  useDeletePageVariantMutation: () => [() => Promise.resolve({})],
+  useDeletePageVariantMutation: () => [
+    () => Promise.resolve({}),
+    { isLoading: false, reset: () => {} },
+  ],
   useSetDefaultPageVariantMutation: () => [
     (id: string) => {
       mocks.setDefault(id);
@@ -352,9 +355,7 @@ describe('PageTemplatesSection', () => {
       screen.getByRole('button', { name: 'New page template' }),
     );
     await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'Blog');
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Create template' }),
-    );
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     expect(mocks.create).toHaveBeenCalled();
     await waitFor(() =>
       expect(location()).toBe(

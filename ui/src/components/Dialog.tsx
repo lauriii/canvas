@@ -1,15 +1,16 @@
-import { Cross2Icon } from '@radix-ui/react-icons';
+import { Cross2Icon, ExclamationTriangleIcon } from '@radix-ui/react-icons';
 import {
   Box,
   Button,
+  Callout,
   Flex,
   IconButton,
   Text,
+  AlertDialog as ThemedAlertDialog,
   Dialog as ThemedDialog,
 } from '@radix-ui/themes';
 
 import DraggableDialogWrapper from '@/components/DraggableDialogWrapper';
-import ErrorCard from '@/components/error/ErrorCard';
 
 import type React from 'react';
 
@@ -22,11 +23,14 @@ export interface DialogProps {
   modal?: boolean;
   description?: React.ReactNode;
   children?: React.ReactNode;
+  // A request that failed, shown in a red callout above the buttons. The
+  // confirm button tries again.
   error?: {
+    // One sentence, e.g. "Couldn't rename Card. Try again."
     title: string;
-    message: string | React.ReactNode;
-    resetButtonText?: string;
-    onReset?: () => void;
+    // (optional) What the server said, when people can act on it, e.g. a
+    // validation message.
+    message?: React.ReactNode;
   };
   headerClose?: boolean;
   width?: string;
@@ -48,18 +52,24 @@ const DialogWrap = ({
   children,
   description,
   width,
-}: any) => (
-  <ThemedDialog.Root open={open} onOpenChange={handleOpenChange}>
-    <ThemedDialog.Content
-      width={width ?? '287px'}
-      maxWidth={width}
-      className={styles.dialogContent}
-      {...(!description && { 'aria-describedby': undefined })}
-    >
-      {children}
-    </ThemedDialog.Content>
-  </ThemedDialog.Root>
-);
+  isAlert,
+}: any) => {
+  // A destructive dialog is an alert dialog: Cancel has focus at first, and
+  // a click outside doesn't close it.
+  const Parts = isAlert ? ThemedAlertDialog : ThemedDialog;
+  return (
+    <Parts.Root open={open} onOpenChange={handleOpenChange}>
+      <Parts.Content
+        width={width ?? '287px'}
+        maxWidth={width}
+        className={styles.dialogContent}
+        {...(!description && { 'aria-describedby': undefined })}
+      >
+        {children}
+      </Parts.Content>
+    </Parts.Root>
+  );
+};
 
 const DraggableDialogWrap = ({
   handleOpenChange,
@@ -76,6 +86,15 @@ const DraggableDialogWrap = ({
   </DraggableDialogWrapper>
 );
 
+/**
+ * Canvas's dialog: a title, an optional description and fields, then Cancel
+ * and a confirm button.
+ *
+ * Cancel is soft gray. The confirm button takes the theme's accent (blue in
+ * Edit, violet in Build), or red when `footer.isDanger` is set. A dangerous
+ * dialog is an alert dialog. Fields go in DialogField, 12px apart. A failed
+ * request shows as a red callout, and the confirm button tries again.
+ */
 const Dialog = ({
   open,
   onOpenChange,
@@ -96,6 +115,9 @@ const Dialog = ({
   };
 
   const Wrapper = modal ? DialogWrap : DraggableDialogWrap;
+  const isAlert = modal && !!footer.isDanger;
+  const Parts = isAlert ? ThemedAlertDialog : ThemedDialog;
+  const Close = isAlert ? ThemedAlertDialog.Cancel : ThemedDialog.Close;
 
   return (
     <Wrapper
@@ -103,6 +125,7 @@ const Dialog = ({
       handleOpenChange={handleOpenChange}
       description={description}
       width={width}
+      isAlert={isAlert}
     >
       {headerClose && (
         <Box className={styles.headerCloseButton}>
@@ -110,48 +133,54 @@ const Dialog = ({
             <IconButton
               variant="ghost"
               size="1"
+              color="gray"
               aria-label="Close"
               onClick={(e) => handleOpenChange(false)}
             >
-              <span className="visually-hidden">Close</span>
-              <Cross2Icon color="black" />
+              <Cross2Icon />
             </IconButton>
           </ThemedDialog.Close>
         </Box>
       )}
-      <ThemedDialog.Title className={styles.title}>
+      <Parts.Title className={styles.title}>
         <Text size="2" weight="bold">
           {title}
         </Text>
-      </ThemedDialog.Title>
+      </Parts.Title>
 
       <Box className={styles.dialogScrollableInner}>
         {description && (
-          <ThemedDialog.Description size="2" mb="4">
+          <Parts.Description size="2" mb={children ? '3' : undefined}>
             {description}
-          </ThemedDialog.Description>
+          </Parts.Description>
         )}
 
-        <Flex direction="column" gap="1">
-          {children}
-        </Flex>
+        {children && (
+          <Flex direction="column" gap="3">
+            {children}
+          </Flex>
+        )}
 
         {error && (
-          <ErrorCard
-            title={error.title}
-            error={error.message}
-            resetButtonText={error.resetButtonText}
-            resetErrorBoundary={error.onReset}
-          />
+          <Callout.Root size="1" color="red" mt="3" role="alert">
+            <Callout.Icon>
+              <ExclamationTriangleIcon />
+            </Callout.Icon>
+            <Callout.Text>{error.title}</Callout.Text>
+            {error.message && (
+              <Callout.Text size="1">{error.message}</Callout.Text>
+            )}
+          </Callout.Root>
         )}
       </Box>
 
       {footer.hidden ? null : (
-        <Flex gap="2" justify="end" mt="3">
-          <ThemedDialog.Close>
+        <Flex gap="2" justify="end" mt="4">
+          <Close>
             <Button
               data-testid="dialog-cancel-button"
-              variant="outline"
+              variant="soft"
+              color="gray"
               size="1"
               onClick={() => {
                 if (footer?.onCancel) {
@@ -163,7 +192,7 @@ const Dialog = ({
             >
               {footer.cancelText}
             </Button>
-          </ThemedDialog.Close>
+          </Close>
           {footer.onConfirm && (
             <Button
               data-testid="dialog-confirm-button"
@@ -203,5 +232,45 @@ const DialogFieldLabel = ({
   );
 };
 
-export { DialogFieldLabel };
+/**
+ * A dialog field: its label 4px above the control, and its validation
+ * message, if any, in red under it. Dialog stacks fields 12px apart.
+ *
+ * @param optional
+ *   Whether to mark the field "(optional)" after its label. It has no
+ *   placeholder: the label says what it is.
+ */
+const DialogField = ({
+  label,
+  htmlFor,
+  optional = false,
+  error,
+  children,
+}: {
+  label: React.ReactNode;
+  htmlFor: string;
+  optional?: boolean;
+  error?: React.ReactNode;
+  children: React.ReactNode;
+}) => (
+  <Flex direction="column" gap="1">
+    <DialogFieldLabel htmlFor={htmlFor}>
+      {label}
+      {optional && (
+        <Text size="1" weight="regular" color="gray">
+          {' '}
+          (optional)
+        </Text>
+      )}
+    </DialogFieldLabel>
+    {children}
+    {error && (
+      <Text size="1" color="red">
+        {error}
+      </Text>
+    )}
+  </Flex>
+);
+
+export { DialogField, DialogFieldLabel };
 export default Dialog;

@@ -479,7 +479,7 @@ test.describe('Language Select', () => {
 
     // Clicking delete opens a confirmation dialog instead of deleting immediately.
     const deleteDialog = page
-      .locator('[role="dialog"][data-state="open"]')
+      .locator('[role="alertdialog"][data-state="open"]')
       .filter({
         has: page.locator('h1', { hasText: 'Delete translation' }),
       })
@@ -763,7 +763,7 @@ test.describe('Language Select', () => {
     await canvas.openBuildSection('Page templates');
     await page.getByTestId('canvas-page-variant-new-button').click();
     await page.getByTestId('canvas-page-variant-label-input').fill('Marketing');
-    await page.getByRole('button', { name: 'Create template' }).click();
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
     await expect(page).toHaveURL(/\/canvas\/editor\/page_variant\/marketing/);
     await canvas.openBuildSection('Page templates');
     const row = page.locator('[data-row-id="marketing"]');

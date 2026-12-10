@@ -206,7 +206,7 @@ describe('BrandKitFontsSection', () => {
     act(() => fontFamiliesListProps?.onDeleteFamily('Mona Sans'));
     // A confirmation says how many files go with the family.
     expect(
-      await screen.findByRole('dialog', { name: 'Delete font' }),
+      await screen.findByRole('alertdialog', { name: 'Delete font' }),
     ).toHaveTextContent('Delete Mona Sans and its 2 font files?');
     expect(saveFonts).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));

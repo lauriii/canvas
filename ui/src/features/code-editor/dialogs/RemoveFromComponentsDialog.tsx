@@ -115,12 +115,7 @@ const RemoveFromComponentsDialog = () => {
       error={
         isError
           ? {
-              title: 'Failed to remove from components',
-              message: `An error ${
-                'status' in error ? '(HTTP ' + error.status + ')' : ''
-              } occurred while removing from components. Please check the browser console for more details.`,
-              resetButtonText: 'Try again',
-              onReset: handleSave,
+              title: `Couldn't remove ${selectedComponent?.name} from the Library. Try again.`,
             }
           : undefined
       }

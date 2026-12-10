@@ -180,7 +180,7 @@ test.describe('Templates - General', () => {
     expect(popupOpened).toBe(false);
 
     const deleteDialog = page
-      .locator('[role="dialog"][data-state="open"]')
+      .locator('[role="alertdialog"][data-state="open"]')
       .filter({
         has: page.locator('h1', { hasText: 'Delete translation' }),
       })

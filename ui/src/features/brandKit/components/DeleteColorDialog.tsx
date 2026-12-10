@@ -150,10 +150,8 @@ const DeleteColorDialog = () => {
       error={
         isError
           ? {
-              title: 'Failed to delete color',
+              title: `Couldn't delete ${colorName}. Try again.`,
               message: errorMessage,
-              resetButtonText: 'Try again',
-              onReset: handleDelete,
             }
           : undefined
       }

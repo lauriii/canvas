@@ -724,7 +724,7 @@ describe('EditorsLibrarySection', () => {
     );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
     expect(
-      screen.getByRole('dialog', { name: 'Delete folder' }),
+      screen.getByRole('alertdialog', { name: 'Delete folder' }),
     ).toHaveAccessibleDescription(
       "Delete “Archive”? It's empty, so nothing else changes.",
     );

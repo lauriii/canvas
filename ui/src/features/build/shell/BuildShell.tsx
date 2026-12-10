@@ -101,9 +101,9 @@ export const BuildIndexRedirect = () => {
  * editor is open, it narrows to a rail. Canvas editors then get the side
  * panel limited to Add and Layers, and the code editor its extensions.
  *
- * The violet accent wraps Build's chrome only: the top bar, the navigation
- * and the section pages. The editors render outside it, so the canvas, its
- * outlines and the code editor look as in Edit.
+ * The violet accent wraps Build's chrome only: the top bar, the navigation,
+ * the section pages and the dialogs. The editors render outside it, so the
+ * canvas, its outlines and the code editor look as in Edit.
  *
  * Section routes the user may not use show a message, with the navigation
  * still usable. Code components, which are off while a headless frontend is
@@ -177,7 +177,13 @@ const BuildShell = () => {
           </Theme>
         )}
       </div>
-      <Dialogs />
+      {/* Dialogs opened from Build's chrome are Build's, even over an
+          editor. */}
+      <Theme asChild accentColor="violet">
+        <div className={styles.dialogs}>
+          <Dialogs />
+        </div>
+      </Theme>
     </div>
   );
 };

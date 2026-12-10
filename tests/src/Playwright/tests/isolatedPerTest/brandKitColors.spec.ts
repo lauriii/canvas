@@ -183,7 +183,7 @@ const SEL = {
   },
   renameInput: '[data-testid="canvas-color-row-rename-input"]',
   whereUsedSheet: '[data-testid="canvas-build-where-used-sheet"]',
-  deletePop: '[role="dialog"]',
+  deletePop: '[role="alertdialog"]',
   deletePopBody: '[data-testid="canvas-delete-color-dialog-body"]',
   deletePopConfirm: '[data-testid="dialog-confirm-button"]',
 };

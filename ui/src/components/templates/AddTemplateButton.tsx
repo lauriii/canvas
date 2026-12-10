@@ -215,13 +215,11 @@ const AddTemplateDialog = ({
         isError || isGetViewModeError
           ? {
               title: isError
-                ? 'Failed to add template'
-                : 'Failed to load view modes',
+                ? "Couldn't create the content template. Try again."
+                : "Couldn't load the content types. Close this and try again.",
               message: parse(
                 extractErrorMessageFromApiResponse(error || getViewModeError),
               ),
-              resetButtonText: 'Try again',
-              onReset: isError ? handleCreateTemplate : undefined,
             }
           : undefined
       }

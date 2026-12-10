@@ -110,10 +110,9 @@ const AddCodeComponentDialog = () => {
       error={
         isError
           ? {
-              title: 'Failed to create code component',
+              title: `Couldn't create ${componentName.trim()}. Try again.`,
+              // The server's validation messages say what to change.
               message: parse(extractErrorMessageFromApiResponse(error)),
-              resetButtonText: 'Try again',
-              onReset: handleSave,
             }
           : undefined
       }

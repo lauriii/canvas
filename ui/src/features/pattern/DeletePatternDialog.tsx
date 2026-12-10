@@ -62,12 +62,7 @@ const DeletePatternDialog = () => {
       error={
         isError
           ? {
-              title: 'Failed to delete pattern',
-              message: `An error ${
-                'status' in error ? '(HTTP ' + error.status + ')' : ''
-              } occurred while deleting the pattern. Please check the browser console for more details.`,
-              resetButtonText: 'Try again',
-              onReset: handleDelete,
+              title: `Couldn't delete ${name}. Try again.`,
             }
           : undefined
       }

@@ -33,7 +33,7 @@ const useContentTemplateActions = ({
   );
   // The name the confirmation uses, e.g. Build's "Article · Teaser".
   const [deleteName, setDeleteName] = useState<string | null>(null);
-  const [deleteContentTemplate, { isLoading, error, isError, reset }] =
+  const [deleteContentTemplate, { isLoading, isError, reset }] =
     useDeleteContentTemplateMutation();
   const [updateContentTemplate] = useUpdateContentTemplateMutation();
   // The flag that gates Build's Page templates section (pageVariants).
@@ -140,12 +140,7 @@ const useContentTemplateActions = ({
       error={
         isError
           ? {
-              title: 'Failed to delete template',
-              message: `An error ${
-                'status' in error ? '(HTTP ' + error.status + ')' : ''
-              } occurred while deleting the template. Please check the browser console for more details.`,
-              resetButtonText: 'Try again',
-              onReset: handleDelete,
+              title: `Couldn't delete ${deleteName ?? deleteTarget.label}. Try again.`,
             }
           : undefined
       }

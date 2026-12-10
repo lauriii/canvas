@@ -378,3 +378,8 @@
   align-self: flex-start;
   margin-top: 10vh;
 }
+
+/* Holds Build's dialogs, which render in a portal: out of the grid. */
+.dialogs {
+  position: absolute;
+}

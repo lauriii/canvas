@@ -1,16 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import parse from 'html-react-parser';
 import { toast } from 'sonner';
-import {
-  AlertDialog,
-  Box,
-  Button,
-  Flex,
-  TextArea,
-  TextField,
-} from '@radix-ui/themes';
+import { Flex, Strong, TextArea, TextField } from '@radix-ui/themes';
 
-import Dialog, { DialogFieldLabel } from '@/components/Dialog';
+import Dialog, { DialogField } from '@/components/Dialog';
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import {
@@ -41,6 +34,7 @@ interface VariantFormValues {
 }
 
 // Shared create / rename dialog. `onSubmit` receives the trimmed field values.
+// Enter in the name field submits.
 const VariantFormDialog = ({
   open,
   title,
@@ -49,6 +43,7 @@ const VariantFormDialog = ({
   isSubmitting,
   isConfirmDisabled = false,
   error,
+  errorTitle,
   onSubmit,
   onOpenChange,
 }: {
@@ -58,12 +53,22 @@ const VariantFormDialog = ({
   initialValues: VariantFormValues;
   isSubmitting: boolean;
   isConfirmDisabled?: boolean;
+  // What the server said, if the save failed.
   error?: string;
+  // The failed save, in one sentence, e.g. "Couldn't rename Stark theme.
+  // Try again."
+  errorTitle: string;
   onSubmit: (values: VariantFormValues) => void;
   onOpenChange: (open: boolean) => void;
 }) => {
   const [label, setLabel] = useState(initialValues.label);
   const [description, setDescription] = useState(initialValues.description);
+  const canSubmit = !isConfirmDisabled && !!label.trim() && !isSubmitting;
+  const submit = () => {
+    if (canSubmit) {
+      onSubmit({ label: label.trim(), description: description.trim() });
+    }
+  };
 
   // Reset the fields whenever the dialog is (re)opened for a new target.
   useEffect(() => {
@@ -79,10 +84,11 @@ const VariantFormDialog = ({
       title={title}
       onOpenChange={onOpenChange}
       error={
-        error
+        error !== undefined
           ? {
-              title: 'Something went wrong',
-              message: parse(error),
+              title: errorTitle,
+              // The server's validation messages say what to change.
+              message: error ? parse(error) : undefined,
             }
           : undefined
       }
@@ -91,36 +97,48 @@ const VariantFormDialog = ({
         confirmText,
         isConfirmDisabled: isConfirmDisabled || !label.trim(),
         isConfirmLoading: isSubmitting,
-        onConfirm: () =>
-          onSubmit({ label: label.trim(), description: description.trim() }),
+        onConfirm: submit,
       }}
     >
-      <Flex direction="column" gap="2" mb="2">
-        <Box>
-          <DialogFieldLabel htmlFor="page-variant-label">Name</DialogFieldLabel>
-        </Box>
-        <TextField.Root
-          id="page-variant-label"
-          data-testid="canvas-page-variant-label-input"
-          value={label}
-          placeholder="Template name"
-          size="1"
-          onChange={(event) => setLabel(event.target.value)}
-        />
-        <Box mt="2">
-          <DialogFieldLabel htmlFor="page-variant-description">
-            Description
-          </DialogFieldLabel>
-        </Box>
-        <TextArea
-          id="page-variant-description"
-          data-testid="canvas-page-variant-description-input"
-          value={description}
-          placeholder="Optional description"
-          size="1"
-          onChange={(event) => setDescription(event.target.value)}
-        />
-      </Flex>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
+        <Flex direction="column" gap="3">
+          <DialogField label="Name" htmlFor="page-variant-label">
+            <TextField.Root
+              id="page-variant-label"
+              data-testid="canvas-page-variant-label-input"
+              autoComplete="off"
+              value={label}
+              size="1"
+              onChange={(event) => setLabel(event.target.value)}
+            />
+          </DialogField>
+          <DialogField
+            label="Description"
+            htmlFor="page-variant-description"
+            optional
+          >
+            <TextArea
+              id="page-variant-description"
+              data-testid="canvas-page-variant-description-input"
+              value={description}
+              size="1"
+              onChange={(event) => setDescription(event.target.value)}
+              onKeyDown={(event) => {
+                // ⌘Enter (Ctrl Enter) submits from the description too.
+                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                  event.preventDefault();
+                  submit();
+                }
+              }}
+            />
+          </DialogField>
+        </Flex>
+      </form>
     </Dialog>
   );
 };
@@ -159,7 +177,10 @@ const usePageTemplateActions = ({
     updateVariant,
     { isLoading: isUpdating, error: updateError, reset: resetUpdate },
   ] = useUpdatePageVariantMutation();
-  const [deleteVariant] = useDeletePageVariantMutation();
+  const [
+    deleteVariant,
+    { isLoading: isDeleting, error: deleteError, reset: resetDelete },
+  ] = useDeletePageVariantMutation();
   const [setDefaultVariant] = useSetDefaultPageVariantMutation();
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -213,6 +234,8 @@ const usePageTemplateActions = ({
   const handleDelete = async (variant: PageVariant) => {
     const result = await deleteVariant(variant.id);
     if (result && !result.error) {
+      setDeleteTarget(null);
+      resetDelete();
       onDeleted?.(variant);
     }
   };
@@ -233,13 +256,14 @@ const usePageTemplateActions = ({
     }
   };
 
+  const deleteName = deleteTarget?.label || deleteTarget?.id;
   const dialogs = (
     <>
       {isCreateOpen && (
         <VariantFormDialog
           open={isCreateOpen}
           title="New page template"
-          confirmText="Create template"
+          confirmText="Create"
           initialValues={emptyFormValues}
           isSubmitting={isCreating}
           error={
@@ -247,6 +271,7 @@ const usePageTemplateActions = ({
               ? extractErrorMessageFromApiResponse(createError)
               : undefined
           }
+          errorTitle="Couldn't create the page template. Try again."
           onSubmit={handleCreate}
           onOpenChange={setIsCreateOpen}
         />
@@ -255,7 +280,7 @@ const usePageTemplateActions = ({
         <VariantFormDialog
           open={!!renameTarget}
           title="Rename page template"
-          confirmText="Save changes"
+          confirmText="Rename"
           initialValues={{
             label: renameTarget.label ?? '',
             description: renameTarget.description ?? '',
@@ -266,6 +291,7 @@ const usePageTemplateActions = ({
               ? extractErrorMessageFromApiResponse(updateError)
               : undefined
           }
+          errorTitle={`Couldn't rename ${renameTarget.label || renameTarget.id}. Try again.`}
           onSubmit={handleRename}
           onOpenChange={(open) => {
             if (!open) {
@@ -275,38 +301,36 @@ const usePageTemplateActions = ({
           }}
         />
       )}
-      <AlertDialog.Root
-        open={!!deleteTarget}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
-      >
-        {deleteTarget && (
-          <AlertDialog.Content>
-            <AlertDialog.Title>
-              Delete {deleteTarget.label || deleteTarget.id}
-            </AlertDialog.Title>
-            <AlertDialog.Description size="2">
-              This action will permanently delete the page template. This action
-              cannot be undone.
-            </AlertDialog.Description>
-            <Flex gap="3" mt="4" justify="end">
-              <AlertDialog.Cancel>
-                <Button variant="soft" color="gray">
-                  Cancel
-                </Button>
-              </AlertDialog.Cancel>
-              <AlertDialog.Action>
-                <Button
-                  variant="solid"
-                  color="red"
-                  onClick={() => void handleDelete(deleteTarget)}
-                >
-                  Delete template
-                </Button>
-              </AlertDialog.Action>
-            </Flex>
-          </AlertDialog.Content>
-        )}
-      </AlertDialog.Root>
+      {deleteTarget && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              resetDelete();
+              setDeleteTarget(null);
+            }
+          }}
+          title="Delete page template"
+          description={
+            <>
+              <Strong>{deleteName}</Strong> will be deleted. You can't undo
+              this.
+            </>
+          }
+          error={
+            deleteError
+              ? { title: `Couldn't delete ${deleteName}. Try again.` }
+              : undefined
+          }
+          footer={{
+            cancelText: 'Cancel',
+            confirmText: 'Delete',
+            isDanger: true,
+            isConfirmLoading: isDeleting,
+            onConfirm: () => void handleDelete(deleteTarget),
+          }}
+        />
+      )}
     </>
   );
 

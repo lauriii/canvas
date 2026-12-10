@@ -89,12 +89,7 @@ const AddToComponentsDialog = () => {
       error={
         isError
           ? {
-              title: 'Failed to add to components',
-              message: `An error ${
-                'status' in error ? '(HTTP ' + error.status + ')' : ''
-              } occurred while adding to components. Please check the browser console for more details.`,
-              resetButtonText: 'Try again',
-              onReset: handleSave,
+              title: `Couldn't add ${selectedComponent?.name} to the Library. Try again.`,
             }
           : undefined
       }

@@ -42,7 +42,7 @@ async function createMarketingVariant(page: Page) {
   await openTemplatesPanel(page);
   await page.getByTestId('canvas-page-variant-new-button').click();
   await page.getByTestId('canvas-page-variant-label-input').fill('Marketing');
-  await page.getByRole('button', { name: 'Create template' }).click();
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
   await expect(page).toHaveURL(/\/canvas\/editor\/page_variant\/marketing/);
 }
 
@@ -241,7 +241,7 @@ test.describe('Page variants', () => {
     await openTemplatesPanel(page);
     await page.getByTestId('canvas-page-variant-new-button').click();
     await page.getByTestId('canvas-page-variant-label-input').fill('Campaign');
-    await page.getByRole('button', { name: 'Create template' }).click();
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
     await expect(page).toHaveURL(/\/canvas\/editor\/page_variant\/campaign/);
 
     // Back on the page, the Page data form offers the new template, and keeps
@@ -807,7 +807,7 @@ test.describe('Page variants', () => {
     await openTemplatesPanel(page);
     await page.getByTestId('canvas-page-variant-new-button').click();
     await page.getByTestId('canvas-page-variant-label-input').fill('Landing');
-    await page.getByRole('button', { name: 'Create template' }).click();
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
     await expect(page).toHaveURL(/\/canvas\/editor\/page_variant\/landing/);
 
     // Save "Marketing" as the page's template so the Edit link is rendered for

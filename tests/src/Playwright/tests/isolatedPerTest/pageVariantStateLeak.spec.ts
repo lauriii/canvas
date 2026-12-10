@@ -44,7 +44,7 @@ async function createVariant(page: Page, label: string, id: string) {
   await openTemplatesPanel(page);
   await page.getByTestId('canvas-page-variant-new-button').click();
   await page.getByTestId('canvas-page-variant-label-input').fill(label);
-  await page.getByRole('button', { name: 'Create template' }).click();
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/canvas/editor/page_variant/${id}`));
 }
 
