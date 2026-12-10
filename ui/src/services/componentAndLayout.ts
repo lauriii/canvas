@@ -623,7 +623,12 @@ export const componentAndLayoutApi = createApi({
       async onQueryStarted(isExposing, { dispatch, queryFulfilled }) {
         // If the component is newly exposed, refetch our folder config.
         if (isExposing) {
-          await queryFulfilled;
+          try {
+            await queryFulfilled;
+          } catch {
+            // The caller shows the failure; there is nothing to refetch.
+            return;
+          }
           dispatch(
             componentAndLayoutApi.endpoints.getFolders.initiate(undefined, {
               forceRefetch: true,
