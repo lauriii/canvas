@@ -298,9 +298,10 @@ const useChangeItemInEditMode = (
  * @param props.name
  *   The item's name, for the switch's accessible name: "Show <name> in Edit".
  * @param props.detailed
- *   Whether to say it as an item page's fact: the value, then one sentence
- *   naming the folder and what editors get, e.g. "Set by the Forms folder.
- *   Editors don't see it in Add.", then "Reset to folder" on its own line.
+ *   Whether to say it as an item page's fact: the value, then where it
+ *   comes from and what editors get, in full sentences, e.g. "Set by the
+ *   Forms folder. Editors don't see it in Add." or "By default, editors find
+ *   it in Add.", then "Reset to folder" on its own line.
  */
 export const ShownInEditSwitch: React.FC<{
   kind: EditModeKitKind;
@@ -345,6 +346,9 @@ export const ShownInEditSwitch: React.FC<{
   // On an item page: the value, one sentence on where it comes from and
   // what editors get, and "Reset to folder" on its own line.
   if (detailed) {
+    const sees = inEditMode.hidden
+      ? "editors don't see it in Add."
+      : 'editors find it in Add.';
     let source: string;
     if (inEditMode.never) {
       source = `${NEVER_IN_EDIT_MODE}.`;
@@ -353,13 +357,16 @@ export const ShownInEditSwitch: React.FC<{
     } else if (from === 'folder' && folder) {
       source = `Set by the ${folder.name} folder.`;
     } else {
-      source = 'By default.';
+      source = '';
     }
-    const effect = inEditMode.never
-      ? ''
-      : inEditMode.hidden
-        ? " Editors don't see it in Add."
-        : ' Editors find it in Add.';
+    let effect: string;
+    if (inEditMode.never) {
+      effect = '';
+    } else if (source) {
+      effect = ` ${sees[0].toUpperCase()}${sees.slice(1)}`;
+    } else {
+      effect = `By default, ${sees}`;
+    }
     return (
       <Flex direction="column" align="start" gap="1" minWidth="0">
         {toggle}

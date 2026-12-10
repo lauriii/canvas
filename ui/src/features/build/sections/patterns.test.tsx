@@ -361,7 +361,7 @@ describe('PatternItemPage', () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('By default. Editors find it in Add.'),
+      screen.getByText('By default, editors find it in Add.'),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));

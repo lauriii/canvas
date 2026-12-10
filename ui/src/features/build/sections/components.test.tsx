@@ -627,7 +627,7 @@ describe('CodeComponentItemPage', () => {
       details.getByText('Editors can place it on pages.'),
     ).toBeInTheDocument();
     expect(
-      details.getByText('By default. Editors find it in Add.'),
+      details.getByText('By default, editors find it in Add.'),
     ).toBeInTheDocument();
     expect(details.getByText('Published')).toBeInTheDocument();
     expect(screen.getByRole('switch')).toBeChecked();
