@@ -42,3 +42,15 @@
     animation: none;
   }
 }
+
+/* Gray buttons, e.g. Cancel, which an alert dialog focuses first, show
+   focus in the dialog's accent, as its other controls do: gray-8 is too
+   faint. A gray button redefines --accent-8 as gray, so the dialog's is
+   kept first. */
+.dialogContent {
+  --dialog-focus-color: var(--accent-8);
+}
+
+.dialogContent :global(.rt-Button[data-accent-color="gray"]:focus-visible) {
+  outline-color: var(--dialog-focus-color);
+}
