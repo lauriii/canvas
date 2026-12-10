@@ -369,27 +369,103 @@
   font-family: var(--code-font-family);
 }
 
+/* Text quieter than gray, e.g. an empty region's "Empty". */
+.quiet {
+  color: var(--gray-10);
+}
+
+/* A link's "opens in a new tab" icon, after its text. */
+.externalIcon {
+  width: 12px;
+  height: 12px;
+  margin-left: 4px;
+  vertical-align: -1px;
+}
+
 /* Item page */
 
+/* Icon tile, name and badges, machine name under the name, and the actions
+   centered on the tile. */
 .itemHeader {
-  margin-bottom: var(--space-5);
+  display: grid;
+  grid-template-rows: auto auto;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  margin-bottom: var(--space-6);
+  column-gap: var(--space-3);
+  row-gap: 2px;
 }
 
 .itemIcon {
   display: inline-flex;
-  color: var(--accent-9);
+  grid-row: 1 / span 2;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  color: var(--accent-11);
+  border-radius: var(--radius-3);
+  background: var(--accent-3);
 }
 
 .itemIcon svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
+}
+
+.itemIcon.isMissing {
+  color: var(--gray-11);
+  background: var(--gray-a3);
+}
+
+.itemTitle {
+  grid-row: 1;
+  grid-column: 2;
+  min-width: 0;
+  /* As tall as the name and its copy button: the skeleton holds the same
+     place. */
+  min-height: 28px;
 }
 
 .itemName {
-  font-size: 20px;
-  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
+.itemMeta {
+  grid-row: 2;
+  grid-column: 2;
+  justify-self: start;
+  min-width: 0;
+  min-height: 24px;
+}
+
+.itemActions {
+  grid-row: 1 / span 2;
+  grid-column: 3;
+}
+
+/* The machine name's copy button shows while the header has the pointer or
+   focus. Doubled to win over Radix's button reset. */
+.copy.copy {
+  visibility: hidden;
+  margin: 0;
+}
+
+.itemHeader:hover .copy.copy,
+.itemHeader:focus-within .copy.copy,
+.copy.isCopied {
+  visibility: visible;
+}
+
+@media (hover: none) {
+  .copy.copy {
+    visibility: visible;
+  }
+}
+
+/* The cards, and Details: Details gives way first, and stays in view while
+   a long card scrolls. */
 .itemColumns {
   display: flex;
   align-items: flex-start;
@@ -405,23 +481,36 @@
 }
 
 .itemFacts {
+  position: sticky;
+  top: var(--space-5);
   flex-shrink: 0;
-  width: 320px;
+  width: clamp(264px, 30%, 320px);
 }
 
-@media (max-width: 900px) {
+/* In a narrow page, e.g. at 1024px, Details comes first, full width, its
+   facts side by side, so the item's state and controls stay in view. */
+@container (max-width: 760px) {
   .itemColumns {
     flex-direction: column;
+    align-items: stretch;
   }
 
   .itemFacts {
-    width: 100%;
+    position: static;
+    order: -1;
+    width: auto;
+  }
+
+  .facts.facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    column-gap: var(--space-5);
   }
 }
 
 .card {
   overflow: hidden;
-  border: 1px solid var(--gray-5);
+  border: 1px solid var(--gray-a5);
   border-radius: var(--radius-3);
   background: var(--color-background);
 }
@@ -430,80 +519,189 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 44px;
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--gray-5);
+  border-bottom: 1px solid var(--gray-a5);
   gap: var(--space-3);
 }
 
-.cardHeader:last-child {
-  border-bottom: 0;
+.cardAside {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .cardBody {
   padding: var(--space-3) var(--space-4);
 }
 
-.cardTable {
-  border-radius: 0;
+.cardEmpty {
+  padding: var(--space-3) var(--space-4);
 }
 
 .facts {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  gap: var(--space-3);
+  padding: var(--space-4);
 }
 
-.facts dt {
-  margin-bottom: var(--space-1);
+.factValue {
+  align-self: stretch;
+  min-width: 0;
+}
+
+.factSelect {
+  width: 100%;
+}
+
+/* A card's rows: their hover fill stays inside the card, and their text
+   starts at the card title's edge. */
+.rows {
+  padding: var(--space-2);
+}
+
+.itemRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  text-decoration: none;
+  color: var(--gray-12);
+  border-radius: var(--radius-2);
+  gap: var(--space-2);
+}
+
+.itemRowIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--gray-10);
+}
+
+.itemRowIcon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.itemRowText {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.itemRowMeta {
+  flex-shrink: 1;
+  min-width: 4ch;
+}
+
+.itemRowTrailing {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  gap: var(--space-2);
+}
+
+.itemRowLink {
+  cursor: pointer;
+}
+
+.itemRowLink:hover {
+  background-color: var(--gray-a3);
+}
+
+.itemRowLink:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: -2px;
+}
+
+/* "Open in Edit ›": shows on the row with the pointer or focus. */
+.itemRowGo {
+  display: inline-flex;
+  visibility: hidden;
+  flex-shrink: 0;
+  align-items: center;
+  white-space: nowrap;
+  gap: 2px;
+}
+
+.itemRowLink:hover .itemRowGo,
+.itemRowLink:focus-visible .itemRowGo {
+  visibility: visible;
+}
+
+@media (hover: none) {
+  .itemRowGo {
+    visibility: visible;
+  }
+}
+
+/* "Show 7 more pages": its text starts at the rows' titles. Radix's ghost
+   button pulls out by its padding. */
+.showMoreRow {
+  padding: var(--space-2) var(--space-2) var(--space-1)
+    calc(var(--space-2) + 16px + var(--space-2));
+}
+
+.showMoreRow.noIcons {
+  padding-left: var(--space-2);
+}
+
+.showMore.showMore {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+/* A props table: the ghost table lines up with the card's title, and its
+   last row leaves the card's border alone. */
+.cardTable :global(.rt-TableRootTable) {
+  table-layout: fixed;
+}
+
+.cardTable thead th {
+  height: 32px;
+  vertical-align: middle;
   color: var(--gray-11);
   font-size: var(--font-size-1);
+  font-weight: var(--font-weight-medium);
 }
 
-.facts dd {
-  margin: 0;
-  font-size: var(--font-size-2);
+.cardTable td {
+  vertical-align: middle;
+}
+
+.cardTable tbody tr:last-child td,
+.cardTable tbody tr:last-child th {
+  box-shadow: none;
+}
+
+.cardFooter {
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--gray-a5);
 }
 
 /* Where it's used */
 
+/* A group's name, e.g. "Pages", over its rows. */
 .usageGroupLabel {
-  padding-top: var(--space-2);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--gray-10);
-  font-size: 11px;
-  font-weight: 500;
+  padding: var(--space-3) var(--space-2) var(--space-1);
 }
 
-.usageRow {
-  display: flex;
-  align-items: center;
-  min-height: 34px;
-  gap: var(--space-2);
+.usageGroup:first-child .usageGroupLabel {
+  padding-top: var(--space-1);
 }
 
-.usageRow svg {
-  flex-shrink: 0;
-  color: var(--gray-10);
+.usageState {
+  padding: var(--space-3) var(--space-4);
 }
 
-.usageGo {
-  display: inline-flex;
-  align-items: center;
-  margin-left: auto;
-  white-space: nowrap;
-  text-decoration: none;
-  color: var(--accent-11);
-  font-size: var(--font-size-1);
-  gap: 2px;
-}
-
-.usageGo:hover {
-  text-decoration: underline;
-}
-
-/* A sheet: a dialog that slides in from the right. */
+/* A sheet: a dialog that slides in from the right, with a header that stays
+   in view. Doubled to win over Radix's dialog content. */
 .sheet.sheet {
   position: fixed;
   top: 0;
@@ -514,16 +712,68 @@
   max-width: none;
   max-height: none;
   margin: 0;
+  padding: 0;
   border-radius: 0;
 }
 
-/* A component that uses a color, in a color's "Where it's used" sheet. */
-.colorUse {
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--gray-4);
+.sheet.sheet[data-state="open"] {
+  animation: sheet-in 200ms ease-out;
 }
 
-/* A layout's components, as an outline. */
+.sheet.sheet[data-state="closed"] {
+  animation: sheet-out 150ms ease-in;
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateX(100%);
+  }
+
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes sheet-out {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet.sheet[data-state] {
+    animation: none;
+  }
+}
+
+.sheetHeader {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--gray-a5);
+  background: var(--color-panel-solid);
+}
+
+.sheetBody {
+  padding-bottom: var(--space-5);
+}
+
+/* A component that uses a color, in a color's "Where it's used" sheet. */
+.colorUse + .colorUse {
+  border-top: 1px solid var(--gray-a4);
+}
+
+.colorUseHeader {
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+/* A layout's components, as an outline: one indent step, with a guide line
+   under the parent's icon. */
 
 .outline {
   margin: 0;
@@ -531,31 +781,15 @@
   list-style: none;
 }
 
-.outline .outline {
-  padding-left: var(--space-4);
-}
-
-.outlineRow {
-  min-height: 28px;
-}
-
-.outlineRow svg {
-  flex-shrink: 0;
-  color: var(--gray-10);
-}
-
-.outlineLink {
-  text-decoration: none;
-  color: var(--accent-11);
-  font-size: var(--font-size-2);
-}
-
-.outlineLink:hover {
-  text-decoration: underline;
-}
-
 .outlineSlot {
-  padding-left: var(--space-5);
+  margin-left: 15px;
+  padding-left: 8px;
+  border-left: 1px solid var(--gray-a5);
+}
+
+.outlineSlotLabel {
+  display: block;
+  padding: var(--space-1) var(--space-2) 0;
 }
 
 /* Editors' library: a tree of folders and their items. */

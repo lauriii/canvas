@@ -2,34 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   describeComponentUsage,
-  describeTemplateUsage,
   groupComponentUsage,
   isUsedOnEntity,
   summarizeComponentUsage,
   summarizeTemplateUsage,
 } from '@/features/build/usage';
-
-describe('describeTemplateUsage', () => {
-  it('counts entities, in the singular for one, and says when there are none', () => {
-    expect(describeTemplateUsage('Article', 'Full content', null)).toBe(
-      'Applies to every Article shown as Full content',
-    );
-    expect(
-      describeTemplateUsage('Article', 'Full content', {
-        count: 1,
-        label: 'Article content item',
-      }),
-    ).toBe('Applies to 1 Article content item shown as Full content');
-    expect(
-      describeTemplateUsage('Event', 'Teaser', {
-        count: 0,
-        label: 'Event content items',
-      }),
-    ).toBe(
-      'No Event content items yet. Applies to each new one shown as Teaser',
-    );
-  });
-});
 
 describe('describeComponentUsage', () => {
   it('counts pages, not revisions', () => {

@@ -356,20 +356,19 @@ describe('ContentTemplateItemPage', () => {
     expect(
       screen.getByRole('heading', { name: 'Article · Full content', level: 1 }),
     ).toBeInTheDocument();
-    expect(
-      within(screen.getByTestId('canvas-build-item-applies-to')).getByText(
-        'Applies to 12 Article content items shown as Full content.',
-      ),
-    ).toBeInTheDocument();
+    const appliesTo = within(
+      screen.getByTestId('canvas-build-item-applies-to'),
+    );
+    expect(appliesTo.getByText('12 Article content items')).toBeInTheDocument();
+    expect(appliesTo.getByText('Shown as Full content')).toBeInTheDocument();
+    // The site default: named, marked, and linked to its item page.
     const pageTemplate = within(
       screen.getByTestId('canvas-build-item-page-template'),
     );
+    expect(pageTemplate.getByText('Site default')).toBeInTheDocument();
     expect(
-      pageTemplate.getByRole('link', { name: 'Site default (Stark theme)' }),
+      pageTemplate.getByRole('link', { name: 'Open Stark theme' }),
     ).toHaveAttribute('href', '/build/page-templates/theme_stark');
-    expect(
-      pageTemplate.getByRole('combobox', { name: 'Page template' }),
-    ).toHaveTextContent('Site default (Stark theme)');
     expect(
       within(screen.getByTestId('canvas-build-item-slots')).getByText('Body'),
     ).toBeInTheDocument();
@@ -382,6 +381,16 @@ describe('ContentTemplateItemPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));
     expect(location()).toBe('/template/node/article/full/');
+  });
+
+  it('changes the page template from its card, the current one checked', async () => {
+    renderAt('/build/content-templates/node.article.full');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Change page template' }),
+    );
+    expect(
+      screen.getByRole('menuitemradio', { name: 'Site default (Stark theme)' }),
+    ).toHaveAttribute('aria-checked', 'true');
   });
 
   it('names the page template without a link for users who may not use Page templates', () => {
@@ -398,9 +407,10 @@ describe('ContentTemplateItemPage', () => {
     renderAt('/build/content-templates/node.article.teaser');
     expect(
       within(screen.getByTestId('canvas-build-item-applies-to')).getByText(
-        /^Not shown while disabled\. Once enabled, it lays out every Article/,
+        'Not used while disabled.',
       ),
     ).toBeInTheDocument();
+    expect(screen.getByText('Not used to show content.')).toBeInTheDocument();
     expect(
       screen.getByText('None. Only full content is shown as a page.'),
     ).toBeInTheDocument();

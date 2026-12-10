@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import clsx from 'clsx';
+import { useNavigate, useParams } from 'react-router';
 import {
   ComponentInstanceIcon,
   CursorTextIcon,
@@ -8,14 +9,19 @@ import {
   SectionIcon,
   TrashIcon,
 } from '@radix-ui/react-icons';
-import { Badge, Box, Button, Flex, Text } from '@radix-ui/themes';
+import { Button, Text } from '@radix-ui/themes';
 
 import { ShownInEditSwitch } from '@/components/list/EditModeVisibility';
 import { useListedPatterns } from '@/components/list/PatternList';
 import BuildItemPage, {
+  ChangesFact,
   Fact,
+  FolderFact,
+  HeaderBadge,
   ItemCard,
-  StatusFact,
+  ItemCardEmpty,
+  ItemRow,
+  ItemRows,
 } from '@/features/build/BuildItemPage';
 import BuildSectionPage, {
   ChangeCell,
@@ -28,10 +34,7 @@ import BuildSectionPage, {
   usePendingChanges,
 } from '@/features/build/BuildSectionPage';
 import { getItemFolder } from '@/features/build/editModeKit';
-import {
-  FolderSelect,
-  useMoveToFolderAction,
-} from '@/features/build/itemActions';
+import { useMoveToFolderAction } from '@/features/build/itemActions';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import { getCodeComponentItemPath } from '@/features/build/sections/components';
 import {
@@ -362,8 +365,11 @@ export const PatternsSection = () => {
 
 /**
  * A pattern's components, as an outline: each component, then its slots and
- * what they hold. Code components link to their item pages, for users who
- * may use Code components.
+ * what they hold, one indent step deeper, along a guide line.
+ *
+ * Every component reads the same. Code components link to their item pages,
+ * for users who may use Code components: those rows fill on hover and show
+ * a chevron. Slots are named as their component names them.
  */
 const ComponentOutline = ({ nodes }: { nodes: ComponentNode[] }) => {
   const { data: components } = useGetComponentsQuery();
@@ -373,49 +379,59 @@ const ComponentOutline = ({ nodes }: { nodes: ComponentNode[] }) => {
     <ul className={styles.outline}>
       {list.map((node) => {
         const componentId = node.type.split('@')[0];
-        const name = components?.[componentId]?.name ?? componentId;
+        const component = components?.[componentId];
+        const name = component?.name ?? componentId;
+        const slotTitles: Record<string, { title?: string }> =
+          component?.metadata?.slots ?? {};
         const machineName =
           canOpenCodeComponents && componentId.startsWith('js.')
             ? componentId.slice(3)
             : null;
         return (
           <li key={node.uuid}>
-            <Flex align="center" gap="2" className={styles.outlineRow}>
-              <ComponentInstanceIcon />
-              {machineName ? (
-                <Link
-                  to={withFrom(getCodeComponentItemPath(machineName), from)}
-                  className={styles.outlineLink}
-                >
-                  {name}
-                </Link>
-              ) : (
-                <Text size="2">{name}</Text>
-              )}
-            </Flex>
+            <ItemRow
+              icon={<ComponentInstanceIcon />}
+              title={name}
+              to={
+                machineName
+                  ? withFrom(getCodeComponentItemPath(machineName), from)
+                  : undefined
+              }
+              go=""
+            />
             {node.slots
               .filter((slot) => slot.components.length > 0)
-              .map((slot) => (
-                <Box key={slot.id} className={styles.outlineSlot}>
-                  <Text size="1" color="gray">
-                    {slot.name}
-                  </Text>
-                  {renderNodes(slot.components)}
-                </Box>
-              ))}
+              .map((slot) => {
+                const title = slotTitles[slot.name]?.title;
+                return (
+                  <div key={slot.id} className={styles.outlineSlot}>
+                    <Text
+                      size="1"
+                      color="gray"
+                      className={clsx(
+                        styles.outlineSlotLabel,
+                        !title && styles.mono,
+                      )}
+                    >
+                      {title || slot.name}
+                    </Text>
+                    {renderNodes(slot.components)}
+                  </div>
+                );
+              })}
           </li>
         );
       })}
     </ul>
   );
-  return <>{renderNodes(nodes)}</>;
+  return <ItemRows>{renderNodes(nodes)}</ItemRows>;
 };
 
 /**
  * A pattern's item page, /build/patterns/:itemId.
  *
- * Its components as an outline, and the facts: status, folder, whether
- * editors are offered it, and its machine name.
+ * Its components as an outline, and the facts: changes, whether editors are
+ * offered it, and its folder.
  */
 export const PatternItemPage = () => {
   const { itemId = '' } = useParams();
@@ -447,7 +463,7 @@ export const PatternItemPage = () => {
       icon={<SectionIcon />}
       name={row.name}
       machineName={row.id}
-      badges={row.change && <Badge color="amber">Draft</Badge>}
+      badges={row.change && <HeaderBadge color="amber">Draft</HeaderBadge>}
       action={
         <Button onClick={() => actions.edit(row.pattern)}>
           <Pencil1Icon />
@@ -457,35 +473,28 @@ export const PatternItemPage = () => {
       actions={rowActions(row, { overview: false, edit: false })}
       facts={
         <>
-          <StatusFact change={row.change} />
+          <ChangesFact change={row.change} />
           <Fact label="Shown in Edit">
             <PatternShownInEdit row={row} detailed />
           </Fact>
-          <Fact label="Folder">
-            <FolderSelect item={asMovable(row)} />
-          </Fact>
-          <Fact label="Machine name">
-            <Text className={styles.mono}>{row.id}</Text>
-          </Fact>
+          <FolderFact item={asMovable(row)} />
         </>
       }
     >
       <ItemCard
         title="Contains"
-        aside={count(row.components, 'component', 'components')}
+        count={row.components}
+        description="Changes apply where it's added next. Pages keep their own copy."
         testId="canvas-build-item-contains"
       >
         {row.components > 0 ? (
           <ComponentOutline nodes={row.pattern.layoutModel.layout} />
         ) : (
-          <Text as="p" size="2" color="gray">
-            Nothing yet. Edit the layout to add components.
-          </Text>
+          <ItemCardEmpty>
+            No components. Edit the layout to add some.
+          </ItemCardEmpty>
         )}
       </ItemCard>
-      <Text as="p" size="2" color="gray">
-        Pages that used this pattern keep their own copy.
-      </Text>
     </BuildItemPage>
   );
 };

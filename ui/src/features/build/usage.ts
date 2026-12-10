@@ -170,28 +170,6 @@ export const describeComponentUsage = (
 };
 
 /**
- * Returns the scope sentence for a content template.
- *
- * With the usage, it says how many entities the template applies to, e.g.
- * "Applies to 34 Article content items shown as Full content". Until the
- * usage loads, or when it can't, it says the template applies to every
- * entity of the bundle, which is always true.
- */
-export const describeTemplateUsage = (
-  bundleLabel: string,
-  viewModeLabel: string,
-  usage: ContentTemplateUsageResponse | null | undefined,
-): string => {
-  if (!usage) {
-    return `Applies to every ${bundleLabel} shown as ${viewModeLabel}`;
-  }
-  if (usage.count === 0) {
-    return `No ${usage.label} yet. Applies to each new one shown as ${viewModeLabel}`;
-  }
-  return `Applies to ${usage.count} ${usage.label} shown as ${viewModeLabel}`;
-};
-
-/**
  * Sums up what a content template applies to, e.g. "12 Article content
  * items", or "No Article content items yet".
  */

@@ -28,6 +28,9 @@ const mocks = vi.hoisted(() => ({
   // Whether the code components are still loading.
   codeComponentsLoading: false,
   refetch: vi.fn(),
+  // Whether the usage of a component fails to load.
+  usageFail: false,
+  refetchUsage: vi.fn(),
 }));
 
 vi.mock('@assets/icons/folder.svg?react', () => ({
@@ -117,9 +120,10 @@ vi.mock(import('@/services/componentAndLayout'), async (importOriginal) => ({
     },
   })) as never,
   useGetComponentUsageDetailsQuery: ((id: string) => ({
-    data: mocks.usages[id],
+    data: mocks.usageFail ? undefined : mocks.usages[id],
     isFetching: false,
-    isError: false,
+    isError: mocks.usageFail,
+    refetch: mocks.refetchUsage,
   })) as never,
 }));
 
@@ -567,7 +571,9 @@ describe('CodeComponentItemPage', () => {
     expect(usage.getByText('1 page · 1 pattern')).toBeInTheDocument();
     // Pages open in Edit; Build's items keep the page Build was entered from.
     expect(
-      within(usage.getByRole('group', { name: 'Pages' })).getByRole('link'),
+      within(usage.getByRole('group', { name: 'Pages' })).getByRole('link', {
+        name: 'Open Services in Edit',
+      }),
     ).toHaveAttribute('href', '/editor/canvas_page/6');
     expect(
       within(usage.getByRole('group', { name: 'Patterns' })).getByRole('link'),
@@ -578,10 +584,23 @@ describe('CodeComponentItemPage', () => {
     const props = within(screen.getByRole('region', { name: 'Props' }));
     expect(props.getByText('List: body, eyebrow')).toBeInTheDocument();
     expect(props.getByText('Hello')).toBeInTheDocument();
+    // One of two props is required: that one says so.
+    expect(props.getAllByText('Required')).toHaveLength(1);
+    const details = within(screen.getByRole('region', { name: 'Details' }));
+    expect(details.getByText('In Library')).toBeInTheDocument();
     expect(
-      screen.getByText('In Library · editors can place it'),
+      details.getByText('Editors can place it on pages.'),
     ).toBeInTheDocument();
+    expect(
+      details.getByText('By default. Editors find it in Add.'),
+    ).toBeInTheDocument();
+    expect(details.getByText('Published')).toBeInTheDocument();
     expect(screen.getByRole('switch')).toBeChecked();
+    // Only the header shows the machine name.
+    expect(details.queryByText('paragraph')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Copy machine name' }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit code' }));
     expect(location()).toBe(
@@ -598,7 +617,13 @@ describe('CodeComponentItemPage', () => {
     renderAt('/build/components/retired');
 
     const usage = within(screen.getByTestId('canvas-build-item-usage'));
-    expect(usage.getByText(/no longer in the Library/)).toBeInTheDocument();
+    expect(usage.getByText(/^Not in the Library\./)).toBeInTheDocument();
+    // Code only: no Shown in Edit, and the Library fact offers to add it.
+    const details = within(screen.getByRole('region', { name: 'Details' }));
+    expect(details.queryByText('Shown in Edit')).not.toBeInTheDocument();
+    expect(
+      details.getByRole('button', { name: 'Add to Library…' }),
+    ).toBeInTheDocument();
     expect(
       within(usage.getByRole('group', { name: 'Pages' })).getByRole('link'),
     ).toHaveAttribute('href', '/editor/canvas_page/6');
@@ -606,7 +631,36 @@ describe('CodeComponentItemPage', () => {
 
   it('says when the component no longer exists', () => {
     renderAt('/build/components/gone');
-    expect(screen.getByText(/It no longer exists/)).toBeInTheDocument();
+    expect(
+      screen.getByText('This code component no longer exists.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Back to Code components' }),
+    ).toHaveAttribute('href', '/build/components');
+  });
+
+  it('says when it is not used yet, and loads its usage again after an error', () => {
+    renderAt('/build/components/card');
+    const usage = within(screen.getByTestId('canvas-build-item-usage'));
+    expect(usage.getByText('Not used yet')).toBeInTheDocument();
+    expect(
+      usage.getByText('No saved page, template or pattern uses it.'),
+    ).toBeInTheDocument();
+
+    mocks.usageFail = true;
+    try {
+      renderAt('/build/components/card');
+      const failed = within(
+        screen.getAllByTestId('canvas-build-item-usage').at(-1)!,
+      );
+      expect(
+        failed.getByText("Couldn't load where it's used."),
+      ).toBeInTheDocument();
+      fireEvent.click(failed.getByRole('button', { name: 'Try again' }));
+      expect(mocks.refetchUsage).toHaveBeenCalled();
+    } finally {
+      mocks.usageFail = false;
+    }
   });
 
   it('tells a load error from a missing component, and tries again', () => {

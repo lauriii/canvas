@@ -356,7 +356,9 @@ describe('PatternItemPage', () => {
       contains.getByRole('link', { name: 'js.heading' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('Pages that used this pattern keep their own copy.'),
+      contains.getByText(
+        "Changes apply where it's added next. Pages keep their own copy.",
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByText('By default. Editors find it in Add.'),
@@ -376,7 +378,9 @@ describe('PatternItemPage', () => {
 
   it('says when the pattern no longer exists', () => {
     renderAt('/build/patterns/gone');
-    expect(screen.getByText(/It no longer exists/)).toBeInTheDocument();
+    expect(
+      screen.getByText('This pattern no longer exists.'),
+    ).toBeInTheDocument();
   });
 });
 

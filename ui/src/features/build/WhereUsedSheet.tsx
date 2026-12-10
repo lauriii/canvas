@@ -1,23 +1,24 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
-import TemplateIcon from '@assets/icons/template.svg?react';
-import {
-  ChevronRightIcon,
-  Cross2Icon,
-  FileTextIcon,
-  LayoutIcon,
-  SectionIcon,
-} from '@radix-ui/react-icons';
+import { Cross2Icon, FileTextIcon } from '@radix-ui/react-icons';
 import {
   Box,
   Button,
   Dialog,
   Flex,
   IconButton,
-  Spinner,
+  Skeleton,
   Text,
+  Tooltip,
 } from '@radix-ui/themes';
 
+import EmptyStateCallout from '@/components/EmptyStateCallout';
+import {
+  ItemRow,
+  ItemRows,
+  ItemRowsSkeleton,
+  ShowMoreButton,
+} from '@/features/build/BuildItemPage';
+import { getBuildSection } from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
   withFrom,
@@ -29,6 +30,7 @@ import {
   summarizeComponentUsage,
 } from '@/features/build/usage';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
+import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 
 import type { ReactNode } from 'react';
 import type { ColorComponentUse } from '@/features/brandKit/colorUsage';
@@ -36,28 +38,54 @@ import type { ComponentUsageDetailsResponse } from '@/services/componentAndLayou
 
 import styles from './BuildSection.module.css';
 
-// How many entries of a group show before "+ N more".
+// How many entries of a group show before "Show N more".
 const MAX_ENTRIES = 5;
 
+// Each group's icon: pages, then the icons of the Build sections that list
+// the others.
 const GROUP_ICONS: Record<string, ReactNode> = {
   content: <FileTextIcon />,
-  page_variant: <LayoutIcon />,
-  page_region: <LayoutIcon />,
-  content_template: <TemplateIcon width="15" height="15" />,
-  pattern: <SectionIcon />,
+  [PAGE_VARIANT_ENTITY_TYPE]: getBuildSection('page-templates')?.icon,
+  page_region: getBuildSection('page-templates')?.icon,
+  content_template: getBuildSection('content-templates')?.icon,
+  pattern: getBuildSection('patterns')?.icon,
 };
 
 interface WhereUsedListProps {
   usage: ComponentUsageDetailsResponse | null | undefined;
   isLoading: boolean;
   isError?: boolean;
+  // Asks for the usage again, after an error.
+  onRetry?: () => void;
+  // What the empty state says under "Not used yet".
+  emptyDescription?: string;
 }
+
+/**
+ * The usage summary for a card's or sheet's header: "12 pages · 1 pattern",
+ * a gray bar while it loads, and nothing when there is nothing to sum up.
+ */
+export const WhereUsedSummary = ({
+  usage,
+  isLoading,
+  isError = false,
+}: Pick<WhereUsedListProps, 'usage' | 'isLoading' | 'isError'>) => {
+  if (isLoading) {
+    return <Skeleton width="80px" height="12px" />;
+  }
+  if (isError || groupComponentUsage(usage).length === 0) {
+    return null;
+  }
+  return <>{summarizeComponentUsage(usage)}</>;
+};
 
 /**
  * Where an item is used, grouped as the usage response lists it.
  *
- * Each entry is a link: pages open in Edit, templates and patterns in Build.
- * Long groups show their first entries and "+ N more".
+ * Each entry is a row that links: pages open in Edit, templates and patterns
+ * in Build. Long groups show their first entries and "Show N more". The item
+ * page's card and the sheet show the same list, with the same loading, error
+ * and empty states.
  *
  * @see getUsageItemPath()
  */
@@ -65,91 +93,105 @@ export const WhereUsedList = ({
   usage,
   isLoading,
   isError = false,
+  onRetry,
+  emptyDescription = 'No saved page, template or pattern uses it.',
 }: WhereUsedListProps) => {
   const { from } = useWorkspaceReturn();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   if (isLoading) {
-    return (
-      <Flex align="center" gap="2" py="2">
-        <Spinner size="1" />
-        <Text size="2" color="gray">
-          Checking where it is used…
-        </Text>
-      </Flex>
-    );
+    return <ItemRowsSkeleton />;
   }
   if (isError) {
     return (
-      <Text as="p" size="2" color="gray">
-        Could not check where it is used.
-      </Text>
+      <Flex
+        direction="column"
+        align="start"
+        gap="2"
+        className={styles.usageState}
+      >
+        <Text as="p" size="2" color="red">
+          {"Couldn't load where it's used."}
+        </Text>
+        {onRetry && (
+          <Button size="1" variant="ghost" onClick={onRetry} ml="0">
+            Try again
+          </Button>
+        )}
+      </Flex>
     );
   }
   const groups = groupComponentUsage(usage);
   if (groups.length === 0) {
     return (
-      <Text as="p" size="2" color="gray">
-        Not used on any saved page, template or pattern yet.
-      </Text>
+      <Box className={styles.usageState}>
+        <EmptyStateCallout
+          title="Not used yet"
+          description={emptyDescription}
+        />
+      </Box>
     );
   }
 
   return (
-    <Flex direction="column" data-testid="canvas-build-where-used">
+    <ItemRows testId="canvas-build-where-used">
       {groups.map((group) => {
         const isExpanded = !!expanded[group.key];
         const shown = isExpanded
           ? group.items
           : group.items.slice(0, MAX_ENTRIES);
-        const more = group.items.length - shown.length;
+        const more = group.items.length - MAX_ENTRIES;
         return (
-          <Box key={group.key} role="group" aria-label={group.label}>
-            <Text as="div" className={styles.usageGroupLabel}>
-              {group.label} · {group.items.length}
+          <div
+            key={group.key}
+            role="group"
+            aria-label={group.label}
+            className={styles.usageGroup}
+          >
+            <Text
+              as="div"
+              size="1"
+              weight="medium"
+              color="gray"
+              className={styles.usageGroupLabel}
+            >
+              {group.label}
             </Text>
             {shown.map((item) => {
               const path = getUsageItemPath(group.key, item);
+              const title = item.title || item.id;
+              const isPage = group.key === 'content';
               return (
-                <Flex
+                <ItemRow
                   key={`${item.type ?? ''}:${item.id}`}
-                  className={styles.usageRow}
-                >
-                  {GROUP_ICONS[group.key]}
-                  <Text size="2" truncate>
-                    {item.title || item.id}
-                  </Text>
-                  {path && (
-                    <Link
-                      className={styles.usageGo}
-                      // Pages leave Build. Build's items keep the page Build
-                      // was entered from.
-                      to={group.key === 'content' ? path : withFrom(path, from)}
-                    >
-                      {group.key === 'content' ? 'Open in Edit' : 'Open'}
-                      <ChevronRightIcon />
-                    </Link>
-                  )}
-                </Flex>
+                  icon={GROUP_ICONS[group.key]}
+                  title={title}
+                  // Pages leave Build. Build's items keep the page Build was
+                  // entered from.
+                  to={path ? (isPage ? path : withFrom(path, from)) : undefined}
+                  go={isPage ? 'Open in Edit' : 'Open'}
+                  label={isPage ? `Open ${title} in Edit` : `Open ${title}`}
+                />
               );
             })}
             {more > 0 && (
-              <Button
-                size="1"
-                variant="ghost"
-                color="gray"
-                my="1"
-                onClick={() =>
-                  setExpanded((current) => ({ ...current, [group.key]: true }))
-                }
-              >
-                + {more} more {group.plural}
-              </Button>
+              <div className={styles.showMoreRow}>
+                <ShowMoreButton
+                  isExpanded={isExpanded}
+                  label={`Show ${count(more, `more ${group.singular}`, `more ${group.plural}`)}`}
+                  onToggle={() =>
+                    setExpanded((current) => ({
+                      ...current,
+                      [group.key]: !isExpanded,
+                    }))
+                  }
+                />
+              </div>
             )}
-          </Box>
+          </div>
         );
       })}
-    </Flex>
+    </ItemRows>
   );
 };
 
@@ -161,7 +203,8 @@ interface SheetProps {
 }
 
 /**
- * A "Where <name> is used" sheet over the right side of the page.
+ * A "Where <name> is used" sheet that slides in over the right side of the
+ * page. Its header stays in view while the list scrolls.
  */
 const Sheet = ({
   open,
@@ -173,25 +216,45 @@ const Sheet = ({
   <Dialog.Root open={open} onOpenChange={onOpenChange}>
     <Dialog.Content
       className={styles.sheet}
-      aria-describedby={undefined}
       data-testid="canvas-build-where-used-sheet"
+      // The sheet itself takes focus, not its Close button, so Close doesn't
+      // show its ring and tooltip as the sheet opens.
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        (event.currentTarget as HTMLElement | null)?.focus();
+      }}
+      {...(summary ? {} : { 'aria-describedby': undefined })}
     >
-      <Flex justify="between" align="start" gap="3" mb="1">
-        <Dialog.Title size="4" mb="0">
-          Where {name} is used
-        </Dialog.Title>
-        <Dialog.Close>
-          <IconButton size="1" variant="ghost" color="gray" aria-label="Close">
-            <Cross2Icon />
-          </IconButton>
-        </Dialog.Close>
+      <Flex
+        align="center"
+        justify="between"
+        gap="3"
+        className={styles.sheetHeader}
+      >
+        <Box minWidth="0">
+          <Dialog.Title size="3" weight="bold" mb="0">
+            Where {name} is used
+          </Dialog.Title>
+          {summary && (
+            <Dialog.Description size="1" color="gray" mt="1">
+              {summary}
+            </Dialog.Description>
+          )}
+        </Box>
+        <Tooltip content="Close">
+          <Dialog.Close>
+            <IconButton
+              size="2"
+              variant="ghost"
+              color="gray"
+              aria-label="Close"
+            >
+              <Cross2Icon />
+            </IconButton>
+          </Dialog.Close>
+        </Tooltip>
       </Flex>
-      {summary && (
-        <Text as="p" size="2" color="gray" mb="3">
-          {summary}
-        </Text>
-      )}
-      {children}
+      <div className={styles.sheetBody}>{children}</div>
     </Dialog.Content>
   </Dialog.Root>
 );
@@ -206,13 +269,25 @@ const WhereUsedSheet = ({
   usage,
   isLoading,
   isError,
+  onRetry,
+  emptyDescription,
   ...sheet
 }: SheetProps & WhereUsedListProps) => (
   <Sheet
     {...sheet}
-    summary={!isLoading && !isError && summarizeComponentUsage(usage)}
+    summary={
+      !isLoading && !isError && groupComponentUsage(usage).length > 0
+        ? summarizeComponentUsage(usage)
+        : undefined
+    }
   >
-    <WhereUsedList usage={usage} isLoading={isLoading} isError={isError} />
+    <WhereUsedList
+      usage={usage}
+      isLoading={isLoading}
+      isError={isError}
+      onRetry={onRetry}
+      emptyDescription={emptyDescription}
+    />
   </Sheet>
 );
 
@@ -238,34 +313,40 @@ export const ColorWhereUsedSheet = ({
   let body: ReactNode;
   if (isLoading || isError || uses.length === 0) {
     body = (
-      <WhereUsedList usage={null} isLoading={isLoading} isError={isError} />
+      <WhereUsedList
+        usage={null}
+        isLoading={isLoading}
+        isError={isError}
+        emptyDescription="No saved page or template uses it."
+      />
     );
   } else {
-    body = (
-      <Flex direction="column" gap="4">
-        {uses.map(({ componentId, usage }) => {
-          const componentName = components?.[componentId]?.name ?? componentId;
-          return (
-            <Box
-              key={componentId}
-              role="group"
-              aria-label={componentName}
-              className={styles.colorUse}
-            >
-              <Flex align="baseline" justify="between" gap="3">
-                <Text size="2" weight="medium">
-                  {componentName}
-                </Text>
-                <Text size="1" color="gray">
-                  {summarizeComponentUsage(usage)}
-                </Text>
-              </Flex>
-              <WhereUsedList usage={usage} isLoading={false} />
-            </Box>
-          );
-        })}
-      </Flex>
-    );
+    body = uses.map(({ componentId, usage }) => {
+      const componentName = components?.[componentId]?.name ?? componentId;
+      return (
+        <Box
+          key={componentId}
+          role="group"
+          aria-label={componentName}
+          className={styles.colorUse}
+        >
+          <Flex
+            align="baseline"
+            justify="between"
+            gap="3"
+            className={styles.colorUseHeader}
+          >
+            <Text size="2" weight="medium">
+              {componentName}
+            </Text>
+            <Text size="1" color="gray">
+              {summarizeComponentUsage(usage)}
+            </Text>
+          </Flex>
+          <WhereUsedList usage={usage} isLoading={false} />
+        </Box>
+      );
+    });
   }
   return (
     <Sheet

@@ -13,7 +13,9 @@ import {
 } from '@radix-ui/react-icons';
 import {
   Badge,
+  Box,
   Button,
+  Callout,
   Flex,
   Skeleton,
   Spinner,
@@ -24,9 +26,15 @@ import {
 import { useAppDispatch } from '@/app/hooks';
 import { ShownInEditSwitch } from '@/components/list/EditModeVisibility';
 import BuildItemPage, {
+  ChangesFact,
   Fact,
+  FolderFact,
+  HeaderBadge,
   ItemCard,
-  StatusFact,
+  ItemCardEmpty,
+  ItemRow,
+  ItemRows,
+  ShowMoreButton,
 } from '@/features/build/BuildItemPage';
 import BuildSectionPage, {
   ChangeCell,
@@ -42,10 +50,7 @@ import BuildSectionPage, {
   useSeenRows,
 } from '@/features/build/BuildSectionPage';
 import { getItemFolder } from '@/features/build/editModeKit';
-import {
-  FolderSelect,
-  useMoveToFolderAction,
-} from '@/features/build/itemActions';
+import { useMoveToFolderAction } from '@/features/build/itemActions';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import {
   ItemCrumb,
@@ -61,7 +66,10 @@ import {
   summarizeComponentUsage,
 } from '@/features/build/usage';
 import { useComponentUsages } from '@/features/build/useComponentUsages';
-import WhereUsedSheet, { WhereUsedList } from '@/features/build/WhereUsedSheet';
+import WhereUsedSheet, {
+  WhereUsedList,
+  WhereUsedSummary,
+} from '@/features/build/WhereUsedSheet';
 import AddCodeComponentButton from '@/features/code-editor/AddCodeComponentButton';
 import derivedPropTypes from '@/features/code-editor/component-data/derivedPropTypes';
 import {
@@ -703,11 +711,9 @@ const describePropType = (prop: CodeComponentPropSerialized): string =>
  */
 const describePropDefault = (prop: CodeComponentPropSerialized) => {
   const [example] = prop.examples ?? [];
-  if (!['string', 'number', 'boolean'].includes(typeof example)) {
-    return null;
-  }
-  const text = String(example);
-  return text.length > 40 ? `${text.slice(0, 40)}…` : text;
+  return ['string', 'number', 'boolean'].includes(typeof example)
+    ? String(example)
+    : null;
 };
 
 /**
@@ -733,28 +739,144 @@ const describeDataFetch = (component: CodeComponentSerialized): string => {
 
 /**
  * Whether editors see the component in Add, with a switch to change it.
+ * Only for a component in the Library: the Library fact says the rest.
  */
 const ShownInEditFact = ({ row }: { row: CodeComponentRow }) => {
   const { data: components } = useGetComponentsQuery();
   const entity = components?.[`js.${row.id}`];
   if (!row.inLibrary || !entity) {
-    return (
-      <Text size="2" color="gray">
-        Not in Add: add it to the Library first.
-      </Text>
-    );
+    return null;
   }
   return (
-    <ShownInEditSwitch
-      kind="component"
-      item={{
-        id: `js.${row.id}`,
-        hiddenInEditMode: entity.hiddenInEditMode,
-        editModeVisibility: entity.editModeVisibility,
-      }}
-      name={row.name}
-      detailed
-    />
+    <Fact label="Shown in Edit">
+      <ShownInEditSwitch
+        kind="component"
+        item={{
+          id: `js.${row.id}`,
+          hiddenInEditMode: entity.hiddenInEditMode,
+          editModeVisibility: entity.editModeVisibility,
+        }}
+        name={row.name}
+        detailed
+      />
+    </Fact>
+  );
+};
+
+// How many props show before "Show all N props".
+const MAX_PROPS = 10;
+
+/**
+ * A code component's props: name (and machine name), type and default.
+ *
+ * Long values truncate, in full on hover. A badge marks the fewer of the
+ * required and the optional props, and the card's description says which
+ * it marks, or that all are required. Long lists show their first props and
+ * "Show all N props".
+ */
+const PropsCard = ({ component }: { component: CodeComponentSerialized }) => {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const props = Object.entries(component.props ?? {});
+  const required = new Set<string>(component.required ?? []);
+  const requiredCount = props.filter(([name]) => required.has(name)).length;
+  const allRequired = props.length > 1 && requiredCount === props.length;
+  // Mostly required: the optional ones are the exception.
+  const marksOptional = !allRequired && requiredCount > props.length / 2;
+  let description: string | undefined;
+  if (allRequired) {
+    description = 'All props are required.';
+  } else if (marksOptional) {
+    description = 'Props are required unless marked Optional.';
+  }
+  const badgeOf = (name: string) => {
+    if (allRequired) {
+      return null;
+    }
+    if (marksOptional) {
+      return required.has(name) ? null : 'Optional';
+    }
+    return required.has(name) ? 'Required' : null;
+  };
+  const shown = isExpanded ? props : props.slice(0, MAX_PROPS);
+  return (
+    <ItemCard title="Props" count={props.length} description={description}>
+      {props.length === 0 ? (
+        <ItemCardEmpty>No props.</ItemCardEmpty>
+      ) : (
+        <>
+          <Table.Root size="1" variant="ghost" className={styles.cardTable}>
+            <Table.Header>
+              <Table.Row>
+                <Table.ColumnHeaderCell pl="4" width="40%">
+                  Name
+                </Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell width="25%">
+                  Type
+                </Table.ColumnHeaderCell>
+                <Table.ColumnHeaderCell pr="4" width="35%">
+                  Default
+                </Table.ColumnHeaderCell>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {shown.map(([name, prop]) => {
+                const value = describePropDefault(prop);
+                return (
+                  <Table.Row key={name}>
+                    <Table.RowHeaderCell pl="4">
+                      <Flex direction="column" minWidth="0">
+                        <Flex align="center" gap="2" minWidth="0">
+                          <TruncatedText size="2" weight="regular">
+                            {prop.title || name}
+                          </TruncatedText>
+                          {badgeOf(name) && (
+                            <Badge size="1" color="gray" variant="soft">
+                              {badgeOf(name)}
+                            </Badge>
+                          )}
+                        </Flex>
+                        {prop.title && prop.title !== name && (
+                          <TruncatedText
+                            size="1"
+                            color="gray"
+                            className={styles.mono}
+                          >
+                            {name}
+                          </TruncatedText>
+                        )}
+                      </Flex>
+                    </Table.RowHeaderCell>
+                    <Table.Cell>
+                      <TruncatedText size="2">
+                        {describePropType(prop)}
+                      </TruncatedText>
+                    </Table.Cell>
+                    <Table.Cell pr="4">
+                      {value === null ? (
+                        <QuietDash reason="No default." />
+                      ) : (
+                        <TruncatedText size="1" className={styles.mono}>
+                          {value}
+                        </TruncatedText>
+                      )}
+                    </Table.Cell>
+                  </Table.Row>
+                );
+              })}
+            </Table.Body>
+          </Table.Root>
+          {props.length > MAX_PROPS && (
+            <div className={styles.cardFooter}>
+              <ShowMoreButton
+                isExpanded={isExpanded}
+                label={`Show all ${props.length} props`}
+                onToggle={() => setIsExpanded(!isExpanded)}
+              />
+            </div>
+          )}
+        </>
+      )}
+    </ItemCard>
   );
 };
 
@@ -762,12 +884,13 @@ const ShownInEditFact = ({ row }: { row: CodeComponentRow }) => {
  * A code component's item page, /build/components/:itemId.
  *
  * Where it's used (grouped as the usage response lists it), its props and
- * slots, and the facts: status, Library, whether editors see it in Add, its
- * folder, the data it fetches and its machine name.
+ * slots, and the facts: changes, Library, whether editors see it in Add, its
+ * folder and the data it fetches.
  */
 export const CodeComponentItemPage = () => {
   const { itemId = '' } = useParams();
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
   const { from } = useWorkspaceReturn();
   const { rows, isLoading, isError, refetch } = useCodeComponentRows();
   const actions = useCodeComponentActions();
@@ -776,6 +899,7 @@ export const CodeComponentItemPage = () => {
     data: usage,
     isFetching: isUsageFetching,
     isError: isUsageError,
+    refetch: refetchUsage,
   } = useGetComponentUsageDetailsQuery(`js.${itemId}`, {
     skip: !row?.hasUsage,
   });
@@ -798,9 +922,9 @@ export const CodeComponentItemPage = () => {
   }
 
   const { component } = row;
-  const props = Object.entries(component.props ?? {});
   const slots = Object.entries(component.slots ?? {});
-  const required = new Set<string>(component.required ?? []);
+  const isUsed =
+    row.hasUsage && !isUsageFetching && groupComponentUsage(usage).length > 0;
 
   return (
     <BuildItemPage
@@ -810,12 +934,8 @@ export const CodeComponentItemPage = () => {
       machineName={row.id}
       badges={
         <>
-          {row.inLibrary ? (
-            <Badge>In Library</Badge>
-          ) : (
-            <Badge color="gray">Code only</Badge>
-          )}
-          {row.change && <Badge color="amber">Draft</Badge>}
+          {row.change && <HeaderBadge color="amber">Draft</HeaderBadge>}
+          {!row.inLibrary && <HeaderBadge color="gray">Code only</HeaderBadge>}
         </>
       }
       action={
@@ -835,102 +955,86 @@ export const CodeComponentItemPage = () => {
       })}
       facts={
         <>
-          <StatusFact change={row.change} />
-          <Fact label="Library">
-            {row.inLibrary
-              ? 'In Library · editors can place it'
-              : 'Code only · editors can’t place it yet'}
-          </Fact>
-          <Fact label="Shown in Edit">
-            <ShownInEditFact row={row} />
-          </Fact>
-          <Fact label="Folder">
-            <FolderSelect item={asMovable(row)} />
-          </Fact>
+          <ChangesFact change={row.change} />
+          {row.inLibrary ? (
+            <Fact label="Library" description="Editors can place it on pages.">
+              In Library
+            </Fact>
+          ) : (
+            <Fact
+              label="Library"
+              description="Editors can't place it yet."
+              actions={
+                <Button
+                  size="1"
+                  variant="soft"
+                  onClick={() => dispatch(openAddToComponentsDialog(component))}
+                >
+                  Add to Library…
+                </Button>
+              }
+            >
+              Code only
+            </Fact>
+          )}
+          <ShownInEditFact row={row} />
+          <FolderFact item={asMovable(row)} />
           <Fact label="Data fetch">{describeDataFetch(component)}</Fact>
-          <Fact label="Machine name">
-            <Text className={styles.mono}>{row.id}</Text>
-          </Fact>
         </>
       }
     >
       <ItemCard
         title="Where it's used"
         aside={
-          row.hasUsage && !isUsageFetching && !isUsageError
-            ? summarizeComponentUsage(usage)
-            : undefined
-        }
-        testId="canvas-build-item-usage"
-      >
-        {row.hasUsage ? (
-          <>
-            {!row.inLibrary && (
-              <Text as="p" size="2" color="gray" mb="2">
-                It is no longer in the Library, so editors can&apos;t add it
-                again, but these still use it.
-              </Text>
-            )}
-            <WhereUsedList
+          row.hasUsage && (
+            <WhereUsedSummary
               usage={usage}
               isLoading={isUsageFetching}
               isError={isUsageError}
             />
-          </>
-        ) : (
-          <Text as="p" size="2" color="gray">
-            Not used anywhere. Add it to the Library so editors can use it.
-          </Text>
-        )}
-      </ItemCard>
-      <ItemCard
-        title="Props"
-        aside={props.length || 'None'}
-        flush={props.length > 0}
+          )
+        }
+        testId="canvas-build-item-usage"
       >
-        {props.length > 0 && (
-          <Table.Root size="1" className={styles.cardTable}>
-            <Table.Header>
-              <Table.Row>
-                <Table.ColumnHeaderCell>Prop</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell>Type</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell>Required</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell>Default</Table.ColumnHeaderCell>
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {props.map(([name, prop]) => (
-                <Table.Row key={name}>
-                  <Table.Cell>{prop.title || name}</Table.Cell>
-                  <Table.Cell>{describePropType(prop)}</Table.Cell>
-                  <Table.Cell>{required.has(name) ? 'Yes' : 'No'}</Table.Cell>
-                  <Table.Cell>
-                    {describePropDefault(prop) ? (
-                      <Text className={styles.mono} size="1">
-                        {describePropDefault(prop)}
-                      </Text>
-                    ) : (
-                      <Text color="gray">—</Text>
-                    )}
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table.Root>
+        {!row.inLibrary && isUsed && (
+          <Box px="4" pt="3">
+            <Callout.Root size="1" color="gray" variant="surface">
+              <Callout.Icon>
+                <InfoCircledIcon />
+              </Callout.Icon>
+              <Callout.Text>
+                Not in the Library. Editors can&apos;t add it again, but these
+                still use it.
+              </Callout.Text>
+            </Callout.Root>
+          </Box>
         )}
+        <WhereUsedList
+          usage={row.hasUsage ? usage : null}
+          isLoading={row.hasUsage && isUsageFetching}
+          isError={row.hasUsage && isUsageError}
+          onRetry={refetchUsage}
+          emptyDescription={
+            row.inLibrary
+              ? undefined
+              : 'Add it to the Library so editors can place it.'
+          }
+        />
       </ItemCard>
-      <ItemCard title="Slots" aside={slots.length || 'None'}>
-        {slots.length > 0 && (
-          <Flex direction="column" gap="1">
+      <PropsCard component={component} />
+      <ItemCard title="Slots" count={slots.length}>
+        {slots.length > 0 ? (
+          <ItemRows>
             {slots.map(([name, slot]) => (
-              <Text key={name} size="2">
-                {slot.title || name}{' '}
-                <Text color="gray" className={styles.mono} size="1">
-                  {name}
-                </Text>
-              </Text>
+              <ItemRow
+                key={name}
+                title={slot.title || name}
+                meta={slot.title && slot.title !== name ? name : undefined}
+              />
             ))}
-          </Flex>
+          </ItemRows>
+        ) : (
+          <ItemCardEmpty>No slots.</ItemCardEmpty>
         )}
       </ItemCard>
     </BuildItemPage>

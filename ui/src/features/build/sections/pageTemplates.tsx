@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
+import TemplateIcon from '@assets/icons/template.svg?react';
 import {
   CheckCircledIcon,
   CircleBackslashIcon,
@@ -16,9 +17,13 @@ import {
 import { Badge, Button, Flex, Switch, Text, Tooltip } from '@radix-ui/themes';
 
 import BuildItemPage, {
+  ChangesFact,
   Fact,
+  HeaderBadge,
   ItemCard,
-  StatusFact,
+  ItemCardEmpty,
+  ItemRow,
+  ItemRows,
 } from '@/features/build/BuildItemPage';
 import BuildSectionPage, {
   ChangeCell,
@@ -549,6 +554,14 @@ export const PageTemplateItemPage = () => {
 
   const { variant } = row;
   const regions = getPageTemplateRegions(variant.component_tree, components);
+  let statusDescription: string | undefined;
+  if (row.isDefault) {
+    statusDescription = 'The default is always enabled.';
+  } else if (variant.status) {
+    statusDescription = 'Pages and content templates can choose it.';
+  } else {
+    statusDescription = "Pages that chose it keep it. Others can't choose it.";
+  }
 
   return (
     <>
@@ -559,9 +572,11 @@ export const PageTemplateItemPage = () => {
         machineName={row.id}
         badges={
           <>
-            {row.isDefault && <Badge color="gray">Default</Badge>}
-            {!variant.status && <Badge color="gray">Disabled</Badge>}
-            {row.change && <Badge color="amber">Draft</Badge>}
+            {row.change && <HeaderBadge color="amber">Draft</HeaderBadge>}
+            {!variant.status && (
+              <HeaderBadge color="gray">Disabled</HeaderBadge>
+            )}
+            {row.isDefault && <HeaderBadge>Default</HeaderBadge>}
           </>
         }
         action={
@@ -577,32 +592,16 @@ export const PageTemplateItemPage = () => {
         actions={rowActions(row, { overview: false, edit: false })}
         facts={
           <>
-            <StatusFact change={row.change} />
-            <Fact label="Default">
+            <ChangesFact change={row.change} />
+            <Fact label="Status" description={statusDescription}>
               {row.isDefault ? (
-                'Yes · pages that choose none get it'
+                'Enabled'
               ) : (
-                <Flex direction="column" gap="1" align="start">
-                  <Text size="2">No</Text>
-                  <Button
-                    size="1"
-                    variant="soft"
-                    disabled={!variant.status}
-                    onClick={() => void actions.setDefault(variant)}
-                  >
-                    Set as default
-                  </Button>
-                </Flex>
-              )}
-            </Fact>
-            <Fact label="Enabled">
-              <Flex direction="column" gap="1">
-                <Text as="label" size="2">
+                <Text as="label">
                   <Flex gap="2" align="center">
                     <Switch
                       size="1"
                       checked={variant.status}
-                      disabled={row.isDefault}
                       onCheckedChange={(checked) =>
                         void actions.setEnabled(variant, checked)
                       }
@@ -610,75 +609,111 @@ export const PageTemplateItemPage = () => {
                     {variant.status ? 'Enabled' : 'Disabled'}
                   </Flex>
                 </Text>
-                <Text size="1" color="gray">
-                  {row.isDefault
-                    ? `The default is always enabled. ${SET_ANOTHER_DEFAULT_FIRST}`
-                    : variant.status
-                      ? 'Pages and content templates can choose it'
-                      : 'Pages that chose it keep it; others can’t choose it'}
-                </Text>
-              </Flex>
+              )}
             </Fact>
-            <Fact label="Description">{variant.description || '—'}</Fact>
-            <Fact label="Machine name">
-              <Text className={styles.mono}>{row.id}</Text>
-            </Fact>
+            {row.isDefault ? (
+              <Fact
+                label="Default"
+                description="Pages without a page template use it."
+              >
+                Yes
+              </Fact>
+            ) : (
+              <Fact
+                label="Default"
+                actions={
+                  variant.status ? (
+                    <Button
+                      size="1"
+                      variant="soft"
+                      onClick={() => void actions.setDefault(variant)}
+                    >
+                      Set as default
+                    </Button>
+                  ) : (
+                    <Tooltip content="Enable it first.">
+                      <span className={styles.tooltipWrapper} tabIndex={0}>
+                        <Button size="1" variant="soft" disabled>
+                          Set as default
+                        </Button>
+                      </span>
+                    </Tooltip>
+                  )
+                }
+              >
+                No
+              </Fact>
+            )}
+            {variant.description && (
+              <Fact label="Description">{variant.description}</Fact>
+            )}
           </>
         }
       >
         <ItemCard
           title="Used by"
-          aside={describeUsedBy(row)}
+          description={
+            row.isDefault
+              ? "Every page and full content template that doesn't choose another page template."
+              : 'Pages that choose it in their page data, and these content templates.'
+          }
           testId="canvas-build-item-used-by"
         >
-          <Text as="p" size="2" mb={row.contentTemplates.length ? '2' : '0'}>
-            {row.isDefault
-              ? 'Every page and full content template that doesn’t choose another page template.'
-              : 'Pages that choose it in their page data, and the content templates below.'}
-          </Text>
-          {row.contentTemplates.map((template) => (
-            <Flex key={template.id} className={styles.usageRow}>
-              <Text size="2">{template.name}</Text>
-              <Link
-                to={withFrom(getContentTemplateItemPath(template.id), from)}
-                className={styles.usageGo}
-                aria-label={`Open ${template.name}`}
-              >
-                Open
-              </Link>
-            </Flex>
-          ))}
+          {row.contentTemplates.length > 0 ? (
+            <ItemRows>
+              {row.contentTemplates.map((template) => (
+                <ItemRow
+                  key={template.id}
+                  icon={<TemplateIcon />}
+                  title={template.name}
+                  to={withFrom(getContentTemplateItemPath(template.id), from)}
+                  go="Open"
+                  label={`Open ${template.name}`}
+                />
+              ))}
+            </ItemRows>
+          ) : (
+            <ItemCardEmpty>No content template chooses it.</ItemCardEmpty>
+          )}
         </ItemCard>
         <ItemCard
           title="Regions"
-          aside={regions.length || 'None'}
+          count={regions.length}
           testId="canvas-build-item-regions"
         >
-          {regions.length > 0 && (
-            <Flex direction="column" gap="1">
+          {regions.length > 0 ? (
+            <ItemRows>
               {regions.map((region) => (
-                <Flex key={region.id} justify="between" gap="3">
-                  <Text size="2">{region.label}</Text>
-                  <Text
-                    size="2"
-                    color={
-                      region.components || region.hasPageContent
-                        ? undefined
-                        : 'gray'
-                    }
-                  >
-                    {[
-                      region.hasPageContent ? 'Page content' : '',
-                      region.components
-                        ? count(region.components, 'component', 'components')
-                        : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ') || 'Empty'}
-                  </Text>
-                </Flex>
+                <ItemRow
+                  key={region.id}
+                  title={region.label}
+                  trailing={
+                    <>
+                      {/* A "Page content" marker at the top is named so
+                          already. */}
+                      {region.hasPageContent && region.id.includes('/') && (
+                        <Badge size="1" variant="soft">
+                          Page content
+                        </Badge>
+                      )}
+                      {region.components > 0 ? (
+                        <Text size="1" color="gray">
+                          {count(region.components, 'component', 'components')}
+                        </Text>
+                      ) : (
+                        !region.hasPageContent && (
+                          <Text size="1" className={styles.quiet}>
+                            Empty
+                          </Text>
+                        )
+                      )}
+                    </>
+                  }
+                />
               ))}
-            </Flex>
+            </ItemRows>
+          ) : (
+            <ItemCardEmpty>No regions.</ItemCardEmpty>
           )}
         </ItemCard>
       </BuildItemPage>

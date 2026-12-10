@@ -1,26 +1,45 @@
+import { useEffect, useState } from 'react';
+import clsx from 'clsx';
 import { Link as RouterLink } from 'react-router';
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  CopyIcon,
+} from '@radix-ui/react-icons';
 import {
   Badge,
   Box,
+  Button,
+  DataList,
   Flex,
   Heading,
-  Link,
-  Spinner,
+  IconButton,
+  Select,
+  Skeleton,
   Text,
+  Tooltip,
 } from '@radix-ui/themes';
 
 import {
-  describeChange,
+  ChangeCell,
   getSectionListPath,
   LoadError,
+  TruncatedText,
 } from '@/features/build/BuildSectionPage';
+import { useMoveToFolder } from '@/features/build/itemActions';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import { getBuildSection } from '@/features/build/shell/buildSections';
 import { useWorkspaceReturn } from '@/features/build/shell/workspaceReturn';
-import { useGetAllPendingChangesQuery } from '@/services/pendingChangesApi';
+import { hasPermission } from '@/utils/permissions';
 
-import type { ReactNode } from 'react';
-import type { BuildItemAction } from '@/features/build/itemActions';
+import type { ComponentProps, ReactNode } from 'react';
+import type {
+  BuildItemAction,
+  MovableItem,
+} from '@/features/build/itemActions';
 import type { BuildSectionId } from '@/features/build/shell/buildSections';
 import type { PendingChange } from '@/services/pendingChangesApi';
 
@@ -30,113 +49,390 @@ import styles from './BuildSection.module.css';
  * Build's item pages: what an item is, where it is used, and whether editors
  * can see it, on one page.
  *
- * A header (icon, name, machine name, badges, "⋯" and the primary action,
- * e.g. "Edit code"), then two columns: the item's own sections on the left
- * ("Where it's used" first), a facts list on the right. There is no preview:
- * the editor shows the item live.
+ * A header (icon tile, name, exceptional-state badges, machine name with a
+ * copy button, "⋯" and the primary action, e.g. "Edit code"), then two
+ * columns: the item's own cards on the left ("Where it's used" first), a
+ * Details card on the right. There is no preview: the editor shows the item
+ * live.
+ *
+ * The cards share one row, ItemRow, so every list on an item page has the
+ * same height, left edge, link style and trailing text. Details is a Radix
+ * DataList: each fact is one value line, at most one description line, and
+ * at most one row of buttons.
  *
  * @see features/build/sections/components.tsx
  */
 
+// What an item of a section is called, for "This <kind> no longer exists."
+const ITEM_KINDS: Partial<Record<BuildSectionId, string>> = {
+  components: 'code component',
+  patterns: 'pattern',
+  'content-templates': 'content template',
+  'page-templates': 'page template',
+};
+
 /**
  * A titled card on an item page, e.g. "Where it's used" or "Props".
+ *
+ * Its body is one of ItemRows, ItemCardEmpty or ItemCardBody, or a table.
  */
 export const ItemCard = ({
   title,
+  count,
   aside,
+  action,
+  description,
   children,
-  flush = false,
   testId,
 }: {
   title: string;
-  // Shown on the right of the title, e.g. "11 pages · 1 pattern".
+  // How many things the card lists, as a badge after the title.
+  count?: number;
+  // A summary on the right of the header, e.g. "11 pages · 1 pattern".
   aside?: ReactNode;
-  children?: ReactNode;
-  // Whether the content fills the card, e.g. a table.
-  flush?: boolean;
+  // A button on the right of the header, e.g. "Change".
+  action?: ReactNode;
+  // A line under the title, e.g. what the card's rows mean.
+  description?: ReactNode;
+  children: ReactNode;
   testId?: string;
 }) => (
   <section className={styles.card} aria-label={title} data-testid={testId}>
     <div className={styles.cardHeader}>
-      <Heading as="h2" size="2">
-        {title}
-      </Heading>
-      {aside && (
-        <Text size="2" color="gray">
-          {aside}
-        </Text>
+      <Flex direction="column" gap="1" minWidth="0">
+        <Flex align="center" gap="2">
+          <Heading as="h2" size="2">
+            {title}
+          </Heading>
+          {count !== undefined && (
+            <Badge size="1" color="gray" variant="soft" radius="full">
+              {count}
+            </Badge>
+          )}
+        </Flex>
+        {description && (
+          <Text as="p" size="1" color="gray">
+            {description}
+          </Text>
+        )}
+      </Flex>
+      {(aside || action) && (
+        <Flex align="center" gap="3" flexShrink="0">
+          {aside && (
+            <Text size="1" color="gray" className={styles.cardAside}>
+              {aside}
+            </Text>
+          )}
+          {action}
+        </Flex>
       )}
     </div>
-    {children &&
-      (flush ? children : <div className={styles.cardBody}>{children}</div>)}
+    {children}
   </section>
 );
 
 /**
- * A fact in an item page's facts list.
+ * A card's body with padding, for content that isn't rows or a table.
  */
-export const Fact = ({
-  label,
+export const ItemCardBody = ({ children }: { children: ReactNode }) => (
+  <div className={styles.cardBody}>{children}</div>
+);
+
+/**
+ * A card's body when it has nothing to list: one gray sentence, e.g. "No
+ * props."
+ */
+export const ItemCardEmpty = ({ children }: { children: ReactNode }) => (
+  <Text as="p" size="2" color="gray" className={styles.cardEmpty}>
+    {children}
+  </Text>
+);
+
+/**
+ * A card's rows: ItemRow elements, with a little room above and below.
+ */
+export const ItemRows = ({
   children,
+  testId,
 }: {
-  label: string;
   children: ReactNode;
+  testId?: string;
 }) => (
-  <div>
-    <dt>{label}</dt>
-    <dd>{children}</dd>
+  <div className={styles.rows} data-testid={testId}>
+    {children}
   </div>
 );
 
 /**
- * The "Status" fact: "Draft · You · 4m ago", and where to publish it, or
- * "Published".
+ * A row of an item page's card: a 16px icon, a title (with a machine name
+ * after it) and quiet text or a badge on the right.
+ *
+ * With `to`, the whole row is the link. Its `go` label, e.g. "Open in Edit",
+ * shows with a chevron on the right while the row has the pointer or focus,
+ * like a list row's "Edit", so nothing shifts.
  */
-export const StatusFact = ({ change }: { change: PendingChange | null }) => {
-  const { data: changes } = useGetAllPendingChangesQuery();
-  const changeCount = Object.keys(changes ?? {}).length;
-  return (
-    <Fact label="Status">
-      {change ? (
-        <Flex direction="column" gap="1">
-          <Flex gap="2" align="center">
-            <Badge color="amber">Draft</Badge>
-            <Text size="2">{describeChange(change)}</Text>
-          </Flex>
-          <Text size="1" color="gray">
-            Publish with &quot;Review {changeCount}{' '}
-            {changeCount === 1 ? 'change' : 'changes'}&quot; in the top bar.
+export const ItemRow = ({
+  icon,
+  title,
+  meta,
+  trailing,
+  to,
+  go,
+  label,
+}: {
+  // A 15px icon, in a 16px box. Rows of a card either all have one or none.
+  icon?: ReactNode;
+  title: string;
+  // E.g. a machine name, in monospace after the title.
+  meta?: string;
+  // Quiet text or a badge on the right, e.g. "3 components".
+  trailing?: ReactNode;
+  // Where the row leads.
+  to?: string;
+  // What following the row does, e.g. "Open in Edit": shown on hover. An
+  // empty string shows the chevron only.
+  go?: string;
+  // The link's accessible name, when its text isn't enough, e.g. "Open Home
+  // in Edit".
+  label?: string;
+}) => {
+  const content = (
+    <>
+      {icon && (
+        <span className={styles.itemRowIcon} aria-hidden="true">
+          {icon}
+        </span>
+      )}
+      <span className={styles.itemRowText}>
+        <TruncatedText size="2">{title}</TruncatedText>
+        {meta && (
+          <Text
+            size="1"
+            color="gray"
+            truncate
+            className={clsx(styles.mono, styles.itemRowMeta)}
+          >
+            {meta}
           </Text>
-        </Flex>
+        )}
+      </span>
+      {trailing && <span className={styles.itemRowTrailing}>{trailing}</span>}
+      {to && go !== undefined && (
+        <Text
+          size="1"
+          color="gray"
+          className={styles.itemRowGo}
+          aria-hidden="true"
+        >
+          {go}
+          <ChevronRightIcon />
+        </Text>
+      )}
+    </>
+  );
+  return to ? (
+    <RouterLink
+      to={to}
+      aria-label={label}
+      className={clsx(styles.itemRow, styles.itemRowLink)}
+    >
+      {content}
+    </RouterLink>
+  ) : (
+    <div className={styles.itemRow}>{content}</div>
+  );
+};
+
+/**
+ * Three gray rows the height of ItemRow, while a card's rows load.
+ */
+export const ItemRowsSkeleton = () => (
+  <ItemRows>
+    {['70%', '55%', '62%'].map((width) => (
+      <div key={width} className={styles.itemRow} aria-hidden="true">
+        <Skeleton width="16px" height="16px" />
+        <Skeleton width={width} height="12px" />
+      </div>
+    ))}
+  </ItemRows>
+);
+
+/**
+ * "Show 7 more pages", or "Show fewer" once shown: under a long list.
+ */
+export const ShowMoreButton = ({
+  isExpanded,
+  label,
+  onToggle,
+}: {
+  isExpanded: boolean;
+  // E.g. "Show 7 more pages".
+  label: string;
+  onToggle: () => void;
+}) => (
+  <Button
+    size="1"
+    variant="ghost"
+    aria-expanded={isExpanded}
+    onClick={onToggle}
+    className={styles.showMore}
+  >
+    {isExpanded ? 'Show fewer' : label}
+    {isExpanded ? <ChevronUpIcon /> : <ChevronDownIcon />}
+  </Button>
+);
+
+/**
+ * A fact in an item page's Details: a value line, at most one gray
+ * description line ending with a period, and buttons under it.
+ */
+export const Fact = ({
+  label,
+  description,
+  actions,
+  children,
+}: {
+  label: string;
+  description?: ReactNode;
+  // E.g. "Set as default": size 1 soft buttons.
+  actions?: ReactNode;
+  children: ReactNode;
+}) => (
+  <DataList.Item>
+    <DataList.Label>{label}</DataList.Label>
+    <DataList.Value>
+      <Flex direction="column" gap="1" align="start" width="100%" minWidth="0">
+        <Text as="div" size="2" className={styles.factValue}>
+          {children}
+        </Text>
+        {description && (
+          <Text as="p" size="1" color="gray">
+            {description}
+          </Text>
+        )}
+        {actions && (
+          <Flex gap="2" mt="1" wrap="wrap">
+            {actions}
+          </Flex>
+        )}
+      </Flex>
+    </DataList.Value>
+  </DataList.Item>
+);
+
+/**
+ * The "Changes" fact: a Draft badge with who changed it and when, as the
+ * section lists say it, or "Published".
+ */
+export const ChangesFact = ({ change }: { change: PendingChange | null }) => (
+  <Fact label="Changes">
+    {change ? <ChangeCell change={change} /> : 'Published'}
+  </Fact>
+);
+
+/**
+ * The "Folder" fact: a select that moves the item to another folder of its
+ * type, opening below it.
+ *
+ * Users who may not change folders see the folder's name. Without a folder
+ * of the item's type, there is no fact.
+ */
+export const FolderFact = ({ item }: { item: MovableItem }) => {
+  const { foldersOf, move } = useMoveToFolder();
+  const folders = foldersOf(item.type);
+  if (folders.length === 0) {
+    return null;
+  }
+  return (
+    <Fact label="Folder">
+      {hasPermission('folders') ? (
+        <Select.Root
+          size="2"
+          value={item.folder?.id}
+          onValueChange={(folderId) => void move(item, folderId)}
+        >
+          <Select.Trigger
+            variant="surface"
+            aria-label="Folder"
+            placeholder="No folder"
+            className={styles.factSelect}
+          />
+          <Select.Content position="popper" sideOffset={4}>
+            {folders.map((folder) => (
+              <Select.Item key={folder.id} value={folder.id}>
+                {folder.name}
+              </Select.Item>
+            ))}
+          </Select.Content>
+        </Select.Root>
       ) : (
-        'Published'
+        <Text color={item.folder ? undefined : 'gray'}>
+          {item.folder?.name || 'No folder'}
+        </Text>
       )}
     </Fact>
   );
 };
 
 /**
- * "Enabled" or "Disabled", as a badge: whether a template can be used.
+ * Copies a text, e.g. a machine name: navigator.clipboard where the page is
+ * secure, a hidden text area otherwise, e.g. on a plain http site.
  */
-export const StatusBadge = ({ enabled }: { enabled: boolean }) =>
-  enabled ? (
-    <Badge color="green" size="1">
-      Enabled
-    </Badge>
-  ) : (
-    <Badge color="gray" size="1">
-      Disabled
-    </Badge>
+const copyText = async (text: string): Promise<boolean> => {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.append(area);
+    area.select();
+    const copied = document.execCommand('copy');
+    area.remove();
+    return copied;
+  }
+};
+
+/**
+ * Copies the machine name, and says so in its tooltip for a moment.
+ */
+const CopyButton = ({ value }: { value: string }) => {
+  const [isCopied, setIsCopied] = useState(false);
+  useEffect(() => {
+    if (!isCopied) {
+      return;
+    }
+    const timer = window.setTimeout(() => setIsCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [isCopied]);
+  return (
+    <Tooltip content={isCopied ? 'Copied' : 'Copy machine name'}>
+      <IconButton
+        size="1"
+        variant="ghost"
+        color={isCopied ? 'green' : 'gray'}
+        aria-label="Copy machine name"
+        className={clsx(styles.copy, isCopied && styles.isCopied)}
+        onClick={async () => setIsCopied(await copyText(value))}
+      >
+        {isCopied ? <CheckIcon /> : <CopyIcon />}
+      </IconButton>
+    </Tooltip>
   );
+};
 
 interface BuildItemPageProps {
   section: BuildSectionId;
   icon: ReactNode;
   name: string;
   machineName?: string;
-  // E.g. "In Library", "Draft".
+  // Exceptional states only, in this order: Draft, Code only, Disabled,
+  // Default. Size 1 soft badges.
   badges?: ReactNode;
-  // E.g. "Edit code".
+  // E.g. "Edit code", with its icon.
   action?: ReactNode;
   // The actions of the "⋯" menu, without the page's own: no Overview, and
   // no Edit, which is the primary action.
@@ -148,18 +444,58 @@ interface BuildItemPageProps {
   onRetry?: () => void;
   // Set when the item doesn't exist, e.g. it was deleted.
   isMissing?: boolean;
-  // The left column.
+  // The left column: ItemCard elements.
   children: ReactNode;
-  // The facts list on the right: Fact elements.
+  // The Details card's facts: Fact elements, in this order: Changes, the
+  // state (Library, Status, Default), Shown in Edit, Folder, then the
+  // reference facts.
   facts: ReactNode;
 }
 
 /**
+ * The page's two columns: the cards, and Details.
+ */
+const Columns = ({
+  children,
+  details,
+}: {
+  children: ReactNode;
+  details: ReactNode;
+}) => (
+  <div className={styles.itemColumns}>
+    <div className={styles.itemMain}>{children}</div>
+    <aside className={styles.itemFacts}>{details}</aside>
+  </div>
+);
+
+/**
+ * The page while the section's items load: its header and cards in gray,
+ * where they will be.
+ */
+const ItemPageSkeleton = () => (
+  <Box aria-busy="true" aria-label="Loading">
+    <header className={styles.itemHeader}>
+      <Skeleton className={styles.itemIcon} />
+      <Flex align="center" className={styles.itemTitle}>
+        <Skeleton width="200px" height="24px" />
+      </Flex>
+      <Flex align="center" className={styles.itemMeta}>
+        <Skeleton width="120px" height="14px" />
+      </Flex>
+    </header>
+    <Columns details={<Skeleton height="320px" className={styles.card} />}>
+      <Skeleton height="120px" className={styles.card} />
+      <Skeleton height="200px" className={styles.card} />
+    </Columns>
+  </Box>
+);
+
+/**
  * A Build item's page, /build/<section>/<id>.
  *
- * While the section's items load, a spinner. When they can't be loaded, an
- * error with "Try again". When the item isn't among them, a link back to the
- * section.
+ * While the section's items load, the page in gray. When they can't be
+ * loaded, an error with "Try again". When the item isn't among them, "Not
+ * found" and a way back to the section.
  */
 const BuildItemPage = ({
   section,
@@ -181,62 +517,72 @@ const BuildItemPage = ({
 
   let body: ReactNode;
   if (isLoading) {
-    body = (
-      <Flex justify="center" py="8">
-        <Spinner />
-      </Flex>
-    );
+    body = <ItemPageSkeleton />;
   } else if (isError) {
     body = <LoadError section={section} onRetry={onRetry} />;
   } else if (isMissing) {
     body = (
-      <Text as="p" size="2" color="gray">
-        It no longer exists.{' '}
+      <Flex direction="column" align="center" gap="3" py="9">
+        <span className={clsx(styles.itemIcon, styles.isMissing)}>
+          {buildSection?.icon ?? icon}
+        </span>
+        <Heading as="h1" size="4">
+          Not found
+        </Heading>
+        <Text as="p" size="2" color="gray">
+          This {ITEM_KINDS[section] ?? 'item'} no longer exists.
+        </Text>
         {buildSection && (
-          <Link asChild size="2">
+          <Button asChild variant="soft" mt="1">
             <RouterLink to={getSectionListPath(buildSection.path, from)}>
+              <ArrowLeftIcon />
               Back to {buildSection.label}
             </RouterLink>
-          </Link>
+          </Button>
         )}
-      </Text>
+      </Flex>
     );
   } else {
     body = (
       <>
-        <Flex
-          justify="between"
-          align="start"
-          gap="4"
-          className={styles.itemHeader}
-        >
-          <Box minWidth="0">
-            <Flex align="center" gap="2" wrap="wrap">
-              <span className={styles.itemIcon}>{icon}</span>
-              <Heading as="h1" className={styles.itemName}>
-                {name}
-              </Heading>
-              {badges}
-            </Flex>
-            {machineName && (
-              <Text as="p" size="2" color="gray" mt="1" className={styles.mono}>
+        <header className={styles.itemHeader}>
+          <span className={styles.itemIcon} aria-hidden="true">
+            {icon}
+          </span>
+          <Flex align="center" gap="2" wrap="wrap" className={styles.itemTitle}>
+            <Heading as="h1" size="5" weight="bold" className={styles.itemName}>
+              {name}
+            </Heading>
+            {badges}
+          </Flex>
+          {machineName && (
+            <Flex align="center" gap="1" className={styles.itemMeta}>
+              <Text size="1" color="gray" className={styles.mono}>
                 {machineName}
               </Text>
-            )}
-          </Box>
-          <Flex gap="2" flexShrink="0">
+              <CopyButton value={machineName} />
+            </Flex>
+          )}
+          <Flex gap="2" align="center" className={styles.itemActions}>
             <ItemActionsMenu trigger="header" label={name} actions={actions} />
             {action}
           </Flex>
-        </Flex>
-        <div className={styles.itemColumns}>
-          <div className={styles.itemMain}>{children}</div>
-          <aside className={styles.itemFacts}>
+        </header>
+        <Columns
+          details={
             <ItemCard title="Details">
-              <dl className={styles.facts}>{facts}</dl>
+              <DataList.Root
+                orientation="vertical"
+                size="2"
+                className={styles.facts}
+              >
+                {facts}
+              </DataList.Root>
             </ItemCard>
-          </aside>
-        </div>
+          }
+        >
+          {children}
+        </Columns>
       </>
     );
   }
@@ -247,5 +593,21 @@ const BuildItemPage = ({
     </Box>
   );
 };
+
+/**
+ * A size 1 soft badge for an item page's header, e.g. "Draft".
+ */
+export const HeaderBadge = ({
+  color,
+  children,
+}: {
+  // The accent when unset, e.g. for "Default".
+  color?: ComponentProps<typeof Badge>['color'];
+  children: ReactNode;
+}) => (
+  <Badge size="1" variant="soft" color={color}>
+    {children}
+  </Badge>
+);
 
 export default BuildItemPage;

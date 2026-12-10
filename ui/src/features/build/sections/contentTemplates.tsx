@@ -1,10 +1,11 @@
 import { useCallback, useMemo } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
   CheckCircledIcon,
   CircleBackslashIcon,
   ExternalLinkIcon,
+  FileTextIcon,
   InfoCircledIcon,
   LayoutIcon,
   MixerHorizontalIcon,
@@ -14,19 +15,25 @@ import {
 import {
   Badge,
   Button,
+  DropdownMenu,
   Flex,
-  Select,
+  Link,
   Skeleton,
   Switch,
   Text,
+  VisuallyHidden,
 } from '@radix-ui/themes';
 
 import { AddTemplateButton } from '@/components/templates/AddTemplateButton';
 import BuildItemPage, {
+  ChangesFact,
   Fact,
+  HeaderBadge,
   ItemCard,
-  StatusBadge,
-  StatusFact,
+  ItemCardEmpty,
+  ItemRow,
+  ItemRows,
+  ItemRowsSkeleton,
 } from '@/features/build/BuildItemPage';
 import BuildSectionPage, {
   ChangeCell,
@@ -52,10 +59,7 @@ import {
   useWorkspaceReturn,
   withFrom,
 } from '@/features/build/shell/workspaceReturn';
-import {
-  describeTemplateUsage,
-  summarizeTemplateUsage,
-} from '@/features/build/usage';
+import { summarizeTemplateUsage } from '@/features/build/usage';
 import useContentTemplateActions from '@/hooks/useContentTemplateActions';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import { BUILD_PATH } from '@/hooks/useWorkspaceMode';
@@ -70,7 +74,10 @@ import {
 import { hasPermission } from '@/utils/permissions';
 
 import type { Params } from 'react-router';
-import type { BuildItemAction } from '@/features/build/itemActions';
+import type {
+  BuildItemAction,
+  BuildItemChoice,
+} from '@/features/build/itemActions';
 import type { TemplateViewMode } from '@/services/componentAndLayout';
 import type { PendingChange } from '@/services/pendingChangesApi';
 import type { PageVariant } from '@/types/PageVariant';
@@ -190,7 +197,7 @@ const usePageTemplateLabels = () => {
   const siteDefault = defaultId
     ? `Site default (${labelOf(defaultId)})`
     : 'Site default';
-  return { labelOf, siteDefault };
+  return { labelOf, siteDefault, defaultId };
 };
 
 /**
@@ -222,40 +229,65 @@ const sortedPageTemplateOptions = (variants: PageVariant[]) =>
   );
 
 /**
- * The page template select of a full content template: the site default or
- * one of the enabled page templates.
+ * Returns a function that gives a full content template's page template
+ * choice: the site default or one of the enabled page templates, the
+ * current one checked. The "⋯" menu's Page template submenu and the item
+ * page's "Change" menu offer it.
  */
-const PageTemplateSelect = ({
-  template,
-  size = '1',
-}: {
-  template: TemplateViewMode;
-  size?: '1' | '2';
-}) => {
-  const { pageTemplateOptions, setPageTemplate } = useContentTemplateActions();
+const usePageTemplateChoice = (
+  actions: ReturnType<typeof useContentTemplateActions>,
+) => {
+  const pageTemplateName = usePageTemplateName();
   const { siteDefault } = usePageTemplateLabels();
-  return (
-    <Select.Root
-      size={size}
-      value={template.pageVariant || SITE_DEFAULT}
-      onValueChange={(value) =>
-        void setPageTemplate(template, value === SITE_DEFAULT ? null : value)
-      }
-    >
-      <Select.Trigger aria-label="Page template" />
-      <Select.Content>
-        <Select.Item value={SITE_DEFAULT}>{siteDefault}</Select.Item>
-        {sortedPageTemplateOptions(pageTemplateOptions(template)).map(
-          (variant) => (
-            <Select.Item key={variant.id} value={variant.id}>
-              {variant.label || variant.id}
-            </Select.Item>
-          ),
-        )}
-      </Select.Content>
-    </Select.Root>
+  const { pageTemplateOptions, setPageTemplate } = actions;
+  return useCallback(
+    (template: TemplateViewMode): BuildItemChoice => ({
+      label: template.pageVariant
+        ? (pageTemplateName(template) ?? template.pageVariant)
+        : 'Site default',
+      value: template.pageVariant || SITE_DEFAULT,
+      options: [
+        { value: SITE_DEFAULT, label: siteDefault },
+        ...sortedPageTemplateOptions(pageTemplateOptions(template)).map(
+          (variant) => ({
+            value: variant.id,
+            label: variant.label || variant.id,
+          }),
+        ),
+      ],
+      onChange: (value: string) =>
+        void setPageTemplate(template, value === SITE_DEFAULT ? null : value),
+    }),
+    [pageTemplateName, siteDefault, pageTemplateOptions, setPageTemplate],
   );
 };
+
+/**
+ * "Change": a menu of the page templates a full content template may
+ * choose, the current one checked.
+ */
+const PageTemplateMenu = ({ choice }: { choice: BuildItemChoice }) => (
+  <DropdownMenu.Root>
+    <DropdownMenu.Trigger>
+      <Button size="1" variant="soft" aria-label="Change page template">
+        Change
+        <DropdownMenu.TriggerIcon />
+      </Button>
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Content size="2" align="end" sideOffset={4}>
+      <DropdownMenu.RadioGroup
+        value={choice.value ?? ''}
+        onValueChange={choice.onChange}
+      >
+        {choice.options.map((option) => (
+          <DropdownMenu.RadioItem key={option.value} value={option.value}>
+            {option.label}
+          </DropdownMenu.RadioItem>
+        ))}
+      </DropdownMenu.RadioGroup>
+    </DropdownMenu.Content>
+  </DropdownMenu.Root>
+);
 
 /**
  * Returns a function that lists a content template's actions: Overview ·
@@ -272,10 +304,8 @@ const useTemplateRowActions = (
   const navigate = useNavigate();
   const { from } = useWorkspaceReturn();
   const { urlForTemplateEditor } = useEditorNavigation();
-  const pageTemplateName = usePageTemplateName();
-  const { siteDefault } = usePageTemplateLabels();
-  const { canChoosePageTemplate, pageTemplateOptions, setPageTemplate } =
-    actions;
+  const pageTemplateChoice = usePageTemplateChoice(actions);
+  const { canChoosePageTemplate } = actions;
   return useCallback(
     (
       row: ContentTemplateRow,
@@ -314,26 +344,7 @@ const useTemplateRowActions = (
                 label: 'Page template',
                 icon: <LayoutIcon />,
                 group: 'manage' as const,
-                choice: {
-                  label: template.pageVariant
-                    ? (pageTemplateName(template) ?? template.pageVariant)
-                    : 'Site default',
-                  value: template.pageVariant || SITE_DEFAULT,
-                  options: [
-                    { value: SITE_DEFAULT, label: siteDefault },
-                    ...sortedPageTemplateOptions(
-                      pageTemplateOptions(template),
-                    ).map((variant) => ({
-                      value: variant.id,
-                      label: variant.label || variant.id,
-                    })),
-                  ],
-                  onChange: (value: string) =>
-                    void setPageTemplate(
-                      template,
-                      value === SITE_DEFAULT ? null : value,
-                    ),
-                },
+                choice: pageTemplateChoice(template),
               },
             ]
           : []),
@@ -377,10 +388,7 @@ const useTemplateRowActions = (
     [
       actions,
       canChoosePageTemplate,
-      pageTemplateOptions,
-      setPageTemplate,
-      pageTemplateName,
-      siteDefault,
+      pageTemplateChoice,
       navigate,
       urlForTemplateEditor,
       from,
@@ -576,10 +584,59 @@ export const ContentTemplatesSection = () => {
 };
 
 /**
+ * What a content template applies to: one row, e.g. "12 Article content
+ * items", shown as Full content.
+ */
+const AppliesTo = ({ row }: { row: ContentTemplateRow }) => {
+  const { template } = row;
+  const {
+    data: usage,
+    isFetching,
+    isError,
+    refetch,
+  } = useGetContentTemplateUsageQuery(
+    { entityTypeId: template.entityType, bundle: template.bundle },
+    // A disabled template shows nothing, as in the list.
+    { skip: !template.status },
+  );
+  if (!template.status) {
+    return <ItemCardEmpty>Not used while disabled.</ItemCardEmpty>;
+  }
+  if (isError) {
+    return (
+      <Flex direction="column" align="start" gap="2" px="4" py="3">
+        <Text as="p" size="2" color="red">
+          {"Couldn't load what it applies to."}
+        </Text>
+        <Button size="1" variant="ghost" onClick={() => void refetch()}>
+          Try again
+        </Button>
+      </Flex>
+    );
+  }
+  if (!usage || isFetching) {
+    return <ItemRowsSkeleton />;
+  }
+  return (
+    <ItemRows>
+      <ItemRow
+        icon={<FileTextIcon />}
+        title={summarizeTemplateUsage(usage)}
+        trailing={
+          <Text size="1" color="gray">
+            Shown as {template.viewModeLabel}
+          </Text>
+        }
+      />
+    </ItemRows>
+  );
+};
+
+/**
  * A content template's item page, /build/content-templates/:itemId.
  *
  * What it applies to, its page template, the slots editors fill per item,
- * and the facts: status, whether it is enabled, and its machine name.
+ * and the facts: changes, whether it is enabled, and its fields.
  */
 export const ContentTemplateItemPage = () => {
   const { itemId = '' } = useParams();
@@ -590,23 +647,12 @@ export const ContentTemplateItemPage = () => {
     onDeleted: useLeaveDeletedItem('content-templates', false),
   });
   const rowActions = useTemplateRowActions(actions);
-  const pageTemplateName = usePageTemplateName();
+  const pageTemplateChoice = usePageTemplateChoice(actions);
+  const { labelOf, defaultId } = usePageTemplateLabels();
   const { urlForTemplateEditor } = useEditorNavigation();
   // Without access to Page templates, the page template is named, not linked.
   const canOpenPageTemplates = useBuildSectionAccess()('page-templates');
-  const { data: defaultVariant } = useGetDefaultPageVariantQuery(undefined, {
-    skip: !canOpenPageTemplates,
-  });
-  const defaultId = defaultVariant?.default_page_variant ?? null;
   const row = rows.find((candidate) => candidate.id === itemId);
-  const { data: usage } = useGetContentTemplateUsageQuery(
-    {
-      entityTypeId: row?.template.entityType ?? '',
-      bundle: row?.template.bundle ?? '',
-    },
-    // A disabled template shows nothing, as in the list.
-    { skip: !row || !row.template.status },
-  );
 
   if (!row) {
     return (
@@ -627,7 +673,12 @@ export const ContentTemplateItemPage = () => {
 
   const { template } = row;
   const slots = Object.entries(template.exposed_slots ?? {});
-  const pageTemplate = pageTemplateName(template);
+  const isFull = template.viewMode === 'full';
+  // Its own page template, or the site default's.
+  const pageTemplateId = template.pageVariant || defaultId;
+  const pageTemplate = pageTemplateId
+    ? labelOf(pageTemplateId)
+    : 'Site default';
 
   return (
     <>
@@ -638,8 +689,10 @@ export const ContentTemplateItemPage = () => {
         machineName={row.id}
         badges={
           <>
-            <StatusBadge enabled={template.status} />
-            {row.change && <Badge color="amber">Draft</Badge>}
+            {row.change && <HeaderBadge color="amber">Draft</HeaderBadge>}
+            {!template.status && (
+              <HeaderBadge color="gray">Disabled</HeaderBadge>
+            )}
           </>
         }
         action={
@@ -655,120 +708,102 @@ export const ContentTemplateItemPage = () => {
         actions={rowActions(row, { overview: false, edit: false })}
         facts={
           <>
-            <StatusFact change={row.change} />
-            <Fact label="Enabled">
-              <Flex direction="column" gap="1">
-                <Text as="label" size="2">
-                  <Flex gap="2" align="center">
-                    <Switch
-                      size="1"
-                      checked={template.status}
-                      onCheckedChange={(checked) =>
-                        void actions.setEnabled(template, checked)
-                      }
-                    />
-                    {template.status ? 'Enabled' : 'Disabled'}
-                  </Flex>
-                </Text>
-                <Text size="1" color="gray">
-                  {template.status
-                    ? `Lays out each ${row.bundleLabel} shown as ${template.viewModeLabel}`
-                    : 'Not used to show content while disabled'}
-                </Text>
-              </Flex>
+            <ChangesFact change={row.change} />
+            <Fact
+              label="Status"
+              description={
+                template.status ? undefined : 'Not used to show content.'
+              }
+            >
+              <Text as="label">
+                <Flex gap="2" align="center">
+                  <Switch
+                    size="1"
+                    checked={template.status}
+                    onCheckedChange={(checked) =>
+                      void actions.setEnabled(template, checked)
+                    }
+                  />
+                  {template.status ? 'Enabled' : 'Disabled'}
+                </Flex>
+              </Text>
             </Fact>
             {row.editFieldsUrl && (
               <Fact label="Fields">
-                <a
+                <Link
+                  size="2"
+                  underline="hover"
                   href={row.editFieldsUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className={styles.outlineLink}
                 >
-                  Edit fields{' '}
-                  <ExternalLinkIcon aria-label="Opens in a new tab" />
-                </a>
+                  Edit fields
+                  <ExternalLinkIcon className={styles.externalIcon} />
+                  <VisuallyHidden> (opens in a new tab)</VisuallyHidden>
+                </Link>
               </Fact>
             )}
-            <Fact label="Machine name">
-              <Text className={styles.mono}>{row.id}</Text>
-            </Fact>
           </>
         }
       >
-        <ItemCard
-          title="Applies to"
-          aside={template.status && usage && summarizeTemplateUsage(usage)}
-          testId="canvas-build-item-applies-to"
-        >
-          {template.status ? (
-            <Text as="p" size="2">
-              {describeTemplateUsage(
-                row.bundleLabel,
-                template.viewModeLabel,
-                usage,
-              )}
-              .
-            </Text>
-          ) : (
-            <Text as="p" size="2" color="gray">
-              Not shown while disabled. Once enabled, it lays out every{' '}
-              {row.bundleLabel} shown as {template.viewModeLabel}.
-            </Text>
-          )}
+        <ItemCard title="Applies to" testId="canvas-build-item-applies-to">
+          <AppliesTo row={row} />
         </ItemCard>
         <ItemCard
           title="Page template"
+          action={
+            actions.canChoosePageTemplate(template) && (
+              <PageTemplateMenu choice={pageTemplateChoice(template)} />
+            )
+          }
           testId="canvas-build-item-page-template"
         >
-          {pageTemplate ? (
-            <Flex align="center" justify="between" gap="3" wrap="wrap">
-              {canOpenPageTemplates && (template.pageVariant || defaultId) ? (
-                <Link
-                  to={withFrom(
-                    getPageTemplateItemPath(
-                      template.pageVariant || defaultId || '',
-                    ),
-                    from,
-                  )}
-                  className={styles.outlineLink}
-                >
-                  {pageTemplate}
-                </Link>
-              ) : (
-                <Text size="2">{pageTemplate}</Text>
-              )}
-              {actions.canChoosePageTemplate(template) && (
-                <PageTemplateSelect template={template} />
-              )}
-            </Flex>
+          {isFull ? (
+            <ItemRows>
+              <ItemRow
+                icon={<LayoutIcon />}
+                title={pageTemplate}
+                trailing={
+                  !template.pageVariant && (
+                    <Badge size="1" color="gray" variant="soft">
+                      Site default
+                    </Badge>
+                  )
+                }
+                to={
+                  canOpenPageTemplates && pageTemplateId
+                    ? withFrom(getPageTemplateItemPath(pageTemplateId), from)
+                    : undefined
+                }
+                go=""
+                label={`Open ${pageTemplate}`}
+              />
+            </ItemRows>
           ) : (
-            <Text as="p" size="2" color="gray">
+            <ItemCardEmpty>
               None. Only full content is shown as a page.
-            </Text>
+            </ItemCardEmpty>
           )}
         </ItemCard>
         <ItemCard
           title="Slots editors fill"
-          aside={slots.length || 'None'}
+          count={slots.length}
           testId="canvas-build-item-slots"
         >
           {slots.length > 0 ? (
-            <Flex direction="column" gap="1">
+            <ItemRows>
               {slots.map(([name, slot]) => (
-                <Text key={name} size="2">
-                  {slot.label || name}{' '}
-                  <Text color="gray" className={styles.mono} size="1">
-                    {slot.slot_name}
-                  </Text>
-                </Text>
+                <ItemRow
+                  key={name}
+                  title={slot.label || name}
+                  meta={slot.slot_name}
+                />
               ))}
-            </Flex>
+            </ItemRows>
           ) : (
-            <Text as="p" size="2" color="gray">
-              Every {row.bundleLabel} shown as {template.viewModeLabel} is laid
-              out the same way.
-            </Text>
+            <ItemCardEmpty>
+              No slots. Every item is laid out the same way.
+            </ItemCardEmpty>
           )}
         </ItemCard>
       </BuildItemPage>
