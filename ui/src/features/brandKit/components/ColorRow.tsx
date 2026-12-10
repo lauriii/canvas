@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import parse from 'html-react-parser';
+import FolderIcon from '@assets/icons/folder.svg?react';
 import { useDraggable } from '@dnd-kit/core';
 import {
   CursorTextIcon,
@@ -25,6 +26,7 @@ import UnifiedMenu from '@/components/UnifiedMenu';
 import { groupColorUsageByComponent } from '@/features/brandKit/colorUsage';
 import ColorFormPopover from '@/features/brandKit/components/ColorFormPopover';
 import { TruncatedText } from '@/features/build/BuildSectionPage';
+import { NO_FOLDER_LABEL, useMoveToFolder } from '@/features/build/itemActions';
 import { count } from '@/features/build/usage';
 import { ColorWhereUsedSheet } from '@/features/build/WhereUsedSheet';
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
@@ -33,7 +35,9 @@ import {
   useGetColorUsageDetailsQuery,
   useUpdateColorMutation,
 } from '@/services/brandKit';
+import { useGetFoldersQuery } from '@/services/componentAndLayout';
 import { getColorHex, getCssColorValue } from '@/utils/brandKitColor';
+import { hasPermission } from '@/utils/permissions';
 
 import type { ReactNode } from 'react';
 import type { Measurable } from '@radix-ui/rect';
@@ -73,7 +77,9 @@ const formatColorValue = (color: BrandKitColor): string => {
  *
  * The row is a button that edits the color. "Used in N components" opens
  * where each of them uses it, as "Where it's used" in its menu does. Its
- * menu ("⋯", or a right click) has the color's other actions.
+ * menu ("⋯", or a right click) has the color's other actions, among them
+ * "Move to folder", which does with the keyboard what dragging the row
+ * does with the pointer.
  */
 const ColorRow = ({ color }: ColorRowProps) => {
   const dispatch = useAppDispatch();
@@ -90,6 +96,12 @@ const ColorRow = ({ color }: ColorRowProps) => {
     [usageDetails],
   );
   const [isWhereUsedOpen, setIsWhereUsedOpen] = useState(false);
+  // Moved to a folder by dragging, or from its menu, with the keyboard too.
+  const { data: folderData } = useGetFoldersQuery();
+  const { foldersOf, move } = useMoveToFolder();
+  const folders = foldersOf('color');
+  const folderId = folderData?.componentIndexedFolders[color.id] ?? null;
+  const folder = folders.find(({ id }) => id === folderId) ?? null;
   const { listeners, setNodeRef, isDragging } = useDraggable({
     id: color.id,
     data: {
@@ -228,7 +240,9 @@ const ColorRow = ({ color }: ColorRowProps) => {
   };
 
   // The same actions in the "⋯" menu and the right-click menu, each with an
-  // icon in one column, as Build's other item menus.
+  // icon in one column, grouped as Build's other item menus: go, manage,
+  // then delete.
+  // @see BuildItemAction
   const menuItems = (
     <>
       <UnifiedMenu.Item
@@ -242,6 +256,20 @@ const ColorRow = ({ color }: ColorRowProps) => {
         <Pencil1Icon />
         Edit color…
       </UnifiedMenu.Item>
+      {!isPending && (
+        <UnifiedMenu.Item
+          className={menuStyles.item}
+          onClick={() => {
+            setIsEditPopoverOpen(false);
+            setIsWhereUsedOpen(true);
+          }}
+          data-testid="canvas-color-row-where-used"
+        >
+          <FileTextIcon />
+          Where it&apos;s used
+        </UnifiedMenu.Item>
+      )}
+      <UnifiedMenu.Separator />
       <UnifiedMenu.Item
         className={menuStyles.item}
         onClick={() => {
@@ -256,18 +284,51 @@ const ColorRow = ({ color }: ColorRowProps) => {
         <CursorTextIcon />
         Rename
       </UnifiedMenu.Item>
-      {!isPending && (
-        <UnifiedMenu.Item
-          className={menuStyles.item}
-          onClick={() => {
-            setIsEditPopoverOpen(false);
-            setIsWhereUsedOpen(true);
-          }}
-          data-testid="canvas-color-row-where-used"
-        >
-          <FileTextIcon />
-          Where it&apos;s used
-        </UnifiedMenu.Item>
+      {!isPending && hasPermission('folders') && folders.length > 0 && (
+        // As Build's other item menus: the folders, the current one checked.
+        // @see ItemActionsMenu
+        <UnifiedMenu.Sub>
+          <UnifiedMenu.SubTrigger
+            className={clsx(menuStyles.item, menuStyles.sub)}
+            data-testid="canvas-color-row-move"
+          >
+            <FolderIcon width="15" height="15" />
+            Move to folder
+            <span className={menuStyles.current}>
+              {folder?.name || NO_FOLDER_LABEL}
+            </span>
+          </UnifiedMenu.SubTrigger>
+          <UnifiedMenu.SubContent className={menuStyles.subContent}>
+            <UnifiedMenu.RadioGroup
+              value={folder?.id ?? ''}
+              onValueChange={(value) =>
+                void move(
+                  {
+                    type: 'color',
+                    itemId: color.id,
+                    name: color.name,
+                    folder,
+                  },
+                  value || null,
+                )
+              }
+            >
+              <UnifiedMenu.RadioItem value="">
+                <span className={menuStyles.choiceLabel}>
+                  {NO_FOLDER_LABEL}
+                </span>
+              </UnifiedMenu.RadioItem>
+              <UnifiedMenu.Separator />
+              {folders.map((option) => (
+                <UnifiedMenu.RadioItem key={option.id} value={option.id}>
+                  <span className={menuStyles.choiceLabel} title={option.name}>
+                    {option.name}
+                  </span>
+                </UnifiedMenu.RadioItem>
+              ))}
+            </UnifiedMenu.RadioGroup>
+          </UnifiedMenu.SubContent>
+        </UnifiedMenu.Sub>
       )}
       <UnifiedMenu.Separator />
       <UnifiedMenu.Item

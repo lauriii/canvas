@@ -14,6 +14,10 @@ vi.mock('@assets/icons/folder.svg?react', () => ({
 
 const mocks = vi.hoisted(() => ({ colors: [] as unknown[] }));
 
+vi.mock('@/utils/permissions', () => ({
+  hasPermission: (permission: string) => permission === 'folders',
+}));
+
 vi.mock('@/features/brandKit/hooks/useBrandKitColors', () => ({
   useBrandKitColors: () => ({
     colors: mocks.colors,
@@ -163,22 +167,58 @@ describe('BrandKitColorsSection folder menu', () => {
   });
 });
 
+const PRIMARY = {
+  id: 'primary',
+  name: 'Primary',
+  cssVariable: '--primary',
+  value: {
+    colorSpace: 'srgb',
+    components: [0, 0, 1],
+    alpha: null,
+    hex: '#0000ff',
+  },
+  weight: 0,
+};
+
+describe('BrandKitColorsSection color menu', () => {
+  it('moves a color to a folder from its menu, with the keyboard', async () => {
+    mocks.colors = [PRIMARY];
+    renderSection();
+    const trigger = await screen.findByRole('button', {
+      name: 'Actions for Primary',
+    });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    const menu = await screen.findByRole('menu');
+    // Go, manage, then delete, each with an icon.
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Edit color…',
+      "Where it's used",
+      'Rename',
+      'Move to folderNo folder',
+      'Delete…',
+    ]);
+    const move = within(menu).getByRole('menuitem', {
+      name: /Move to folder/,
+    });
+    move.focus();
+    fireEvent.keyDown(move, { key: 'ArrowRight' });
+    const folders = await screen.findAllByRole('menuitemradio');
+    expect(folders.map((item) => item.textContent)).toEqual([
+      'No folder',
+      'Color Pocket',
+    ]);
+    expect(folders[0]).toHaveAttribute('aria-checked', 'true');
+  });
+});
+
 describe('BrandKitColorsSection color usage', () => {
   it('says how many components use a color, and lists where in a sheet', async () => {
-    mocks.colors = [
-      {
-        id: 'primary',
-        name: 'Primary',
-        cssVariable: '--primary',
-        value: {
-          colorSpace: 'srgb',
-          components: [0, 0, 1],
-          alpha: null,
-          hex: '#0000ff',
-        },
-        weight: 0,
-      },
-    ];
+    mocks.colors = [PRIMARY];
     renderSection();
     fireEvent.click(await screen.findByText('Used in 2 components'));
     const sheet = await screen.findByRole('dialog', {
