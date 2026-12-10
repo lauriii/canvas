@@ -951,3 +951,16 @@ function canvas_post_update_0035_add_sample_entity_generator_argument(): void {
 function canvas_post_update_0036_add_layout_capabilities_service(): void {
   // Empty update to trigger container rebuild.
 }
+
+/**
+ * Rebuilds caches after colors gained a description.
+ *
+ * The `canvas.color.*` config schema and the Color entity type's config export
+ * list both gained `description`. Until the cached schema and entity type
+ * definition are rebuilt, a saved description is dropped.
+ *
+ * @see \Drupal\canvas\Entity\Color
+ */
+function canvas_post_update_0037_color_description(): void {
+  // Empty update to trigger cache rebuild.
+}
