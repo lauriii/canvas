@@ -1,6 +1,8 @@
-/* Bordered as Build's cards. */
+/* Bordered as Build's cards, and as tall as Build's other rows. */
 .frontendRow {
   flex-shrink: 0;
+  box-sizing: border-box;
+  min-height: 44px;
   border: 1px solid var(--gray-a5);
   border-radius: var(--radius-3);
   background-color: var(--color-background);
@@ -12,8 +14,16 @@
   border: 1px dashed var(--gray-7);
 }
 
-.rowControl {
-  --button-ghost-padding-x: var(--space-1) !important;
+/* Ghost buttons pull out by their padding: these stay in, so their focus
+   rings keep clear of the URL. */
+.rowControl.rowControl {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.removeButton.removeButton:hover {
+  color: var(--red-11);
+  background-color: var(--red-a3);
 }
 
 .dragHandle:hover {
@@ -25,9 +35,7 @@
 }
 
 .frontendUrl {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  flex: 1;
 }
 
 .setupGuideTooltipLink.setupGuideTooltipLink {
@@ -85,4 +93,10 @@
   border: 1px solid var(--gray-a5);
   border-radius: var(--radius-3);
   background-color: var(--color-background);
+}
+
+/* The frontend to remove, in its dialog. */
+.removeUrl {
+  margin-bottom: var(--space-1);
+  font-family: var(--code-font-family);
 }

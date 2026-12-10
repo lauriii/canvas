@@ -81,6 +81,14 @@ describe('FrontendsList', () => {
       </Theme>,
     );
 
+    // Each row's controls name its frontend.
+    expect(
+      screen.getByRole('button', { name: 'Reorder https://frontend.example' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Remove https://frontend.example' }),
+    ).toBeInTheDocument();
+
     await user.hover(screen.getByText('Setup needed'));
     await user.click(
       await screen.findByRole('link', {
