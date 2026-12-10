@@ -77,6 +77,7 @@ import {
   summarizeEditorsLibrary,
 } from '@/features/build/editModeKit';
 import {
+  describeUsageDetail,
   NO_FOLDER_LABEL,
   useMoveToFolderAction,
 } from '@/features/build/itemActions';
@@ -126,6 +127,7 @@ import type {
   EditModeKitKind,
 } from '@/features/build/editModeKit';
 import type { BuildItemAction } from '@/features/build/itemActions';
+import type { ComponentUsageResult } from '@/features/build/useComponentUsages';
 import type { CanvasComponent, FolderInList } from '@/types/Component';
 import type { Pattern } from '@/types/Pattern';
 
@@ -343,6 +345,8 @@ const useLibraryItemActions = (onShowUsage: (target: UsageTarget) => void) => {
     kind: EditModeKitKind,
     item: LibraryItem,
     folder: { id: string; name: string } | null,
+    // Where it is used, once its menu asked for it.
+    usage?: ComponentUsageResult,
   ): BuildItemAction[] => {
     const actions: BuildItemAction[] = [];
     const codeComponent = getCodeComponentName(kind, item);
@@ -371,6 +375,7 @@ const useLibraryItemActions = (onShowUsage: (target: UsageTarget) => void) => {
         label: "Where it's used",
         icon: <FileTextIcon />,
         group: 'go',
+        detail: describeUsageDetail(usage),
         onSelect: (trigger) => onShowUsage({ kind, item, trigger }),
       });
     }
@@ -948,6 +953,18 @@ const ItemRow = ({
   const isPermitted = useBuildSectionAccess();
   const itemActions = useLibraryItemActions(onShowUsage);
   const folder = getItemFolder(kind, item.id, folders);
+  // A component's usage loads as its menu opens, for "Where it's used" to
+  // say it, as the other lists' menus do. It stays cached for the sheet.
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const usageQuery = useGetComponentUsageDetailsQuery(item.id, {
+    skip: kind !== 'component' || !isMenuOpen,
+  });
+  let usage: ComponentUsageResult = { status: 'loading' };
+  if (usageQuery.isSuccess) {
+    usage = { status: 'done', usage: usageQuery.data ?? null };
+  } else if (usageQuery.isError) {
+    usage = { status: 'error' };
+  }
   const path = getItemPath(kind, item);
   const name =
     path && isPermitted(kind === 'pattern' ? 'patterns' : 'components') ? (
@@ -995,10 +1012,12 @@ const ItemRow = ({
           <ItemActionsMenu
             trigger="row"
             label={item.name}
+            onOpenChange={setIsMenuOpen}
             actions={itemActions(
               kind,
               item,
               folder ? { id: folder.id, name: folder.name ?? '' } : null,
+              usage,
             )}
           />
         </Flex>

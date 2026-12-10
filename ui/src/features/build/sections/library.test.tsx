@@ -246,6 +246,7 @@ vi.mock(import('@/services/componentAndLayout'), async (importOriginal) => ({
   useGetComponentUsageDetailsQuery: (() => ({
     data: null,
     isFetching: false,
+    isSuccess: true,
     isError: false,
     refetch: () => {},
   })) as never,
@@ -427,12 +428,17 @@ describe('EditorsLibrarySection', () => {
       within(screen.getByRole('menu'))
         .getAllByRole('menuitem')
         .map((menuItem) => menuItem.textContent),
-    ).toEqual(['Edit code', "Where it's used", 'Move to folderOther']);
+    ).toEqual([
+      'Edit code',
+      // Its usage on the right, as in the other lists' menus.
+      "Where it's usedNot used yet",
+      'Move to folderOther',
+    ]);
     expect(
       screen.getByRole('menuitem', { name: /^Move to folder/ }),
     ).toHaveAttribute('aria-haspopup', 'menu');
     await userEvent.click(
-      screen.getByRole('menuitem', { name: "Where it's used" }),
+      screen.getByRole('menuitem', { name: /^Where it's used/ }),
     );
     expect(
       await screen.findByRole('dialog', { name: 'Where Card is used' }),

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
 import FolderIcon from '@assets/icons/folder.svg?react';
-import { Select, Text } from '@radix-ui/themes';
+import { Select, Skeleton, Text } from '@radix-ui/themes';
 
 import { buildToastError, toastWithUndo } from '@/features/build/toast';
+import { summarizeComponentUsage } from '@/features/build/usage';
 import { useDropOnFolderHandler } from '@/hooks/useDropOnFolderHandler';
 import {
   useGetComponentsQuery,
@@ -12,6 +13,7 @@ import { useGetPatternsQuery } from '@/services/patterns';
 import { hasPermission } from '@/utils/permissions';
 
 import type { ReactNode } from 'react';
+import type { ComponentUsageResult } from '@/features/build/useComponentUsages';
 import type { FolderType } from '@/types/Component';
 
 /**
@@ -74,6 +76,22 @@ export interface BuildItemChoice {
   // Gets the chosen value, or null for none.
   onChange: (value: string | null) => void;
 }
+
+/**
+ * What "Where it's used" says on its right, in every menu: "12 pages · 1
+ * pattern" once the usage is known, a quiet bar while it loads, so the row
+ * doesn't change, and nothing when it can't be known.
+ */
+export const describeUsageDetail = (
+  result: ComponentUsageResult | undefined,
+): ReactNode => {
+  if (!result || result.status === 'loading') {
+    return <Skeleton width="64px" height="10px" />;
+  }
+  return result.status === 'error'
+    ? null
+    : summarizeComponentUsage(result.usage);
+};
 
 // The order of the groups in a menu.
 export const ACTION_GROUPS: BuildItemAction['group'][] = [

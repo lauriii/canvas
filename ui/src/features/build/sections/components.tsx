@@ -50,6 +50,7 @@ import BuildSectionPage, {
 } from '@/features/build/BuildSectionPage';
 import { getItemFolder } from '@/features/build/editModeKit';
 import {
+  describeUsageDetail,
   omitActions,
   useMoveToFolderAction,
 } from '@/features/build/itemActions';
@@ -259,22 +260,15 @@ interface CodeComponentActionOptions {
 
 /**
  * Says where a code component is used, on the right of "Where it's used":
- * "…" while it is checked, nothing when it can't be.
+ * "Not used yet" for one never in the Library, which nothing can use.
+ *
+ * @see describeUsageDetail()
  */
-const describeUsageDetail = (
+const describeCodeComponentUsage = (
   row: CodeComponentRow,
   result: ComponentUsageResult | undefined,
-): ReactNode => {
-  if (!row.hasUsage) {
-    return summarizeComponentUsage(null);
-  }
-  if (!result || result.status === 'loading') {
-    return '…';
-  }
-  return result.status === 'error'
-    ? null
-    : summarizeComponentUsage(result.usage);
-};
+): ReactNode =>
+  row.hasUsage ? describeUsageDetail(result) : summarizeComponentUsage(null);
 
 /**
  * Returns a function that lists a code component's actions.
@@ -602,7 +596,7 @@ export const CodeComponentsSection = () => {
             overview: false,
             usage: usageOf(row),
             whereUsed: {
-              detail: describeUsageDetail(row, usageOf(row)),
+              detail: describeCodeComponentUsage(row, usageOf(row)),
               onSelect: (trigger) => {
                 setUsageRow(row);
                 setUsageTrigger(trigger);
@@ -1118,7 +1112,7 @@ export const CodeComponentEditorActions = () => {
                 edit: false,
                 usage,
                 whereUsed: {
-                  detail: describeUsageDetail(row, usage),
+                  detail: describeCodeComponentUsage(row, usage),
                   onSelect: (trigger) => {
                     setSheetTrigger(trigger);
                     setIsSheetOpen(true);

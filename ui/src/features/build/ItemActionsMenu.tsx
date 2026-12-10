@@ -176,6 +176,9 @@ interface ItemActionsMenuProps {
   // holds its place.
   disabled?: boolean;
   testId?: string;
+  // Called as the menu opens and closes, e.g. to load what an action's
+  // detail says.
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -196,6 +199,7 @@ const ItemActionsMenu = ({
   trigger,
   disabled = false,
   testId,
+  onOpenChange,
 }: ItemActionsMenuProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isTipOpen, setIsTipOpen] = useState(false);
@@ -218,6 +222,7 @@ const ItemActionsMenu = ({
   const side = trigger === 'crumb' ? 'right' : 'left';
   const handleOpenChange = (open: boolean) => {
     setIsOpen(open);
+    onOpenChange?.(open);
     setIsTipOpen(false);
     isTipSuppressed.current = !open;
   };
