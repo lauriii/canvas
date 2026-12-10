@@ -555,7 +555,7 @@ const BuildItemPage = ({
           Not found
         </Heading>
         <Text as="p" size="2" color="gray">
-          We couldn&apos;t find this {ITEM_KINDS[section] ?? 'item'}.
+          {`We couldn't find this ${ITEM_KINDS[section] ?? 'item'}.`}
         </Text>
         {buildSection && (
           <Button asChild variant="soft" mt="1">
