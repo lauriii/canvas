@@ -267,7 +267,9 @@ const describeUsageDetail = (
  *
  * The row's "⋯", the item page's "⋯" and the editor's breadcrumb "⋯" offer
  * the same actions: Overview · Edit code · Where it's used, then Rename… ·
- * Move to folder · Add to or Remove from Library…, then Delete…. Delete is
+ * Move to folder · Add to or Remove from Library…, then Delete…, without
+ * the place the user is in: a row's click opens the item page, so its menu
+ * has no Overview. Delete is
  * available only when the server says the component may be deleted
  * (links['delete-form']): it isn't used anywhere. Otherwise its tooltip says
  * why.
@@ -571,7 +573,9 @@ export const CodeComponentsSection = () => {
         isSettling={!!onPage?.isSelected && isCounting}
         onRowSeen={markSeen}
         rowActions={(row) =>
+          // A click on the row opens the item page: no Overview.
           actions(row, {
+            overview: false,
             usage: usageOf(row),
             whereUsed: {
               detail: describeUsageDetail(row, usageOf(row)),

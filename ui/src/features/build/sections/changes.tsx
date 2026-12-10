@@ -1,16 +1,12 @@
-import { useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router';
+import { useMemo } from 'react';
 import BrandKitIcon from '@assets/icons/brand-kit.svg?react';
 import GlobalCssIcon from '@assets/icons/global-css.svg?react';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
-  ArrowRightIcon,
   CheckCircledIcon,
   CodeIcon,
   Component1Icon,
-  InfoCircledIcon,
   LayoutIcon,
-  Pencil1Icon,
   SectionIcon,
 } from '@radix-ui/react-icons';
 import { Text } from '@radix-ui/themes';
@@ -39,16 +35,11 @@ import {
   getBuildSectionPath,
   useBuildSectionAccess,
 } from '@/features/build/shell/buildSections';
-import {
-  useWorkspaceReturn,
-  withFrom,
-} from '@/features/build/shell/workspaceReturn';
 import { count } from '@/features/build/usage';
 import { useGetAllPendingChangesQuery } from '@/services/pendingChangesApi';
 
 import type { ReactNode } from 'react';
 import type { BuildSectionColumn } from '@/features/build/BuildSectionPage';
-import type { BuildItemAction } from '@/features/build/itemActions';
 import type { BuildSectionId } from '@/features/build/shell/buildSections';
 import type { PendingChange } from '@/services/pendingChangesApi';
 
@@ -220,58 +211,10 @@ const COLUMNS: BuildSectionColumn<ChangeRow>[] = [
 ];
 
 /**
- * Returns a function that lists a change's "⋯" actions: its item page
- * (Overview) and its editor (Edit code, or Edit layout). A change whose
- * section is its own editor, such as Global CSS, has Open only.
- */
-const useChangeRowActions = () => {
-  const navigate = useNavigate();
-  const { from } = useWorkspaceReturn();
-  return useCallback(
-    (row: ChangeRow): BuildItemAction[] => {
-      const go = (path: string) => () => navigate(withFrom(path, from));
-      const actions: BuildItemAction[] = [];
-      if (row.itemPath) {
-        actions.push(
-          row.editorPath
-            ? {
-                id: 'overview',
-                label: 'Overview',
-                icon: <InfoCircledIcon />,
-                group: 'go',
-                onSelect: go(row.itemPath),
-              }
-            : {
-                id: 'open',
-                label: 'Open',
-                icon: <ArrowRightIcon />,
-                group: 'go',
-                onSelect: go(row.itemPath),
-              },
-        );
-      }
-      if (row.editorPath) {
-        const isCode = row.change.entity_type === 'js_component';
-        actions.push({
-          id: 'edit',
-          label: isCode ? 'Edit code' : 'Edit layout',
-          icon: isCode ? <CodeIcon /> : <Pencil1Icon />,
-          group: 'go',
-          onSelect: go(row.editorPath),
-        });
-      }
-      return actions;
-    },
-    [navigate, from],
-  );
-};
-
-/**
  * Build's Unpublished changes section.
  */
 export const UnpublishedChangesSection = () => {
   const { rows, isLoading, isError, refetch } = useBuildChanges();
-  const rowActions = useChangeRowActions();
   // The review button counts every change, pages included.
   const { data: changes } = useGetAllPendingChangesQuery();
   const changeCount = Object.keys(changes ?? {}).length;
@@ -310,7 +253,6 @@ export const UnpublishedChangesSection = () => {
       getRowLabel={(row) => `${row.name} · ${row.kind}`}
       getItemPath={(row) => row.itemPath}
       getEditorPath={(row) => row.editorPath}
-      rowActions={rowActions}
       itemNoun="changes"
       empty="Changes made in Build show here until they're published."
       emptyTitle="Everything is published"

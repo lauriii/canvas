@@ -295,7 +295,6 @@ describe('ContentTemplatesSection', () => {
     expect(
       menu.getAllByRole('menuitem').map((item) => item.textContent),
     ).toEqual([
-      'Overview',
       'Edit layout',
       'Page templateSite default',
       'Disable',

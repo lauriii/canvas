@@ -512,7 +512,8 @@ export const ContentTemplatesSection = () => {
         getItemPath={getItemPath}
         getEditorPath={(row) => urlForTemplateEditor(row.template)}
         onRowSeen={markSeen}
-        rowActions={rowActions}
+        // A click on the row opens the item page: no Overview.
+        rowActions={(row) => rowActions(row, { overview: false })}
         itemNoun="content templates"
         empty="Content templates lay out each type of content, such as every Article. Make one to choose how its items look."
         columns={[

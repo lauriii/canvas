@@ -308,7 +308,7 @@ describe('PageTemplatesSection', () => {
     // disabled.
     expect(
       menu.getAllByRole('menuitem').map((menuItem) => menuItem.textContent),
-    ).toEqual(['Overview', 'Edit layout', 'Rename…', 'Duplicate', 'Delete…']);
+    ).toEqual(['Edit layout', 'Rename…', 'Duplicate', 'Delete…']);
     const remove = menu.getByRole('menuitem', { name: 'Delete…' });
     expect(remove).toHaveAttribute('aria-disabled', 'true');
     expect(remove).toHaveAccessibleDescription(

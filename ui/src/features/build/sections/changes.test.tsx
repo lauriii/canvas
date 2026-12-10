@@ -159,23 +159,21 @@ describe('UnpublishedChangesSection', () => {
     );
   });
 
-  it("opens an item's editor or overview from its menu, and gives rows that lead nowhere no menu", async () => {
+  it("opens an item's editor with its row's Edit, and has no row menus: the row and Edit are all they would offer", async () => {
     renderAt('/build/changes');
     const user = userEvent.setup();
+    expect(screen.queryByRole('button', { name: /More for/ })).toBeNull();
+    // Global CSS is its own editor: its row opens it, with no Edit.
     expect(
       within(
-        screen.getByRole('row', { name: 'Header · Page region' }),
-      ).queryByRole('button', { name: /More for/ }),
+        screen.getByRole('row', { name: 'Global CSS · Stylesheet' }),
+      ).queryByRole('button', { name: /^Edit / }),
     ).toBeNull();
     await user.click(
       screen.getByRole('button', {
-        name: 'More for Article · Full content · Content template',
+        name: 'Edit Article · Full content · Content template',
       }),
     );
-    expect(
-      screen.getAllByRole('menuitem').map((item) => item.textContent),
-    ).toEqual(['Overview', 'Edit layout']);
-    await user.click(screen.getByRole('menuitem', { name: 'Edit layout' }));
     expect(location()).toBe('/template/node/article/full');
   });
 

@@ -26,7 +26,9 @@ import type { FolderType } from '@/types/Component';
  * - danger: Delete…
  *
  * A label ends in "…" only when a dialog follows. Leave out the action for
- * the place the user is already in, e.g. Overview on the item page.
+ * the place the user is already in, e.g. Overview on the item page, and
+ * what a list row already does: a click on the row opens the item page, so
+ * row menus have no Overview.
  *
  * @see ItemActionsMenu
  */

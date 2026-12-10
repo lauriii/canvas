@@ -379,7 +379,8 @@ export const PageTemplatesSection = () => {
         getRowLabel={getRowLabel}
         getItemPath={getItemPath}
         getEditorPath={getEditorPath}
-        rowActions={rowActions}
+        // A click on the row opens the item page: no Overview.
+        rowActions={(row) => rowActions(row, { overview: false })}
         itemNoun="page templates"
         empty="Page templates hold the header, footer and sidebars around each page. Make one to give pages a frame."
         columns={[

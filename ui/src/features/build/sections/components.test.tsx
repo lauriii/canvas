@@ -328,7 +328,6 @@ describe('CodeComponentsSection', () => {
     expect(
       menu.getAllByRole('menuitem').map((item) => item.textContent),
     ).toEqual([
-      'Overview',
       'Edit code',
       "Where it's used2 pages · 1 pattern",
       'Rename…',

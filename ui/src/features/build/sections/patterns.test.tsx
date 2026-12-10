@@ -293,13 +293,7 @@ describe('PatternsSection', () => {
     const menu = within(screen.getByRole('menu'));
     expect(
       menu.getAllByRole('menuitem').map((item) => item.textContent),
-    ).toEqual([
-      'Overview',
-      'Edit layout',
-      'Rename…',
-      'Move to folderLayouts',
-      'Delete…',
-    ]);
+    ).toEqual(['Edit layout', 'Rename…', 'Move to folderLayouts', 'Delete…']);
 
     // Move to folder is a submenu of the folders, the current one checked.
     await userEvent.click(
