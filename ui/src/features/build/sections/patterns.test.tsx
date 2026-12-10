@@ -359,7 +359,7 @@ describe('PatternItemPage', () => {
       screen.getByText('Pages that used this pattern keep their own copy.'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('by default · editors find it in Add'),
+      screen.getByText('By default. Editors find it in Add.'),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));

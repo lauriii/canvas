@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { EyeNoneIcon, EyeOpenIcon } from '@radix-ui/react-icons';
 import {
+  Box,
   Button,
   Flex,
   IconButton,
@@ -297,8 +298,9 @@ const useChangeItemInEditMode = (
  * @param props.name
  *   The item's name, for the switch's accessible name: "Show <name> in Edit".
  * @param props.detailed
- *   Whether to name the folder and say what editors get, as an item page
- *   does.
+ *   Whether to say it as an item page's fact: the value, then one sentence
+ *   naming the folder and what editors get, e.g. "Set by the Forms folder.
+ *   Editors don't see it in Add.", then "Reset to folder" on its own line.
  */
 export const ShownInEditSwitch: React.FC<{
   kind: EditModeKitKind;
@@ -313,70 +315,93 @@ export const ShownInEditSwitch: React.FC<{
   const folder = getItemFolder(kind, item.id, folders);
   const { from } = resolveInEditMode(kind, item, folders);
   const mayChange = !inEditMode.never && canChooseEditModeKit(kind);
+  const reset = inEditMode.overrides && mayChange && (
+    <Button
+      size="1"
+      variant="ghost"
+      style={{ flexShrink: 0 }}
+      onClick={() => void change(null)}
+      aria-label={`Reset ${name} to ${inEditMode.overrides}`}
+    >
+      Reset to {inEditMode.overrides}
+    </Button>
+  );
+  const toggle = (
+    <Text as="label" size="2">
+      <Flex gap="2" align="center">
+        <Switch
+          size="1"
+          aria-label={`Show ${name} in Edit`}
+          aria-describedby={provenanceId}
+          checked={!inEditMode.hidden}
+          disabled={!mayChange}
+          onCheckedChange={() => void change(inEditMode.next)}
+        />
+        {inEditMode.hidden ? 'Hidden' : 'Shown'}
+      </Flex>
+    </Text>
+  );
+
+  // On an item page: the value, one sentence on where it comes from and
+  // what editors get, and "Reset to folder" on its own line.
+  if (detailed) {
+    let source: string;
+    if (inEditMode.never) {
+      source = `${NEVER_IN_EDIT_MODE}.`;
+    } else if (inEditMode.overrides) {
+      source = `Overrides ${inEditMode.overrides}.`;
+    } else if (from === 'folder' && folder) {
+      source = `Set by the ${folder.name} folder.`;
+    } else {
+      source = 'By default.';
+    }
+    const effect = inEditMode.never
+      ? ''
+      : inEditMode.hidden
+        ? " Editors don't see it in Add."
+        : ' Editors find it in Add.';
+    return (
+      <Flex direction="column" align="start" gap="1" minWidth="0">
+        {toggle}
+        <Text as="p" size="1" color="gray" id={provenanceId}>
+          {source}
+          {effect}
+        </Text>
+        {reset && <Box mt="1">{reset}</Box>}
+      </Flex>
+    );
+  }
+
   let provenance: string;
   if (inEditMode.never) {
     provenance = NEVER_IN_EDIT_MODE;
   } else if (inEditMode.overrides) {
     provenance = `overrides ${inEditMode.overrides}`;
   } else if (from === 'folder' && folder) {
-    provenance = detailed ? `from folder "${folder.name}"` : 'from folder';
+    provenance = 'from folder';
   } else {
     provenance = 'by default';
   }
   // In a list, "by default" goes without saying: it is read, not shown.
-  const isQuiet = !detailed && provenance === 'by default';
+  const isQuiet = provenance === 'by default';
   return (
-    <Flex
-      direction={detailed ? 'column' : 'row'}
-      align={detailed ? 'start' : 'center'}
-      gap={detailed ? '1' : '2'}
-      minWidth="0"
-    >
-      <Text as="label" size="2">
-        <Flex gap="2" align="center">
-          <Switch
-            size="1"
-            aria-label={`Show ${name} in Edit`}
-            aria-describedby={provenanceId}
-            checked={!inEditMode.hidden}
-            disabled={!mayChange}
-            onCheckedChange={() => void change(inEditMode.next)}
-          />
-          {inEditMode.hidden ? 'Hidden' : 'Shown'}
-        </Flex>
-      </Text>
+    <Flex direction="row" align="center" gap="2" minWidth="0">
+      {toggle}
       {/* In a list's cell, one line: where it comes from truncates. */}
-      <Flex
-        align="center"
-        gap="1"
-        wrap={detailed ? 'wrap' : 'nowrap'}
-        minWidth="0"
-      >
+      <Flex align="center" gap="1" wrap="nowrap" minWidth="0">
         {isQuiet ? (
           <VisuallyHidden id={provenanceId}>{provenance}</VisuallyHidden>
         ) : (
-          <Text size="1" color="gray" id={provenanceId} truncate={!detailed}>
+          <Text size="1" color="gray" id={provenanceId} truncate>
             {provenance}
-            {detailed &&
-              (inEditMode.hidden
-                ? " · editors don't see it in Add"
-                : ' · editors find it in Add')}
           </Text>
         )}
-        {inEditMode.overrides && mayChange && (
+        {reset && (
           <>
             <Text size="1" color="gray" aria-hidden="true">
               ·
             </Text>
-            <Button
-              size="1"
-              variant="ghost"
-              style={{ flexShrink: 0 }}
-              onClick={() => void change(null)}
-              aria-label={`Reset ${name} to ${inEditMode.overrides}`}
-            >
-              Reset to {inEditMode.overrides}
-            </Button>
+            {reset}
           </>
         )}
       </Flex>
