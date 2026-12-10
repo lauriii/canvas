@@ -1367,7 +1367,7 @@ export const EditorsLibrarySection = () => {
     body = (
       <BuildEmptyState
         icon={<LockClosedIcon />}
-        title="You can't change what editors can add."
+        title="You can't change what editors can add"
         description="Ask a site administrator for permission to manage components or patterns."
       />
     );

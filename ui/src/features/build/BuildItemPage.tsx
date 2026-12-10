@@ -66,7 +66,7 @@ import styles from './BuildSection.module.css';
  * @see features/build/sections/components.tsx
  */
 
-// What an item of a section is called, for "Couldn't find this <kind>."
+// What an item of a section is called, for "Couldn't find this <kind>"
 const ITEM_KINDS: Partial<Record<BuildSectionId, string>> = {
   components: 'code component',
   patterns: 'pattern',
@@ -521,7 +521,7 @@ const ItemPageSkeleton = () => (
  *
  * While the section's items load, the page in gray. When they can't be
  * loaded, an error with "Try again". When the item isn't among them, e.g.
- * it was deleted or the URL is mistyped, "Couldn't find this <kind>." and a
+ * it was deleted or the URL is mistyped, "Couldn't find this <kind>" and a
  * way back to the section, laid out as NoSectionAccess.
  */
 const BuildItemPage = ({
@@ -554,7 +554,7 @@ const BuildItemPage = ({
         <BuildSectionHeader section={section} />
         <BuildEmptyState
           icon={buildSection?.icon ?? icon}
-          title={`Couldn't find this ${ITEM_KINDS[section] ?? 'item'}.`}
+          title={`Couldn't find this ${ITEM_KINDS[section] ?? 'item'}`}
           description="It may have been deleted, or the link is wrong."
           action={
             buildSection && (

@@ -365,7 +365,7 @@ describe('BuildShell', () => {
     renderBuild('/build/headless');
     expect(location()).toBe('/build/headless');
     expect(
-      screen.getByText("You don't have access to headless frontends."),
+      screen.getByText("You don't have access to headless frontends"),
     ).toBeInTheDocument();
   });
 
@@ -465,7 +465,7 @@ describe('BuildShell', () => {
     renderBuild('/build/page-templates');
     expect(
       screen.getByRole('heading', {
-        name: "You don't have access to page templates.",
+        name: "You don't have access to page templates",
       }),
     ).toBeInTheDocument();
     // With the way to a section they may use.

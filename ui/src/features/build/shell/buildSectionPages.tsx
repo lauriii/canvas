@@ -69,7 +69,7 @@ export const NoSectionAccess = ({
         <BuildSectionHeader section={section} />
         <BuildEmptyState
           icon={<LockClosedIcon />}
-          title={`You don't have access to ${label}.`}
+          title={`You don't have access to ${label}`}
           description="Ask a site administrator for access."
           action={
             next && (
