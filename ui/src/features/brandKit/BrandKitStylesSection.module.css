@@ -54,6 +54,20 @@
   flex: none;
 }
 
+/* Undefined custom properties: long names give way to the style name.
+   Doubled like `.style` to beat the panel's `max-width: 100%`. */
+.undefined.undefined {
+  flex: 0 1 auto;
+  max-width: 50%;
+}
+
+.undefined > span {
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .editor {
   padding: var(--space-1) var(--space-2) 0;
 }

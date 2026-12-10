@@ -450,7 +450,9 @@ final class Doctor {
     // is dead. Tailwind leaves `@theme` variables that no class uses out of
     // the compiled global CSS. Best effort: theme and module CSS is not
     // visible here, so their styles are skipped, and a site style reading a
-    // property only a theme defines is reported too.
+    // property only a theme defines is reported too. The brand kit shows the
+    // same result for the draft global CSS.
+    // @see ui/src/features/brandKit/BrandKitStylesSection.tsx
     $color_variables = [];
     foreach ($this->entityTypeManager->getStorage(Color::ENTITY_TYPE_ID)->loadMultiple() as $color) {
       \assert($color instanceof Color);

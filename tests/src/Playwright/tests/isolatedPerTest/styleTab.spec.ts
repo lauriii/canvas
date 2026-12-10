@@ -333,6 +333,16 @@ test.describe('Style tab', () => {
               light: { label: 'Light', value: 'surface-light' },
             },
           },
+          // Wide reads a custom property nothing defines. Spaced reads
+          // `--gap`, which Wide sets inline.
+          rhythm: {
+            label: 'Rhythm',
+            attribute: 'style',
+            options: {
+              wide: { label: 'Wide', value: '--gap: var(--space-undefined)' },
+              spaced: { label: 'Spaced', value: 'margin-block: var(--gap)' },
+            },
+          },
         },
       },
     });
@@ -379,6 +389,19 @@ test.describe('Style tab', () => {
     await canvas.testInPreviewFrame('.styled-section', async (section) => {
       await expect(section).toHaveClass(/\bsurface-dark\b/);
       await expect(section).not.toHaveClass(/md:/);
+    });
+
+    await test.step('The brand kit marks a style whose options read an undefined custom property', async () => {
+      await canvas.openBrandKitPanel();
+      await page.getByTestId('canvas-brand-kit-styles-tab-select').click();
+      // `--gap` is set inline by another option, so only the undefined one
+      // is listed.
+      await expect(
+        page.getByTestId('canvas-brand-kit-style-undefined-rhythm'),
+      ).toHaveText('Undefined --space-undefined');
+      await expect(
+        page.getByTestId('canvas-brand-kit-style-undefined-surface'),
+      ).toHaveCount(0);
     });
   });
 });

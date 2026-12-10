@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { undefinedCustomProperties } from 'drupal-canvas';
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -25,10 +26,16 @@ import {
   toggleOption,
   withEntry,
 } from '@/features/brandKit/brandKitStyles';
+import { BRAND_KIT_ID } from '@/features/brandKit/constants';
 import { useBrandKitStyles } from '@/features/brandKit/hooks/useBrandKitStyles';
 import OptionChips from '@/features/styles/OptionChips';
 import { groupByCategory, machineNameFor } from '@/features/styles/styleUtils';
 import { useRebuildGlobalCss } from '@/features/styles/useRebuildGlobalCss';
+import {
+  useGetAutoSaveQuery as useGetAssetLibraryAutoSaveQuery,
+  useGetAssetLibraryQuery,
+} from '@/services/assetLibrary';
+import { useGetBrandKitQuery } from '@/services/brandKit';
 import {
   stylesApi,
   useGetStyleLibrariesQuery,
@@ -53,6 +60,9 @@ import type {
 import styles from './BrandKitStylesSection.module.css';
 
 const NO_FALLBACK = '__none__';
+
+/** The global asset library, whose draft the brand kit's styles build into. */
+const GLOBAL_ASSET_LIBRARY = 'global';
 
 /**
  * Styles defined in the brand kit live in this site style library, so
@@ -288,6 +298,14 @@ const BrandKitStylesSection = () => {
   const [updateDraft, updateDraftState] =
     useUpdateStyleLibraryAutoSaveMutation();
   const rebuildGlobalCss = useRebuildGlobalCss();
+  // The global CSS as previews show it: the draft, else the published one.
+  const { data: globalDraft } =
+    useGetAssetLibraryAutoSaveQuery(GLOBAL_ASSET_LIBRARY);
+  const { data: globalPublished } = useGetAssetLibraryQuery(
+    GLOBAL_ASSET_LIBRARY,
+    { skip: !globalDraft || globalDraft.data !== null },
+  );
+  const { data: brandKit } = useGetBrandKitQuery(BRAND_KIT_ID);
 
   if (isLoading) {
     return <Spinner />;
@@ -301,6 +319,20 @@ const BrandKitStylesSection = () => {
   }
 
   const usage = usageData?.usage ?? {};
+  // Custom properties options read that neither the global CSS nor a brand
+  // kit color defines. Theme and module CSS is not visible, so only site
+  // library styles are marked. Doctor reports the same for the published
+  // global CSS.
+  // @see \Drupal\canvas\Health\Doctor::runComponentStylesCheck()
+  const globalCss = (globalDraft?.data ?? globalPublished)?.css.compiled;
+  const undefinedProperties =
+    globalCss === undefined
+      ? {}
+      : undefinedCustomProperties(
+          data.styles,
+          globalCss,
+          (brandKit?.colors ?? []).map(({ cssVariable }) => cssVariable),
+        );
   // Two extensions can use the same label; name the provider for those.
   const labelCounts = data.styles.reduce<Record<string, number>>(
     (counts, definition) => ({
@@ -482,6 +514,16 @@ const BrandKitStylesSection = () => {
               JSON.stringify(draftStyles[definition.id] ?? null) !==
                 JSON.stringify(published?.styles[definition.id] ?? null);
             const isOpen = open === definition.id;
+            const missing =
+              definition.providerType === 'site'
+                ? [
+                    ...new Set(
+                      Object.values(
+                        undefinedProperties[definition.id] ?? {},
+                      ).flat(),
+                    ),
+                  ]
+                : [];
             return (
               <div
                 key={definition.id}
@@ -508,6 +550,17 @@ const BrandKitStylesSection = () => {
                       title="Not published yet: publish it in Review changes"
                     >
                       Draft
+                    </Badge>
+                  )}
+                  {missing.length > 0 && (
+                    <Badge
+                      size="1"
+                      color="amber"
+                      title={`Options read ${missing.join(', ')}, which neither the global CSS nor a brand kit color defines, so they have no effect. Define ${missing.length === 1 ? 'it' : 'them'} on :root or in @theme static in the global CSS, or as a brand kit color.`}
+                      data-testid={`canvas-brand-kit-style-undefined-${definition.id}`}
+                      className={styles.undefined}
+                    >
+                      <span>Undefined {missing.join(', ')}</span>
                     </Badge>
                   )}
                   <Text
