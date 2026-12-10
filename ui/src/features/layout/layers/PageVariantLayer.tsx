@@ -14,6 +14,7 @@ import {
   useGetDefaultPageVariantQuery,
   useGetPageVariantsQuery,
 } from '@/services/pageVariants';
+import { hasPermission } from '@/utils/permissions';
 
 import type React from 'react';
 
@@ -25,9 +26,11 @@ import type React from 'react';
  * is edited separately; clicking the layer jumps to editing it.
  *
  * The layout API sends the variant's label and editor link only when the user
- * may edit the variant. Without them the row is rendered as a non-navigating,
- * generically labeled node rather than dropping the user into the editor's
- * error boundary.
+ * may edit the variant. An unsaved Page data selection can name another
+ * variant, which the layout API did not resolve: its label and link then come
+ * from the variants list, which needs the "pageVariants" permission. Without
+ * them the row is rendered as a non-navigating, generically labeled node
+ * rather than dropping the user into the editor's error boundary.
  */
 const PageVariantLayer = ({ children }: { children: React.ReactNode }) => {
   const { entityType, entityId } = useParams();
@@ -46,14 +49,14 @@ const PageVariantLayer = ({ children }: { children: React.ReactNode }) => {
     isEntityEditorRoute ? { entityType, entityId } : skipToken,
   );
   // The variant the layout GET resolved, with its label and editor link only
-  // when the user may edit it. Variants share one admin permission, so that
-  // link also stands for an unsaved selection of another variant. When no
-  // variant rendered the page, the row stays unlinked until the next GET.
+  // when the user may edit it.
   const savedVariant = layout?.pageVariant;
-  const canEditVariants = !!savedVariant?.links?.['edit-form'];
+  // Same flag the Templates panel gates its "Page templates" section on. The
+  // variants list and the site default setting need it.
+  const canListVariants = hasPermission('pageVariants');
   // An unsaved "Site default" selection resolves to the site default.
   const { data: defaultVariant } = useGetDefaultPageVariantQuery(undefined, {
-    skip: !isEntityEditorRoute || !canEditVariants,
+    skip: !isEntityEditorRoute || !canListVariants,
   });
 
   const variantId = resolvePageVariantSelection(
@@ -61,12 +64,16 @@ const PageVariantLayer = ({ children }: { children: React.ReactNode }) => {
     pageData.page_variant,
     defaultVariant?.default_page_variant,
   );
-  // An unsaved selection can name another variant. Only the variants list
+  // An unsaved selection can name a variant the layout GET did not resolve,
+  // for example when no variant rendered the page yet. Only the variants list
   // has that variant's label.
   const isSavedVariant = variantId === savedVariant?.id;
   const { data: variants } = useGetPageVariantsQuery(undefined, {
-    skip: !isEntityEditorRoute || !canEditVariants || isSavedVariant,
+    skip: !isEntityEditorRoute || !canListVariants || isSavedVariant,
   });
+  const canEditVariant = isSavedVariant
+    ? !!savedVariant?.links?.['edit-form']
+    : canListVariants;
   if (!isEntityEditorRoute || !variantId) {
     return children;
   }
@@ -79,12 +86,12 @@ const PageVariantLayer = ({ children }: { children: React.ReactNode }) => {
         title={
           (isSavedVariant
             ? savedVariant?.label
-            : canEditVariants && (variants?.[variantId]?.label || variantId)) ||
+            : canListVariants && (variants?.[variantId]?.label || variantId)) ||
           'Page template'
         }
         variant="template"
         to={
-          canEditVariants
+          canEditVariant
             ? urlForEditor(PAGE_VARIANT_ENTITY_TYPE, variantId)
             : undefined
         }

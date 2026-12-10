@@ -422,12 +422,19 @@ test.describe('Page variants', () => {
     await variantSelect.selectOption({ label: 'Marketing' });
     await autoSave;
 
+    // Before a reload, the layout GET has not resolved the selected variant:
+    // the Layers panel follows the unsaved selection, with its label and link.
+    await canvas.openLayersPanel();
+    const variantLayer = page.getByTestId('canvas-page-variant-layer');
+    await expect(
+      variantLayer.getByRole('link', { name: 'Marketing' }),
+    ).toHaveAttribute('href', /\/canvas\/editor\/page_variant\/marketing/);
+
     // After a reload, the layout reports the resolved variant and the Layers
     // panel offers to jump to editing it.
     await page.reload();
     await canvas.waitForEditorUi();
     await canvas.openLayersPanel();
-    const variantLayer = page.getByTestId('canvas-page-variant-layer');
     const variantRow = variantLayer.getByText('Marketing');
     await expect(variantRow).toBeVisible();
     await variantRow.click();
