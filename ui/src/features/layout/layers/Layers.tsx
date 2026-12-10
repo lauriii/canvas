@@ -53,11 +53,12 @@ const Layers: React.FC<LayersProps> = () => {
         <>
           <LockedTemplateLayer
             title={`${bundleName} template`}
-            description={`This comes from the ${bundleName} template, which every ${bundleName} shares.`}
+            description={`Part of the ${bundleName} template. Every ${bundleName} shares this.`}
             edit={
               hasPermission('contentTemplates')
                 ? {
                     label: `Edit ${bundleName} template`,
+                    heading: `Change for every ${bundleName}`,
                     to: urlForTemplateEditor({
                       ...templateInfo,
                       // Preview the template with this entity, so there is no

@@ -8,13 +8,16 @@ interface ChangeForAllPagesProps {
   // the shared part, not a dialog.
   actionLabel: string;
   onAction: () => void;
+  // What it reaches, when not every page, e.g. "Change for every Article".
+  heading?: string;
   className?: string;
 }
 
 /**
  * A way from Edit to a part every page shares, in a panel or a popover: a
  * quiet "Change for all pages" heading over a soft button, e.g. "Edit brand
- * kit".
+ * kit". A part fewer pages share names its reach instead, e.g. "Change
+ * for every Article".
  *
  * Menus say the same with a group label over an item.
  *
@@ -23,6 +26,7 @@ interface ChangeForAllPagesProps {
 const ChangeForAllPages = ({
   actionLabel,
   onAction,
+  heading = CHANGE_FOR_ALL_PAGES,
   className,
 }: ChangeForAllPagesProps) => {
   const headingId = useId();
@@ -36,7 +40,7 @@ const ChangeForAllPages = ({
       className={className}
     >
       <Text id={headingId} size="1" color="gray" weight="medium">
-        {CHANGE_FOR_ALL_PAGES}
+        {heading}
       </Text>
       <Button size="1" variant="soft" onClick={onAction}>
         {actionLabel}

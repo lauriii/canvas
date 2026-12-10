@@ -81,7 +81,7 @@ const PageVariantLayer = ({ children }: { children: React.ReactNode }) => {
     <div data-testid="canvas-page-variant-layer">
       <LockedTemplateLayer
         title={label}
-        description={`This comes from the ${name}, which every page that uses it shares.`}
+        description={`Part of the ${name}. Pages that use it share this.`}
         edit={
           canEditVariants
             ? {

@@ -116,10 +116,10 @@ describe('Layers', () => {
       );
       expect(
         screen.getByText(
-          'This comes from the Article template, which every Article shares.',
+          'Part of the Article template. Every Article shares this.',
         ),
       ).toBeInTheDocument();
-      expect(screen.getByText('Change for all pages')).toBeInTheDocument();
+      expect(screen.getByText('Change for every Article')).toBeInTheDocument();
 
       fireEvent.click(
         screen.getByRole('button', { name: 'Edit Article template' }),
@@ -138,7 +138,7 @@ describe('Layers', () => {
       );
       expect(
         screen.getByText(
-          'This comes from the Article template, which every Article shares. Ask a site builder to change it.',
+          'Part of the Article template. Every Article shares this. Ask a site builder to change it.',
         ),
       ).toBeInTheDocument();
       expect(
@@ -165,7 +165,7 @@ describe('Layers', () => {
       );
       expect(
         screen.getByText(
-          'This comes from the Marketing page template, which every page that uses it shares.',
+          'Part of the Marketing page template. Pages that use it share this.',
         ),
       ).toBeInTheDocument();
 
@@ -186,7 +186,7 @@ describe('Layers', () => {
       );
       expect(
         screen.getByText(
-          'This comes from the page template, which every page that uses it shares. Ask a site builder to change it.',
+          'Part of the page template. Pages that use it share this. Ask a site builder to change it.',
         ),
       ).toBeInTheDocument();
       expect(
@@ -221,7 +221,7 @@ describe('Layers', () => {
       );
       expect(
         screen.getByText(
-          'This comes from the Article template, which every Article shares. Ask a site builder to change it.',
+          'Part of the Article template. Every Article shares this. Ask a site builder to change it.',
         ),
       ).toBeInTheDocument();
       expect(

@@ -392,7 +392,7 @@ test.describe('Page variants', () => {
     await variantRow.click();
     await expect(
       page.getByText(
-        'This comes from the Marketing page template, which every page that uses it shares.',
+        'Part of the Marketing page template. Pages that use it share this.',
       ),
     ).toBeVisible();
     await page
@@ -774,7 +774,7 @@ test.describe('Page variants', () => {
     await variantLayer.getByText('Page template').click();
     await expect(
       page.getByText(
-        'This comes from the page template, which every page that uses it shares. Ask a site builder to change it.',
+        'Part of the page template. Pages that use it share this. Ask a site builder to change it.',
       ),
     ).toBeVisible();
     await expect(
