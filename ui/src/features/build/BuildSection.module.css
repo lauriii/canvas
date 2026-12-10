@@ -48,6 +48,11 @@
   flex-shrink: 0;
 }
 
+/* A set filter is the color of a pressed toggle: its name and value. */
+.filterSelect.isSet {
+  color: var(--accent-a11);
+}
+
 /* A toggle's count, e.g. the "On <page>" chip's: a slot of its own, so a
    spinner and the count are as wide. */
 .count {

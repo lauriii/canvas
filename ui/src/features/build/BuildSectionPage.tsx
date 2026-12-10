@@ -12,7 +12,6 @@ import {
 import clsx from 'clsx';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
-  CheckIcon,
   Cross2Icon,
   ExclamationTriangleIcon,
   FileTextIcon,
@@ -394,7 +393,7 @@ const ALL = '_all';
 
 /**
  * A toolbar filter: a select whose trigger names the filter, e.g. "Folder:
- * All". Set, it turns the accent color.
+ * All". Set, it turns the accent color, as a pressed FilterToggle does.
  *
  * With fewer than two options there is nothing to choose: the filter doesn't
  * show, unless it is set, e.g. from a link.
@@ -415,6 +414,7 @@ export const FilterSelect = ({
   allLabel: string;
   onChange: (value: string | null) => void;
 }) => {
+  const isDisabled = useContext(ToolbarDisabledContext);
   if (!value && options.length < 2) {
     return null;
   }
@@ -425,15 +425,16 @@ export const FilterSelect = ({
     <Select.Root
       size="2"
       value={value ?? ALL}
+      disabled={isDisabled}
       onValueChange={(next) => onChange(next === ALL ? null : next)}
     >
       <Select.Trigger
         variant={value ? 'soft' : 'surface'}
         color={value ? undefined : 'gray'}
         aria-label={label}
-        className={styles.filterSelect}
+        className={clsx(styles.filterSelect, value && styles.isSet)}
       >
-        <Text color="gray">{label}:</Text> {selected}
+        <Text color={value ? undefined : 'gray'}>{label}:</Text> {selected}
       </Select.Trigger>
       <Select.Content position="popper">
         <Select.Item value={ALL}>{allLabel}</Select.Item>
@@ -450,7 +451,8 @@ export const FilterSelect = ({
 
 /**
  * A toolbar toggle, e.g. "Unpublished only": gray when off, the accent color
- * with a check when on, as tall as the selects beside it.
+ * when on, as tall as the selects beside it. Its icon, if any, stays the same
+ * either way, so pressing it moves nothing.
  */
 export const FilterToggle = ({
   label,
@@ -463,7 +465,7 @@ export const FilterToggle = ({
   label: ReactNode;
   isOn: boolean;
   onChange: (isOn: boolean) => void;
-  // An icon to show while off: a check shows while on.
+  // An icon before the label.
   icon?: ReactNode;
   // Quiet text after the label, e.g. a count.
   count?: ReactNode;
@@ -481,7 +483,7 @@ export const FilterToggle = ({
       className={styles.filterToggle}
       data-testid={testId}
     >
-      {isOn ? <CheckIcon /> : icon}
+      {icon}
       {label}
       {/* A space, so the count is read apart from the label. */}
       {count !== undefined && (
@@ -1010,6 +1012,7 @@ const BuildSectionPage = <T,>({
                 placeholder={`${searchLabel}…`}
                 aria-label={searchLabel}
                 value={query}
+                disabled={isLoading}
                 onChange={(event) => setParam('q', event.target.value)}
                 onKeyDown={(event) => {
                   // Escape clears the search, then leaves it to others.

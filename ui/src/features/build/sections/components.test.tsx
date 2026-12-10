@@ -402,6 +402,8 @@ describe('CodeComponentsSection', () => {
       expect(
         screen.getByRole('button', { name: 'Unpublished only' }),
       ).toBeDisabled();
+      // Selects look disabled too, not only act it.
+      expect(screen.getByRole('combobox', { name: 'Show' })).toBeDisabled();
       const table = screen.getByRole('table');
       expect(table.closest('[aria-busy="true"]')).not.toBeNull();
       expect(
