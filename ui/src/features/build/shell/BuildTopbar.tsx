@@ -53,8 +53,9 @@ const Separator = () => (
 );
 
 // The ways the top bar gives way, in order, to keep room for the open
-// item's name.
-const FIT_STEPS = ['section', 'back', 'done'];
+// item's name: "Search Build" becomes a magnifier, the section shows its
+// icon only, and the way back its arrow only.
+const FIT_STEPS = ['search', 'section', 'back'];
 
 // How wide the open item may shorten to before the top bar gives way: a long
 // name can shorten some, rather than take the section's place.
@@ -66,7 +67,7 @@ const ITEM_COMFORT_WIDTH = 240;
  */
 const isItemShortened = (root: HTMLElement): boolean => {
   const label = root.querySelector<HTMLElement>('[data-crumb-label]');
-  const crumb = label?.closest('button');
+  const crumb = label?.closest<HTMLElement>('[data-item-crumb]');
   const crumbs = crumb?.closest('nav');
   if (!label || !crumb || !crumbs) {
     return false;
@@ -217,31 +218,26 @@ const useMayOpenItems = () => {
  * Build's breadcrumb, built from the route's Build metadata.
  *
  * "← <page>" leads back to the Edit page Build was entered from, while there
- * is one, set apart by a divider: it leaves Build, it is not a level. In an
- * editor opened from a page, "Back to <page>" at the end of the top bar
- * leads there instead. Then the section (a link, unless it is the current
- * page) and the open item, whose switcher opens another item of the
- * section. In an editor, the item's "⋯" menu follows the breadcrumb in the
- * top bar. Short of room, the section shows its icon only, and the way
- * back's label gives way (see useTopbarFit()).
+ * is one, set apart by a divider: it leaves Build, it is not a level. It is
+ * first in every Build view, lists, item pages and editors alike. Then the
+ * section (a link, unless it is the current page) and the open item, whose
+ * switcher opens another item of the section. In an editor, the item's "⋯"
+ * menu follows the breadcrumb in the top bar. Short of room, the section
+ * shows its icon only, and the way back's label gives way (see
+ * useTopbarFit()).
  *
  * @see useBuildRoute()
  */
 export const BuildBreadcrumb = () => {
   const { pathname } = useLocation();
-  const {
-    section: sectionId,
-    editor: isEditor,
-    Item: RouteItem,
-  } = useBuildRoute();
+  const { section: sectionId, Item: RouteItem } = useBuildRoute();
   const section = getBuildSection(sectionId);
   // A section the user may not use shows no item: its page says so.
   const Item = useMayOpenItems() ? RouteItem : undefined;
   const { from, editReturnPath, editReturnLabel } = useWorkspaceReturn();
   const { returnToPage } = useReturnTo();
   const pageLabel = editReturnLabel ?? 'Page';
-  // In an editor opened from a page, "Back to <page>" is the way back.
-  const hasBackCrumb = !!editReturnPath && !(isEditor && from);
+  const hasBackCrumb = !!editReturnPath;
 
   return (
     <nav aria-label="Breadcrumb" className={styles.crumbs}>
@@ -320,16 +316,19 @@ const ReviewChanges = () => {
 /**
  * Build's top bar.
  *
- * On list and item pages: the Drupal logo, the Edit | Build switch, the
- * breadcrumb, "Search Build", notifications and the review button. While an
- * item's editor is open, undo/redo follow the switch, as in Edit's top bar,
- * and the item's "⋯" menu follows the breadcrumb. Then the preview eye
- * (canvas editors), the content template's preview entity, and "Done" last.
- * "Done" goes to the item's page, or to its section for sections without
- * item pages, unless the editor was opened from a page.
+ * In every view: the Drupal logo, the Edit | Build switch, the breadcrumb,
+ * "Search Build", notifications and the review button. While an item's
+ * editor is open, undo/redo follow the switch, as in Edit's top bar, and the
+ * item's "⋯" menu follows the breadcrumb. Then the preview eye (canvas
+ * editors), the content template's preview entity, and "Done" last. "Done"
+ * goes to the item's page, or to its section for sections without item
+ * pages, unless the editor was opened from a page: then back to that page.
+ * Short of room, "Search Build" shows its magnifier only (see
+ * useTopbarFit()).
  *
  * The bell and the preview eye are gray, like the search beside them: the
- * accent marks the review button and "Done" only.
+ * accent marks the review button only, and "Done" is a solid dark button,
+ * apart from both.
  *
  * Edit's tools (AI, Personalize, page info, languages) are not part of
  * Build. It is a plain banner, not a menu bar: it holds links and buttons.
@@ -395,7 +394,7 @@ const BuildTopbar = () => {
               {isTemplateEditor && <TemplatePreviewEntitySelector />}
             </Flex>
             <Flex align="center" justify="end" gap="2">
-              <BuildSearch compact={isEditor} />
+              <BuildSearch />
               <span className={styles.quietTools}>
                 <NotificationBell />
                 {isCanvasEditor && <PreviewControls isPreview={false} />}

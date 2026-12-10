@@ -1,15 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
+import clsx from 'clsx';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { useNavigate } from 'react-router';
 import { MagnifyingGlassIcon } from '@radix-ui/react-icons';
-import {
-  Button,
-  Dialog,
-  IconButton,
-  Kbd,
-  Tooltip,
-  VisuallyHidden,
-} from '@radix-ui/themes';
+import { Button, Dialog, Kbd, Tooltip, VisuallyHidden } from '@radix-ui/themes';
 
 import { BRAND_KIT_ID, COLOR_PARAM } from '@/features/brandKit/constants';
 import {
@@ -254,15 +248,15 @@ const BuildSearchResults = ({ onClose }: { onClose: () => void }) => {
  * already loaded: there is no search request. ⌘K (Ctrl K) opens it anywhere
  * in Build.
  *
- * Its top bar button reads "Search Build ⌘K". Compact, in an editor or in a
- * narrow window, it is a magnifier, named with its shortcut in a tooltip.
- *
- * @param compact
- *   (optional) Whether to show the button as a magnifier only. Defaults to
- *   false.
+ * Its top bar button reads "Search Build ⌘K", the same in every Build view.
+ * In a narrow window, or when the top bar is short of room for the open
+ * item's name (see useTopbarFit()), it shows its magnifier only, named with
+ * its shortcut in a tooltip.
  */
-const BuildSearch = ({ compact = false }: { compact?: boolean }) => {
+const BuildSearch = () => {
   const isNarrow = useMediaQuery('(max-width: 1099px)');
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const [isTipOpen, setIsTipOpen] = useState(false);
   const shortcut = getShortcutLabel('K');
   const keyShortcut = isMacPlatform() ? 'Meta+K' : 'Control+K';
   const [isOpen, setIsOpen] = useState(false);
@@ -283,41 +277,40 @@ const BuildSearch = ({ compact = false }: { compact?: boolean }) => {
 
   return (
     <Dialog.Root open={isOpen} onOpenChange={handleOpenChange}>
-      {compact || isNarrow ? (
-        // The tooltip wraps the trigger: Radix Themes' Tooltip passes its
-        // other props, such as the trigger's onClick, to its content.
-        <Tooltip content={`Search Build (${shortcut})`} side="bottom">
-          <Dialog.Trigger>
-            <IconButton
-              size="2"
-              variant="ghost"
-              color="gray"
-              className={styles.searchIconButton}
-              aria-label="Search Build"
-              aria-keyshortcuts={keyShortcut}
-              data-testid="canvas-build-search"
-            >
-              <MagnifyingGlassIcon width="16" height="16" />
-            </IconButton>
-          </Dialog.Trigger>
-        </Tooltip>
-      ) : (
+      {/* The tooltip wraps the trigger: Radix Themes' Tooltip passes its
+          other props, such as the trigger's onClick, to its content. It
+          names the button only while it shows its magnifier only. */}
+      <Tooltip
+        content={`Search Build (${shortcut})`}
+        side="bottom"
+        open={isTipOpen}
+        onOpenChange={(open) =>
+          setIsTipOpen(open && !labelRef.current?.getClientRects().length)
+        }
+      >
         <Dialog.Trigger>
           <Button
             size="2"
             variant="surface"
             color="gray"
-            className={styles.searchButton}
+            className={clsx(
+              styles.searchButton,
+              isNarrow && styles.searchButtonCompact,
+            )}
             aria-label="Search Build"
             aria-keyshortcuts={keyShortcut}
             data-testid="canvas-build-search"
           >
             <MagnifyingGlassIcon width="16" height="16" />
-            <span className={styles.searchLabel}>Search Build</span>
-            <Kbd size="1">{shortcut}</Kbd>
+            <span ref={labelRef} className={styles.searchLabel}>
+              Search Build
+            </span>
+            <Kbd size="1" className={styles.searchKbd}>
+              {shortcut}
+            </Kbd>
           </Button>
         </Dialog.Trigger>
-      )}
+      </Tooltip>
       <Dialog.Content
         size="2"
         maxWidth="560px"

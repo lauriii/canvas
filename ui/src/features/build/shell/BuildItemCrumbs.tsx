@@ -197,6 +197,7 @@ export const ItemCrumb = ({
             color="gray"
             className={styles.itemCrumb}
             data-testid="canvas-build-item-crumb"
+            data-item-crumb
             aria-label={
               isPending ? `Switch ${noun}` : `${label}, switch ${noun}`
             }

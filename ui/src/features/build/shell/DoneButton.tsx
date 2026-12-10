@@ -48,18 +48,17 @@ interface DoneButtonProps {
 /**
  * Leaves the item open in Build's editor: the last button of the top bar.
  *
- * Opened from a page (?from=), it reads "Back to <page>" and returns there,
- * with the same component selected. A long page name shortens to 200px, and
- * it reads "Back" when the top bar is short of room: its tooltip names the
- * page first. It is then the only way back: the breadcrumb leaves it out.
- * Otherwise it reads "Done" and goes to the fallback path.
+ * It reads "Done" in every editor. Opened from a page (?from=), it returns
+ * there, with the same component selected, and its tooltip names the page:
+ * "← <page>", first in the breadcrumb, leads there too. Otherwise it goes to
+ * the fallback path.
  *
- * It is soft, so the review button stays the top bar's one primary action.
- * Every change is auto-saved, so it never asks to confirm, and its tooltip
- * says so: clicked while a change is still saving, it shows a spinner in
- * place of its label, at the same width, and leaves once the save is done.
- * Its label stays put otherwise, as the code editor saves after every pause
- * in typing.
+ * It is solid and dark, so it stands apart from the review button, the top
+ * bar's one accent, and from the gray "No changes". Every change is
+ * auto-saved, so it never asks to confirm, and its tooltip says so: clicked
+ * while a change is still saving, it shows a spinner in place of its label,
+ * at the same width, and leaves once the save is done. Its label stays put
+ * otherwise, as the code editor saves after every pause in typing.
  *
  * @see features/build/shell/workspaceReturn.ts
  */
@@ -86,13 +85,12 @@ const DoneButton = ({ fallbackPath }: DoneButtonProps) => {
     }
   }, [isLeaving, isAutoSaving, leave]);
 
-  const target = editReturnLabel ?? 'page';
   return (
     <Tooltip
       content={
         from ? (
           <span className={styles.tipLines}>
-            <span>Back to {target}</span>
+            <span>Back to {editReturnLabel ?? 'page'}</span>
             <span className={styles.tipNote}>{AUTO_SAVE_NOTE}</span>
           </span>
         ) : (
@@ -103,23 +101,15 @@ const DoneButton = ({ fallbackPath }: DoneButtonProps) => {
     >
       <Button
         size="2"
-        variant="soft"
+        variant="solid"
+        color="gray"
+        highContrast
         onClick={() => (isAutoSaving ? setIsLeaving(true) : leave())}
         loading={isLeaving}
         aria-busy={isLeaving || undefined}
         data-testid="canvas-build-done"
       >
-        {/* A long page name shortens; short of room, "Back to <page>"
-            reads "Back". The tooltip and screen readers keep the name. */}
-        <span className={styles.doneLabel}>
-          {from ? (
-            <>
-              Back<span className={styles.doneTarget}> to {target}</span>
-            </>
-          ) : (
-            'Done'
-          )}
-        </span>
+        Done
       </Button>
     </Tooltip>
   );

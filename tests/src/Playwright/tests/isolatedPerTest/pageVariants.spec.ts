@@ -259,7 +259,7 @@ test.describe('Page variants', () => {
     );
     await page
       .getByTestId('canvas-topbar')
-      .getByRole('button', { name: 'Back to Form refresh host' })
+      .getByRole('button', { name: 'Done', exact: true })
       .click();
     await expect(page).toHaveURL(
       new RegExp(
@@ -698,7 +698,7 @@ test.describe('Page variants', () => {
     );
     await page
       .getByTestId('canvas-topbar')
-      .getByRole('button', { name: 'Back to Site default preview host' })
+      .getByRole('button', { name: 'Done', exact: true })
       .click();
     const layoutResponse = await layoutRefreshed;
     expect((await layoutResponse.json()).resolvedPageVariant).toBe('marketing');

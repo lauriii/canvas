@@ -153,9 +153,10 @@
 }
 
 /* Short of room for the open item's name, the top bar gives way in steps
-   (see useTopbarFit): the section shows its icon only, and the item crumb
+   (see useTopbarFit): Search Build shows its magnifier only (see
+   .searchButton); then the section shows its icon only, and the item crumb
    drops its icon, which the section's now shows; then the way back shows
-   only its arrow; then "Back to <page>" reads "Back". */
+   only its arrow. */
 .topbar[data-fit~="section"] .sectionLabel,
 .topbar[data-fit~="section"] .itemCrumbIcon,
 .topbar[data-fit~="back"] .backCrumb .crumbLabel {
@@ -166,14 +167,6 @@
   display: inline-flex;
 }
 
-/* "Back to <page>": a long page name shortens (see DoneButton). */
-.doneLabel {
-  overflow: hidden;
-  max-width: 200px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 /* A tooltip's second line, quieter than its first. */
 .tipLines {
   display: flex;
@@ -182,15 +175,6 @@
 
 .tipNote {
   opacity: 0.75;
-}
-
-.topbar[data-fit~="done"] .doneTarget {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  white-space: nowrap;
-  clip-path: inset(50%);
 }
 
 /* The open item, as Edit's page switcher (PageInfo) shows the open page:
@@ -360,6 +344,7 @@
 }
 
 .searchButton.searchButton svg {
+  flex-shrink: 0;
   color: var(--gray-11);
 }
 
@@ -367,13 +352,21 @@
   margin-left: auto;
 }
 
-/* As big as the bell beside it. Ghost buttons pull out by their padding:
-   the top bar's gap stays even. */
-.searchIconButton.searchIconButton {
-  box-sizing: border-box;
+/* In a narrow window, or short of room for the open item's name (see
+   useTopbarFit), the field is a square with its magnifier only, as tall as
+   before. */
+.searchButtonCompact.searchButtonCompact,
+.topbar[data-fit~="search"] .searchButton.searchButton {
+  justify-content: center;
   width: var(--space-6);
-  height: var(--space-6);
-  margin: 0;
+  padding: 0;
+}
+
+.searchButtonCompact .searchLabel,
+.searchButtonCompact .searchKbd,
+.topbar[data-fit~="search"] .searchLabel,
+.topbar[data-fit~="search"] .searchKbd {
+  display: none;
 }
 
 /* Search Build: the picker lays out its own field, list and hint bar,

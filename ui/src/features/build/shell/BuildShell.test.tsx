@@ -789,12 +789,11 @@ describe('BuildShell', () => {
     it('names the item in the breadcrumb, with a switcher to the others', () => {
       renderBuild('/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7');
       const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
-      // "Back to <page>" at the end of the top bar is the way back, so the
-      // breadcrumb starts at the section.
-      expect(crumbs).toHaveTextContent(/^Patterns\/Hero$/);
+      // "← <page>" is first in the editor too, as on list and item pages.
+      expect(crumbs).toHaveTextContent(/Patterns\/Hero$/);
       expect(
-        within(crumbs).queryByRole('link', { name: /^Back to/ }),
-      ).not.toBeInTheDocument();
+        within(crumbs).getByRole('link', { name: /^Back to/ }),
+      ).toBeInTheDocument();
       expect(
         within(crumbs).getByRole('link', { name: 'Patterns' }),
       ).toHaveAttribute(
@@ -906,9 +905,9 @@ describe('BuildShell', () => {
         ),
       );
       renderBuild('/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7', store);
-      const back = screen.getByRole('button', { name: 'Back to Pricing' });
-      // Its tooltip names the page first, as the label may shorten.
-      fireEvent.focus(back);
+      const done = screen.getByRole('button', { name: 'Done' });
+      // Its tooltip names the page it goes back to.
+      fireEvent.focus(done);
       expect(await screen.findByRole('tooltip')).toHaveTextContent(
         'Back to PricingChanges save automatically',
       );
@@ -923,9 +922,7 @@ describe('BuildShell', () => {
         '/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7%2Fcomponent%2Fabc',
         store,
       );
-      act(() =>
-        screen.getByRole('button', { name: 'Back to Pricing' }).click(),
-      );
+      act(() => screen.getByRole('button', { name: 'Done' }).click());
       expect(location()).toBe('/editor/canvas_page/7/component/abc');
     });
   });
