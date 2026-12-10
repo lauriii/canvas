@@ -222,8 +222,6 @@ describe('BrandKitFontsSection', () => {
     render(<BrandKitFontsSection />);
 
     expect(screen.getByText('Failed to load fonts.')).toBeInTheDocument();
-    expect(
-      screen.queryByText('No fonts uploaded yet.'),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('No fonts yet')).not.toBeInTheDocument();
   });
 });

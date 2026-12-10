@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { MagnifyingGlassIcon, PlusIcon } from '@radix-ui/react-icons';
-import { Button, Callout, Flex, Spinner, TextField } from '@radix-ui/themes';
+import { MagnifyingGlassIcon, UploadIcon } from '@radix-ui/react-icons';
+import { Button, Flex, Spinner, Text, TextField } from '@radix-ui/themes';
 
-import EmptyStateCallout from '@/components/EmptyStateCallout';
 import FontFamiliesList from '@/features/brandKit/components/FontFamiliesList';
 import {
   groupFontsByFamily,
@@ -17,6 +16,7 @@ import {
   syncFontDefaultsFromAxisSettings,
   writeStoredAxisSelections,
 } from '@/features/brandKit/variableFontState';
+import { BuildEmptyState, LoadError } from '@/features/build/BuildSectionPage';
 
 import type { FormEvent } from 'react';
 import type {
@@ -219,15 +219,15 @@ const BrandKitFontsSection = () => {
   if (isLoading) {
     return (
       <Flex width="100%" justify="center" py="6">
-        <Spinner size="3" loading={true} />
+        <Spinner />
       </Flex>
     );
   }
 
   return (
-    <Flex direction="column" gap="2">
+    <Flex direction="column">
       {/* Same shape as the colors tab's header: search, then the one action. */}
-      <Flex direction="row" gap="2" mb="2">
+      <Flex direction="row" gap="2" mb="3">
         <form
           style={{ flexGrow: '1' }}
           onSubmit={(event: FormEvent<HTMLFormElement>) => {
@@ -236,27 +236,27 @@ const BrandKitFontsSection = () => {
         >
           <TextField.Root
             autoComplete="off"
-            placeholder="Search…"
-            radius="medium"
+            placeholder="Search fonts…"
             aria-label="Search fonts"
-            size="1"
+            size="2"
             value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
           >
             <TextField.Slot>
-              <MagnifyingGlassIcon height="16" width="16" />
+              <MagnifyingGlassIcon aria-hidden />
             </TextField.Slot>
           </TextField.Root>
         </form>
+        {/* The file chooser is a dialog. */}
         <Button
-          size="1"
+          size="2"
           variant="soft"
           onClick={handleUploadClick}
           disabled={isBusy}
           data-testid="canvas-brand-kit-upload-font-button"
         >
-          <PlusIcon />
-          Upload
+          <UploadIcon aria-hidden />
+          Upload…
         </Button>
         <input
           ref={fileInputRef}
@@ -268,27 +268,31 @@ const BrandKitFontsSection = () => {
         />
       </Flex>
 
-      {errorMessage && (
-        <Callout.Root color="red" size="1">
-          <Callout.Text>{errorMessage}</Callout.Text>
-        </Callout.Root>
-      )}
+      {errorMessage && <LoadError message={errorMessage} />}
 
-      {groupedFonts.length === 0 && !errorMessage && (
-        <EmptyStateCallout
-          my="3"
-          title={
-            searchTerm
-              ? 'No results match your search.'
-              : 'No fonts uploaded yet.'
-          }
-          description={
-            searchTerm
-              ? ''
-              : 'Upload one or more font files to generate reusable CSS snippets for the global asset library.'
-          }
-        />
-      )}
+      {groupedFonts.length === 0 &&
+        !errorMessage &&
+        (searchTerm ? (
+          <Text as="p" size="2" color="gray" my="4">
+            No fonts match.
+          </Text>
+        ) : (
+          <BuildEmptyState
+            compact
+            title="No fonts yet"
+            description="Upload font files to use them on the site."
+            action={
+              <Button
+                size="2"
+                variant="soft"
+                onClick={handleUploadClick}
+                disabled={isBusy}
+              >
+                Upload…
+              </Button>
+            }
+          />
+        ))}
 
       {groupedFonts.length > 0 && (
         <FontFamiliesList
