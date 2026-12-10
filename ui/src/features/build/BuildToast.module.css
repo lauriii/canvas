@@ -1,7 +1,8 @@
-/* Build's toasts: see toastWithUndo(). Their size and colors are inline, as
-   the Toaster's defaults are; these are what inline styles can't say. */
+/* Build's toasts: see BUILD_TOAST_OPTIONS. Their size and colors are
+   inline, as the Toaster's defaults are; these are what inline styles can't
+   say. */
 
-/* The message takes the room Undo leaves, and wraps. */
+/* The message takes the room the action leaves, and wraps. */
 .content {
   flex: 1 1 auto;
   min-width: 0;
@@ -17,15 +18,22 @@
   overflow-wrap: anywhere;
 }
 
-.undo.undo {
+/* An error's warning icon, at the size of Build's other icons. */
+.icon.icon {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+
+.action.action {
   flex-shrink: 0;
 }
 
-.undo.undo:hover {
+.action.action:hover {
   text-decoration: underline;
 }
 
-.undo.undo:focus-visible {
+.action.action:focus-visible {
   outline: 2px solid var(--violet-7);
   outline-offset: 2px;
 }

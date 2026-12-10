@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import parse from 'html-react-parser';
-import { toast } from 'sonner';
 import { Flex, Strong, TextArea, TextField } from '@radix-ui/themes';
 
 import Dialog, { DialogField } from '@/components/Dialog';
+import { buildToast, buildToastError } from '@/features/build/toast';
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import {
@@ -148,6 +148,8 @@ const emptyFormValues: VariantFormValues = { label: '', description: '' };
 interface PageTemplateActionsOptions {
   // Called once a page template is created, e.g. to open it.
   onCreated?: (variant: PageVariant) => void;
+  // Opens a page template, from the toast that says a duplicate was made.
+  onOpenCreated?: (variant: PageVariant) => void;
   // Called once a page template is deleted, e.g. to leave its page.
   onDeleted?: (variant: PageVariant) => void;
 }
@@ -163,6 +165,7 @@ interface PageTemplateActionsOptions {
  */
 const usePageTemplateActions = ({
   onCreated,
+  onOpenCreated,
   onDeleted,
 }: PageTemplateActionsOptions = {}) => {
   const { data: variants, error: variantsError } = useGetPageVariantsQuery();
@@ -215,19 +218,29 @@ const usePageTemplateActions = ({
   };
 
   /**
-   * Duplicates a page template.
+   * Duplicates a page template, and says so, with a way to open the copy.
    *
-   * @return
-   *   Why it failed, or null.
+   * @param name
+   *   The page template's name, as the list shows it.
    */
-  const duplicate = async (variant: PageVariant): Promise<string | null> => {
+  const duplicate = async (variant: PageVariant, name: string) => {
     try {
-      await createVariant(
+      const created = await createVariant(
         buildDuplicateVariantPayload({ source: variant, existingIds }),
       ).unwrap();
-      return null;
+      buildToast(
+        `${created.label || created.id} created`,
+        onOpenCreated && {
+          label: 'Open',
+          onClick: () => onOpenCreated(created),
+        },
+      );
     } catch (error) {
-      return String(extractErrorMessageFromApiResponse(error));
+      console.error(
+        'Failed to duplicate the page template:',
+        extractErrorMessageFromApiResponse(error),
+      );
+      buildToastError(`Couldn't duplicate ${name}. Try again.`);
     }
   };
 
@@ -236,6 +249,7 @@ const usePageTemplateActions = ({
     if (result && !result.error) {
       setDeleteTarget(null);
       resetDelete();
+      buildToast(`${variant.label || variant.id} deleted`);
       onDeleted?.(variant);
     }
   };
@@ -340,8 +354,11 @@ const usePageTemplateActions = ({
   const setDefault = async (variant: PageVariant) => {
     try {
       await setDefaultVariant(variant.id).unwrap();
-    } catch {
-      toast.error('Could not set the default page template. Try again.');
+    } catch (error) {
+      console.error('Failed to set the default page template:', error);
+      buildToastError(
+        `Couldn't make ${variant.label || variant.id} the default. Try again.`,
+      );
     }
   };
 
@@ -351,9 +368,10 @@ const usePageTemplateActions = ({
   const setEnabled = async (variant: PageVariant, status: boolean) => {
     try {
       await updateVariant({ id: variant.id, status }).unwrap();
-    } catch {
-      toast.error(
-        `Could not ${status ? 'enable' : 'disable'} the page template. Try again.`,
+    } catch (error) {
+      console.error('Failed to change the page template status:', error);
+      buildToastError(
+        `Couldn't ${status ? 'enable' : 'disable'} ${variant.label || variant.id}. Try again.`,
       );
     }
   };

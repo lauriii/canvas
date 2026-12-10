@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { toast } from 'sonner';
 import { arrayMove } from '@dnd-kit/sortable';
 import { ReaderIcon } from '@radix-ui/react-icons';
 import { Box, Button, Flex, Skeleton } from '@radix-ui/themes';
@@ -9,6 +8,7 @@ import {
   BuildSectionHeader,
   LoadError,
 } from '@/features/build/BuildSectionPage';
+import { buildToastError } from '@/features/build/toast';
 import ConflictWarning from '@/features/editor/ConflictWarning';
 import {
   useGetFrontendsQuery,
@@ -89,7 +89,7 @@ const HeadlessFrontendsPage = () => {
   const handleReorder = (oldIndex: number, newIndex: number) => {
     void saveList(arrayMove(frontends, oldIndex, newIndex)).catch((error) => {
       if (!isFrontendConflict(error))
-        toast.error('The frontend order could not be saved. Please try again.');
+        buildToastError("Couldn't save the frontend order. Try again.");
     });
   };
 
@@ -104,7 +104,9 @@ const HeadlessFrontendsPage = () => {
       setFrontendToRemove(null);
     } catch (error) {
       if (!isFrontendConflict(error))
-        toast.error('The frontend could not be removed. Please try again.');
+        buildToastError(
+          `Couldn't remove ${frontendToRemove?.url ?? 'the frontend'}. Try again.`,
+        );
     }
   };
 

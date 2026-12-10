@@ -3,6 +3,7 @@ import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Theme } from '@radix-ui/themes';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -28,13 +29,16 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
   setDefault: vi.fn(),
   create: vi.fn(),
+  toast: vi.fn(),
 }));
 
 vi.mock('@assets/icons/folder.svg?react', () => ({
   default: () => <svg />,
 }));
 
-vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }));
+vi.mock('sonner', () => ({
+  toast: Object.assign(mocks.toast, { error: mocks.toastError }),
+}));
 
 vi.mock('@/utils/permissions', () => ({
   hasPermission: () => true,
@@ -343,7 +347,8 @@ describe('PageTemplatesSection', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'Enable' }));
     await waitFor(() =>
       expect(mocks.toastError).toHaveBeenCalledWith(
-        'Could not enable the page template. Try again.',
+        "Couldn't enable Landing. Try again.",
+        expect.anything(),
       ),
     );
     mocks.updateFails = false;
@@ -360,6 +365,27 @@ describe('PageTemplatesSection', () => {
     await waitFor(() =>
       expect(location()).toBe(
         '/editor/page_variant/blog?from=/editor/canvas_page/6',
+      ),
+    );
+  });
+
+  it('says a duplicate was made, with a way to open it', async () => {
+    renderAt('/build/page-templates?from=/editor/canvas_page/6');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'More for Landing' }),
+    );
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalled());
+    const [message, options] = mocks.toast.mock.calls[0];
+    const { id } = mocks.create.mock.calls[0][0];
+    expect(message).toMatch(/ created$/);
+    expect(options.action.label).toBe('Open');
+    await act(async () => {
+      options.action.onClick();
+    });
+    await waitFor(() =>
+      expect(location()).toBe(
+        `/build/page-templates/${id}?from=/editor/canvas_page/6`,
       ),
     );
   });

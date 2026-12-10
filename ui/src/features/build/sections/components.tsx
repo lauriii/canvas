@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
-import { toast } from 'sonner';
 import {
   BoxIcon,
   CodeIcon,
@@ -63,6 +62,7 @@ import {
   useWorkspaceReturn,
   withFrom,
 } from '@/features/build/shell/workspaceReturn';
+import { buildToastInfo } from '@/features/build/toast';
 import {
   groupComponentUsage,
   isUsedOnEntity,
@@ -1147,9 +1147,9 @@ export const CodeComponentEditorActions = () => {
  */
 export const CodeComponentsOffRedirect = () => {
   useEffect(() => {
-    toast.info(
+    buildToastInfo(
       'Code components and Global CSS are off while a headless frontend is set.',
-      { id: 'canvas-build-code-components-off' },
+      'canvas-build-code-components-off',
     );
   }, []);
   return <Navigate to={`${BUILD_PATH}/headless`} replace />;

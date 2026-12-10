@@ -1,6 +1,5 @@
 import { useCallback, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { toast } from 'sonner';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
   BoxModelIcon,
@@ -257,12 +256,7 @@ const usePageTemplateRowActions = (
           label: 'Duplicate',
           icon: <CopyIcon />,
           group: 'manage',
-          onSelect: async () => {
-            const error = await actions.duplicate(variant);
-            if (error) {
-              toast.error(`Could not duplicate ${row.name}. ${error}`);
-            }
-          },
+          onSelect: () => void actions.duplicate(variant, row.name),
         },
         ...(row.isDefault
           ? []
@@ -332,6 +326,20 @@ const useOpenCreated = () => {
 };
 
 /**
+ * Returns a function that opens a page template's item page, keeping the
+ * page Build was entered from: the Open of the toast after Duplicate.
+ */
+const useOpenItemPage = () => {
+  const navigate = useNavigate();
+  const { from } = useWorkspaceReturn();
+  return useCallback(
+    (variant: PageVariant) =>
+      navigate(withFrom(getPageTemplateItemPath(variant.id), from)),
+    [navigate, from],
+  );
+};
+
+/**
  * The Page templates list, /build/page-templates.
  *
  * The default comes first. "Used by" is worked out from the content
@@ -340,6 +348,7 @@ const useOpenCreated = () => {
 export const PageTemplatesSection = () => {
   const { rows, isLoading, isError, refetch, actions } = usePageTemplateRows({
     onCreated: useOpenCreated(),
+    onOpenCreated: useOpenItemPage(),
   });
   const rowActions = usePageTemplateRowActions(actions);
   const { searchParams, setParam } = useBuildListParams();
@@ -532,6 +541,7 @@ export const PageTemplateItemPage = () => {
   const { from } = useWorkspaceReturn();
   const { rows, isLoading, isError, refetch, actions } = usePageTemplateRows({
     onDeleted: useLeaveDeletedItem('page-templates', false),
+    onOpenCreated: useOpenItemPage(),
   });
   const rowActions = usePageTemplateRowActions(actions);
   const { data: components } = useGetComponentsQuery();
@@ -752,6 +762,7 @@ export const PageTemplateEditorActions = () => {
   const { entityType, entityId = '' } = useParams();
   const { rows, actions } = usePageTemplateRows({
     onDeleted: useLeaveDeletedItem('page-templates', true),
+    onOpenCreated: useOpenItemPage(),
   });
   const rowActions = usePageTemplateRowActions(actions);
   if (entityType !== PAGE_VARIANT_ENTITY_TYPE) {

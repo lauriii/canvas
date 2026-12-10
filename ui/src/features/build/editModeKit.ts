@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { toast } from 'sonner';
 
+import { buildToastError, toastWithUndo } from '@/features/build/toast';
 import { canBuild } from '@/hooks/useWorkspaceMode';
 import {
   useGetFoldersQuery,
@@ -16,8 +16,6 @@ import type {
   FolderInList,
   FolderType,
 } from '@/types/Component';
-
-import toastStyles from './BuildToast.module.css';
 
 /**
  * The Edit-mode kit: which components and patterns editors can add.
@@ -346,55 +344,6 @@ export const summarizeEditorsLibrary = (
 };
 
 /**
- * Says that a change made in Build was saved, with Undo when it can be
- * undone: Build saves every change at once.
- *
- * The default toast is sized for a word or two, in Edit's blue. Build's is
- * as wide as its message, up to 480px, neutral as Build's other chrome, and
- * its Undo is the accent's light shade. A long message, e.g. with a long
- * folder name, wraps to two lines and then ends in "…"; Undo stays inside,
- * at the end.
- *
- * @param message
- *   What changed, without a period, e.g. "Footer moved to Menus".
- * @param undo
- *   Puts back what it was, if it can be undone.
- */
-export const toastWithUndo = (message: string, undo?: () => void) =>
-  toast(message, {
-    ...(undo && { action: { label: 'Undo', onClick: undo } }),
-    style: {
-      background: 'var(--gray-12)',
-      color: 'var(--gray-1)',
-      width: 'max-content',
-      maxWidth: 'min(480px, calc(100vw - 32px))',
-      height: 'auto',
-      minHeight: '36px',
-      padding: undo
-        ? 'var(--space-1) var(--space-2) var(--space-1) var(--space-3)'
-        : 'var(--space-1) var(--space-3)',
-      gap: 'var(--space-4)',
-      justifyContent: 'space-between',
-      whiteSpace: 'normal',
-      borderRadius: 'var(--radius-3)',
-      fontSize: 'var(--font-size-2)',
-    },
-    classNames: {
-      content: toastStyles.content,
-      title: toastStyles.title,
-      actionButton: toastStyles.undo,
-    },
-    actionButtonStyle: {
-      height: '28px',
-      padding: '0 var(--space-2)',
-      background: 'transparent',
-      color: 'var(--violet-7)',
-      fontSize: 'var(--font-size-2)',
-      fontWeight: 500,
-    },
-  });
-
-/**
  * Says that a change to what editors can add was saved, with Undo.
  *
  * @param name
@@ -433,7 +382,7 @@ export const useSetHiddenInEditMode = () => {
         await setHidden({ id, hidden }).unwrap();
         return true;
       } catch {
-        toast.error('Could not change it in Edit mode. Try again.');
+        buildToastError("Couldn't change what editors can add. Try again.");
         return false;
       }
     },
@@ -476,7 +425,9 @@ export const useSetFolderHiddenInEditMode = () => {
         }).unwrap();
         return true;
       } catch {
-        toast.error('Could not change the folder in Edit mode. Try again.');
+        buildToastError(
+          `Couldn't change what editors can add from ${folder.name}. Try again.`,
+        );
         return false;
       }
     },

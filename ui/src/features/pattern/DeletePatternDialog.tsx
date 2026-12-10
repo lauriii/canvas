@@ -6,10 +6,12 @@ import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog from '@/components/Dialog';
 import { useLeaveDeletedItem } from '@/features/build/BuildSectionPage';
 import { getBuildSectionPath } from '@/features/build/shell/buildSections';
+import { buildToast } from '@/features/build/toast';
 import {
   selectDialogOpen,
   setDialogWithDataClosed,
 } from '@/features/ui/dialogSlice';
+import { isBuildPath } from '@/hooks/useWorkspaceMode';
 import { useDeletePatternMutation } from '@/services/patterns';
 
 const DeletePatternDialog = () => {
@@ -45,6 +47,10 @@ const DeletePatternDialog = () => {
     if (isSuccess) {
       dispatch(setDialogWithDataClosed('deletePatternConfirm'));
       reset();
+      // Build says what it deleted; Edit's library shows it gone.
+      if (isBuildPath(pathname)) {
+        buildToast(`${name} deleted`);
+      }
       if (openId && openId === id) {
         leaveDeleted();
       }
@@ -52,7 +58,18 @@ const DeletePatternDialog = () => {
     if (isError) {
       console.error('Failed to delete pattern:', error);
     }
-  }, [isSuccess, isError, dispatch, error, reset, openId, id, leaveDeleted]);
+  }, [
+    isSuccess,
+    isError,
+    dispatch,
+    error,
+    reset,
+    openId,
+    id,
+    leaveDeleted,
+    pathname,
+    name,
+  ]);
 
   return (
     <Dialog

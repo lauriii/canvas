@@ -7,12 +7,14 @@ import Dialog from '@/components/Dialog';
 import { getSectionListPath } from '@/features/build/BuildSectionPage';
 import { COMPONENTS_PATH } from '@/features/build/sections/components';
 import { useWorkspaceReturn } from '@/features/build/shell/workspaceReturn';
+import { buildToast } from '@/features/build/toast';
 import {
   closeAllDialogs,
   selectDialogStates,
   selectSelectedCodeComponent,
 } from '@/features/ui/codeComponentDialogSlice';
 import useReturnTo from '@/hooks/useReturnTo';
+import { isBuildPath } from '@/hooks/useWorkspaceMode';
 import {
   useDeleteCodeComponentMutation,
   useGetComponentUsageDetailsQuery,
@@ -97,6 +99,10 @@ const DeleteCodeComponentDialog = () => {
     if (isSuccess) {
       dispatch(closeAllDialogs());
       reset();
+      // Build says what it deleted.
+      if (isBuildPath(pathname)) {
+        buildToast(`${selectedComponent?.name} deleted`);
+      }
       if (openId && openId === selectedComponent?.machineName) {
         // The open component is gone: go back to the page Build was opened
         // from, else to the list. Its item page is gone too.
@@ -116,6 +122,8 @@ const DeleteCodeComponentDialog = () => {
     openId,
     codeComponentId,
     selectedComponent?.machineName,
+    selectedComponent?.name,
+    pathname,
     reset,
   ]);
 

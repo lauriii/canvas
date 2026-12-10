@@ -361,14 +361,15 @@ const useTemplateRowActions = (
               label: 'Disable',
               icon: <CircleBackslashIcon />,
               group: 'manage',
-              onSelect: () => void actions.setEnabled(template, false),
+              onSelect: () =>
+                void actions.setEnabled(template, false, row.name),
             }
           : {
               id: 'status',
               label: 'Enable',
               icon: <CheckCircledIcon />,
               group: 'manage',
-              onSelect: () => void actions.setEnabled(template, true),
+              onSelect: () => void actions.setEnabled(template, true, row.name),
             },
         ...(row.editFieldsUrl
           ? [
@@ -731,7 +732,7 @@ export const ContentTemplateItemPage = () => {
                     size="1"
                     checked={template.status}
                     onCheckedChange={(checked) =>
-                      void actions.setEnabled(template, checked)
+                      void actions.setEnabled(template, checked, row.name)
                     }
                   />
                   {template.status ? 'Enabled' : 'Disabled'}

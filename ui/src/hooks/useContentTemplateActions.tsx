@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react';
-import { toast } from 'sonner';
 import { Strong } from '@radix-ui/themes';
 
 import Dialog from '@/components/Dialog';
+import { buildToast, buildToastError } from '@/features/build/toast';
 import {
   useDeleteContentTemplateMutation,
   useUpdateContentTemplateMutation,
@@ -82,14 +82,19 @@ const useContentTemplateActions = ({
 
   /**
    * Enables or disables a content template.
+   *
+   * @param name
+   *   The name a failure names it by, e.g. Build's "Article · Teaser".
+   *   Defaults to the template's label.
    */
   const setEnabled = useCallback(
-    async (template: TemplateViewMode, status: boolean) => {
+    async (template: TemplateViewMode, status: boolean, name?: string) => {
       try {
         await updateContentTemplate({ id: template.id, status }).unwrap();
-      } catch {
-        toast.error(
-          `Could not ${status ? 'enable' : 'disable'} the template. Try again.`,
+      } catch (error) {
+        console.error('Failed to change the template status:', error);
+        buildToastError(
+          `Couldn't ${status ? 'enable' : 'disable'} ${name ?? template.label}. Try again.`,
         );
       }
     },
@@ -123,6 +128,7 @@ const useContentTemplateActions = ({
       if (result && !result.error) {
         setDeleteTarget(null);
         reset();
+        buildToast(`${deleteName ?? deleteTarget.label} deleted`);
         onDeleted?.(deleteTarget);
       } else {
         console.error('Failed to delete template:', result.error);

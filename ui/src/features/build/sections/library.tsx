@@ -10,7 +10,6 @@ import {
 import clsx from 'clsx';
 import parse from 'html-react-parser';
 import { Link, useNavigate } from 'react-router';
-import { toast } from 'sonner';
 import FolderIcon from '@assets/icons/folder.svg?react';
 import {
   ChevronRightIcon,
@@ -76,7 +75,6 @@ import {
   describeItemInEditMode,
   getItemFolder,
   summarizeEditorsLibrary,
-  toastWithUndo,
 } from '@/features/build/editModeKit';
 import { useMoveToFolderAction } from '@/features/build/itemActions';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
@@ -93,6 +91,11 @@ import {
   useWorkspaceReturn,
   withFrom,
 } from '@/features/build/shell/workspaceReturn';
+import {
+  buildToast,
+  buildToastError,
+  toastWithUndo,
+} from '@/features/build/toast';
 import { count } from '@/features/build/usage';
 import WhereUsedSheet from '@/features/build/WhereUsedSheet';
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
@@ -650,9 +653,11 @@ const DeleteFolderDialog = ({
         onConfirm: async () => {
           try {
             await deleteFolder(state.id).unwrap();
-            toastWithUndo(`${state.name} folder deleted`);
+            buildToast(`${state.name} folder deleted`);
           } catch {
-            toast.error(`Couldn't delete the ${state.name} folder. Try again.`);
+            buildToastError(
+              `Couldn't delete the ${state.name} folder. Try again.`,
+            );
           }
           onClose();
         },
@@ -1521,7 +1526,7 @@ export const EditorsLibrarySection = () => {
           onClose={() => setDialog(null)}
           onSaved={(name, newId) => {
             if (dialog.mode === 'create') {
-              toastWithUndo(`${name} folder created`);
+              buildToast(`${name} folder created`);
               setRevealFolderId(newId ?? null);
               return;
             }
@@ -1530,7 +1535,7 @@ export const EditorsLibrarySection = () => {
               `Folder renamed to ${name}`,
               () =>
                 void renameFolder(id, previous).catch(() =>
-                  toast.error(
+                  buildToastError(
                     `Couldn't rename the ${name} folder back. Try again.`,
                   ),
                 ),

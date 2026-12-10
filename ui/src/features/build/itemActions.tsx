@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { toast } from 'sonner';
 import FolderIcon from '@assets/icons/folder.svg?react';
 import { Select, Text } from '@radix-ui/themes';
 
-import { toastWithUndo } from '@/features/build/editModeKit';
+import { buildToastError, toastWithUndo } from '@/features/build/toast';
 import { useDropOnFolderHandler } from '@/hooks/useDropOnFolderHandler';
 import { useGetFoldersQuery } from '@/services/componentAndLayout';
 import { hasPermission } from '@/utils/permissions';
@@ -147,11 +146,11 @@ export const useMoveToFolder = () => {
             void latestMoveToFolder
               .current(item.itemId, folderId, previousId)
               .catch(() =>
-                toast.error(`Couldn't move ${item.name} back. Try again.`),
+                buildToastError(`Couldn't move ${item.name} back. Try again.`),
               ),
         );
       } catch {
-        toast.error(`Couldn't move ${item.name}. Try again.`);
+        buildToastError(`Couldn't move ${item.name}. Try again.`);
       }
     },
     [moveToFolder, folders],
