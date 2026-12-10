@@ -46,7 +46,11 @@ const ErrorBoundary: React.FC<{
           error.message ||
           error.data?.message ||
           error.error ||
-          (Array.isArray(error?.data?.errors) && error.data.errors.join(`\n`));
+          (Array.isArray(error?.data?.errors) &&
+            error.data.errors
+              // Error objects, such as refusals, carry a `detail`.
+              .map((e: any) => (typeof e === 'string' ? e : e?.detail))
+              .join(`\n`));
         if (status) {
           message = `Error ${status}: ${message}`;
         }

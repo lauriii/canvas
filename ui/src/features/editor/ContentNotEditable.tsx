@@ -5,18 +5,13 @@ import { Button, Callout, Flex } from '@radix-ui/themes';
 import type React from 'react';
 
 /**
- * The Layout API's 403 reason when an entity has no editable component tree.
- *
- * @see \Drupal\canvas\Access\ComponentTreeEditAccessCheck::NO_EDITABLE_TREE_REASON
- */
-export const NO_EDITABLE_TREE_REASON =
-  'This entity has no editable component tree.';
-
-/**
  * Per-content editing: shown when the template of the open entity stopped
- * exposing slots, so the Layout API returns a 403.
+ * exposing slots, so the Layout API returns a `no_editable_tree` refusal.
+ *
+ * @param link
+ *   The refusal's `about` link, if the current user may follow it.
  */
-const ContentNotEditable: React.FC = () => {
+const ContentNotEditable: React.FC<{ link?: string }> = ({ link }) => {
   const navigate = useNavigate();
   return (
     <Flex align="center" justify="center" width="100%">
@@ -30,9 +25,14 @@ const ContentNotEditable: React.FC = () => {
             no longer exposes any editable areas. Any content already entered is
             preserved and reappears if a slot is exposed again.
           </Callout.Text>
-          <Button mt="2" onClick={() => navigate('/editor')}>
-            Back to content
-          </Button>
+          <Flex gap="2" mt="2">
+            <Button onClick={() => navigate('/editor')}>Back to content</Button>
+            {link && (
+              <Button variant="soft" asChild>
+                <a href={link}>Learn more</a>
+              </Button>
+            )}
+          </Flex>
         </Callout.Root>
       </Flex>
     </Flex>

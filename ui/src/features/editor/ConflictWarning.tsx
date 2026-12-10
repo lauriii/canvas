@@ -3,7 +3,15 @@ import { Button, Callout, Flex } from '@radix-ui/themes';
 
 import type React from 'react';
 
-const ConflictWarning: React.FC<{ children?: React.ReactNode }> = () => {
+/**
+ * Asks the user to refresh after a refused save.
+ *
+ * @param children
+ *   The explanation. Defaults to an auto-save conflict.
+ */
+const ConflictWarning: React.FC<{ children?: React.ReactNode }> = ({
+  children,
+}) => {
   const handleRefreshClick = () => {
     window.location.reload();
   };
@@ -15,9 +23,13 @@ const ConflictWarning: React.FC<{ children?: React.ReactNode }> = () => {
             <InfoCircledIcon />
           </Callout.Icon>
           <Callout.Text>
-            Your latest change was not saved because the content was modified
-            elsewhere since you loaded the page. Please refresh your browser to
-            receive the latest changes and continue.
+            {children ?? (
+              <>
+                Your latest change was not saved because the content was
+                modified elsewhere since you loaded the page. Please refresh
+                your browser to receive the latest changes and continue.
+              </>
+            )}
           </Callout.Text>
           <Button mt="2" onClick={handleRefreshClick}>
             Refresh

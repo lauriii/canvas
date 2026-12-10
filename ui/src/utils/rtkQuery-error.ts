@@ -20,6 +20,8 @@ export const normalizeError = (
   let status = 'unknown';
   let message = 'An unknown error occurred';
   let errors: any = undefined;
+  let code: string | undefined = undefined;
+  let link: string | undefined = undefined;
 
   // Handle RTK Query specific errors (FETCH_ERROR, PARSING_ERROR, TIMEOUT_ERROR)
   if ('status' in error) {
@@ -86,6 +88,20 @@ export const normalizeError = (
             ? `: ${(error.data as any).message}`
             : '');
       }
+
+      // A refusal names its reason with a stable code, which callers switch
+      // on instead of the English detail.
+      // @see openapi.yml#/components/schemas/Refusal
+      const firstError = (error.data as any)?.errors?.[0];
+      if (
+        firstError &&
+        typeof firstError === 'object' &&
+        typeof firstError.code === 'string'
+      ) {
+        message = firstError.detail;
+        code = firstError.code;
+        link = firstError.links?.about?.href;
+      }
     }
   }
   // Handle serialized errors (typically from rejected thunks)
@@ -99,6 +115,8 @@ export const normalizeError = (
     status,
     errors,
     message,
+    ...(code && { code }),
+    ...(link && { link }),
   };
 };
 

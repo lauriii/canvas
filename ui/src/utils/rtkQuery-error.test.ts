@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { setLatestError } from '@/features/error-handling/queryErrorSlice';
-import { rtkQueryErrorHandler } from '@/utils/rtkQuery-error';
+import { normalizeError, rtkQueryErrorHandler } from '@/utils/rtkQuery-error';
 
 // The shape RTK Query gives rejected endpoint thunks, per
 // `isRejectedWithValue`.
@@ -44,5 +44,58 @@ describe('rtkQueryErrorHandler', () => {
     const { dispatch, next } = runMiddleware(rejectedAction('createSlotField'));
     expect(dispatch).not.toHaveBeenCalled();
     expect(next).toHaveBeenCalledOnce();
+  });
+});
+
+describe('normalizeError', () => {
+  it('keeps the code, detail and link of a refusal', () => {
+    expect(
+      normalizeError({
+        status: 403,
+        data: {
+          errors: [
+            {
+              detail: 'This entity has no editable component tree.',
+              code: 'no_editable_tree',
+              links: { about: { href: '/about' } },
+            },
+          ],
+        },
+      }),
+    ).toMatchObject({
+      status: '403',
+      message: 'This entity has no editable component tree.',
+      code: 'no_editable_tree',
+      link: '/about',
+    });
+    const withoutLink = normalizeError({
+      status: 409,
+      data: {
+        errors: [
+          {
+            detail: 'Regions are no longer editable.',
+            code: 'regions_no_longer_editable',
+          },
+        ],
+      },
+    });
+    expect(withoutLink).toMatchObject({
+      status: '409',
+      message: 'Regions are no longer editable.',
+      code: 'regions_no_longer_editable',
+    });
+    expect(withoutLink).not.toHaveProperty('link');
+  });
+
+  it('still handles plain-string errors', () => {
+    const normalized = normalizeError({
+      status: 403,
+      data: { errors: ['Access denied for the field.'] },
+    });
+    expect(normalized).toMatchObject({
+      status: '403',
+      message: 'Access denied for the field.',
+    });
+    expect(normalized).not.toHaveProperty('code');
   });
 });

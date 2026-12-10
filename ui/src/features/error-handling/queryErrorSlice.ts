@@ -6,6 +6,11 @@ export interface queryError {
   status: string;
   errors?: any;
   message: string;
+  // A refusal's stable code, such as `no_editable_tree`.
+  // @see openapi.yml#/components/schemas/Refusal
+  code?: string;
+  // A page the current user may follow to resolve the refusal.
+  link?: string;
 }
 
 export interface queryErrorSliceState {

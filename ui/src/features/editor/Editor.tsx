@@ -5,9 +5,7 @@ import { useNavigate, useParams } from 'react-router';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import ErrorBoundary from '@/components/error/ErrorBoundary';
 import ConflictWarning from '@/features/editor/ConflictWarning';
-import ContentNotEditable, {
-  NO_EDITABLE_TREE_REASON,
-} from '@/features/editor/ContentNotEditable';
+import ContentNotEditable from '@/features/editor/ContentNotEditable';
 import EditorFrame from '@/features/editorFrame/EditorFrame';
 import {
   clearLatestError,
@@ -69,17 +67,27 @@ const Editor: React.FC<EditorProps> = ({ context, disable = false }) => {
   }, [dispatch, entityId, entityType, bundle, viewMode, previewEntityId]);
 
   if (latestError) {
+    // Refusals carry a stable code: switch on it before the generic statuses.
+    // @see openapi.yml#/components/schemas/Refusal
+    switch (latestError.code) {
+      // Per-content editing: the entity became non-editable in Canvas (its
+      // template stopped exposing slots) while it was open. Degrade gracefully
+      // instead of the generic "unexpected error" boundary.
+      case 'no_editable_tree':
+        return <ContentNotEditable link={latestError.link} />;
+      // The editor was loaded before page regions were replaced by page
+      // variants: this is not an auto-save conflict.
+      case 'regions_no_longer_editable':
+        return (
+          <ConflictWarning>
+            Your latest change was not saved because this page was loaded with
+            an earlier version of the editor. Please refresh your browser to
+            continue.
+          </ConflictWarning>
+        );
+    }
     if (latestError.status === '409') {
       return <ConflictWarning />;
-    }
-    // Per-content editing: the entity became non-editable in Canvas (its
-    // template stopped exposing slots) while it was open. Degrade gracefully
-    // instead of the generic "unexpected error" boundary.
-    if (
-      latestError.status === '403' &&
-      latestError.message.includes(NO_EDITABLE_TREE_REASON)
-    ) {
-      return <ContentNotEditable />;
     }
   }
 
