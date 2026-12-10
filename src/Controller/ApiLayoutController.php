@@ -241,7 +241,23 @@ final class ApiLayoutController {
       $data['entity_form_fields'] = $this->getFilteredEntityData($entity);
       // Which page variant renders this entity, so the editor can offer to
       // jump to editing it. NULL when core block layout renders the page.
-      $data['resolvedPageVariant'] = $this->pageVariantResolver->resolve($entity)?->id();
+      $page_variant = $this->pageVariantResolver->resolve($entity);
+      $data['resolvedPageVariant'] = $page_variant?->id();
+      // The same variant, with its label and the variant editor link only when
+      // the user may edit it.
+      $data['pageVariant'] = NULL;
+      if ($page_variant !== NULL) {
+        $data['pageVariant'] = ['id' => $page_variant->id()];
+        if ($page_variant->access('update', $this->currentUser)) {
+          $data['pageVariant']['label'] = (string) $page_variant->label();
+          $data['pageVariant']['links'] = [
+            CanvasUriDefinitions::LINK_REL_EDIT => Url::fromRoute('canvas.boot.entity', [
+              'entity_type' => PageVariant::ENTITY_TYPE_ID,
+              'entity' => $page_variant->id(),
+            ])->toString(),
+          ];
+        }
+      }
 
       // Determine if there's an unsaved status change by comparing the current
       // entity (which may be autosaved) with the original stored entity.

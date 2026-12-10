@@ -3261,6 +3261,29 @@ paths:
                     type: [string, "null"]
                     # @see \Drupal\canvas\PageVariantResolver
                     description: For content entities, the page variant that renders this entity (null when core block layout renders the page). Absent when editing config entities.
+                  pageVariant:
+                    type: [object, "null"]
+                    # @see \Drupal\canvas\PageVariantResolver
+                    description: For content entities, the page variant that renders this entity (null when core block layout renders the page). Its `id` equals `resolvedPageVariant`. `label` and `links` are present only when the current user may edit the variant. Absent when editing config entities.
+                    additionalProperties: false
+                    required:
+                      - id
+                    properties:
+                      id:
+                        type: string
+                      label:
+                        type: string
+                      links:
+                        type: object
+                        additionalProperties: false
+                        required:
+                          - edit-form
+                        properties:
+                          edit-form:
+                            type: string
+                            description: The page variant editor URL.
+                            examples:
+                              - /canvas/editor/page_variant/default
                   exposedSlots:
                     description: The exposed slots of the applicable content template (per-content mode) or of the edited content template itself. Absent otherwise. This is the client-side shape (`slotName`, `componentUuid`). Writes use the stored shape (`slot_name`, `component_uuid`), see the layout POST's `exposed_slots`.
                     $ref: '#/components/schemas/ClientExposedSlots'
@@ -5820,6 +5843,8 @@ components:
         # round-trip into POST bodies, like isNew/isPublished/translations.
         resolvedPageVariant:
           type: [string, "null"]
+        pageVariant:
+          type: [object, "null"]
         # Response-only, and ignored: the server computes the capabilities.
         # Accepted here so layout GET responses can round-trip into POST bodies.
         capabilities:

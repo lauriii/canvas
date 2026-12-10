@@ -437,6 +437,39 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
   }
 
   /**
+   * Tests the page variant that renders a content entity.
+   */
+  public function testPageVariant(): void {
+    $node = Node::load(1);
+    \assert($node instanceof NodeInterface);
+    $url = $this->getLayoutUrl($node)->toString();
+
+    // Core block layout renders the page: no variant.
+    $json = self::decodeResponse($this->request(Request::create($url)));
+    self::assertNull($json['resolvedPageVariant']);
+    self::assertNull($json['pageVariant']);
+
+    // The site default variant renders the page. This user may edit the node,
+    // but not the variant: only the variant's ID is sent.
+    $variant = $this->getTestEntity(PageVariant::ENTITY_TYPE_ID);
+    $this->config('canvas.settings')->set(PageVariant::DEFAULT_SETTING, $variant->id())->save();
+    $json = self::decodeResponse($this->request(Request::create($url)));
+    self::assertSame('test_variant', $json['resolvedPageVariant']);
+    self::assertSame(['id' => 'test_variant'], $json['pageVariant']);
+
+    // A user who may also edit the variant gets its label and editor link.
+    $this->setUpCurrentUser([], ['edit any article content', PageVariant::ADMIN_PERMISSION]);
+    $json = self::decodeResponse($this->request(Request::create($url)));
+    self::assertSame([
+      'id' => 'test_variant',
+      'label' => 'Test variant',
+      'links' => [
+        CanvasUriDefinitions::LINK_REL_EDIT => '/canvas/editor/page_variant/test_variant',
+      ],
+    ], $json['pageVariant']);
+  }
+
+  /**
    * Tests hasUnsavedStatusChange flag for unpublish/publish operations.
    */
   public function testHasUnsavedStatusChange(): void {
