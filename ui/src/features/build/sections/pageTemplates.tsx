@@ -6,7 +6,7 @@ import {
   CheckCircledIcon,
   CircleBackslashIcon,
   CopyIcon,
-  CursorTextIcon,
+  IdCardIcon,
   InfoCircledIcon,
   LayoutIcon,
   Pencil1Icon,
@@ -245,10 +245,11 @@ const usePageTemplateRowActions = (
             ]
           : []),
         {
-          // Its name and description.
+          // Its name and description, in a dialog: the card icon, as
+          // Rename's text cursor is for a name alone.
           id: 'rename',
           label: 'Edit details…',
-          icon: <CursorTextIcon />,
+          icon: <IdCardIcon />,
           group: 'manage',
           onSelect: () => actions.openRename(variant),
         },

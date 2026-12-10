@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react';
 import clsx from 'clsx';
 import { useNavigate, useParams } from 'react-router';
 import {
-  ComponentInstanceIcon,
+  Component1Icon,
   CursorTextIcon,
   InfoCircledIcon,
   Pencil1Icon,
@@ -370,7 +370,8 @@ export const PatternsSection = () => {
  * A pattern's components, as an outline: each component, then its slots and
  * what they hold, one indent step deeper, along a guide line.
  *
- * Every component reads the same. Code components link to their item pages,
+ * Every component reads the same, with the icon Edit's Layers gives a
+ * component (not the Build mode switch's diamond). Code components link to their item pages,
  * for users who may use Code components: those rows fill on hover and show
  * "Open ›". Slots are named as their component names them.
  */
@@ -393,7 +394,7 @@ const ComponentOutline = ({ nodes }: { nodes: ComponentNode[] }) => {
         return (
           <li key={node.uuid}>
             <ItemRow
-              icon={<ComponentInstanceIcon />}
+              icon={<Component1Icon />}
               title={name}
               to={
                 machineName
