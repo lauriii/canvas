@@ -1011,8 +1011,14 @@
 
 /* A page's path beside its title, when titles repeat. */
 .paneBarItemDetail {
-  margin-left: var(--space-2);
-  font-family: var(--code-font-family);
+  float: right;
+  margin-left: var(--space-4);
+  color: var(--gray-a10);
+  font-size: var(--font-size-1);
+}
+
+.paneBarMenu :global(.rt-SelectItem[data-highlighted]) .paneBarItemDetail {
+  color: inherit;
 }
 
 .paneBarMenu {

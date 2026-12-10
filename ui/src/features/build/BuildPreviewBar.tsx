@@ -68,11 +68,15 @@ const BuildPreviewBar = ({
   onChange,
   testId,
   end,
+  emptyLabel,
 }: {
   // E.g. "Preview on".
   label: string;
   value: string;
   items: PreviewBarItem[];
+  // Shown in the disabled picker when there is nothing to pick, e.g. "No
+  // page", so the bar keeps its shape.
+  emptyLabel?: string;
   onChange: (value: string) => void;
   // On the select's trigger.
   testId?: string;
@@ -95,18 +99,27 @@ const BuildPreviewBar = ({
       <Text size="1" color="gray" id={labelId} className={styles.noShrink}>
         {label}
       </Text>
-      <Select.Root size="1" value={value} onValueChange={onChange}>
+      <Select.Root
+        size="1"
+        value={value}
+        onValueChange={onChange}
+        disabled={items.length === 0}
+      >
         <Select.Trigger
           variant="soft"
           color="gray"
           aria-labelledby={labelId}
           data-testid={testId}
           className={styles.paneBarSelect}
+          // With nothing to pick, Radix shows the placeholder: "No page".
+          placeholder={emptyLabel}
         >
-          <Flex as="span" align="center" gap="1" minWidth="0">
-            <EyeOpenIcon aria-hidden />
-            <TruncatedText size="1">{current?.label ?? value}</TruncatedText>
-          </Flex>
+          {items.length > 0 && (
+            <Flex as="span" align="center" gap="1" minWidth="0">
+              <EyeOpenIcon aria-hidden />
+              <TruncatedText size="1">{current?.label ?? value}</TruncatedText>
+            </Flex>
+          )}
         </Select.Trigger>
         <Select.Content position="popper" className={styles.paneBarMenu}>
           {groups.map((group, index) => (
@@ -117,14 +130,12 @@ const BuildPreviewBar = ({
                 {group.items.map((item) => (
                   <Select.Item key={item.value} value={item.value}>
                     {item.label}
+                    {/* Quiet, on the right: titles and details each line
+                        up. */}
                     {item.detail && (
-                      <Text
-                        size="1"
-                        color="gray"
-                        className={styles.paneBarItemDetail}
-                      >
+                      <span className={styles.paneBarItemDetail}>
                         {item.detail}
-                      </Text>
+                      </span>
                     )}
                   </Select.Item>
                 ))}

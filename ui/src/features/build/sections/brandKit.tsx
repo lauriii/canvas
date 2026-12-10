@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { Route, Link as RouterLink, Routes, useLocation } from 'react-router';
-import { FileIcon, Pencil1Icon } from '@radix-ui/react-icons';
+import { FileIcon, Pencil1Icon, PlusIcon } from '@radix-ui/react-icons';
 import {
   Box,
   Button,
@@ -181,8 +181,10 @@ const NoPreviewPage = () => {
           disabled={isLoading}
           onClick={() => createContent({ entity_type: 'canvas_page' })}
         >
-          <Spinner loading={isLoading} />
-          Create page
+          <Spinner loading={isLoading}>
+            <PlusIcon aria-hidden />
+          </Spinner>
+          New page
         </Button>
       }
     />
@@ -219,9 +221,20 @@ const BrandKitPreview = () => {
     );
   }
   if (!page) {
+    // The bar stays, so the columns keep their shared top line.
     return (
-      <Flex direction="column" height="100%" p="5">
-        <NoPreviewPage />
+      <Flex direction="column" height="100%">
+        <BuildPreviewBar
+          label="Preview on"
+          value=""
+          items={[]}
+          emptyLabel="No page"
+          onChange={setPage}
+          testId="canvas-brand-kit-preview-page"
+        />
+        <Flex direction="column" flexGrow="1" p="5">
+          <NoPreviewPage />
+        </Flex>
       </Flex>
     );
   }

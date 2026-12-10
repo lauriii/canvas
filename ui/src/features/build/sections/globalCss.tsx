@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Allotment } from 'allotment';
-import { CodeIcon } from '@radix-ui/react-icons';
-import { Box, Button, Flex, Spinner, Text } from '@radix-ui/themes';
+import { CodeIcon, PlusIcon } from '@radix-ui/react-icons';
+import { Box, Button, Flex, Skeleton, Spinner, Text } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { BRAND_KIT_ID } from '@/features/brandKit/constants';
@@ -207,6 +207,7 @@ const NoSample = () => {
             variant="soft"
             onClick={() => dispatch(openAddDialog())}
           >
+            <PlusIcon aria-hidden />
             New code component
           </Button>
         )
@@ -227,17 +228,37 @@ const GlobalCssPreview = () => {
       (component) => component.machineName === searchParams.get(SAMPLE_PARAM),
     ) ?? samples[0];
 
+  // The bar stays while the components load, and when there is none, so
+  // the columns keep their shared top line.
   if (isLoading) {
     return (
-      <Flex align="center" justify="center" height="100%">
-        <Spinner />
+      <Flex direction="column" height="100%">
+        <BuildPaneBar>
+          <Text size="1" color="gray">
+            Preview with
+          </Text>
+          <Skeleton width="160px" height="24px" />
+        </BuildPaneBar>
+        <Flex flexGrow="1" align="center" justify="center">
+          <Spinner />
+        </Flex>
       </Flex>
     );
   }
   if (!sample) {
     return (
-      <Flex direction="column" height="100%" p="5">
-        <NoSample />
+      <Flex direction="column" height="100%">
+        <BuildPreviewBar
+          label="Preview with"
+          value=""
+          items={[]}
+          emptyLabel="No component"
+          onChange={(value) => setParam(SAMPLE_PARAM, value)}
+          testId="canvas-build-global-css-sample"
+        />
+        <Flex direction="column" flexGrow="1" p="5">
+          <NoSample />
+        </Flex>
       </Flex>
     );
   }
