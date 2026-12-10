@@ -644,6 +644,9 @@ export const CodeComponentsSection = () => {
             id: 'library',
             header: 'Library',
             width: '10%',
+            // Shown in Edit's dash says when it isn't in the Library: Used on
+            // keeps its room.
+            hideBelow: 760,
             // The usual state in words, the exception as a badge.
             cell: (row) =>
               row.inLibrary ? (

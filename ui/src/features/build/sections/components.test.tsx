@@ -302,6 +302,8 @@ describe('CodeComponentsSection', () => {
     expect(
       screen.getByText("2 more components aren't on Services."),
     ).toBeInTheDocument();
+    // The chip counts what it shows: the toolbar doesn't say "2 of 4" too.
+    expect(screen.queryByText('2 of 4')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Show all 4' }));
     expect(rowNames()).toEqual([

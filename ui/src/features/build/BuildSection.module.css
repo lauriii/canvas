@@ -35,6 +35,14 @@
   min-width: 160px;
 }
 
+/* In a narrow list, e.g. at 1024px, the search starts narrower: the filters
+   stay on its line. */
+@container (max-width: 760px) {
+  .search {
+    flex-basis: 180px;
+  }
+}
+
 /* "7 of 12": at the end of the toolbar's last line. */
 .shown {
   flex-shrink: 0;
@@ -303,16 +311,34 @@
   background: linear-gradient(var(--gray-a3), var(--gray-a3)), var(--color-background);
 }
 
-/* Columns that give way in a narrow list: see BuildSectionColumn.hideBelow. */
+/* Columns that give way in a narrow list: see BuildSectionColumn.hideBelow.
+   They collapse to no width rather than leave the table's grid, so a row
+   spanning every column, e.g. the footer, spans no more columns than there
+   are. */
 @container (max-width: 860px) {
   .table [data-hide-below="860"] {
-    display: none;
+    visibility: hidden;
+    overflow: hidden;
+    width: 0;
+    padding: 0;
   }
 }
 
 @container (max-width: 820px) {
   .table [data-hide-below="820"] {
-    display: none;
+    visibility: hidden;
+    overflow: hidden;
+    width: 0;
+    padding: 0;
+  }
+}
+
+@container (max-width: 760px) {
+  .table [data-hide-below="760"] {
+    visibility: hidden;
+    overflow: hidden;
+    width: 0;
+    padding: 0;
   }
 }
 

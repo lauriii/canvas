@@ -245,7 +245,8 @@ export const BuildSectionHeader = ({
   description: ReactNode;
   action?: ReactNode;
 }) => (
-  <Flex justify="between" align="center" gap="4" mb="5">
+  // The action keeps to the title's line when the sentence wraps.
+  <Flex justify="between" align="start" gap="4" mb="5">
     <Box>
       <Heading as="h1" size="6" mb="1">
         {getBuildSection(section)?.label}
@@ -532,9 +533,9 @@ export interface BuildSectionColumn<T> {
   // columns keep their widths whatever the rows hold, or while they load.
   width: string;
   // Hides the column when the list is narrower than this, in pixels. Only
-  // the widths in BuildSection.module.css's container queries work: 820 and
-  // 860.
-  hideBelow?: 820 | 860;
+  // the widths in BuildSection.module.css's container queries work: 760, 820
+  // and 860.
+  hideBelow?: 760 | 820 | 860;
 }
 
 interface BuildSectionPageProps<T> {
@@ -635,6 +636,7 @@ const BuildSectionPage = <T,>({
   const [activeRowId, setActiveRowId] = useState<string | null>(null);
   const tableRef = useRef<HTMLTableSectionElement>(null);
   const query = searchParams.get('q') ?? '';
+  const isFiltered = FILTER_PARAMS.some((name) => searchParams.get(name));
 
   // Remember the list's query string for the breadcrumb.
   useEffect(() => {
@@ -1046,8 +1048,9 @@ const BuildSectionPage = <T,>({
               <ToolbarDisabledContext.Provider value={isLoading}>
                 {filters}
               </ToolbarDisabledContext.Provider>
-              {/* How many show, when some don't. */}
-              {!isLoading && rows.length < total && (
+              {/* How many show, when a search or filter hides some. The
+                  "On <page>" chip counts its own. */}
+              {!isLoading && isFiltered && rows.length < total && (
                 <Text size="1" color="gray" className={styles.shown}>
                   {rows.length} of {total}
                 </Text>
