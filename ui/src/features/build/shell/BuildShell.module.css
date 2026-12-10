@@ -259,15 +259,12 @@
   padding: var(--space-2);
 }
 
-/* Brand kit */
-.brandKit {
-  background: var(--gray-1);
-}
-
+/* Brand kit: the panel narrows with the window, so the preview keeps room.
+   It scrolls on its own, under its tabs. */
 .brandKitPanel {
   overflow-y: auto;
   flex-shrink: 0;
-  width: 360px;
+  width: clamp(320px, 28vw, 380px);
   border-right: 1px solid var(--gray-5);
   background: var(--color-background);
 }

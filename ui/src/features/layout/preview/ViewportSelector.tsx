@@ -17,10 +17,15 @@ const STORED_VIEWPORT_KEY = 'Canvas.editorFrame.viewportSize';
 
 interface ViewportSelectorProps {
   buttonClassName?: string;
+  // "toolbar": a floating chip over the canvas, as in Edit. "bar": a soft
+  // gray button in a bar, with the current size checked in its menu, as in
+  // Build's brand kit preview.
+  variant?: 'toolbar' | 'bar';
 }
 
 const ViewportSelector: React.FC<ViewportSelectorProps> = ({
   buttonClassName,
+  variant = 'toolbar',
 }) => {
   const dispatch = useAppDispatch();
   const currentWidth = useAppSelector(selectViewportWidth);
@@ -64,11 +69,12 @@ const ViewportSelector: React.FC<ViewportSelectorProps> = ({
     dispatch(setViewportMinHeight(viewportSize.height));
   }, [currentWidth, dispatch, getViewportById, getViewportByWidth]);
 
+  const isBar = variant === 'bar';
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger>
         <Button
-          variant="surface"
+          variant={isBar ? 'soft' : 'surface'}
           size="1"
           color="gray"
           className={buttonClassName}
@@ -80,17 +86,32 @@ const ViewportSelector: React.FC<ViewportSelectorProps> = ({
           <DropdownMenu.TriggerIcon />
         </Button>
       </DropdownMenu.Trigger>
-      <DropdownMenu.Content size="1">
-        {viewportSizes.map((viewportSize) => (
-          <DropdownMenu.Item
-            key={viewportSize.id}
-            onClick={() => handleWidthClick(viewportSize)}
-            color={viewportSize.width === currentWidth ? 'blue' : undefined}
-          >
-            <BreakpointIcon width={viewportSize.width} />
-            {viewportSize.name} ({viewportSize.width}px)
-          </DropdownMenu.Item>
-        ))}
+      <DropdownMenu.Content size="1" align={isBar ? 'end' : undefined}>
+        {isBar ? (
+          <DropdownMenu.RadioGroup value={String(currentWidth)}>
+            {viewportSizes.map((viewportSize) => (
+              <DropdownMenu.RadioItem
+                key={viewportSize.id}
+                value={String(viewportSize.width)}
+                onSelect={() => handleWidthClick(viewportSize)}
+              >
+                <BreakpointIcon width={viewportSize.width} />
+                {viewportSize.name} ({viewportSize.width}px)
+              </DropdownMenu.RadioItem>
+            ))}
+          </DropdownMenu.RadioGroup>
+        ) : (
+          viewportSizes.map((viewportSize) => (
+            <DropdownMenu.Item
+              key={viewportSize.id}
+              onClick={() => handleWidthClick(viewportSize)}
+              color={viewportSize.width === currentWidth ? 'blue' : undefined}
+            >
+              <BreakpointIcon width={viewportSize.width} />
+              {viewportSize.name} ({viewportSize.width}px)
+            </DropdownMenu.Item>
+          ))
+        )}
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   );
