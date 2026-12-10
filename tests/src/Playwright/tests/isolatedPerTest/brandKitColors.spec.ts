@@ -88,26 +88,29 @@ async function assertPropTrigger(
   );
 }
 
-async function assertInstancesPopover(
+async function assertWhereUsedSheet(
   page: Page,
   colorName: string,
   expectedContents: Array<string | RegExp>,
 ): Promise<void> {
-  await page.locator(SEL.menu.instances).click();
-  await expect(page.locator(SEL.instancesPop)).toBeVisible();
+  await page.locator(SEL.menu.whereUsed).click();
+  await expect(page.locator(SEL.whereUsedSheet)).toBeVisible();
+  await expect(page.locator(SEL.whereUsedSheet)).toContainText(
+    `Where ${colorName} is used`,
+  );
   for (const content of expectedContents) {
-    await expect(page.locator(SEL.instancesPop)).toContainText(content);
+    await expect(page.locator(SEL.whereUsedSheet)).toContainText(content);
   }
-  await page.locator(SEL.menu.instancesClose).click();
-  await expect(page.locator(SEL.instancesPop)).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator(SEL.whereUsedSheet)).toBeHidden();
 }
 
-async function assertInstancesPopoverThenReopenMenu(
+async function assertWhereUsedSheetThenReopenMenu(
   page: Page,
   colorName: string,
   expectedContents: Array<string | RegExp>,
 ): Promise<void> {
-  await assertInstancesPopover(page, colorName, expectedContents);
+  await assertWhereUsedSheet(page, colorName, expectedContents);
   await page.locator(SEL.row(colorName)).hover();
   await page.locator(SEL.rowMenu(colorName)).click();
 }
@@ -150,18 +153,19 @@ const SEL = {
   search: '[aria-label="Search colors"]',
   tab: '[data-testid="canvas-brand-kit-colors-tab-select"]',
   row: (name: string) => `[data-testid="canvas-color-row-${name}"]`,
-  // First child div of the row is the color swatch (inline style with background-color)
+  // The color swatch (inline style with background-color).
   rowSwatch: (name: string) =>
-    `[data-testid="canvas-color-row-${name}"] > div:first-child`,
-  // The displayed color value text that appears on row hover
-  rowValue: (name: string) => `[data-testid="canvas-color-row-${name}"] > span`,
+    `[data-testid="canvas-color-row-${name}"] [data-testid="canvas-color-row-swatch"]`,
+  // The color's value, as it was entered.
+  rowValue: (name: string) =>
+    `[data-testid="canvas-color-row-${name}"] [data-testid="canvas-color-row-value"]`,
   rowMenu: (name: string) =>
-    `[data-testid="canvas-color-row-${name}"] [aria-label="Open contextual menu"]`,
+    `[data-testid="canvas-color-row-${name}"] [aria-label="Actions for ${name}"]`,
   folder: (name: string) => `[data-canvas-folder-name="${name}"]`,
   folderRow: (folder: string, color: string) =>
     `[data-canvas-folder-name="${folder}"] ~ * [data-testid="canvas-color-row-${color}"]`,
   folderRowMenu: (folder: string, color: string) =>
-    `[data-canvas-folder-name="${folder}"] ~ * [data-testid="canvas-color-row-${color}"] [aria-label="Open contextual menu"]`,
+    `[data-canvas-folder-name="${folder}"] ~ * [data-testid="canvas-color-row-${color}"] [aria-label="Actions for ${color}"]`,
   folderCount: (name: string) =>
     `[data-canvas-folder-name="${name}"] [class*="_folderCount"]`,
   folderMenuOpen: (name: string) =>
@@ -173,13 +177,12 @@ const SEL = {
   },
   menu: {
     rename: '[data-testid="canvas-color-row-rename"]',
-    instances:
-      '[data-state="open"] [data-testid="canvas-color-row-find-instances"]',
-    instancesClose: '[data-testid="find-color-instances-close-button"]',
+    whereUsed:
+      '[data-state="open"] [data-testid="canvas-color-row-where-used"]',
     delete: '[data-state="open"] [data-testid="canvas-color-row-delete"]',
   },
   renameInput: '[data-testid="canvas-color-row-rename-input"]',
-  instancesPop: '[data-testid="canvas-find-color-instances-popover"]',
+  whereUsedSheet: '[data-testid="canvas-build-where-used-sheet"]',
   deletePop: '[role="dialog"]',
   deletePopBody: '[data-testid="canvas-delete-color-dialog-body"]',
   deletePopConfirm: '[data-testid="dialog-confirm-button"]',
@@ -266,7 +269,7 @@ test.describe('brand kit colors', () => {
     await expect(page.locator(SEL.row('Brand Red'))).toBeVisible();
     await expect(page.locator(SEL.row('Brand Blue'))).toBeVisible();
 
-    // - Verify each color row displays its stored value in the expected format on hover
+    // - Verify each color row displays its stored value in the expected format
     await page.locator(SEL.row('Brand Red')).hover();
     await expect(page.locator(SEL.rowValue('Brand Red'))).toBeVisible();
     await expect(page.locator(SEL.rowValue('Brand Red'))).toHaveText('#CC0000');
@@ -804,8 +807,8 @@ test.describe('brand kit colors', () => {
     // Report 0 usages.
     await page.locator(SEL.row('Brand Red')).hover();
     await page.locator(SEL.rowMenu('Brand Red')).click();
-    await assertInstancesPopover(page, 'Brand Red', [
-      'This color is not currently in use.',
+    await assertWhereUsedSheet(page, 'Brand Red', [
+      'No saved page or template uses it.',
     ]);
 
     // Delete gate: usage detection and blocking.
@@ -821,9 +824,9 @@ test.describe('brand kit colors', () => {
     // Blocked by current revision.
     await page.locator(SEL.row('Brand Red')).hover();
     await page.locator(SEL.rowMenu('Brand Red')).click();
-    await assertInstancesPopoverThenReopenMenu(page, 'Brand Red', [
-      '1 page found',
-      '1 instance',
+    await assertWhereUsedSheetThenReopenMenu(page, 'Brand Red', [
+      'Used in 1 component.',
+      '1 page',
     ]);
     await page.locator(SEL.menu.delete).click();
     await expect(page.locator(SEL.deletePop)).toBeVisible();
@@ -857,9 +860,8 @@ test.describe('brand kit colors', () => {
     // Blocked by current revision + config entity.
     await page.locator(SEL.row('Brand Red')).hover();
     await page.locator(SEL.rowMenu('Brand Red')).click();
-    await assertInstancesPopoverThenReopenMenu(page, 'Brand Red', [
-      '1 page found',
-      'Configuration',
+    await assertWhereUsedSheetThenReopenMenu(page, 'Brand Red', [
+      '1 page · 1 pattern',
       'Brand Red Pattern',
     ]);
     await page.locator(SEL.menu.delete).click();
@@ -880,8 +882,8 @@ test.describe('brand kit colors', () => {
     // Still blocked — config entity (pattern) still references it.
     await page.locator(SEL.row('Brand Red')).hover();
     await page.locator(SEL.rowMenu('Brand Red')).click();
-    await assertInstancesPopoverThenReopenMenu(page, 'Brand Red', [
-      'Configuration',
+    await assertWhereUsedSheetThenReopenMenu(page, 'Brand Red', [
+      '1 pattern',
       'Brand Red Pattern',
     ]);
     await page.locator(SEL.menu.delete).click();
@@ -920,8 +922,8 @@ test.describe('brand kit colors', () => {
     // But the prior page revision does, so a warning is shown.
     await page.locator(SEL.row('Brand Red')).hover();
     await page.locator(SEL.rowMenu('Brand Red')).click();
-    await assertInstancesPopoverThenReopenMenu(page, 'Brand Red', [
-      'This color is not currently in use.',
+    await assertWhereUsedSheetThenReopenMenu(page, 'Brand Red', [
+      'No saved page or template uses it.',
     ]);
     await page.locator(SEL.menu.delete).click();
     await expect(page.locator(`${SEL.deletePop} .rt-Spinner`)).toBeHidden();
@@ -934,8 +936,8 @@ test.describe('brand kit colors', () => {
     // Deletion succeeds.
     await page.locator(SEL.row('Brand Red')).hover();
     await page.locator(SEL.rowMenu('Brand Red')).click();
-    await assertInstancesPopoverThenReopenMenu(page, 'Brand Red', [
-      'This color is not currently in use.',
+    await assertWhereUsedSheetThenReopenMenu(page, 'Brand Red', [
+      'No saved page or template uses it.',
     ]);
     await page.locator(SEL.menu.delete).click();
     await expect(page.locator(`${SEL.deletePop} .rt-Spinner`)).toBeHidden();
