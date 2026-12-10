@@ -104,7 +104,7 @@ const EmptyRegionDropZone: React.FC<EmptyRegionDropZoneProps> = (props) => {
             <Text weight={'medium'} mt="2" trim="start">
               {isTemplateRoute ? templateCaption || 'Template' : 'Page content'}
             </Text>
-            <div className={styles.regionMessage}>Place items here</div>
+            <div className={styles.regionMessage}>Place components here</div>
           </>
         )}
       </div>

@@ -131,7 +131,7 @@ describe('ComponentContextMenuContent', () => {
 
     expect(screen.queryByText('Change for all pages')).not.toBeInTheDocument();
     expect(menuItemNames()).not.toContain('Edit code component');
-    expect(menuItemNames()).not.toContain('Create pattern');
+    expect(menuItemNames()).not.toContain('Create pattern…');
     expect(menuItemNames()).toContain('Duplicate⌘ D');
   });
 
@@ -139,7 +139,7 @@ describe('ComponentContextMenuContent', () => {
     permissions.add('patterns');
     renderMenu('/editor/canvas_page/7');
 
-    expect(menuItemNames()).toContain('Create pattern');
+    expect(menuItemNames()).toContain('Create pattern…');
   });
 
   it('keeps the full menu in Build while the preview is on', () => {

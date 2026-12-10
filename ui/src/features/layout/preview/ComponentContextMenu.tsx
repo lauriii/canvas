@@ -271,8 +271,9 @@ export const ComponentContextMenuContent: React.FC<
       {!isMarker && hasEditPermission('patterns') && (
         <>
           <UnifiedMenu.Separator />
+          {/* "…": a dialog asks for the pattern's name. */}
           <UnifiedMenu.Item onClick={handleCreatePatternClick}>
-            Create pattern
+            Create pattern…
           </UnifiedMenu.Item>
         </>
       )}
