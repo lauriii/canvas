@@ -105,8 +105,9 @@ const RemoveFromComponentsDialog = () => {
       title="Remove from Library"
       description={
         <>
-          Editors can no longer add <Strong>{selectedComponent?.name}</Strong>{' '}
-          to pages. You can add it back at any time.
+          Editors won't be able to add{' '}
+          <Strong>{selectedComponent?.name}</Strong> to pages. You can add it
+          back at any time.
         </>
       }
       error={
