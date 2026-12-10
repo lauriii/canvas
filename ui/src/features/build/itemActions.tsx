@@ -38,7 +38,9 @@ export interface BuildItemAction {
   // A 15px icon, e.g. a Radix icon.
   icon: ReactNode;
   group: 'go' | 'manage' | 'danger';
-  onSelect?: () => void;
+  // Gets the "⋯" button the menu was opened with, e.g. for a dialog to give
+  // focus back to when it closes: the menu item is gone by then.
+  onSelect?: (trigger: HTMLElement | null) => void;
   disabled?: boolean;
   // Why it is disabled: shown in a tooltip. A disabled action always says
   // why.

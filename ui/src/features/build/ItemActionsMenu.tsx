@@ -113,10 +113,13 @@ const ActionItem = ({
   action,
   side,
   onEscape,
+  getTrigger,
 }: {
   action: BuildItemAction;
   side: 'left' | 'right';
   onEscape: () => void;
+  // The menu's "⋯" button, passed to the action's onSelect.
+  getTrigger: () => HTMLElement | null;
 }) => {
   if (action.choice) {
     return <ChoiceSub action={action} />;
@@ -136,7 +139,7 @@ const ActionItem = ({
     <DropdownMenu.Item
       className={styles.item}
       color={action.group === 'danger' ? 'red' : undefined}
-      onSelect={action.onSelect}
+      onSelect={() => action.onSelect?.(getTrigger())}
     >
       {action.icon}
       {action.label}
@@ -182,6 +185,7 @@ const ItemActionsMenu = ({
   // Set when the menu closes, so the tooltip doesn't open as focus comes
   // back to the button; cleared once the pointer moves over the button.
   const isTipSuppressed = useRef(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   if (actions.length === 0 && !disabled) {
     return null;
   }
@@ -204,6 +208,7 @@ const ItemActionsMenu = ({
   const button = (
     <DropdownMenu.Trigger disabled={disabled}>
       <IconButton
+        ref={triggerRef}
         size={trigger === 'header' ? '2' : '1'}
         variant={TRIGGER_VARIANTS[trigger]}
         color="gray"
@@ -258,6 +263,7 @@ const ItemActionsMenu = ({
                 // Closes as Escape does anywhere else in the menu, so the
                 // tooltip stays closed as focus comes back.
                 onEscape={() => handleOpenChange(false)}
+                getTrigger={() => triggerRef.current}
               />
             ))}
           </Fragment>

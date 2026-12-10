@@ -246,7 +246,10 @@ interface CodeComponentActionOptions {
   edit?: boolean;
   // "Where it's used": what it shows on the right, and what it opens. Not on
   // the item page, which shows it.
-  whereUsed?: { detail: ReactNode; onSelect: () => void } | null;
+  whereUsed?: {
+    detail: ReactNode;
+    onSelect: (trigger: HTMLElement | null) => void;
+  } | null;
   // Where it is used, once known: says why Delete is unavailable.
   usage?: ComponentUsageResult;
 }
@@ -386,10 +389,13 @@ const CodeComponentUsageSheet = ({
   row,
   open,
   onOpenChange,
+  returnFocusTo,
 }: {
   row: CodeComponentRow | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  // The "⋯" button that opened it, which takes focus back.
+  returnFocusTo: HTMLElement | null;
 }) => {
   const {
     data: usage,
@@ -402,6 +408,7 @@ const CodeComponentUsageSheet = ({
     <WhereUsedSheet
       open={open}
       onOpenChange={onOpenChange}
+      returnFocusTo={returnFocusTo}
       name={row.name}
       usage={row.hasUsage ? usage : null}
       isLoading={row.hasUsage && isFetching}
@@ -466,6 +473,7 @@ export const CodeComponentsSection = () => {
   const actions = useCodeComponentActions();
   const [usageRow, setUsageRow] = useState<CodeComponentRow | null>(null);
   const [isUsageOpen, setIsUsageOpen] = useState(false);
+  const [usageTrigger, setUsageTrigger] = useState<HTMLElement | null>(null);
   const { searchParams, setParam } = useBuildListParams();
   const onPage = useOnPageFilter();
   const [seen, markSeen] = useSeenRows();
@@ -588,8 +596,9 @@ export const CodeComponentsSection = () => {
             usage: usageOf(row),
             whereUsed: {
               detail: describeUsageDetail(row, usageOf(row)),
-              onSelect: () => {
+              onSelect: (trigger) => {
                 setUsageRow(row);
+                setUsageTrigger(trigger);
                 setIsUsageOpen(true);
               },
             },
@@ -691,6 +700,7 @@ export const CodeComponentsSection = () => {
         row={usageRow}
         open={isUsageOpen}
         onOpenChange={setIsUsageOpen}
+        returnFocusTo={usageTrigger}
       />
     </>
   );
@@ -1073,6 +1083,7 @@ export const CodeComponentEditorActions = () => {
   const { rows } = useCodeComponentRows();
   const actions = useCodeComponentActions();
   const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const [sheetTrigger, setSheetTrigger] = useState<HTMLElement | null>(null);
   const row = rows.find((candidate) => candidate.id === id);
   const { data, isFetching, isError } = useGetComponentUsageDetailsQuery(
     `js.${id}`,
@@ -1101,7 +1112,10 @@ export const CodeComponentEditorActions = () => {
                 usage,
                 whereUsed: {
                   detail: describeUsageDetail(row, usage),
-                  onSelect: () => setIsSheetOpen(true),
+                  onSelect: (trigger) => {
+                    setSheetTrigger(trigger);
+                    setIsSheetOpen(true);
+                  },
                 },
               })
             : []
@@ -1111,6 +1125,7 @@ export const CodeComponentEditorActions = () => {
         row={row ?? null}
         open={isSheetOpen}
         onOpenChange={setIsSheetOpen}
+        returnFocusTo={sheetTrigger}
       />
     </>
   );

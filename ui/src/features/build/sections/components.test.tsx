@@ -367,16 +367,19 @@ describe('CodeComponentsSection', () => {
     expect(location()).toBe('/build/components');
   });
 
-  it("shows where a component is used from its row's menu", async () => {
+  it("shows where a component is used from its row's menu, and gives focus back to the menu's button", async () => {
     renderAt('/build/components');
-    await userEvent.click(
-      screen.getByRole('button', { name: 'More for Paragraph' }),
-    );
+    const more = screen.getByRole('button', { name: 'More for Paragraph' });
+    await userEvent.click(more);
     await userEvent.click(
       screen.getByRole('menuitem', { name: /Where it's used/ }),
     );
     expect(screen.getByRole('dialog')).toHaveTextContent('Paragraph');
     expect(location()).toBe('/build/components');
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(more).toHaveFocus();
   });
 
   it('makes one row a tab stop, moves between rows with the arrow keys, and opens the menu with Shift+F10', async () => {

@@ -200,6 +200,9 @@ interface SheetProps {
   onOpenChange: (open: boolean) => void;
   // The item's name, e.g. "Paragraph".
   name: string;
+  // What takes focus when the sheet closes, e.g. the "⋯" button of the menu
+  // that opened it: Radix gives it back to the menu item, which is gone.
+  returnFocusTo?: HTMLElement | null;
 }
 
 /**
@@ -210,6 +213,7 @@ const Sheet = ({
   open,
   onOpenChange,
   name,
+  returnFocusTo,
   summary,
   children,
 }: SheetProps & { summary?: ReactNode; children: ReactNode }) => (
@@ -222,6 +226,12 @@ const Sheet = ({
       onOpenAutoFocus={(event) => {
         event.preventDefault();
         (event.currentTarget as HTMLElement | null)?.focus();
+      }}
+      onCloseAutoFocus={(event) => {
+        if (returnFocusTo?.isConnected) {
+          event.preventDefault();
+          returnFocusTo.focus();
+        }
       }}
       {...(summary ? {} : { 'aria-describedby': undefined })}
     >
