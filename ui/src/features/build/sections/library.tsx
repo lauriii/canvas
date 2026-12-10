@@ -1204,7 +1204,11 @@ const KindTree = ({
   const header = (
     <Table.Header>
       <Table.Row>
-        <Table.ColumnHeaderCell width="42%">Name</Table.ColumnHeaderCell>
+        {/* Patterns have no Source: their name takes its width, so Shown in
+            Edit stays in place between the tabs. */}
+        <Table.ColumnHeaderCell width={kind === 'component' ? '42%' : '62%'}>
+          Name
+        </Table.ColumnHeaderCell>
         {kind === 'component' && (
           <Table.ColumnHeaderCell width="20%">Source</Table.ColumnHeaderCell>
         )}
