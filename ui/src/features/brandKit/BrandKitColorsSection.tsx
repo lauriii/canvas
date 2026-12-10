@@ -260,16 +260,19 @@ const BrandKitColorsSection = () => {
           <FolderList
             key={folder.id}
             folder={folder}
-            deleteWarning="Cannot delete folder containing colors"
+            deleteWarning="Move or delete its colors first."
             onMenuCloseAutoFocus={handleMenuCloseAutoFocus}
+            withIcons
             extraMenuItems={
               <UnifiedMenu.Item
+                className={menuStyles.item}
                 onClick={() => {
                   suppressAutoFocusRef.current = true;
                   openAddColor(folder.id);
                 }}
                 data-testid="canvas-brand-kit-colors-folder-add-color-button"
               >
+                <PlusIcon />
                 Add color…
               </UnifiedMenu.Item>
             }

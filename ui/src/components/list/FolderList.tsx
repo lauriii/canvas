@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import parse from 'html-react-parser';
+import { CursorTextIcon, TrashIcon } from '@radix-ui/react-icons';
 import { Flex, Text, TextField } from '@radix-ui/themes';
 
 import SidebarFolder from '@/components/sidePanel/SidebarFolder';
@@ -24,6 +25,8 @@ import type {
   FoldersInList,
 } from '@/types/Component';
 import type { PatternsList } from '@/types/Pattern';
+
+import menuStyles from '@/features/build/ItemActionsMenu.module.css';
 
 interface FolderData {
   componentIndexedFolders: Record<string, string>;
@@ -52,6 +55,7 @@ const FolderList = ({
   deleteWarning,
   readOnly = false,
   trailingSlot,
+  withIcons = false,
 }: {
   folder: FolderInList;
   children: ReactNode;
@@ -61,6 +65,10 @@ const FolderList = ({
   readOnly?: boolean;
   // Replaces the item count, for example with how many items Edit offers.
   trailingSlot?: ReactNode;
+  // Gives the menu an icon column, with Delete apart, as Build's item menus
+  // have it. extraMenuItems then bring their own icons.
+  // @see ItemActionsMenu
+  withIcons?: boolean;
 }) => {
   const [isRenaming, setIsRenaming] = useState(false);
   const [folderName, setFolderName] = useState(folder.name);
@@ -230,12 +238,16 @@ const FolderList = ({
     <>
       {extraMenuItems}
       <UnifiedMenu.Item
+        className={withIcons ? menuStyles.item : undefined}
         data-testid="canvas-rename-folder-button"
         onClick={() => setIsRenaming(true)}
       >
+        {withIcons && <CursorTextIcon />}
         Rename
       </UnifiedMenu.Item>
+      {withIcons && <UnifiedMenu.Separator />}
       <UnifiedMenu.Item
+        className={withIcons ? menuStyles.item : undefined}
         data-testid="canvas-delete-folder-button"
         onClick={handleDelete}
         disabled={isDeleting || hasItems}
@@ -246,6 +258,7 @@ const FolderList = ({
             : undefined
         }
       >
+        {withIcons && <TrashIcon />}
         Delete folder
       </UnifiedMenu.Item>
     </>
