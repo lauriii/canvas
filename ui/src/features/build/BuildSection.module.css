@@ -57,6 +57,18 @@
   flex-shrink: 0;
 }
 
+/* A gray toolbar button, e.g. "New folder", rings in the theme's accent on
+   focus, as the toolbar's other controls do: Radix gives a gray button a
+   gray ring. The custom property is resolved on the toolbar, where the
+   accent is the theme's. */
+.toolbar {
+  --toolbar-focus-ring: var(--focus-8);
+}
+
+.toolbarAction.toolbarAction:focus-visible {
+  outline-color: var(--toolbar-focus-ring);
+}
+
 /* A tab's count, e.g. "14 of 18" after "Components". */
 .tabCount {
   font-variant-numeric: tabular-nums;
