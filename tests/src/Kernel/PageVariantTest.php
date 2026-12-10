@@ -19,7 +19,9 @@ use Drupal\canvas\PageVariantResolver;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant;
+use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
+use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemListInstantiatorTrait;
 use Drupal\canvas\Plugin\Validation\Constraint\PageVariantHasContentMarkerConstraintValidator;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\Component\Serialization\Json;
@@ -76,6 +78,7 @@ use Symfony\Component\Validator\ConstraintViolationInterface;
 #[RunTestsInSeparateProcesses]
 final class PageVariantTest extends CanvasKernelTestBase {
 
+  use ComponentTreeItemListInstantiatorTrait;
   use GenerateComponentConfigTrait;
   use PageTrait;
   use UserCreationTrait;
@@ -877,6 +880,112 @@ final class PageVariantTest extends CanvasKernelTestBase {
       static fn (array $record): bool => ($record['context']['%variant'] ?? NULL) === 'no_marker',
       RfcLogLevel::WARNING,
     ));
+  }
+
+  /**
+   * Tests filling a variant's exposed slots.
+   *
+   * An exposed slot without a fill keeps its default content, a fill replaces
+   * it, and a fill whose component instance UUIDs collide with the variant
+   * tree keeps the default and logs an error.
+   *
+   * @see \Drupal\canvas\Entity\PageVariant::getFilledComponentTree()
+   */
+  public function testExposedSlotFills(): void {
+    $logger = new TestLogger();
+    $this->container->get(LoggerChannelFactoryInterface::class)
+      ->get('canvas')
+      ->addLogger($logger);
+
+    $host = 'a3f1e5c2-4b6d-4e8f-9a0b-1c2d3e4f5a6b';
+    $default = 'b4e2f6d3-5c7e-4f9a-8b1c-2d3e4f5a6b7c';
+    $marker = ['parent_uuid' => $host, 'slot' => 'the_body'] + self::markerInstance();
+    $variant = PageVariant::create([
+      'id' => 'with_slots',
+      'label' => 'With slots',
+      'component_tree' => [
+        [
+          'uuid' => $host,
+          'component_id' => 'sdc.canvas_test_sdc.props-slots',
+          'component_version' => '0e79e884426a53ae',
+          'inputs' => ['heading' => 'Host'],
+        ],
+        $marker,
+        [
+          'uuid' => $default,
+          'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+          'component_version' => 'd34b93534777207a',
+          'parent_uuid' => $host,
+          'slot' => 'the_footer',
+          'inputs' => ['heading' => 'Default footer'],
+        ],
+      ],
+      'exposed_slots' => [
+        'footer' => [
+          'component_uuid' => $host,
+          'slot_name' => 'the_footer',
+          'label' => 'Footer',
+        ],
+      ],
+    ]);
+    self::assertSame([], self::markerViolations($variant));
+    $variant->save();
+
+    $children_of_footer = static function (ComponentTreeItemList $tree) use ($host): array {
+      $uuids = [];
+      foreach ($tree->componentTreeItemsIterator(ComponentTreeItemList::isChildOfComponentTreeItemSlot($host, 'the_footer')) as $item) {
+        \assert($item instanceof ComponentTreeItem);
+        $uuids[] = $item->getUuid();
+      }
+      return $uuids;
+    };
+
+    // (a) Without a fill, or with an empty fill, the slot keeps its default.
+    self::assertSame([$default], $children_of_footer($variant->getFilledComponentTree([])));
+    self::assertSame([$default], $children_of_footer($variant->getFilledComponentTree(['footer' => $this->createDanglingComponentTreeItemList()])));
+
+    // (b) A fill replaces the default. A fill for a slot the variant does not
+    // expose renders nothing.
+    $filled_uuid = 'c5f3a7e4-6d8f-4a0b-9c2d-3e4f5a6b7c8d';
+    $fill = $this->createDanglingComponentTreeItemList();
+    $fill->setValue([
+      [
+        'uuid' => $filled_uuid,
+        'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+        'component_version' => 'd34b93534777207a',
+        'inputs' => ['heading' => 'Filled footer'],
+      ],
+    ]);
+    $unexposed = $this->createDanglingComponentTreeItemList();
+    $unexposed->setValue([
+      [
+        'uuid' => 'd6a4b8f5-7e9a-4b1c-8d3e-4f5a6b7c8d9e',
+        'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+        'component_version' => 'd34b93534777207a',
+        'inputs' => ['heading' => 'Nowhere'],
+      ],
+    ]);
+    $filled = $variant->getFilledComponentTree(['footer' => $fill, 'not_exposed' => $unexposed]);
+    self::assertSame([$filled_uuid], $children_of_footer($filled));
+    self::assertNull($filled->getComponentTreeItemByUuid($default));
+    self::assertNull($filled->getComponentTreeItemByUuid('d6a4b8f5-7e9a-4b1c-8d3e-4f5a6b7c8d9e'));
+    // The rest of the variant tree, including the "Page content" marker, stays.
+    self::assertNotNull($filled->getComponentTreeItemByUuid($marker['uuid']));
+    self::assertSame([], $logger->recordsByLevel[RfcLogLevel::ERROR] ?? []);
+
+    // (c) A fill whose UUID collides with the variant tree keeps the default
+    // and logs an error.
+    $colliding = $this->createDanglingComponentTreeItemList();
+    $colliding->setValue([
+      [
+        'uuid' => $marker['uuid'],
+        'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+        'component_version' => 'd34b93534777207a',
+        'inputs' => ['heading' => 'Colliding footer'],
+      ],
+    ]);
+    self::assertSame([$default], $children_of_footer($variant->getFilledComponentTree(['footer' => $colliding])));
+    self::assertCount(1, $logger->recordsByLevel[RfcLogLevel::ERROR] ?? []);
   }
 
   /**

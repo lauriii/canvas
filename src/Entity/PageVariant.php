@@ -8,6 +8,7 @@ use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\ClientSideRepresentation;
 use Drupal\canvas\Controller\ClientServerConversionTrait;
 use Drupal\canvas\EntityHandlers\PageVariantAccessControlHandler;
+use Drupal\canvas\Exception\SubtreeInjectionException;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\Core\Cache\CacheableMetadata;
@@ -20,6 +21,7 @@ use Drupal\Core\Entity\Plugin\DataType\EntityAdapter;
 use Drupal\Core\Entity\Query\QueryInterface;
 use Drupal\Core\Field\FieldStorageDefinitionInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\Core\Utility\Error;
 
 /**
  * Defines a named, theme-independent, full-page component tree.
@@ -133,6 +135,44 @@ final class PageVariant extends ComponentTreeConfigEntityBase implements CanvasH
    */
   public function getExposedSlots(): array {
     return $this->get('exposed_slots') ?? [];
+  }
+
+  /**
+   * Gets the variant's tree with content filled into its exposed slots.
+   *
+   * A fill replaces the exposed slot's default content. An exposed slot
+   * without a fill, or with an empty fill, keeps its default content. A fill
+   * for a slot this variant does not expose renders nothing.
+   *
+   * @param array<string, \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList> $fills
+   *   Component trees keyed by exposed slot machine name. Each root renders in
+   *   the exposed slot.
+   * @param \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList|null $tree
+   *   The variant tree to fill, such as an auto-saved or translated tree of
+   *   this variant. Defaults to ::getComponentTree().
+   *
+   * @return \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList
+   *   The filled tree.
+   *
+   * @see \Drupal\canvas\Entity\ContentTemplate::getMergedComponentTree()
+   */
+  public function getFilledComponentTree(array $fills, ?ComponentTreeItemList $tree = NULL): ComponentTreeItemList {
+    $tree ??= $this->getComponentTree();
+    foreach ($this->getExposedSlots() as $slot_key => $definition) {
+      if (!isset($fills[$slot_key])) {
+        continue;
+      }
+      try {
+        $tree->injectSlotContent($definition['component_uuid'], $definition['slot_name'], $fills[$slot_key]);
+      }
+      catch (SubtreeInjectionException $e) {
+        // A fill whose component instance UUIDs collide with the variant tree
+        // cannot be merged. Render the slot's default instead of failing the
+        // page.
+        Error::logException(\Drupal::logger('canvas'), $e);
+      }
+    }
+    return $tree;
   }
 
   /**
