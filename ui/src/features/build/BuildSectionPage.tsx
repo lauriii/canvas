@@ -395,6 +395,9 @@ const ALL = '_all';
 /**
  * A toolbar filter: a select whose trigger names the filter, e.g. "Folder:
  * All". Set, it turns the accent color.
+ *
+ * With fewer than two options there is nothing to choose: the filter doesn't
+ * show, unless it is set, e.g. from a link.
  */
 export const FilterSelect = ({
   label,
@@ -412,6 +415,9 @@ export const FilterSelect = ({
   allLabel: string;
   onChange: (value: string | null) => void;
 }) => {
+  if (!value && options.length < 2) {
+    return null;
+  }
   const selected = value
     ? (options.find((option) => option.value === value)?.label ?? value)
     : 'All';
@@ -431,7 +437,7 @@ export const FilterSelect = ({
       </Select.Trigger>
       <Select.Content position="popper">
         <Select.Item value={ALL}>{allLabel}</Select.Item>
-        <Select.Separator />
+        {options.length > 0 && <Select.Separator />}
         {options.map((option) => (
           <Select.Item key={option.value} value={option.value}>
             {option.label}

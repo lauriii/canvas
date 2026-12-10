@@ -321,6 +321,17 @@ describe('PatternsSection', () => {
     expect(
       screen.getByRole('row', { name: 'About layout' }),
     ).toBeInTheDocument();
+    // Set, the filter shows, though one folder leaves nothing to choose.
+    expect(screen.getByRole('combobox', { name: 'Folder' })).toHaveTextContent(
+      'Folder: Layouts',
+    );
+  });
+
+  it('has no folder filter while the patterns are in one folder or none', () => {
+    renderAt('/build/patterns');
+    expect(
+      screen.queryByRole('combobox', { name: 'Folder' }),
+    ).not.toBeInTheDocument();
   });
 });
 
