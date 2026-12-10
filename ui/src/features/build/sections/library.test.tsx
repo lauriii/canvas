@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   createFolder: vi.fn(),
   updateFolder: vi.fn(),
   deleteFolder: vi.fn(),
+  moveToFolder: vi.fn(() => Promise.resolve()),
   toast: vi.fn(),
   // The folders as the server has them, when not `folders` below.
   folders: null as Record<string, unknown> | null,
@@ -52,7 +53,7 @@ vi.mock('@/hooks/useActiveFrontendComponentIds', () => ({
 }));
 
 vi.mock('@/hooks/useDropOnFolderHandler', () => ({
-  useDropOnFolderHandler: () => ({ moveToFolder: vi.fn() }),
+  useDropOnFolderHandler: () => ({ moveToFolder: mocks.moveToFolder }),
 }));
 
 // Edit's Add panel, as the sheet shows it.
@@ -281,6 +282,7 @@ beforeEach(() => {
   mocks.createFolder.mockClear();
   mocks.updateFolder.mockClear();
   mocks.deleteFolder.mockClear();
+  mocks.moveToFolder.mockClear();
   mocks.folders = null;
   mocks.toast.mockClear();
 });
@@ -449,6 +451,38 @@ describe('EditorsLibrarySection', () => {
     ).toBeInTheDocument();
   });
 
+  it('moves an item from its menu, with a toast to undo it', async () => {
+    renderAt('/build/library');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Other' }));
+    await userEvent.click(
+      within(row('Card')).getByRole('button', { name: 'More for Card' }),
+    );
+    await userEvent.click(
+      screen.getByRole('menuitem', { name: /^Move to folder/ }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitemradio', { name: 'System' }),
+    );
+    expect(mocks.moveToFolder).toHaveBeenCalledWith(
+      'js.card',
+      'other',
+      'system',
+    );
+    await flush();
+    expect(mocks.toast).toHaveBeenCalledWith(
+      'Card moved to System',
+      expect.anything(),
+    );
+    // Undo moves it back.
+    mocks.toast.mock.calls[0][1].action.onClick();
+    expect(mocks.moveToFolder).toHaveBeenLastCalledWith(
+      'js.card',
+      'system',
+      'other',
+    );
+  });
+
   it('opens the folders with a match while searching', () => {
     renderAt('/build/library?q=bread');
 
@@ -530,6 +564,11 @@ describe('EditorsLibrarySection', () => {
       name: 'Forms',
       type: 'component',
     });
+    await flush();
+    expect(mocks.toast).toHaveBeenCalledWith(
+      'Forms folder created',
+      expect.not.objectContaining({ action: expect.anything() }),
+    );
   });
 
   it('renames a folder', async () => {
@@ -553,6 +592,21 @@ describe('EditorsLibrarySection', () => {
       id: 'other',
       changes: {
         name: 'Misc',
+        weight: 0,
+        items: ['js.card', 'sdc.theme.heading'],
+      },
+    });
+    await flush();
+    expect(mocks.toast).toHaveBeenCalledWith(
+      'Folder renamed to Misc',
+      expect.anything(),
+    );
+    // Undo puts back its name.
+    mocks.toast.mock.calls[0][1].action.onClick();
+    expect(mocks.updateFolder).toHaveBeenLastCalledWith({
+      id: 'other',
+      changes: {
+        name: 'Other',
         weight: 0,
         items: ['js.card', 'sdc.theme.heading'],
       },
@@ -583,6 +637,11 @@ describe('EditorsLibrarySection', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(mocks.deleteFolder).toHaveBeenCalledWith('empty');
+    await flush();
+    expect(mocks.toast).toHaveBeenCalledWith(
+      'Archive folder deleted',
+      expect.anything(),
+    );
   });
 
   it('offers no folder changes without the folders permission', () => {

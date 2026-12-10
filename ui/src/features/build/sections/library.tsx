@@ -1,4 +1,12 @@
-import { Fragment, useEffect, useId, useMemo, useState } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import clsx from 'clsx';
 import parse from 'html-react-parser';
 import { Link } from 'react-router';
@@ -65,6 +73,7 @@ import {
   describeItemInEditMode,
   getItemFolder,
   summarizeEditorsLibrary,
+  toastWithUndo,
 } from '@/features/build/editModeKit';
 import { useMoveToFolderAction } from '@/features/build/itemActions';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
@@ -330,6 +339,34 @@ type FolderDialogState =
   | null;
 
 /**
+ * Returns a function that renames a folder, as the folders are when it is
+ * called: an Undo clicked after a move keeps it.
+ */
+const useRenameFolder = () => {
+  const { data: folders } = useGetFoldersQuery();
+  const latestFolders = useRef(folders);
+  useEffect(() => {
+    latestFolders.current = folders;
+  }, [folders]);
+  const [updateFolder, result] = useUpdateFolderMutation();
+  const rename = useCallback(
+    (id: string, name: string) => {
+      const folder = latestFolders.current?.folders[id];
+      return updateFolder({
+        id,
+        changes: {
+          name,
+          weight: folder?.weight,
+          items: folder?.items ?? [],
+        },
+      }).unwrap();
+    },
+    [updateFolder],
+  );
+  return [rename, result] as const;
+};
+
+/**
  * Names a new folder, or renames one, in the dialog Build's other Rename…
  * dialogs use.
  *
@@ -341,15 +378,17 @@ type FolderDialogState =
 const FolderNameDialog = ({
   state,
   onClose,
+  onSaved,
 }: {
   state: Extract<FolderDialogState, { mode: 'create' | 'rename' }>;
   onClose: () => void;
+  // Gets the folder's new name, once saved.
+  onSaved: (name: string) => void;
 }) => {
   const fieldId = useId();
-  const { data: folders } = useGetFoldersQuery();
   const [name, setName] = useState(state.mode === 'rename' ? state.name : '');
   const [createFolder, created] = useCreateFolderMutation();
-  const [updateFolder, updated] = useUpdateFolderMutation();
+  const [renameFolder, updated] = useRenameFolder();
   const trimmed = name.trim();
   const validationError = trimmed ? validateFolderNameClientSide(name) : '';
   const apiError = created.error ?? updated.error;
@@ -364,17 +403,10 @@ const FolderNameDialog = ({
       if (state.mode === 'create') {
         await createFolder({ name: trimmed, type: state.type }).unwrap();
       } else if (!isUnchanged) {
-        const folder = folders?.folders[state.id];
-        await updateFolder({
-          id: state.id,
-          changes: {
-            name: trimmed,
-            weight: folder?.weight,
-            items: folder?.items ?? [],
-          },
-        }).unwrap();
+        await renameFolder(state.id, trimmed);
       }
       onClose();
+      onSaved(trimmed);
     } catch {
       // The error shows under the field.
     }
@@ -459,6 +491,7 @@ const DeleteFolderDialog = ({
         onConfirm: async () => {
           try {
             await deleteFolder(state.id).unwrap();
+            toastWithUndo(`${state.name} folder deleted`);
           } catch {
             toast.error(`Couldn't delete the ${state.name} folder. Try again.`);
           }
@@ -1058,6 +1091,8 @@ export const EditorsLibrarySection = () => {
   const { searchParams, setParam } = useBuildListParams();
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [dialog, setDialog] = useState<FolderDialogState>(null);
+  // Renames a folder back, from the toast after a rename.
+  const [renameFolder] = useRenameFolder();
   const query = (searchParams.get('q') ?? '').trim().toLowerCase();
   const showParam = searchParams.get('show');
   const show: ShowFilter =
@@ -1221,7 +1256,26 @@ export const EditorsLibrarySection = () => {
       </Box>
       <SeeAsEditorsSheet open={isSheetOpen} onOpenChange={setIsSheetOpen} />
       {(dialog?.mode === 'create' || dialog?.mode === 'rename') && (
-        <FolderNameDialog state={dialog} onClose={() => setDialog(null)} />
+        <FolderNameDialog
+          state={dialog}
+          onClose={() => setDialog(null)}
+          onSaved={(name) => {
+            if (dialog.mode === 'create') {
+              toastWithUndo(`${name} folder created`);
+              return;
+            }
+            const { id, name: previous } = dialog;
+            toastWithUndo(
+              `Folder renamed to ${name}`,
+              () =>
+                void renameFolder(id, previous).catch(() =>
+                  toast.error(
+                    `Couldn't rename the ${name} folder back. Try again.`,
+                  ),
+                ),
+            );
+          }}
+        />
       )}
       {dialog?.mode === 'delete' && (
         <DeleteFolderDialog state={dialog} onClose={() => setDialog(null)} />

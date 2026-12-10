@@ -1,8 +1,9 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import FolderIcon from '@assets/icons/folder.svg?react';
 import { Select, Text } from '@radix-ui/themes';
 
+import { toastWithUndo } from '@/features/build/editModeKit';
 import { useDropOnFolderHandler } from '@/hooks/useDropOnFolderHandler';
 import { useGetFoldersQuery } from '@/services/componentAndLayout';
 import { hasPermission } from '@/utils/permissions';
@@ -100,12 +101,18 @@ export interface MovableItem {
  * Returns the folders of a type, by name, and a function that moves an item
  * to one of them.
  *
- * A move says so in a message. A failed move restores the folders, with a
- * message.
+ * A move says so in a toast with Undo, which moves it back. A failed move
+ * restores the folders, with a message.
  */
 export const useMoveToFolder = () => {
   const { data: folders } = useGetFoldersQuery();
   const { moveToFolder } = useDropOnFolderHandler();
+  // Undo moves the item as the folders are when it is clicked, not as they
+  // were when it moved.
+  const latestMoveToFolder = useRef(moveToFolder);
+  useEffect(() => {
+    latestMoveToFolder.current = moveToFolder;
+  });
   const foldersOf = useCallback(
     (type: FolderType): ItemFolder[] =>
       Object.entries(folders?.folders ?? {})
@@ -119,14 +126,21 @@ export const useMoveToFolder = () => {
       if (folderId === item.folder?.id) {
         return;
       }
+      const previousId = item.folder?.id ?? null;
       try {
-        await moveToFolder(item.itemId, item.folder?.id ?? null, folderId);
+        await moveToFolder(item.itemId, previousId, folderId);
         const name = folders?.folders[folderId]?.name;
-        toast.success(
-          name ? `Moved ${item.name} to ${name}.` : `Moved ${item.name}.`,
+        toastWithUndo(
+          name ? `${item.name} moved to ${name}` : `${item.name} moved`,
+          () =>
+            void latestMoveToFolder
+              .current(item.itemId, folderId, previousId)
+              .catch(() =>
+                toast.error(`Couldn't move ${item.name} back. Try again.`),
+              ),
         );
       } catch {
-        toast.error(`Could not move ${item.name}. Try again.`);
+        toast.error(`Couldn't move ${item.name}. Try again.`);
       }
     },
     [moveToFolder, folders],

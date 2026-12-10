@@ -17,6 +17,8 @@ import type {
   FolderType,
 } from '@/types/Component';
 
+import toastStyles from './BuildToast.module.css';
+
 /**
  * The Edit-mode kit: which components and patterns editors can add.
  *
@@ -341,10 +343,49 @@ export const summarizeEditorsLibrary = (
 };
 
 /**
+ * Says that a change made in Build was saved, with Undo when it can be
+ * undone: Build saves every change at once.
+ *
+ * The default toast is sized for a word or two, in Edit's blue. Build's is
+ * as wide as its message, neutral as Build's other chrome, and its Undo is
+ * the accent's light shade.
+ *
+ * @param message
+ *   What changed, without a period, e.g. "Footer moved to Menus".
+ * @param undo
+ *   Puts back what it was, if it can be undone.
+ */
+export const toastWithUndo = (message: string, undo?: () => void) =>
+  toast(message, {
+    ...(undo && { action: { label: 'Undo', onClick: undo } }),
+    style: {
+      background: 'var(--gray-12)',
+      color: 'var(--gray-1)',
+      width: 'auto',
+      maxWidth: '480px',
+      height: 'auto',
+      minHeight: '36px',
+      padding: undo ? '0 var(--space-2) 0 var(--space-3)' : '0 var(--space-3)',
+      gap: 'var(--space-4)',
+      borderRadius: 'var(--radius-3)',
+      fontSize: 'var(--font-size-2)',
+    },
+    classNames: { actionButton: toastStyles.undo },
+    actionButtonStyle: {
+      height: '28px',
+      padding: '0 var(--space-2)',
+      background: 'transparent',
+      color: 'var(--violet-7)',
+      fontSize: 'var(--font-size-2)',
+      fontWeight: 500,
+    },
+  });
+
+/**
  * Says that a change to what editors can add was saved, with Undo.
  *
  * @param name
- *   The item or folder, e.g. "System".
+ *   The item or folder, e.g. "Footer" or "System folder".
  * @param hidden
  *   Whether editors no longer get it, or get it again.
  * @param undo
@@ -355,25 +396,7 @@ export const toastInEditModeChange = (
   hidden: boolean,
   undo: () => void,
 ) =>
-  toast(`${name} ${hidden ? 'hidden from' : 'shown to'} editors`, {
-    action: { label: 'Undo', onClick: undo },
-    // The default toast is sized for a word or two, in Edit's blue. Build
-    // changes it, so this one is neutral, as in Build's other chrome.
-    style: {
-      background: 'var(--gray-12)',
-      color: 'var(--gray-1)',
-      width: 'auto',
-      maxWidth: '480px',
-      padding: '0 var(--space-2) 0 var(--space-3)',
-      gap: 'var(--space-3)',
-    },
-    actionButtonStyle: {
-      background: 'transparent',
-      color: 'inherit',
-      fontWeight: 600,
-      textDecoration: 'underline',
-    },
-  });
+  toastWithUndo(`${name} ${hidden ? 'hidden from' : 'shown to'} editors`, undo);
 
 /**
  * Returns a function that changes an item's own setting.

@@ -1,0 +1,11 @@
+/* Build's toasts: see toastWithUndo(). Their size and colors are inline, as
+   the Toaster's defaults are; these are what inline styles can't say. */
+
+.undo.undo:hover {
+  text-decoration: underline;
+}
+
+.undo.undo:focus-visible {
+  outline: 2px solid var(--violet-7);
+  outline-offset: 2px;
+}
