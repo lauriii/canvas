@@ -120,6 +120,24 @@ final class EditComponentJsTest extends CanvasKernelTestBase {
         'type' => 'string',
         'example' => 'John Doe',
       ],
+      [
+        'id' => 'isHidden',
+        'name' => 'Is Hidden',
+        'type' => 'boolean',
+        'example' => FALSE,
+      ],
+      [
+        'id' => 'offset',
+        'name' => 'Offset',
+        'type' => 'integer',
+        'example' => 0,
+      ],
+      [
+        'id' => 'code',
+        'name' => 'Code',
+        'type' => 'string',
+        'example' => '0',
+      ],
     ]);
 
     $tool->setContextValue('javascript', $js_content);
@@ -156,8 +174,23 @@ final class EditComponentJsTest extends CanvasKernelTestBase {
         'type' => 'string',
         'examples' => ['John Doe'],
       ],
+      'isHidden' => [
+        'title' => 'Is Hidden',
+        'type' => 'boolean',
+        'examples' => [FALSE],
+      ],
+      'offset' => [
+        'title' => 'Offset',
+        'type' => 'integer',
+        'examples' => [0],
+      ],
+      'code' => [
+        'title' => 'Code',
+        'type' => 'string',
+        'examples' => ['0'],
+      ],
     ];
-    $this->assertEquals($props_metadata, Json::decode($result['props_metadata']));
+    $this->assertSame($props_metadata, Json::decode($result['props_metadata']));
     self::assertEquals(['title', 'description'], $result['required_props']);
     // No slots supplied: structured output exposes an empty slots metadata.
     $this->assertArrayHasKey('slots_metadata', $result);
@@ -432,6 +465,26 @@ final class EditComponentJsTest extends CanvasKernelTestBase {
           'component_machine_name' => 'existing_component',
         ],
         'expected_error' => $nothing_applied . ' ## Component - Component validation errors: component_structure: Prop "title" has invalid example value: [] Integer value found, but a string' . $or_an_object . ' is required component_structure: Prop "count" has invalid example value: [] String value found, but an integer' . $or_an_object . ' is required component_structure.props.count.examples.0: This value should be of the correct primitive type.',
+      ],
+      'empty string prop example' => [
+        'contexts' => [
+          'javascript' => 'console.log("Hello World");',
+          'props_metadata' => Json::encode([
+            ['id' => 'title', 'name' => 'Title', 'type' => 'string', 'example' => ''],
+          ]),
+          'component_machine_name' => 'existing_component',
+        ],
+        'expected_error' => $nothing_applied . ' ## Component - Component validation errors: component_structure: Prop "title" example value `""` cannot be used as a default.',
+      ],
+      'null prop example' => [
+        'contexts' => [
+          'javascript' => 'console.log("Hello World");',
+          'props_metadata' => Json::encode([
+            ['id' => 'title', 'name' => 'Title', 'type' => 'string', 'example' => NULL],
+          ]),
+          'component_machine_name' => 'existing_component',
+        ],
+        'expected_error' => $nothing_applied . ' ## Component - Component validation errors: component_structure.props.title.examples.0: This value should not be null. (code ad32d13f-c3d4-423b-909a-857b961eb720)',
       ],
       'slot and structure errors are reported together' => [
         'contexts' => [
