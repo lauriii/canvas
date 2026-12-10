@@ -744,9 +744,14 @@ describe('BuildShell', () => {
       expect(
         within(nav()).getByRole('link', { name: 'Patterns', current: 'page' }),
       ).toBeInTheDocument();
+      // Add and Layers are the editor's toolbar, apart from the navigation.
+      const toolbar = screen.getByRole('toolbar', { name: 'Editor panels' });
       expect(
-        within(nav()).getByRole('button', { name: 'Add' }),
-      ).toBeInTheDocument();
+        within(toolbar).getByRole('button', { name: 'Add' }),
+      ).toBeVisible();
+      expect(
+        within(nav()).queryByRole('button', { name: 'Add' }),
+      ).not.toBeInTheDocument();
       expect(screen.getByTestId('primary-panel')).toHaveTextContent(
         'library,layers',
       );

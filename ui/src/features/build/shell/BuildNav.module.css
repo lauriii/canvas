@@ -126,6 +126,16 @@
   gap: var(--space-1);
 }
 
+/* The sections, below the editor's toolbar. */
+.railNav {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  gap: var(--space-1);
+}
+
 .railGroup,
 .railFoot {
   display: flex;

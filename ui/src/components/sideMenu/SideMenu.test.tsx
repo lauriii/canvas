@@ -8,7 +8,13 @@ import {
   it,
   vi,
 } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
@@ -87,7 +93,7 @@ describe('SideMenu', () => {
     expect(menuLabels()).toEqual(['Add', 'Layers', 'Pages', 'Content']);
   });
 
-  it("lists only the panels it is limited to, such as in Build's rail", () => {
+  it("lists only the panels it is limited to, such as in Build's rail", async () => {
     renderSideMenu({
       location: '/pattern/hero',
       path: '/pattern/:patternId',
@@ -97,6 +103,20 @@ describe('SideMenu', () => {
     expect(menuLabels()).toEqual(['Add', 'Layers']);
     // A pattern is open, so its layers can be shown.
     expect(screen.getByRole('button', { name: 'Layers' })).toBeEnabled();
+    // A toolbar: one tab stop, the arrow keys move between the toggles.
+    expect(
+      screen.getByRole('toolbar', { name: 'Editor panels' }),
+    ).toHaveAttribute('aria-orientation', 'vertical');
+    const add = screen.getByRole('button', { name: 'Add' });
+    expect(screen.getByRole('button', { name: 'Layers' })).toHaveAttribute(
+      'tabindex',
+      '-1',
+    );
+    act(() => add.focus());
+    fireEvent.keyDown(add, { key: 'ArrowDown' });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Layers' })).toHaveFocus(),
+    );
   });
 
   describe('extensions', () => {

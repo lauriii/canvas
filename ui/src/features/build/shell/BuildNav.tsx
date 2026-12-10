@@ -338,7 +338,8 @@ const RailEntry = ({ entry }: { entry: NavEntry }) => {
 interface BuildNavProps {
   // "expanded" on list and item pages, "rail" while an item's editor is open.
   variant: 'expanded' | 'rail';
-  // Tools shown at the top of the rail, such as the editor's Add and Layers.
+  // Tools shown at the top of the rail, above the navigation, such as the
+  // editor's Add and Layers toolbar.
   tools?: ReactNode;
 }
 
@@ -348,7 +349,9 @@ interface BuildNavProps {
  * Expanded, it lists Build's sections in labeled groups, with counts, and
  * Unpublished changes pinned to the end while there are some. While an
  * item's editor is open, it narrows to a rail of icons with tooltips: the
- * editor's tools first, then the sections, the current one highlighted.
+ * editor's tools first, outside the navigation, then the sections, the
+ * current one highlighted. A gray fill means a panel is open, the accent
+ * where the user is.
  * "»" at the foot of the rail slides the expanded navigation out over the
  * editor, flush with the rail, as a drawer that looks like the expanded
  * navigation. Focus starts on the current section, and stays in the drawer
@@ -388,68 +391,72 @@ const BuildNav = ({ variant, tools }: BuildNavProps) => {
           primitive: Radix Themes' Popover.Anchor drops its children. */}
       <PopoverPrimitive.Anchor asChild>
         <Theme asChild accentColor="violet">
-          <nav
-            className={styles.rail}
-            aria-label="Build"
-            data-testid="canvas-build-nav"
-          >
+          <div className={styles.rail}>
+            {/* The editor's panel toggles are a toolbar of their own, not
+                places in Build: the navigation starts below them. */}
             {tools && (
               <>
                 {tools}
                 <hr className={clsx(styles.separator, styles.toolsSeparator)} />
               </>
             )}
-            {groupEntries(
-              entries.filter((entry) => entry.id !== PINNED_ENTRY),
-            ).map(({ group, entries: groupEntryList }, index) => (
-              <div
-                key={group || 'none'}
-                className={styles.railGroup}
-                role={group ? 'group' : undefined}
-                aria-label={group || undefined}
-              >
-                {index > 0 && <hr className={styles.separator} />}
-                {groupEntryList.map((entry) => (
-                  <RailEntry key={entry.id} entry={entry} />
-                ))}
-              </div>
-            ))}
-            <div className={styles.railFoot}>
-              {pinned.length > 0 && (
-                <>
-                  <hr className={styles.separator} />
-                  {pinned.map((entry) => (
+            <nav
+              className={styles.railNav}
+              aria-label="Build"
+              data-testid="canvas-build-nav"
+            >
+              {groupEntries(
+                entries.filter((entry) => entry.id !== PINNED_ENTRY),
+              ).map(({ group, entries: groupEntryList }, index) => (
+                <div
+                  key={group || 'none'}
+                  className={styles.railGroup}
+                  role={group ? 'group' : undefined}
+                  aria-label={group || undefined}
+                >
+                  {index > 0 && <hr className={styles.separator} />}
+                  {groupEntryList.map((entry) => (
                     <RailEntry key={entry.id} entry={entry} />
                   ))}
-                </>
-              )}
-              <Tooltip
-                content={
-                  isOverlayOpen
-                    ? 'Hide Build navigation'
-                    : 'Show Build navigation'
-                }
-                side="right"
-              >
-                <Popover.Trigger>
-                  <IconButton
-                    size="2"
-                    variant="ghost"
-                    color="gray"
-                    className={styles.railEntry}
-                    // Named for what it shows; aria-expanded says whether.
-                    aria-label="Build navigation"
-                  >
-                    {isOverlayOpen ? (
-                      <DoubleArrowLeftIcon />
-                    ) : (
-                      <DoubleArrowRightIcon />
-                    )}
-                  </IconButton>
-                </Popover.Trigger>
-              </Tooltip>
-            </div>
-          </nav>
+                </div>
+              ))}
+              <div className={styles.railFoot}>
+                {pinned.length > 0 && (
+                  <>
+                    <hr className={styles.separator} />
+                    {pinned.map((entry) => (
+                      <RailEntry key={entry.id} entry={entry} />
+                    ))}
+                  </>
+                )}
+                <Tooltip
+                  content={
+                    isOverlayOpen
+                      ? 'Hide Build navigation'
+                      : 'Show Build navigation'
+                  }
+                  side="right"
+                >
+                  <Popover.Trigger>
+                    <IconButton
+                      size="2"
+                      variant="ghost"
+                      color="gray"
+                      className={styles.railEntry}
+                      // Named for what it shows; aria-expanded says whether.
+                      aria-label="Build navigation"
+                    >
+                      {isOverlayOpen ? (
+                        <DoubleArrowLeftIcon />
+                      ) : (
+                        <DoubleArrowRightIcon />
+                      )}
+                    </IconButton>
+                  </Popover.Trigger>
+                </Tooltip>
+              </div>
+            </nav>
+          </div>
         </Theme>
       </PopoverPrimitive.Anchor>
       {/* The drawer is portaled: it takes Build's accent here. */}
