@@ -3371,7 +3371,9 @@ paths:
           description: Unauthorized (unauthenticated) response.
           $ref: '#/components/responses/UnauthorizedErrorResponse'
         '403':
-          description: Access denied response.
+          description: >
+            Access denied response. An entity without an editable component
+            tree is a `no_editable_tree` refusal.
           $ref: '#/components/responses/AuthenticationErrorResponse'
     patch:
       summary: >
@@ -3422,7 +3424,9 @@ paths:
           description: Unauthorized (unauthenticated) response.
           $ref: '#/components/responses/UnauthorizedErrorResponse'
         '403':
-          description: Access denied response.
+          description: >
+            Access denied response. An entity without an editable component
+            tree is a `no_editable_tree` refusal.
           $ref: '#/components/responses/AuthenticationErrorResponse'
         '409':
           description: >
@@ -3479,9 +3483,10 @@ paths:
           $ref: '#/components/responses/UnauthorizedErrorResponse'
         '403':
           description: >
-            Access denied response. In a non-default translation, a change to
-            the structure of a shared tree is a `translation_structure_locked`
-            refusal.
+            Access denied response. An entity without an editable component
+            tree is a `no_editable_tree` refusal. In a non-default translation,
+            a change to the structure of a shared tree is a
+            `translation_structure_locked` refusal.
           $ref: '#/components/responses/AuthenticationErrorResponse'
         '409':
           description: >
@@ -6586,8 +6591,10 @@ components:
       description: >
         A request that the editor's API routes refuse for a reason the client
         can name. Clients switch on `code`, which is stable; `detail` is English
-        text that may change. Only the editor's layout and form routes return
-        refusals; other routes keep plain-string errors.
+        text that may change. The layout operations name the codes they
+        return. The component instance and content entity form routes are
+        guarded by the same access check, so they can also return a
+        `no_editable_tree` refusal. Other routes keep plain-string errors.
         @see \Drupal\canvas\Editor\RefusalCode
       required:
         - detail
