@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
@@ -90,7 +91,7 @@ describe('BrandKitFontsSection', () => {
       setFonts: vi.fn(),
     });
 
-    render(<BrandKitFontsSection />);
+    render(<BrandKitFontsSection />, { wrapper: MemoryRouter });
 
     expect(
       screen.getByTestId('canvas-brand-kit-upload-font-button'),
@@ -148,7 +149,7 @@ describe('BrandKitFontsSection', () => {
       setFonts: vi.fn(),
     });
 
-    render(<BrandKitFontsSection />);
+    render(<BrandKitFontsSection />, { wrapper: MemoryRouter });
 
     expect(fontFamiliesListProps).not.toBeNull();
 
@@ -200,7 +201,7 @@ describe('BrandKitFontsSection', () => {
       setFonts: vi.fn(),
     });
 
-    render(<BrandKitFontsSection />);
+    render(<BrandKitFontsSection />, { wrapper: MemoryRouter });
 
     act(() => fontFamiliesListProps?.onDeleteFamily('Mona Sans'));
     // A confirmation says how many files go with the family.
@@ -225,7 +226,7 @@ describe('BrandKitFontsSection', () => {
       setFonts: vi.fn(),
     });
 
-    render(<BrandKitFontsSection />);
+    render(<BrandKitFontsSection />, { wrapper: MemoryRouter });
 
     expect(screen.getByText('Failed to load fonts.')).toBeInTheDocument();
     expect(screen.queryByText('No fonts yet')).not.toBeInTheDocument();

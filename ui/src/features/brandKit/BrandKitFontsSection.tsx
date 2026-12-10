@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  MagnifyingGlassIcon,
-  TrashIcon,
-  UploadIcon,
-} from '@radix-ui/react-icons';
-import { Button, Flex, Spinner, Text, TextField } from '@radix-ui/themes';
+import { FontFamilyIcon, TrashIcon, UploadIcon } from '@radix-ui/react-icons';
+import { Button, Flex, Spinner } from '@radix-ui/themes';
 
 import Dialog from '@/components/Dialog';
 import FontFamiliesList from '@/features/brandKit/components/FontFamiliesList';
@@ -21,15 +17,20 @@ import {
   syncFontDefaultsFromAxisSettings,
   writeStoredAxisSelections,
 } from '@/features/brandKit/variableFontState';
-import { BuildEmptyState, LoadError } from '@/features/build/BuildSectionPage';
+import {
+  BuildEmptyState,
+  BuildSearchField,
+  LoadError,
+  NoMatch,
+} from '@/features/build/BuildSectionPage';
 
-import type { FormEvent } from 'react';
 import type {
   AssetLibraryFont,
   AssetLibraryFontAxis,
 } from '@/types/CodeComponent';
 
 import deleteStyles from '@/features/brandKit/components/DeleteColorDialog.module.css';
+import styles from './BrandKitPanel.module.css';
 
 const BrandKitFontsSection = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -239,59 +240,52 @@ const BrandKitFontsSection = () => {
 
   return (
     <Flex direction="column">
-      {/* Same shape as the colors tab's header: search, then the one action. */}
-      <Flex direction="row" gap="2" mb="3">
-        <form
-          style={{ flexGrow: '1' }}
-          onSubmit={(event: FormEvent<HTMLFormElement>) => {
-            event.preventDefault();
-          }}
-        >
-          <TextField.Root
-            autoComplete="off"
-            placeholder="Search fonts…"
-            aria-label="Search fonts"
-            size="2"
+      {/* Same shape as the colors tab's toolbar: search, then the one
+          action. With no fonts, the empty state's button is the way to
+          upload: the toolbar shows once there is something to search. */}
+      {(allGroupedFonts.length > 0 || !!errorMessage) && (
+        <Flex direction="row" gap="2" mb="3">
+          <BuildSearchField
+            label="Search fonts"
             value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
+            onValueChange={setSearchTerm}
+            className={styles.tabSearch}
+          />
+          {/* The file chooser is a dialog. */}
+          <Button
+            size="2"
+            variant="soft"
+            onClick={handleUploadClick}
+            disabled={isBusy}
+            data-testid="canvas-brand-kit-upload-font-button"
           >
-            <TextField.Slot>
-              <MagnifyingGlassIcon aria-hidden />
-            </TextField.Slot>
-          </TextField.Root>
-        </form>
-        {/* The file chooser is a dialog. */}
-        <Button
-          size="2"
-          variant="soft"
-          onClick={handleUploadClick}
-          disabled={isBusy}
-          data-testid="canvas-brand-kit-upload-font-button"
-        >
-          <UploadIcon aria-hidden />
-          Upload…
-        </Button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          hidden
-          multiple
-          accept={acceptedFileTypes}
-          onChange={(event) => void handleFilesSelected(event)}
-        />
-      </Flex>
+            <UploadIcon aria-hidden />
+            Upload…
+          </Button>
+        </Flex>
+      )}
+      <input
+        ref={fileInputRef}
+        type="file"
+        hidden
+        multiple
+        accept={acceptedFileTypes}
+        onChange={(event) => void handleFilesSelected(event)}
+      />
 
       {errorMessage && <LoadError message={errorMessage} />}
 
       {groupedFonts.length === 0 &&
         !errorMessage &&
         (searchTerm ? (
-          <Text as="p" size="2" color="gray" my="4">
-            No fonts match.
-          </Text>
+          <NoMatch
+            itemNoun="fonts"
+            action={{ label: 'Clear search', onClick: () => setSearchTerm('') }}
+          />
         ) : (
           <BuildEmptyState
             compact
+            icon={<FontFamilyIcon />}
             title="No fonts yet"
             description="Upload font files to use them on the site."
             action={
@@ -300,7 +294,9 @@ const BrandKitFontsSection = () => {
                 variant="soft"
                 onClick={handleUploadClick}
                 disabled={isBusy}
+                data-testid="canvas-brand-kit-upload-font-button"
               >
+                <UploadIcon aria-hidden />
                 Upload…
               </Button>
             }

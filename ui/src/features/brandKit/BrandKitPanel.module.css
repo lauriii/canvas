@@ -8,6 +8,12 @@
   background: var(--color-background);
 }
 
+/* A tab's search fills its toolbar, beside the tab's one action. */
+.tabSearch.tabSearch {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .familyList {
   display: flex;
   flex-direction: column;

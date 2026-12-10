@@ -454,19 +454,29 @@ export const TruncatedText = ({
 
 /**
  * A list's search field, in its toolbar: the search is in the query string
- * (?q=). "×" and Escape clear it.
+ * (?q=), or, given a value, in the caller's state, e.g. for each of the
+ * brand kit's tabs. "×" and Escape clear it.
  */
 export const BuildSearchField = ({
   label,
   disabled = false,
+  value,
+  onValueChange,
+  className,
 }: {
   // Its accessible name, and its placeholder with "…": "Search patterns".
   label: string;
   disabled?: boolean;
+  // The search, when the caller keeps it, and the way to change it.
+  value?: string;
+  onValueChange?: (value: string) => void;
+  className?: string;
 }) => {
   const { searchParams, setParam } = useBuildListParams();
   const ref = useRef<HTMLInputElement>(null);
-  const query = searchParams.get('q') ?? '';
+  const query = value ?? searchParams.get('q') ?? '';
+  const setQuery = (next: string) =>
+    onValueChange ? onValueChange(next) : setParam('q', next || null);
   return (
     <TextField.Root
       ref={ref}
@@ -475,15 +485,15 @@ export const BuildSearchField = ({
       aria-label={label}
       value={query}
       disabled={disabled}
-      onChange={(event) => setParam('q', event.target.value)}
+      onChange={(event) => setQuery(event.target.value)}
       onKeyDown={(event) => {
         // Escape clears the search, then leaves it to others.
         if (event.key === 'Escape' && query) {
           event.preventDefault();
-          setParam('q', null);
+          setQuery('');
         }
       }}
-      className={styles.search}
+      className={clsx(styles.search, className)}
     >
       <TextField.Slot>
         <MagnifyingGlassIcon aria-hidden />
@@ -496,7 +506,7 @@ export const BuildSearchField = ({
             color="gray"
             aria-label="Clear search"
             onClick={() => {
-              setParam('q', null);
+              setQuery('');
               ref.current?.focus();
             }}
           >

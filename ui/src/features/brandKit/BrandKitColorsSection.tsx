@@ -4,16 +4,9 @@ import FolderIcon from '@assets/icons/folder.svg?react';
 import {
   ChevronDownIcon,
   ColorWheelIcon,
-  MagnifyingGlassIcon,
+  PlusIcon,
 } from '@radix-ui/react-icons';
-import {
-  Button,
-  DropdownMenu,
-  Flex,
-  Spinner,
-  Text,
-  TextField,
-} from '@radix-ui/themes';
+import { Button, DropdownMenu, Flex, Spinner } from '@radix-ui/themes';
 
 import FolderList, {
   folderfyComponents,
@@ -25,16 +18,21 @@ import ColorFormPopover from '@/features/brandKit/components/ColorFormPopover';
 import ColorRow from '@/features/brandKit/components/ColorRow';
 import FolderNameInput from '@/features/brandKit/components/FolderNameInput';
 import { useBrandKitColors } from '@/features/brandKit/hooks/useBrandKitColors';
-import { BuildEmptyState, LoadError } from '@/features/build/BuildSectionPage';
+import {
+  BuildEmptyState,
+  BuildSearchField,
+  LoadError,
+  NoMatch,
+} from '@/features/build/BuildSectionPage';
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
 import { useGetFoldersQuery } from '@/services/componentAndLayout';
 
-import type { FormEvent } from 'react';
 import type { Measurable } from '@radix-ui/rect';
 import type { BrandKitColor } from '@/types/CodeComponent';
 import type { FolderInList } from '@/types/Component';
 
 import menuStyles from '@/features/build/ItemActionsMenu.module.css';
+import styles from './BrandKitPanel.module.css';
 
 const BrandKitColorsSection = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -70,7 +68,8 @@ const BrandKitColorsSection = () => {
     undefined,
   );
 
-  // Anchor ref for the add-color popover — attached to the "New" button
+  // Anchor ref for the add-color popover: the toolbar's "New" button, or the
+  // empty state's "New color…".
   const newButtonRef = useRef<Measurable>(null);
 
   // Convert colors array to map for folderfyComponents
@@ -151,70 +150,62 @@ const BrandKitColorsSection = () => {
     setIsAddColorPopoverOpen(true);
   };
 
+  // With no colors, the empty state's button is the one way to add one: the
+  // toolbar shows once there is something to search.
+  const hasToolbar =
+    !isEmpty || !!searchTerm || !!errorMessage || isCreatingFolder;
+
   return (
     <Flex direction="column">
-      <Flex direction="row" gap="2" mb="3">
-        <form
-          style={{ flexGrow: '1' }}
-          onSubmit={(event: FormEvent<HTMLFormElement>) => {
-            event.preventDefault();
-          }}
-        >
-          <TextField.Root
-            autoComplete="off"
-            placeholder="Search colors…"
-            aria-label="Search colors"
-            size="2"
+      {hasToolbar && (
+        <Flex direction="row" gap="2" mb="3">
+          <BuildSearchField
+            label="Search colors"
             value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
-            }}
-          >
-            <TextField.Slot>
-              <MagnifyingGlassIcon aria-hidden />
-            </TextField.Slot>
-          </TextField.Root>
-        </form>
+            onValueChange={setSearchTerm}
+            className={styles.tabSearch}
+          />
 
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger>
-            <Button
-              ref={newButtonRef as React.RefObject<HTMLButtonElement>}
-              variant="soft"
-              size="2"
-              data-testid="canvas-brand-kit-colors-new-button"
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>
+              <Button
+                ref={newButtonRef as React.RefObject<HTMLButtonElement>}
+                variant="soft"
+                size="2"
+                data-testid="canvas-brand-kit-colors-new-button"
+              >
+                New
+                <ChevronDownIcon aria-hidden />
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content
+              align="end"
+              className={menuStyles.content}
+              onCloseAutoFocus={handleMenuCloseAutoFocus}
             >
-              New
-              <ChevronDownIcon aria-hidden />
-            </Button>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content
-            align="end"
-            className={menuStyles.content}
-            onCloseAutoFocus={handleMenuCloseAutoFocus}
-          >
-            <DropdownMenu.Item
-              className={menuStyles.item}
-              onClick={() => {
-                suppressAutoFocusRef.current = true;
-                openAddColor();
-              }}
-              data-testid="canvas-brand-kit-colors-new-color-button"
-            >
-              <ColorWheelIcon />
-              Color…
-            </DropdownMenu.Item>
-            <DropdownMenu.Item
-              className={menuStyles.item}
-              onClick={handleAddFolderClick}
-              data-testid="canvas-brand-kit-colors-new-folder-button"
-            >
-              <FolderIcon width="15" height="15" />
-              Folder
-            </DropdownMenu.Item>
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
-      </Flex>
+              <DropdownMenu.Item
+                className={menuStyles.item}
+                onClick={() => {
+                  suppressAutoFocusRef.current = true;
+                  openAddColor();
+                }}
+                data-testid="canvas-brand-kit-colors-new-color-button"
+              >
+                <ColorWheelIcon />
+                Color…
+              </DropdownMenu.Item>
+              <DropdownMenu.Item
+                className={menuStyles.item}
+                onClick={handleAddFolderClick}
+                data-testid="canvas-brand-kit-colors-new-folder-button"
+              >
+                <FolderIcon width="15" height="15" />
+                Folder
+              </DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
+        </Flex>
+      )}
 
       {isCreatingFolder && (
         <FolderNameInput
@@ -237,16 +228,26 @@ const BrandKitColorsSection = () => {
       {isEmpty &&
         !errorMessage &&
         (searchTerm ? (
-          <Text as="p" size="2" color="gray" my="4">
-            No colors match.
-          </Text>
+          <NoMatch
+            itemNoun="colors"
+            action={{ label: 'Clear search', onClick: () => setSearchTerm('') }}
+          />
         ) : (
           <BuildEmptyState
             compact
+            icon={<ColorWheelIcon />}
             title="No colors yet"
             description="Add colors to use them in components."
             action={
-              <Button size="2" variant="soft" onClick={() => openAddColor()}>
+              // The new color's form opens from here.
+              <Button
+                ref={newButtonRef as React.RefObject<HTMLButtonElement>}
+                size="2"
+                variant="soft"
+                onClick={() => openAddColor()}
+                data-testid="canvas-brand-kit-colors-new-color-button"
+              >
+                <PlusIcon aria-hidden />
                 New color…
               </Button>
             }

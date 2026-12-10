@@ -216,6 +216,23 @@ describe('BrandKitColorsSection color menu', () => {
   });
 });
 
+describe('BrandKitColorsSection states', () => {
+  it('says when a search matches nothing, and clears it', async () => {
+    mocks.colors = [PRIMARY];
+    renderSection();
+    const search = await screen.findByRole('textbox', {
+      name: 'Search colors',
+    });
+    fireEvent.change(search, { target: { value: 'teal' } });
+    expect(screen.getByText('No colors match')).toBeInTheDocument();
+    // The field's "×", then the message's button.
+    const [, clear] = screen.getAllByRole('button', { name: 'Clear search' });
+    fireEvent.click(clear);
+    expect(search).toHaveValue('');
+    expect(screen.getByTestId('canvas-color-row-Primary')).toBeInTheDocument();
+  });
+});
+
 describe('BrandKitColorsSection color usage', () => {
   it('says how many components use a color, and lists where in a sheet', async () => {
     mocks.colors = [PRIMARY];

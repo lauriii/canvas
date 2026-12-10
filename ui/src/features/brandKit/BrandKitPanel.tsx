@@ -56,14 +56,17 @@ const BrandKitPanel = ({
         </Tabs.Trigger>
       </Tabs.List>
       <Box px="6" pt="4" pb="5">
+        {/* Not a tab stop of their own: their controls are. */}
         <Tabs.Content
           value="colors"
+          tabIndex={-1}
           data-testid="canvas-brand-kit-colors-tab-content"
         >
           <BrandKitColorsSection />
         </Tabs.Content>
         <Tabs.Content
           value="fonts"
+          tabIndex={-1}
           data-testid="canvas-brand-kit-fonts-tab-content"
         >
           <BrandKitFontsSection />
