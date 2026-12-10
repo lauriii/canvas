@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -519,7 +520,7 @@ export const OnPageChip = ({
     }
     isOn={filter.isSelected}
     onChange={filter.setSelected}
-    icon={<FileTextIcon />}
+    icon={<FileTextIcon aria-hidden />}
     count={isCounting ? <Spinner size="1" /> : count}
     testId="canvas-build-on-page"
   />
@@ -635,6 +636,8 @@ const BuildSectionPage = <T,>({
   const searchRef = useRef<HTMLInputElement>(null);
   const [activeRowId, setActiveRowId] = useState<string | null>(null);
   const tableRef = useRef<HTMLTableSectionElement>(null);
+  const rowHintId = useId();
+  const sectionLabel = getBuildSection(section)?.label;
   const query = searchParams.get('q') ?? '';
   const isFiltered = FILTER_PARAMS.some((name) => searchParams.get(name));
 
@@ -817,6 +820,13 @@ const BuildSectionPage = <T,>({
     </Table.Header>
   );
 
+  // Names the table for screen readers.
+  const caption = (
+    <VisuallyHidden asChild>
+      <caption>{sectionLabel}</caption>
+    </VisuallyHidden>
+  );
+
   // The toolbar and the table, or what shows in their place: an error, or
   // the empty state.
   const hasList = !isError && (isLoading || total > 0);
@@ -834,6 +844,7 @@ const BuildSectionPage = <T,>({
         className={clsx(styles.table, styles.fixedTable)}
         aria-busy="true"
       >
+        {caption}
         {columnHeaders}
         <Table.Body>
           {Array.from({ length: SKELETON_ROWS }, (_, index) => (
@@ -875,6 +886,7 @@ const BuildSectionPage = <T,>({
         variant="surface"
         className={clsx(styles.table, styles.fixedTable)}
       >
+        {caption}
         {columnHeaders}
         <Table.Body ref={tableRef}>
           {rows.map((row, index) => {
@@ -910,6 +922,7 @@ const BuildSectionPage = <T,>({
                   align="center"
                   className={clsx(styles.dataRow, opens && styles.row)}
                   aria-label={label}
+                  aria-describedby={opens ? rowHintId : undefined}
                   onClick={
                     opens ? (event) => handleClick(event, row) : undefined
                   }
@@ -1007,7 +1020,11 @@ const BuildSectionPage = <T,>({
         {hasList && (
           // Disabled while the list loads, in its place.
           <Flex asChild align="center" gap="2" mb="3">
-            <fieldset disabled={isLoading} className={styles.toolbar}>
+            <fieldset
+              disabled={isLoading}
+              aria-label="Filters"
+              className={styles.toolbar}
+            >
               <TextField.Root
                 ref={searchRef}
                 size="2"
@@ -1026,7 +1043,7 @@ const BuildSectionPage = <T,>({
                 className={styles.search}
               >
                 <TextField.Slot>
-                  <MagnifyingGlassIcon />
+                  <MagnifyingGlassIcon aria-hidden />
                 </TextField.Slot>
                 {query && (
                   <TextField.Slot side="right">
@@ -1048,17 +1065,30 @@ const BuildSectionPage = <T,>({
               <ToolbarDisabledContext.Provider value={isLoading}>
                 {filters}
               </ToolbarDisabledContext.Provider>
-              {/* How many show, when a search or filter hides some. The
-                  "On <page>" chip counts its own. */}
-              {!isLoading && isFiltered && rows.length < total && (
-                <Text size="1" color="gray" className={styles.shown}>
-                  {rows.length} of {total}
-                </Text>
-              )}
+              {/* How many show, when a search or filter hides some; the
+                  "On <page>" chip counts its own. Mounted while empty too,
+                  so screen readers announce the count as it changes. */}
+              <Text
+                size="1"
+                color="gray"
+                role="status"
+                className={styles.shown}
+              >
+                {!isLoading &&
+                  isFiltered &&
+                  rows.length < total &&
+                  `${rows.length} of ${total}`}
+              </Text>
             </fieldset>
           </Flex>
         )}
         {body}
+        {/* How to use a row, read after its name. */}
+        <span id={rowHintId} hidden>
+          {rowActions
+            ? 'Press Enter to open, or Shift+F10 for more actions.'
+            : 'Press Enter to open.'}
+        </span>
       </Box>
     </Box>
   );

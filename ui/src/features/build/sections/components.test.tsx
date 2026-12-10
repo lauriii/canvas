@@ -227,6 +227,15 @@ describe('CodeComponentsSection', () => {
       },
     };
     renderAt('/build/components');
+    // The table is named, and rows say how to use them.
+    expect(
+      screen.getByRole('table', { name: 'Code components' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('row', { name: 'Card' }),
+    ).toHaveAccessibleDescription(
+      'Press Enter to open, or Shift+F10 for more actions.',
+    );
 
     // Components from a headless frontend are left out.
     expect(rowNames()).toEqual([
@@ -459,7 +468,11 @@ describe('CodeComponentsSection', () => {
     expect(screen.getByRole('combobox', { name: 'Show' })).toHaveTextContent(
       'Show: Code only',
     );
-    expect(screen.getByText('0 of 4')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('group', { name: 'Filters' })).getByRole(
+        'status',
+      ),
+    ).toHaveTextContent('0 of 4');
 
     // "Clear filters" clears the search and every filter at once.
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
