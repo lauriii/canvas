@@ -23,16 +23,6 @@
   background: var(--gray-1);
 }
 
-.sectionPage {
-  overflow-y: auto;
-  height: 100%;
-}
-
-.sectionContent {
-  max-width: 1120px;
-  padding: var(--space-5) 28px;
-}
-
 /* Top bar: only the breadcrumb shortens. */
 .left > * {
   flex-shrink: 0;

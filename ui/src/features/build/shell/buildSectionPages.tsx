@@ -1,5 +1,11 @@
-import { Box, Flex, Heading, Text } from '@radix-ui/themes';
+import { Link as RouterLink } from 'react-router';
+import { LockClosedIcon } from '@radix-ui/react-icons';
+import { Box, Button } from '@radix-ui/themes';
 
+import {
+  BuildEmptyState,
+  BuildSectionHeader,
+} from '@/features/build/BuildSectionPage';
 import { BrandKitSection } from '@/features/build/sections/brandKit';
 import { UnpublishedChangesSection } from '@/features/build/sections/changes';
 import { CodeComponentsSection } from '@/features/build/sections/components';
@@ -8,13 +14,21 @@ import { GlobalCssSection } from '@/features/build/sections/globalCss';
 import { EditorsLibrarySection } from '@/features/build/sections/library';
 import { PageTemplatesSection } from '@/features/build/sections/pageTemplates';
 import { PatternsSection } from '@/features/build/sections/patterns';
-import { getBuildSection } from '@/features/build/shell/buildSections';
+import {
+  BUILD_FALLBACK_ORDER,
+  getBuildSection,
+  useBuildSectionAccess,
+} from '@/features/build/shell/buildSections';
+import {
+  useWorkspaceReturn,
+  withFrom,
+} from '@/features/build/shell/workspaceReturn';
 import HeadlessFrontendsPage from '@/features/headlessFrontends/HeadlessFrontendsPage';
 
 import type { ReactNode } from 'react';
 import type { BuildSectionId } from '@/features/build/shell/buildSections';
 
-import styles from './BuildShell.module.css';
+import styles from '@/features/build/BuildSection.module.css';
 
 /**
  * The page of each Build section, and what shows instead of a section the
@@ -24,22 +38,41 @@ import styles from './BuildShell.module.css';
  */
 
 /**
- * Shown in place of a section the current user may not use.
+ * Shown in place of a section the current user may not use: they lack the
+ * permission, or its module is off, as for Headless frontends.
  *
- * The navigation stays usable around it.
+ * Laid out as the list pages, with the way to the first section they may
+ * use. The navigation stays usable around it.
  */
-export const NoSectionAccess = ({ section }: { section: BuildSectionId }) => (
-  <Box className={styles.sectionPage}>
-    <Flex className={styles.sectionContent} direction="column" gap="2">
-      <Heading as="h1" size="6">
-        {getBuildSection(section)?.label}
-      </Heading>
-      <Text as="p" size="2" color="gray">
-        You don&apos;t have access to {getBuildSection(section)?.label}.
-      </Text>
-    </Flex>
-  </Box>
-);
+export const NoSectionAccess = ({ section }: { section: BuildSectionId }) => {
+  const isPermitted = useBuildSectionAccess();
+  const { from } = useWorkspaceReturn();
+  const label = getBuildSection(section)?.label;
+  const next = getBuildSection(
+    BUILD_FALLBACK_ORDER.find((id) => id !== section && isPermitted(id)),
+  );
+  return (
+    <Box className={styles.page}>
+      <Box className={styles.content}>
+        <BuildSectionHeader section={section} />
+        <BuildEmptyState
+          icon={<LockClosedIcon />}
+          title={`${label} isn't available to you`}
+          description="Ask a site administrator if you need it."
+          action={
+            next && (
+              <Button size="2" variant="soft" asChild>
+                <RouterLink to={withFrom(next.path, from)}>
+                  Go to {next.label}
+                </RouterLink>
+              </Button>
+            )
+          }
+        />
+      </Box>
+    </Box>
+  );
+};
 
 /**
  * The page of each Build section, at its path.

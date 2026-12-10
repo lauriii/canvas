@@ -395,8 +395,15 @@ describe('BuildShell', () => {
   it("says so in a section the user can't use, and keeps the navigation", () => {
     renderBuild('/build/page-templates');
     expect(
-      screen.getByText("You don't have access to Page templates."),
+      screen.getByRole('heading', {
+        name: "Page templates isn't available to you",
+      }),
     ).toBeInTheDocument();
+    // With the way to a section they may use.
+    expect(screen.getByRole('link', { name: /^Go to / })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^\/build\//),
+    );
     expect(nav()).toBeInTheDocument();
   });
 
