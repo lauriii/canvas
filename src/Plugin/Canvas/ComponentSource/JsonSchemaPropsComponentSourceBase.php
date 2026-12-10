@@ -734,9 +734,12 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
    *
    * Each such prop source is evaluated for the host entity and its result is
    * stored as the value of a StaticPropSource. A result that cannot be stored
-   * in the field type powering the prop (for example the URL of an image) falls
-   * back to what a freshly placed component instance has, such as the example
-   * value. An optional prop with an empty result is omitted.
+   * in the field type powering the prop (for example the URL of an image) is
+   * replaced by what the field the prop source reads stores (for example the
+   * media reference), if the field type powering the prop stores the same
+   * thing. Otherwise, it falls back to what a freshly placed component instance
+   * has, such as the example value. An optional prop with an empty result is
+   * omitted.
    *
    * @param \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem $item
    *   The component instance, using this component source.
@@ -777,7 +780,7 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
       if (!$has_value && !\in_array($prop_name, $required_props, TRUE)) {
         continue;
       }
-      $snapshot = $has_value ? $this->snapshotAsStaticPropSource($prop_name, $value, $host_entity) : NULL;
+      $snapshot = $has_value ? $this->snapshotAsStaticPropSource($prop_name, $value, $host_entity, $source) : NULL;
       $replacement = $snapshot !== NULL
         ? $this->collapse($snapshot, $prop_name)
         : $this->getFreshInstanceInput($item->getComponentId(), $prop_name);
@@ -832,23 +835,79 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
    *   The evaluated prop value; not empty.
    * @param \Drupal\Core\Entity\FieldableEntityInterface $host_entity
    *   The entity to evaluate the resulting prop source for.
+   * @param \Drupal\canvas\PropSource\PropSourceBase $source
+   *   The prop source that evaluated to the given value.
    *
    * @return \Drupal\canvas\PropSource\StaticPropSource|null
    *   A StaticPropSource evaluating to exactly the given value, or NULL when
    *   the given value cannot be stored in the field type powering the prop.
+   *
+   * @see ::generateStaticValueCandidates()
    */
-  private function snapshotAsStaticPropSource(string $prop_name, mixed $value, FieldableEntityInterface $host_entity): ?StaticPropSource {
+  private function snapshotAsStaticPropSource(string $prop_name, mixed $value, FieldableEntityInterface $host_entity, PropSourceBase $source): ?StaticPropSource {
     $value = self::stringifyMarkup($value);
-    try {
-      $snapshot = $this->getDefaultStaticPropSource($prop_name, validate_prop_name: FALSE)->withValue($value);
+    $static_prop_source = $this->getDefaultStaticPropSource($prop_name, validate_prop_name: FALSE);
+    foreach (self::generateStaticValueCandidates($value, $source, $static_prop_source, $host_entity) as $candidate) {
+      try {
+        $snapshot = $static_prop_source->withValue($candidate);
+      }
+      catch (\LogicException) {
+        // The field type powering the prop considers the candidate empty.
+        continue;
+      }
+      if (self::stringifyMarkup($snapshot->evaluate($host_entity, is_required: FALSE)->value) === $value) {
+        return $snapshot;
+      }
     }
-    catch (\LogicException) {
-      // The field type powering the prop considers the value empty.
-      return NULL;
+    return NULL;
+  }
+
+  /**
+   * Generates the values to try storing in a prop's StaticPropSource.
+   *
+   * The evaluated value comes first. Evaluating can project what a field stores
+   * onto something that cannot be stored again: an image field, or a media
+   * reference field, evaluates to the URL, alt text, width and height of the
+   * image, whereas the StaticPropSource stores the file or media reference.
+   * Next come the values stored in the fields that the prop source reads, if
+   * those fields store what the StaticPropSource stores.
+   *
+   * Every candidate is evaluated for the host entity just like the prop source.
+   * A referenced entity that the current user may not access never gets here:
+   * evaluating the prop source throws, and the caller falls back. The caller
+   * must verify that a candidate evaluates to the evaluated value.
+   *
+   * @param mixed $evaluated_value
+   *   The evaluated prop value; not empty.
+   * @param \Drupal\canvas\PropSource\PropSourceBase $source
+   *   The prop source that evaluated to the given value.
+   * @param \Drupal\canvas\PropSource\StaticPropSource $static_prop_source
+   *   The StaticPropSource the candidates must be stored in.
+   * @param \Drupal\Core\Entity\FieldableEntityInterface $host_entity
+   *   The entity to evaluate the prop source for.
+   *
+   * @return \Generator<mixed>
+   *   Candidates, in order of preference.
+   *
+   * @see \Drupal\canvas\PropSource\EntityFieldPropSource::generateStoredValuePropSources()
+   */
+  private static function generateStaticValueCandidates(mixed $evaluated_value, PropSourceBase $source, StaticPropSource $static_prop_source, FieldableEntityInterface $host_entity): \Generator {
+    yield $evaluated_value;
+    if (!$source instanceof EntityFieldPropSource) {
+      return;
     }
-    return self::stringifyMarkup($snapshot->evaluate($host_entity, is_required: FALSE)->value) === $value
-      ? $snapshot
-      : NULL;
+
+    $is_list = $static_prop_source->getCardinality() !== 1;
+    foreach ($source->generateStoredValuePropSources($static_prop_source) as $stored_value_source) {
+      $stored_value = $stored_value_source->evaluate($host_entity, is_required: FALSE)->value;
+      // A list must contain what the evaluated value contains, otherwise it
+      // stores a reference that evaluating omitted, such as one to an entity
+      // of a bundle without a branch in the expression, or one that evaluated
+      // to an object without props.
+      if (\is_array($stored_value) && $stored_value !== [] && \array_is_list($stored_value) === $is_list && (!$is_list || (\is_array($evaluated_value) && \count($stored_value) === \count($evaluated_value)))) {
+        yield $stored_value;
+      }
+    }
   }
 
   /**

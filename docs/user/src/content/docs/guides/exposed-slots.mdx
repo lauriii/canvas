@@ -64,10 +64,12 @@ fields**.
 3. If the slot shows default content, click **Override** to copy it into the
    article. Component inputs that the template links to a field, such as an
    article's title, are copied as the value they show for this article. They do
-   not follow later changes to that field. A linked input whose value cannot be
-   copied as it is, such as an image, gets the component's example value
-   instead. A linked input that is empty for this article stays empty, unless the
-   component requires a value.
+   not follow later changes to that field. An image input linked to an image
+   field or a media field keeps pointing to the same image or media item if the
+   component stores images the same way as that field. Otherwise, and for any
+   other linked input whose value cannot be copied as it is, the input gets the
+   component's example value instead. A linked input that is empty for this
+   article stays empty, unless the component requires a value.
 4. Add, edit, or remove components in the slot.
 5. Publish the changes.
 
