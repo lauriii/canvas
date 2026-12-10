@@ -386,6 +386,23 @@ describe('style library files', () => {
         brandKitStylesHash(options),
       ),
     ).toBe('site-changed');
+    // The site sorts style IDs, entry keys and options on save, so a pushed
+    // file in another order still matches the site at the next push.
+    const unsorted = {
+      zeta: { options: ['b', 'a'], label: 'Z', fallbacks: { y: 'a', x: 'b' } },
+      alpha: { options: ['m', 'c'] },
+    };
+    const saved = {
+      alpha: { options: ['c', 'm'] },
+      zeta: { fallbacks: { x: 'b', y: 'a' }, label: 'Z', options: ['a', 'b'] },
+    };
+    expect(
+      planThreeWay(
+        brandKitStylesHash(unsorted),
+        brandKitStylesHash(saved),
+        brandKitStylesHash(unsorted),
+      ),
+    ).toBe('unchanged');
   });
 
   it('skips the brand kit library unless it is included explicitly', () => {

@@ -24,15 +24,36 @@ export interface BrandKitStyleEntry {
 export type BrandKitStyles = Record<string, BrandKitStyleEntry>;
 
 /**
+ * The order the site stores style options in: keys sorted at every level and
+ * `options` values sorted, as the `orderby` settings of the brand kit's config
+ * schema do.
+ */
+function canonicalStyles(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return [...value].sort();
+  }
+  if (!value || typeof value !== 'object') {
+    return value;
+  }
+  const record = value as Record<string, unknown>;
+  return Object.keys(record)
+    .sort()
+    .map((key) => [key, canonicalStyles(record[key])]);
+}
+
+/**
  * A hash of the style options as push compares them, where none and an empty
- * map are the same. `canvas pull` records it in `.canvas/pulled.json` as the
- * base of a three-way push.
+ * map are the same, and key and option order do not matter because the site
+ * sorts them on save. `canvas pull` records it in `.canvas/pulled.json` as
+ * the base of a three-way push.
  */
 export function brandKitStylesHash(
   styles: BrandKitStyles | null | undefined,
 ): string {
   const value = styles && Object.keys(styles).length > 0 ? styles : null;
-  return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  return createHash('sha256')
+    .update(JSON.stringify(canonicalStyles(value)))
+    .digest('hex');
 }
 
 /**
