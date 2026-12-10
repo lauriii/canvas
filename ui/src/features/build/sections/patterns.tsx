@@ -281,7 +281,7 @@ export const PatternsSection = () => {
   return (
     <BuildSectionPage<PatternRow>
       section="patterns"
-      description="Groups of components editors add as a starting point. Make one on a page: select components, then choose Save as pattern."
+      description="Groups of components editors add as a starting point. Make one on a page: right-click a component, then choose Create pattern."
       searchLabel="Search patterns"
       filters={
         <>

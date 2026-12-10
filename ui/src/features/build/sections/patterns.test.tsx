@@ -265,7 +265,7 @@ describe('PatternsSection', () => {
       screen.queryByRole('columnheader', { name: 'Used on' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText(/select components, then choose Save as pattern/),
+      screen.getByText(/right-click a component, then choose Create pattern/),
     ).toBeInTheDocument();
   });
 
