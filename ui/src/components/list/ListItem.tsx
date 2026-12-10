@@ -12,6 +12,8 @@ import CodeComponentItem from '@/components/list/CodeComponentItem';
 import ComponentItem from '@/components/list/ComponentItem';
 import {
   EditModeVisibilityMenuItem,
+  HIDDEN_FROM_EDITORS,
+  HiddenInEditModeIndicator,
   ItemInEditModeStatus,
 } from '@/components/list/EditModeVisibility';
 import PatternItem from '@/components/list/PatternItem';
@@ -79,8 +81,10 @@ const ListItem: React.FC<{
   // changes.
   // @see choosesEditModeKitInEdit()
   inEditMode?: ItemInEditMode;
+  // Build's Add panel lists what Edit doesn't offer too: marks it.
+  hiddenFromEditors?: boolean;
 }> = (props) => {
-  const { item, type, inEditMode } = props;
+  const { item, type, inEditMode, hiddenFromEditors } = props;
   const itemId = item.id;
   const dispatch = useAppDispatch();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -248,9 +252,12 @@ const ListItem: React.FC<{
       inEditMode={inEditMode}
     />
   ) : null;
-  const trailingContent = inEditMode ? (
-    <ItemInEditModeStatus inEditMode={inEditMode} />
-  ) : undefined;
+  let trailingContent: React.ReactNode = undefined;
+  if (inEditMode) {
+    trailingContent = <ItemInEditModeStatus inEditMode={inEditMode} />;
+  } else if (hiddenFromEditors) {
+    trailingContent = <HiddenInEditModeIndicator label={HIDDEN_FROM_EDITORS} />;
+  }
 
   const menuTitleItems = () => (
     <>

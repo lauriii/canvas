@@ -89,6 +89,10 @@ const ComponentList = ({
   }, [error, foldersError, frontendsError, showBoundary]);
 
   const renderItem = (item: CanvasComponent) => {
+    // Build lists what Edit doesn't offer too, and marks it.
+    const builtInEdit = includeHidden
+      ? describeItemInEditMode('component', item, folders)
+      : null;
     return (
       <ListItem
         item={item}
@@ -98,6 +102,7 @@ const ComponentList = ({
             ? describeItemInEditMode(editModeKind, item, folders)
             : undefined
         }
+        hiddenFromEditors={!!builtInEdit && builtInEdit.hidden}
       />
     );
   };

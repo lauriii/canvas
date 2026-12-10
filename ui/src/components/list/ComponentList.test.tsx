@@ -40,14 +40,17 @@ vi.mock('@/components/list/ListItem', () => ({
   default: ({
     item,
     inEditMode,
+    hiddenFromEditors,
   }: {
     item: { name: string };
     inEditMode?: { hidden: boolean };
+    hiddenFromEditors?: boolean;
   }) => (
     <span
       data-in-edit-mode={
         inEditMode ? (inEditMode.hidden ? 'hidden' : 'shown') : undefined
       }
+      data-hidden-from-editors={hiddenFromEditors || undefined}
     >
       {item.name}
     </span>
@@ -320,6 +323,14 @@ describe('ComponentList', () => {
       expect(screen.getByTestId('library')).toHaveAttribute(
         'data-edit-mode-kind',
         '',
+      );
+      // It marks what editors don't get.
+      expect(screen.getByText('SDC component')).toHaveAttribute(
+        'data-hidden-from-editors',
+        'true',
+      );
+      expect(screen.getByText('Block component')).not.toHaveAttribute(
+        'data-hidden-from-editors',
       );
     });
 

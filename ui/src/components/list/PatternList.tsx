@@ -162,6 +162,11 @@ const PatternList = ({
             ? describeItemInEditMode(editModeKind, item, folders)
             : undefined
         }
+        // Build lists what Edit doesn't offer too, and marks it.
+        hiddenFromEditors={
+          includeHidden &&
+          describeItemInEditMode('pattern', item, folders).hidden
+        }
       />
     );
   };

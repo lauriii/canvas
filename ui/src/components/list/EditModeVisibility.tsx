@@ -82,16 +82,22 @@ export const EditModeVisibilityMenuItem: React.FC<EditModeVisibilityProps> = ({
   );
 };
 
+// What Build's Add panel says of what Edit doesn't offer: Build speaks of
+// editors, not of Edit mode.
+export const HIDDEN_FROM_EDITORS = 'Hidden from editors';
+
 /**
  * Marks a Library row whose item editors are not offered in Edit mode.
  *
  * A native title, because the row already has the preview tooltip.
  */
-export const HiddenInEditModeIndicator: React.FC = () => (
+export const HiddenInEditModeIndicator: React.FC<{ label?: string }> = ({
+  label = HIDDEN_IN_EDIT_MODE,
+}) => (
   <span
     role="img"
-    aria-label={HIDDEN_IN_EDIT_MODE}
-    title={HIDDEN_IN_EDIT_MODE}
+    aria-label={label}
+    title={label}
     data-testid="canvas-hidden-in-edit-mode"
     style={{ display: 'flex', color: 'var(--gray-10)' }}
   >
