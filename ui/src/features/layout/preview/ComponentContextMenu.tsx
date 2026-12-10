@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { ContextMenu } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -223,7 +223,15 @@ export const ComponentContextMenuContent: React.FC<
     document.dispatchEvent(escapeEvent);
   };
 
+  // The zoom the menu was rendered at: only a change of it closes the menu.
+  // On mount, the Escape would close whatever else is open, e.g. "Search
+  // Build" opened while a preview loads.
+  const renderedScale = useRef(editorViewPortScale);
   useEffect(() => {
+    if (renderedScale.current === editorViewPortScale) {
+      return;
+    }
+    renderedScale.current = editorViewPortScale;
     // If the user zooms, close the context menu. Panning is no problem as the context menu prevents scrolling with the
     // mouse wheel, and it is closed automatically when panning via clicking the mouse.
     closeContextMenu();
