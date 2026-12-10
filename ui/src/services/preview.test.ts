@@ -35,6 +35,8 @@ const layout = [
 
 /** Settles the held requests, in the order they were sent. */
 let respond: Array<(body: unknown) => void> = [];
+/** The bodies of the requests, in the order they were sent. */
+let sent: unknown[] = [];
 
 vi.mock('sonner', () => ({ toast: vi.fn() }));
 
@@ -42,11 +44,13 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
   respond = [];
+  sent = [];
   window.history.pushState({}, '', '/canvas/editor/node/1');
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     if ((input as Request).url.includes('session/token')) {
       return new Response('token');
     }
+    sent.push(await (input as Request).clone().json());
     return new Promise<Response>((resolve) => {
       respond.push((body) =>
         resolve(
@@ -66,17 +70,19 @@ afterEach(async () => {
 });
 
 describe('updateComponent', () => {
-  const setup = () => {
+  const setup = (preloadedState = {}) => {
     const store = makeStore({
       configuration: { ...configuration, baseUrl: 'http://localhost/' },
+      ...preloadedState,
     });
-    const patch = async (text: string) => {
+    const patch = async (text: string, undoGroup?: string) => {
       const request = store.dispatch(
         previewApi.endpoints.updateComponent.initiate({
           type: EditorFrameContext.ENTITY,
           componentInstanceUuid: C,
           componentType: 'sdc.test.a@1',
           model: { resolved: { text } },
+          undoGroup,
         }),
       );
       await flush();
@@ -177,6 +183,26 @@ describe('updateComponent', () => {
     } finally {
       document.removeEventListener(UPDATE_COMPONENT_COMPLETE_EVENT, onComplete);
     }
+  });
+
+  it('adds the response to the undo group without sending the group', async () => {
+    const { store, patch } = setup({
+      layoutModel: {
+        present: {
+          ...layoutModelInitialState,
+          layout,
+          model: { [C]: { resolved: { text: 'old' } } },
+        },
+        past: [],
+        future: [],
+      },
+    });
+    const settlePatch = await patch('new', 'ai:1');
+    expect(sent.at(-1)).toHaveProperty('componentInstanceUuid', C);
+    expect(sent.at(-1)).not.toHaveProperty('undoGroup');
+    await settlePatch();
+    expect(store.getState().layoutModel.group).toBe('ai:1');
+    expect(store.getState().ui.undoStack).toHaveLength(1);
   });
 });
 

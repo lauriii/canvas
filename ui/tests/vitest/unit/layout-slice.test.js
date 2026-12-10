@@ -508,6 +508,18 @@ describe('Update existing component values', () => {
     expect(formState.externalUpdates).toEqual([textField]);
   });
 
+  it('Should pass the undo group to the PATCH', async () => {
+    await store.dispatch(
+      updateExistingComponentValues({
+        componentToUpdateId: uuid,
+        values: { text: 'Updated' },
+        undoGroup: 'ai:1',
+      }),
+    );
+
+    expect(updateComponent.mock.calls[0][0].undoGroup).toBe('ai:1');
+  });
+
   it('Should show the value in the flagged form field and cancel its pending write', async () => {
     const setValue = vi.fn();
     const cancelPendingWrite = vi.fn();

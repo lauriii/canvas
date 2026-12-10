@@ -23,6 +23,7 @@ import { handleAutoSavesHashUpdate } from '@/utils/autoSaves';
 import { getEntityTitle } from '@/utils/entityTitle';
 
 import type { RootState } from '@/app/store';
+import type { UndoGroupMeta } from '@/app/undoGroup';
 import type {
   ComponentModel,
   EvaluatedComponentModel,
@@ -194,11 +195,14 @@ export const previewApi = createApi({
         }
       },
     }),
+    // `undoGroup` is not sent: the layout and model from the response join
+    // that undo group, like the changes made before the request.
+    // @see app/undoGroup.ts
     updateComponent: builder.mutation<
       UpdateComponentResultType,
-      UpdateComponentQueryArg
+      UpdateComponentQueryArg & UndoGroupMeta
     >({
-      query: ({ type, ...body }) => {
+      query: ({ type, undoGroup, ...body }) => {
         let url = '';
         if (type === 'entity') {
           url = 'canvas/api/v0/layout/{entity_type}/{entity_id}';
@@ -259,7 +263,11 @@ export const previewApi = createApi({
           handleAutoSavesHashUpdate(dispatch, autoSaves, meta);
           // Pass update preview false to prevent a subsequent preview update,
           // we have the data here.
-          dispatch(setLayoutModel({ layout, model, updatePreview: false }));
+          const { undoGroup } = body;
+          dispatch({
+            ...setLayoutModel({ layout, model, updatePreview: false }),
+            ...(undoGroup && { meta: { undoGroup } }),
+          });
         } finally {
           endUpdateComponentRequest();
         }

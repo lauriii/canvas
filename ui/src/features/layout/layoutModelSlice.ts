@@ -1139,6 +1139,7 @@ export const addNewComponentToLayout =
 // - componentToUpdateId: The UUID of the component instance.
 // - values: Resolved prop values, keyed by prop name.
 // - sources: Optional prop sources, keyed by prop name.
+// - undoGroup: Optional undo group the update joins, see app/undoGroup.ts.
 export const updateExistingComponentValues =
   (payload: any): AppThunk =>
   async (dispatch, getState) => {
@@ -1156,7 +1157,7 @@ export const updateExistingComponentValues =
     }
 
     let resetSelection: string | undefined = undefined;
-    const { values, componentToUpdateId, sources = {} } = payload;
+    const { values, componentToUpdateId, sources = {}, undoGroup } = payload;
     const selectionItems = state?.ui?.selection?.items;
 
     const layout = selectLayout(state);
@@ -1217,6 +1218,7 @@ export const updateExistingComponentValues =
     const type = selectEditorFrameContext(state);
     const valuePayload = {
       type,
+      undoGroup,
       componentInstanceUuid: componentToUpdateId,
       componentType: `${selectedComponentType}@${version}`,
       model: {
