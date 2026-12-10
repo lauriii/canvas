@@ -315,7 +315,7 @@ describe('PageTemplatesSection', () => {
     // disabled.
     expect(
       menu.getAllByRole('menuitem').map((menuItem) => menuItem.textContent),
-    ).toEqual(['Edit layout', 'Rename…', 'Duplicate', 'Delete…']);
+    ).toEqual(['Edit layout', 'Edit details…', 'Duplicate', 'Delete…']);
     const remove = menu.getByRole('menuitem', { name: 'Delete…' });
     expect(remove).toHaveAttribute('aria-disabled', 'true');
     expect(remove).toHaveAccessibleDescription(
@@ -436,7 +436,7 @@ describe('PageTemplateCrumb', () => {
     const menu = within(screen.getByRole('menu'));
     expect(
       menu.getAllByRole('menuitem').map((menuItem) => menuItem.textContent),
-    ).toEqual(['Overview', 'Rename…', 'Duplicate', 'Delete…']);
+    ).toEqual(['Overview', 'Edit details…', 'Duplicate', 'Delete…']);
     // A lone go action joins the others: one separator, before Delete….
     expect(screen.getAllByRole('separator')).toHaveLength(1);
 

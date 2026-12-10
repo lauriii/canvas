@@ -33,7 +33,7 @@ interface VariantFormValues {
   description: string;
 }
 
-// Shared create / rename dialog. `onSubmit` receives the trimmed field values.
+// Shared create / edit details dialog. `onSubmit` receives the trimmed field values.
 // Enter in the name field submits.
 const VariantFormDialog = ({
   open,
@@ -55,15 +55,15 @@ const VariantFormDialog = ({
   isConfirmDisabled?: boolean;
   // What the server said, if the save failed.
   error?: string;
-  // The failed save, in one sentence, e.g. "Couldn't rename Stark theme.
-  // Try again."
+  // The failed save, in one sentence, e.g. "Couldn't save it. Try
+  // again."
   errorTitle: string;
   onSubmit: (values: VariantFormValues) => void;
   onOpenChange: (open: boolean) => void;
 }) => {
   const [label, setLabel] = useState(initialValues.label);
   const [description, setDescription] = useState(initialValues.description);
-  // A rename that changes nothing has nothing to save.
+  // An edit that changes nothing has nothing to save.
   const isUnchanged =
     label.trim() === initialValues.label &&
     description.trim() === initialValues.description;
@@ -298,8 +298,8 @@ const usePageTemplateActions = ({
       {renameTarget && (
         <VariantFormDialog
           open={!!renameTarget}
-          title="Rename page template"
-          confirmText="Rename"
+          title="Edit page template"
+          confirmText="Save"
           initialValues={{
             label: renameTarget.label ?? '',
             description: renameTarget.description ?? '',
@@ -310,7 +310,7 @@ const usePageTemplateActions = ({
               ? extractErrorMessageFromApiResponse(updateError)
               : undefined
           }
-          errorTitle="Couldn't rename it. Try again."
+          errorTitle="Couldn't save it. Try again."
           onSubmit={handleRename}
           onOpenChange={(open) => {
             if (!open) {

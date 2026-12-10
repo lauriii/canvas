@@ -245,8 +245,9 @@ const usePageTemplateRowActions = (
             ]
           : []),
         {
+          // Its name and description.
           id: 'rename',
-          label: 'Rename…',
+          label: 'Edit details…',
           icon: <CursorTextIcon />,
           group: 'manage',
           onSelect: () => actions.openRename(variant),
