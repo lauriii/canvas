@@ -930,6 +930,20 @@
   --table-row-background-color: var(--gray-a3);
 }
 
+/* A folder just created lights up in the accent, then fades. */
+@media (prefers-reduced-motion: no-preference) {
+  .revealedRow > * {
+    animation: reveal-row 2s ease-out;
+  }
+}
+
+@keyframes reveal-row {
+  0%,
+  30% {
+    background-color: var(--accent-a4);
+  }
+}
+
 .treeItem:hover {
   --table-row-background-color: var(--gray-a2);
 }

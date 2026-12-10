@@ -224,8 +224,8 @@ vi.mock(import('@/services/componentAndLayout'), async (importOriginal) => ({
   ]) as never,
   useCreateFolderMutation: (() => [
     (args: unknown) => {
-      mocks.createFolder(args);
-      return resolved();
+      const folder = mocks.createFolder(args);
+      return { unwrap: () => Promise.resolve(folder ?? {}) };
     },
     { isLoading: false },
   ]) as never,
@@ -643,6 +643,25 @@ describe('EditorsLibrarySection', () => {
       'Forms folder created',
       expect.not.objectContaining({ action: expect.anything() }),
     );
+  });
+
+  it('opens a new folder and moves focus to it', async () => {
+    // The server's answer: the new folder, here the empty Archive.
+    mocks.createFolder.mockReturnValueOnce({ id: 'empty' });
+    renderAt('/build/library');
+
+    await userEvent.click(screen.getByRole('button', { name: 'New folder' }));
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Name' }),
+      'Archive{Enter}',
+    );
+    await flush();
+    await act(
+      () => new Promise((resolve) => window.requestAnimationFrame(resolve)),
+    );
+    expect(
+      screen.getByRole('button', { name: 'Collapse Archive' }),
+    ).toHaveFocus();
   });
 
   it('renames a folder', async () => {

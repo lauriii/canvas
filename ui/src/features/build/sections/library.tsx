@@ -533,8 +533,8 @@ const FolderNameDialog = ({
 }: {
   state: Extract<FolderDialogState, { mode: 'create' | 'rename' }>;
   onClose: () => void;
-  // Gets the folder's new name, once saved.
-  onSaved: (name: string) => void;
+  // Gets the folder's new name, once saved, and a new folder's id.
+  onSaved: (name: string, id?: string) => void;
 }) => {
   const fieldId = useId();
   const [name, setName] = useState(state.mode === 'rename' ? state.name : '');
@@ -551,13 +551,18 @@ const FolderNameDialog = ({
       return;
     }
     try {
+      let id: string | undefined;
       if (state.mode === 'create') {
-        await createFolder({ name: trimmed, type: state.type }).unwrap();
+        const folder = await createFolder({
+          name: trimmed,
+          type: state.type,
+        }).unwrap();
+        id = folder?.id;
       } else if (!isUnchanged) {
         await renameFolder(state.id, trimmed);
       }
       onClose();
-      onSaved(trimmed);
+      onSaved(trimmed, id);
     } catch {
       // The error shows under the field.
     }
@@ -758,6 +763,7 @@ const GroupRow = ({
   cells,
   folderId,
   nameColSpan = 1,
+  isRevealed = false,
 }: {
   isOpen: boolean;
   onToggle: () => void;
@@ -772,10 +778,12 @@ const GroupRow = ({
   folderId?: string;
   // How many columns the name takes.
   nameColSpan?: number;
+  // Whether it was just created: it lights up briefly.
+  isRevealed?: boolean;
 }) => (
   <Table.Row
     align="center"
-    className={styles.folderRow}
+    className={clsx(styles.folderRow, isRevealed && styles.revealedRow)}
     data-folder-id={folderId}
     onClick={(event: MouseEvent) => {
       const target = event.target as HTMLElement;
@@ -816,6 +824,7 @@ const FolderRow = ({
   onRename,
   onDelete,
   folders,
+  isRevealed,
 }: {
   kind: EditModeKitKind;
   folder: FolderInList;
@@ -825,6 +834,7 @@ const FolderRow = ({
   onRename: () => void;
   onDelete: () => void;
   folders: FolderData | undefined;
+  isRevealed?: boolean;
 }) => {
   // The folder's own record says whether it is empty: the listing may leave
   // out some of its items.
@@ -838,6 +848,7 @@ const FolderRow = ({
       icon={<FolderIcon />}
       note={isEmpty ? 'Empty' : undefined}
       folderId={folder.id}
+      isRevealed={isRevealed}
       nameColSpan={kind === 'component' ? 2 : 1}
       cells={
         <>
@@ -1004,6 +1015,8 @@ const KindTree = ({
   onRenameFolder,
   onDeleteFolder,
   onShowUsage,
+  revealFolderId = null,
+  onRevealed,
   isLoading = false,
 }: {
   kind: EditModeKitKind;
@@ -1014,6 +1027,10 @@ const KindTree = ({
   onRenameFolder: (folder: FolderInList) => void;
   onDeleteFolder: (folder: FolderInList) => void;
   onShowUsage: (target: UsageTarget) => void;
+  // A folder just created: once listed, it opens, scrolls into view, takes
+  // focus on its chevron and lights up briefly.
+  revealFolderId?: string | null;
+  onRevealed?: () => void;
   // Whether the items are loading: the table shows, with rows of bars, so
   // nothing moves when they arrive.
   isLoading?: boolean;
@@ -1076,6 +1093,48 @@ const KindTree = ({
       }
       return next;
     });
+
+  // A new folder, once listed: open it, and show where it is.
+  const tableRef = useRef<HTMLTableElement>(null);
+  const [revealedId, setRevealedId] = useState<string | null>(null);
+  const isRevealListed =
+    !!revealFolderId && groups.some((group) => group.id === revealFolderId);
+  useEffect(() => {
+    if (!revealFolderId || !isRevealListed) {
+      return;
+    }
+    setToggled((current) => {
+      const next = new Set(current);
+      // Open, whether folders start open or closed.
+      if (startOpen) {
+        next.delete(revealFolderId);
+      } else {
+        next.add(revealFolderId);
+      }
+      return next;
+    });
+    setRevealedId(revealFolderId);
+    const frame = window.requestAnimationFrame(() => {
+      const row = Array.from(
+        tableRef.current?.querySelectorAll<HTMLElement>('[data-folder-id]') ??
+          [],
+      ).find((element) => element.dataset.folderId === revealFolderId);
+      row?.scrollIntoView?.({ block: 'nearest' });
+      row?.querySelector<HTMLElement>('button[aria-expanded]')?.focus();
+      onRevealed?.();
+    });
+    return () => window.cancelAnimationFrame(frame);
+    // Once per folder to reveal.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealFolderId, isRevealListed]);
+  // It lights up for a moment.
+  useEffect(() => {
+    if (!revealedId) {
+      return;
+    }
+    const timer = window.setTimeout(() => setRevealedId(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [revealedId]);
 
   const columnCount = kind === 'component' ? 4 : 3;
   // The table's columns. Code components and blocks say what provides them;
@@ -1146,6 +1205,7 @@ const KindTree = ({
 
   return (
     <Table.Root
+      ref={tableRef}
       size="1"
       variant="surface"
       className={clsx(styles.table, styles.fixedTable, styles.tree)}
@@ -1176,6 +1236,7 @@ const KindTree = ({
                   onToggle={() => toggle(group.id)}
                   onRename={() => onRenameFolder(group.folder!)}
                   onDelete={() => onDeleteFolder(group.folder!)}
+                  isRevealed={revealedId === group.id}
                 />
               ) : (
                 <GroupRow
@@ -1243,6 +1304,8 @@ export const EditorsLibrarySection = () => {
   // "Where it's used": kept while the sheet slides out.
   const [usageTarget, setUsageTarget] = useState<UsageTarget | null>(null);
   const [isUsageOpen, setIsUsageOpen] = useState(false);
+  // A folder just created, to reveal in the tree.
+  const [revealFolderId, setRevealFolderId] = useState<string | null>(null);
   // Renames a folder back, from the toast after a rename.
   const [renameFolder] = useRenameFolder();
   const query = (searchParams.get('q') ?? '').trim().toLowerCase();
@@ -1426,6 +1489,8 @@ export const EditorsLibrarySection = () => {
                     setUsageTarget(target);
                     setIsUsageOpen(true);
                   }}
+                  revealFolderId={revealFolderId}
+                  onRevealed={() => setRevealFolderId(null)}
                 />
               </>
             )}
@@ -1451,9 +1516,10 @@ export const EditorsLibrarySection = () => {
         <FolderNameDialog
           state={dialog}
           onClose={() => setDialog(null)}
-          onSaved={(name) => {
+          onSaved={(name, newId) => {
             if (dialog.mode === 'create') {
               toastWithUndo(`${name} folder created`);
+              setRevealFolderId(newId ?? null);
               return;
             }
             const { id, name: previous } = dialog;
