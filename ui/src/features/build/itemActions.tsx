@@ -4,7 +4,11 @@ import { Select, Text } from '@radix-ui/themes';
 
 import { buildToastError, toastWithUndo } from '@/features/build/toast';
 import { useDropOnFolderHandler } from '@/hooks/useDropOnFolderHandler';
-import { useGetFoldersQuery } from '@/services/componentAndLayout';
+import {
+  useGetComponentsQuery,
+  useGetFoldersQuery,
+} from '@/services/componentAndLayout';
+import { useGetPatternsQuery } from '@/services/patterns';
 import { hasPermission } from '@/utils/permissions';
 
 import type { ReactNode } from 'react';
@@ -104,12 +108,20 @@ export interface MovableItem {
  * Returns the folders of a type, by name, and a function that moves an item
  * to one of them.
  *
+ * The folders are those the Editors' library lists: a component or pattern
+ * folder that holds only items the listing leaves out, such as disabled
+ * blocks, is left out, so nothing moves where the user can't see it. Empty
+ * folders, such as a new one, are listed.
+ *
  * A move says so in a toast with Undo, which moves it back. Moving to no
  * folder takes the item out of its folder. A failed move restores the
  * folders, with a message.
  */
 export const useMoveToFolder = () => {
   const { data: folders } = useGetFoldersQuery();
+  // From the query cache: Build's navigation counts load both.
+  const { data: components } = useGetComponentsQuery();
+  const { data: patterns } = useGetPatternsQuery();
   const { moveToFolder } = useDropOnFolderHandler();
   // Undo moves the item as the folders are when it is clicked, not as they
   // were when it moved.
@@ -118,12 +130,25 @@ export const useMoveToFolder = () => {
     latestMoveToFolder.current = moveToFolder;
   });
   const foldersOf = useCallback(
-    (type: FolderType): ItemFolder[] =>
-      Object.entries(folders?.folders ?? {})
-        .filter(([, folder]) => folder.type === type)
+    (type: FolderType): ItemFolder[] => {
+      const listed =
+        (type === 'component' && components) ||
+        (type === 'pattern' && patterns) ||
+        null;
+      return Object.entries(folders?.folders ?? {})
+        .filter(([, folder]) => {
+          const items: string[] = folder.items ?? [];
+          return (
+            folder.type === type &&
+            (!listed ||
+              items.length === 0 ||
+              items.some((itemId) => itemId in listed))
+          );
+        })
         .map(([id, folder]) => ({ id, name: String(folder.name ?? '') }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [folders],
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+    [folders, components, patterns],
   );
   const move = useCallback(
     async (item: MovableItem, folderId: string | null) => {

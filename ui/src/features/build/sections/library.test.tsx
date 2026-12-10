@@ -524,6 +524,13 @@ describe('EditorsLibrarySection', () => {
     );
     const radios = await screen.findAllByRole('menuitemradio');
     expect(radios[0]).toHaveAccessibleName('No folder');
+    // The folders the tree lists, and no folder it leaves out, such as Forms.
+    expect(radios.map((radio) => radio.textContent)).toEqual([
+      'No folder',
+      'Archive',
+      'Other',
+      'System',
+    ]);
     await userEvent.click(radios[0]);
     expect(mocks.moveToFolder).toHaveBeenLastCalledWith(
       'js.card',
