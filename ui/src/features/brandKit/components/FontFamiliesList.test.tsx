@@ -155,13 +155,13 @@ describe('FontFamiliesList', () => {
       screen.getByRole('button', { name: 'Open Recursive contextual menu' }),
     );
     await screen.findByText('Delete font');
-    expect(screen.queryByText('Add variant')).not.toBeInTheDocument();
+    expect(screen.queryByText('Add variant…')).not.toBeInTheDocument();
     await user.keyboard('{Escape}');
 
     await user.click(
       screen.getByRole('button', { name: 'Open Mona Sans contextual menu' }),
     );
-    await user.click(await screen.findByText('Add variant'));
+    await user.click(await screen.findByText('Add variant…'));
 
     expect(props.onAddVariantClick).toHaveBeenCalledWith('Mona Sans');
   });

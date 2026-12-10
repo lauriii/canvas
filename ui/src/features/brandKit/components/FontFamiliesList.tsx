@@ -1,4 +1,8 @@
-import { DotsHorizontalIcon } from '@radix-ui/react-icons';
+import {
+  DotsHorizontalIcon,
+  TrashIcon,
+  UploadIcon,
+} from '@radix-ui/react-icons';
 import { Box, DropdownMenu, Flex, Popover, Text } from '@radix-ui/themes';
 
 import UnifiedMenu from '@/components/UnifiedMenu';
@@ -14,6 +18,7 @@ import type {
   AssetLibraryFontAxis,
 } from '@/types/CodeComponent';
 
+import menuStyles from '@/features/build/ItemActionsMenu.module.css';
 import styles from '../BrandKitPanel.module.css';
 
 const FLYOUT_WIDTH = 'min(760px, calc(100vw - 32px))';
@@ -101,14 +106,14 @@ const FontFamiliesList = ({
                 )}`}
               >
                 <Flex direction="column" className={styles.familyMeta}>
-                  <Text size="1" weight="medium" className={styles.familyName}>
+                  <Text size="2" weight="medium" className={styles.familyName}>
                     {fontGroup.family}
                   </Text>
                   <Text size="1" className={styles.familyFormat}>
                     {buildFontFamilyFormatsLabel(fontGroup.fonts)}
                   </Text>
                 </Flex>
-                <Text size="1" weight="medium" className={styles.familyBadge}>
+                <Text size="1" className={styles.familyBadge}>
                   {isVariable ? 'Variable' : 'Static'}
                 </Text>
               </button>
@@ -124,24 +129,34 @@ const FontFamiliesList = ({
                   <DotsHorizontalIcon />
                 </button>
               </DropdownMenu.Trigger>
-              <UnifiedMenu.Content menuType="dropdown">
+              <UnifiedMenu.Content
+                menuType="dropdown"
+                align="end"
+                className={menuStyles.content}
+              >
                 {/* Variable families ship every weight in one file, so there is
                     nothing to add a variant to. */}
                 {!isVariable && (
                   <UnifiedMenu.Item
+                    className={menuStyles.item}
                     disabled={isBusy}
                     onClick={() => onAddVariantClick(fontGroup.family)}
                     data-testid="canvas-brand-kit-font-family-add-variant"
                   >
-                    Add variant
+                    {/* It opens the file chooser. */}
+                    <UploadIcon />
+                    Add variant…
                   </UnifiedMenu.Item>
                 )}
+                {!isVariable && <UnifiedMenu.Separator />}
                 <UnifiedMenu.Item
+                  className={menuStyles.item}
                   color="red"
                   disabled={isBusy}
                   onClick={() => void onRemoveFamily(fontGroup.family)}
                   data-testid="canvas-brand-kit-font-family-delete"
                 >
+                  <TrashIcon />
                   Delete font
                 </UnifiedMenu.Item>
               </UnifiedMenu.Content>
