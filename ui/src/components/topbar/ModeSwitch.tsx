@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
-  AvatarIcon,
   ComponentInstanceIcon,
+  IdCardIcon,
   Pencil1Icon,
 } from '@radix-ui/react-icons';
 import {
@@ -20,13 +20,14 @@ import useWorkspaceMode from '@/hooks/useWorkspaceMode';
 import type { WorkspaceMode } from '@/hooks/useWorkspaceMode';
 
 import styles from './ModeSwitch.module.css';
+import topbarStyles from './Topbar.module.css';
 
 export const EDIT_TOOLTIP =
   "Edit pages and content. Changes stay on the page you're editing.";
 export const BUILD_TOOLTIP =
   'Build templates, code components, patterns and the brand kit. Changes can reach many pages.';
 export const PREVIEW_AS_EDITOR_TOOLTIP =
-  'See this page the way people who only edit pages see it.';
+  'Preview as editor: see this page as people who only edit pages see it.';
 
 /**
  * Switches between Edit and Build, for users who may build.
@@ -36,8 +37,8 @@ export const PREVIEW_AS_EDITOR_TOOLTIP =
  *
  * In Edit, builders can also preview Edit as an editor. While they do, the
  * switch makes way for a "Previewing as editor" label and a button to stop,
- * as editors have no switch. In Build, the switch shows, without the
- * preview. Turning the preview on or off moves focus to the button that
+ * as editors have no switch. Either is followed by a divider, apart from
+ * undo and redo. In Build, the switch shows, without the preview. Turning the preview on or off moves focus to the button that
  * undoes it, and a live region announces the change.
  *
  * @see useWorkspaceMode()
@@ -86,7 +87,7 @@ const ModeSwitch = () => {
       data-accent-color="amber"
       data-testid="canvas-preview-as-editor"
     >
-      <AvatarIcon aria-hidden="true" />
+      <IdCardIcon aria-hidden="true" />
       <Text size="1" weight="medium">
         Previewing as editor
       </Text>
@@ -142,8 +143,8 @@ const ModeSwitch = () => {
       <VisuallyHidden id={buildDescriptionId}>{BUILD_TOOLTIP}</VisuallyHidden>
       {canPreviewAsEditor && mode === 'edit' && (
         <Tooltip content={PREVIEW_AS_EDITOR_TOOLTIP}>
-          {/* A person, not an eye: the eye is the top bar's Preview. Set
-              apart from the switch, as a tool of its own. */}
+          {/* A role's card, not an eye, which is the top bar's Preview,
+              nor a person, which reads as the user's account. */}
           <IconButton
             ref={startPreviewRef}
             size="1"
@@ -153,7 +154,7 @@ const ModeSwitch = () => {
             aria-label="Preview as editor"
             onClick={() => togglePreview(true)}
           >
-            <AvatarIcon />
+            <IdCardIcon />
           </IconButton>
         </Tooltip>
       )}
@@ -164,6 +165,11 @@ const ModeSwitch = () => {
       {/* Mounted in both states, so screen readers announce its new text. */}
       <VisuallyHidden role="status">{announcement}</VisuallyHidden>
       {content}
+      {/* The switch and the preview are about what the page shows; undo
+          and redo, which follow, are not. */}
+      {canPreviewAsEditor && mode === 'edit' && (
+        <div className={topbarStyles.verticalDivider} />
+      )}
     </>
   );
 };
