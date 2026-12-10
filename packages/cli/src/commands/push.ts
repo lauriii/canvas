@@ -27,11 +27,12 @@ import {
 import { brandKitStylesHash } from '../lib/styles/brand-kit-styles';
 import { readLocalStyleLibraries } from '../lib/styles/style-library';
 import {
+  collectStyleConflicts,
   collectStyleLibraryErrors,
-  CONFLICT_MESSAGE,
   planStyleLibraryPush,
   planThreeWay,
   prepareStyleLibraryPush,
+  pushBrandKitStyles,
   pushStyleLibraries,
   SITE_CHANGED_DETAIL,
   SITE_CHANGED_HINT,
@@ -1269,26 +1270,11 @@ export function pushCommand(program: Command): void {
         // Without --force, a style library or the brand kit style options
         // changed both locally and on the site stop the push before it starts.
         if (!force) {
-          const conflicts: Result[] = [
-            ...styleLibraryPlan
-              .filter((entry) => entry.operation === 'conflict')
-              .map((entry) => ({
-                itemName: path.relative(process.cwd(), entry.local.filePath),
-                itemType: 'Style library',
-                success: false,
-                details: [{ content: CONFLICT_MESSAGE }],
-              })),
-            ...(brandKitStylesOperation === 'conflict'
-              ? [
-                  {
-                    itemName: 'canvas.brand-kit.json styles',
-                    itemType: 'Brand kit style options',
-                    success: false,
-                    details: [{ content: CONFLICT_MESSAGE }],
-                  },
-                ]
-              : []),
-          ];
+          const conflicts = collectStyleConflicts(
+            styleLibraryPlan,
+            brandKitStylesOperation,
+            process.cwd(),
+          );
           if (conflicts.length > 0) {
             throw new PushPhaseError(
               'Style conflict',
@@ -1633,16 +1619,14 @@ export function pushCommand(program: Command): void {
           const stylesSpinner = p.spinner();
           stylesSpinner.start('Pushing brand kit style options');
           try {
-            const remote = (await apiService.getBrandKit()).styles ?? null;
-            const local =
-              config.brandKitStyles &&
-              Object.keys(config.brandKitStyles).length > 0
-                ? config.brandKitStyles
-                : null;
-            const operation = planThreeWay(
-              brandKitStylesHash(local),
-              brandKitStylesHash(remote),
-              pulledBases.brandKitStyles,
+            const operation = await pushBrandKitStyles(
+              config.brandKitStyles,
+              apiService,
+              {
+                projectRoot: process.cwd(),
+                base: pulledBases.brandKitStyles,
+                force,
+              },
             );
             if (operation === 'unchanged') {
               stylesSpinner.stop(
@@ -1653,16 +1637,8 @@ export function pushCommand(program: Command): void {
                 chalk.dim(`Brand kit style options: ${SITE_CHANGED_DETAIL}`),
               );
               p.log.info(SITE_CHANGED_HINT);
-            } else if (operation === 'conflict' && !force) {
-              throw new Error(CONFLICT_MESSAGE);
             } else {
-              await apiService.updateBrandKitStyles(local);
               stylesSpinner.stop(chalk.cyan('Updated brand kit style options'));
-            }
-            if (operation !== 'site-changed' || force) {
-              await updatePulledBases(process.cwd(), {
-                brandKitStyles: brandKitStylesHash(local),
-              });
             }
           } catch (error) {
             stylesSpinner.error(

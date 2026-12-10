@@ -1,3 +1,6 @@
+import fs from 'fs/promises';
+import os from 'os';
+import path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { brandKitStylesHash } from './brand-kit-styles';
@@ -10,14 +13,19 @@ import {
   styleLibraryHash,
 } from './style-library';
 import {
+  collectStyleConflicts,
   collectStyleLibraryErrors,
   CONFLICT_MESSAGE,
   planStyleLibraryPush,
   planThreeWay,
   prepareStyleLibraryPush,
+  pushBrandKitStyles,
   pushStyleLibraries,
   SITE_CHANGED_DETAIL,
 } from './style-library-push';
+import { readPulledBases } from './style-outputs';
+
+import type { BrandKitStyles } from './brand-kit-styles';
 
 const FILE = '/project/styles/brand.utilities.yml';
 
@@ -403,6 +411,67 @@ describe('style library files', () => {
         brandKitStylesHash(unsorted),
       ),
     ).toBe('unchanged');
+  });
+
+  it('stops on style conflicts and pushes brand kit style options three-way, recording the new base', async () => {
+    const conflicts = collectStyleConflicts(
+      [
+        { local: parse('gap: {}\n'), operation: 'conflict' },
+        {
+          local: parse('gap: {}\n', '/project/styles/other.utilities.yml'),
+          operation: 'site-changed',
+        },
+      ],
+      'conflict',
+      '/project',
+    );
+    expect(conflicts.map((r) => [r.itemName, r.itemType])).toEqual([
+      ['styles/brand.utilities.yml', 'Style library'],
+      ['canvas.brand-kit.json styles', 'Brand kit style options'],
+    ]);
+    expect(conflicts.every((r) => !r.success)).toBe(true);
+    expect(collectStyleConflicts([], 'site-changed', '/project')).toEqual([]);
+
+    const projectRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'canvas-brand-kit-styles-'),
+    );
+    try {
+      const pulled = { gap: { options: ['sm'] } };
+      const site = { gap: { options: ['lg', 'sm'] } };
+      const edited = { gap: { options: ['md'] } };
+      const api = {
+        getBrandKit: vi.fn().mockResolvedValue({ id: 'global', styles: site }),
+        updateBrandKitStyles: vi.fn(),
+      };
+      const push = (styles: BrandKitStyles | null, force = false) =>
+        pushBrandKitStyles(styles, api as never, {
+          projectRoot,
+          base: brandKitStylesHash(pulled),
+          force,
+        });
+      const recorded = async () =>
+        (await readPulledBases(projectRoot)).brandKitStyles;
+
+      // Changed only on the site: kept, and no base is recorded.
+      expect(await push(pulled)).toBe('site-changed');
+      // Changed on both sides: refused.
+      await expect(push(edited)).rejects.toThrow(CONFLICT_MESSAGE);
+      expect(api.updateBrandKitStyles).not.toHaveBeenCalled();
+      expect(await recorded()).toBeNull();
+
+      // --force overwrites the site and records the pushed options.
+      expect(await push(edited, true)).toBe('conflict');
+      expect(api.updateBrandKitStyles).toHaveBeenCalledWith(edited);
+      expect(await recorded()).toBe(brandKitStylesHash(edited));
+
+      // An empty map clears the site's options.
+      api.getBrandKit.mockResolvedValue({ id: 'global', styles: pulled });
+      expect(await push({})).toBe('update');
+      expect(api.updateBrandKitStyles).toHaveBeenLastCalledWith(null);
+      expect(await recorded()).toBe(brandKitStylesHash(null));
+    } finally {
+      await fs.rm(projectRoot, { recursive: true, force: true });
+    }
   });
 
   it('skips the brand kit library unless it is included explicitly', () => {

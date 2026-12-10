@@ -1,14 +1,17 @@
 import path from 'path';
 
 import { formatFilePathForOutput } from '../../utils/utils';
+import { brandKitStylesHash } from './brand-kit-styles';
 import {
   findStyleLibraryCollisions,
   formatStyleLibraryDiagnostic,
   styleLibraryHash,
 } from './style-library';
+import { updatePulledBases } from './style-outputs';
 
 import type { ApiService } from '../../services/api';
 import type { Result } from '../../types/Result';
+import type { BrandKitStyles } from './brand-kit-styles';
 import type { LocalStyleLibrary, StyleLibraryPayload } from './style-library';
 
 /**
@@ -211,4 +214,70 @@ export async function pushStyleLibraries(
     }
   }
   return { results, bases };
+}
+
+/**
+ * Lists the style libraries, and the brand kit style options, that changed
+ * both locally and on the site since the last pull. Without `--force`, push
+ * stops before pushing anything when this is not empty.
+ */
+export function collectStyleConflicts(
+  plan: StyleLibraryPushPlanEntry[],
+  brandKitStylesOperation: ThreeWayOperation | undefined,
+  projectRoot: string,
+): Result[] {
+  return [
+    ...plan
+      .filter((entry) => entry.operation === 'conflict')
+      .map((entry) => ({
+        itemName: path.relative(projectRoot, entry.local.filePath),
+        itemType: 'Style library',
+        success: false,
+        details: [{ content: CONFLICT_MESSAGE }],
+      })),
+    ...(brandKitStylesOperation === 'conflict'
+      ? [
+          {
+            itemName: 'canvas.brand-kit.json styles',
+            itemType: 'Brand kit style options',
+            success: false,
+            details: [{ content: CONFLICT_MESSAGE }],
+          },
+        ]
+      : []),
+  ];
+}
+
+/**
+ * Pushes the style options of `canvas.brand-kit.json` (none and an empty map
+ * clear them) three-way against the site and the base in
+ * `.canvas/pulled.json`. Options changed only on the site are kept, and a
+ * conflict throws, unless `force` is set. After a push, or when nothing
+ * differs, the local options become the new base.
+ */
+export async function pushBrandKitStyles(
+  styles: BrandKitStyles | null,
+  apiService: Pick<ApiService, 'getBrandKit' | 'updateBrandKitStyles'>,
+  options: { projectRoot: string; base: string | null; force: boolean },
+): Promise<ThreeWayOperation> {
+  const local = styles && Object.keys(styles).length > 0 ? styles : null;
+  const remote = (await apiService.getBrandKit()).styles ?? null;
+  const operation = planThreeWay(
+    brandKitStylesHash(local),
+    brandKitStylesHash(remote),
+    options.base,
+  );
+  if (operation === 'site-changed' && !options.force) {
+    return operation;
+  }
+  if (operation === 'conflict' && !options.force) {
+    throw new Error(CONFLICT_MESSAGE);
+  }
+  if (operation !== 'unchanged') {
+    await apiService.updateBrandKitStyles(local);
+  }
+  await updatePulledBases(options.projectRoot, {
+    brandKitStyles: brandKitStylesHash(local),
+  });
+  return operation;
 }
