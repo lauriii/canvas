@@ -9,11 +9,13 @@ use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\Controller\ApiContentControllers;
 use Drupal\canvas\Controller\ApiLayoutController;
+use Drupal\canvas\Editor\RefusalCode;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\PageRegion;
 use Drupal\canvas\Exception\ConstraintViolationException;
+use Drupal\canvas\Exception\RefusalException;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
@@ -1042,9 +1044,11 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     $post['layout'][0]['components'] = [];
     try {
       $this->request(Request::create($fr_url, method: 'POST', content: \json_encode($post, JSON_THROW_ON_ERROR)));
-      self::fail('Expected AccessDeniedHttpException for a structural edit of a translation.');
+      self::fail('Expected a refusal for a structural edit of a translation.');
     }
-    catch (AccessDeniedHttpException $e) {
+    catch (RefusalException $e) {
+      self::assertSame(403, $e->getStatusCode());
+      self::assertSame(RefusalCode::TranslationStructureLocked, $e->getRefusalCode());
       self::assertSame(\sprintf('The structure of the %s field can only be changed in the default translation.', self::SLOT_FIELD), $e->getMessage());
     }
     $draft = $auto_save_manager->getAutoSaveEntity($node->getTranslation('fr'))->entity;

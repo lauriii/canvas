@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Access;
 
+use Drupal\canvas\Editor\RefusalCode;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\PageRegion;
@@ -24,15 +25,6 @@ use Drupal\Core\Session\AccountInterface;
  * @internal
  */
 final class ComponentTreeEditAccessCheck implements AccessInterface {
-
-  /**
-   * The denial reason for an entity without an editable component tree.
-   *
-   * The editor matches on it, so keep both in sync.
-   *
-   * @see ui/src/features/editor/ContentNotEditable.tsx
-   */
-  public const string NO_EDITABLE_TREE_REASON = 'This entity has no editable component tree.';
 
   public function __construct(private readonly ComponentTreeLoader $componentTreeLoader) {}
 
@@ -71,7 +63,8 @@ final class ComponentTreeEditAccessCheck implements AccessInterface {
       }
       catch (\LogicException) {
         \assert($is_field_hosted && $entity instanceof FieldableEntityInterface);
-        return AccessResult::forbidden(self::NO_EDITABLE_TREE_REASON)
+        // ApiExceptionSubscriber maps this reason to its refusal code.
+        return AccessResult::forbidden(RefusalCode::NoEditableTree->message())
           ->addCacheableDependency(self::perContentCacheability($entity));
       }
       // TRICKY: field access hooks must return AccessResult::forbidden() to

@@ -3478,13 +3478,18 @@ paths:
           description: Unauthorized (unauthenticated) response.
           $ref: '#/components/responses/UnauthorizedErrorResponse'
         '403':
-          description: Access denied response.
+          description: >
+            Access denied response. In a non-default translation, a change to
+            the structure of a shared tree is a `translation_structure_locked`
+            refusal.
           $ref: '#/components/responses/AuthenticationErrorResponse'
         '409':
           description: >
             The layout could not be updated because the entity
             was modified by another user since the last time
-            it was loaded.
+            it was loaded, or because the layout contains regions
+            that are no longer editable (a `regions_no_longer_editable`
+            refusal).
           content:
             application/json:
               schema:
@@ -3493,6 +3498,13 @@ paths:
                   error:
                     type: string
                     description: Error message indicating the conflict.
+                  errors:
+                    type: array
+                    items:
+                      oneOf:
+                        - $ref: '#/components/schemas/Error'
+                        - $ref: '#/components/schemas/Refusal'
+                        - type: string
         '422':
           description: >
             For a content template, the submitted `exposed_slots` fail config
@@ -6569,6 +6581,40 @@ components:
               type: string
               description: Only available in HTTP 409 responses. Contains the id of the conflict detected due to external updates to the entity on which the auto-save item was based.
           additionalProperties: false
+    Refusal:
+      type: object
+      description: >
+        A request that the editor's API routes refuse for a reason the client
+        can name. Clients switch on `code`, which is stable; `detail` is English
+        text that may change. Only the editor's layout and form routes return
+        refusals; other routes keep plain-string errors.
+        @see \Drupal\canvas\Editor\RefusalCode
+      required:
+        - detail
+        - code
+      additionalProperties: false
+      properties:
+        detail:
+          type: string
+          title: Refusal description
+          examples:
+            - This entity has no editable component tree.
+        code:
+          type: string
+          title: Refusal code
+          enum:
+            - no_editable_tree
+            - translation_structure_locked
+            - regions_no_longer_editable
+        links:
+          type: object
+          required:
+            - about
+          additionalProperties: false
+          properties:
+            about:
+              description: A page the current user may follow to resolve the refusal.
+              $ref: '#/components/schemas/PaginationLink'
     Model:
       title: model
       type: object
@@ -7397,7 +7443,10 @@ components:
                 type: array
                 description: Error items
                 items:
-                  $ref: '#/components/schemas/Error'
+                  oneOf:
+                    - $ref: '#/components/schemas/Error'
+                    - $ref: '#/components/schemas/Refusal'
+                    - type: string
     PageRegionGoneResponse:
       description: Page Regions were replaced by Page Variants. Requests carrying the `X-Canvas-CLI` header also receive CLI upgrade guidance.
       content:
@@ -7447,7 +7496,10 @@ components:
                 type: array
                 description: Error items
                 items:
-                  $ref: '#/components/schemas/Error'
+                  oneOf:
+                    - $ref: '#/components/schemas/Error'
+                    - $ref: '#/components/schemas/Refusal'
+                    - type: string
   # @see https://spec.openapis.org/oas/v3.1.0.html#parameter-object
   parameters:
     entityTypeId:

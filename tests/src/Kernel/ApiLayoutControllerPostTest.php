@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\Editor\RefusalCode;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Entity\ContentTemplate;
@@ -12,6 +13,7 @@ use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageRegion;
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\Exception\RefusalException;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
@@ -809,8 +811,9 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
       $this->request(Request::create($url, method: 'POST', content: \json_encode($body, JSON_THROW_ON_ERROR)));
       $this->fail('Expected the layout carrying an extra region to be rejected.');
     }
-    catch (ConflictHttpException $exception) {
-      self::assertStringContainsString('no longer editable', $exception->getMessage());
+    catch (RefusalException $exception) {
+      self::assertSame(409, $exception->getStatusCode());
+      self::assertSame(RefusalCode::RegionsNoLongerEditable, $exception->getRefusalCode());
     }
 
     // The rejected save wrote nothing: no auto-save entry for the entity.

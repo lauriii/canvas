@@ -6,16 +6,20 @@ namespace Drupal\canvas\EventSubscriber;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Controller\ApiAutoSaveController;
+use Drupal\canvas\Editor\RefusalCode;
 use Drupal\canvas\Exception\ConstraintViolationException;
+use Drupal\canvas\Exception\RefusalException;
 use Drupal\canvas\Plugin\Validation\Constraint\AutoSaveEntityConflictConstraint;
 use Drupal\canvas\Utility\ExceptionHelper;
 use Drupal\Core\Cache\CacheableDependencyInterface;
 use Drupal\Core\Cache\CacheableJsonResponse;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Http\Exception\CacheableAccessDeniedHttpException;
 use Drupal\Core\ParamConverter\ParamNotConvertedException;
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\Url;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -66,10 +70,25 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface {
         default => Response::HTTP_INTERNAL_SERVER_ERROR,
       };
 
+      // A refusal the editor can name. Route access checks can only return a
+      // reason string, so a denial whose reason is a refusal's message maps to
+      // that refusal.
+      // @see \Drupal\canvas\Access\ComponentTreeEditAccessCheck
+      $refusal_code = match (TRUE) {
+        $exception instanceof RefusalException => $exception->getRefusalCode(),
+        $exception instanceof CacheableAccessDeniedHttpException => RefusalCode::fromMessage($exception->getMessage()),
+        default => NULL,
+      };
+
       // Client-side error responses.
       // @see https://jsonapi.org/format/#error-objects
       if ($status >= 400 && $status < 500) {
         $response = match (TRUE) {
+          $refusal_code !== NULL => [
+            'errors' => [
+              0 => self::refusalToErrorObject($refusal_code, $exception->getMessage(), $exception instanceof RefusalException ? $exception->getAboutUrl() : NULL),
+            ],
+          ],
           $exception instanceof ConstraintViolationException => [
             'errors' => \array_map(
               fn($violation) => self::violationToJsonApiStyleErrorObject($violation),
@@ -137,6 +156,33 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface {
     // (priority -75) so Canvas API routes get this JSON response.
     $events[KernelEvents::EXCEPTION][] = ['onException', -50];
     return $events;
+  }
+
+  /**
+   * Transforms a refusal to a JSON:API-style error object.
+   *
+   * @param \Drupal\canvas\Editor\RefusalCode $code
+   *   The refusal code.
+   * @param string $detail
+   *   The detail.
+   * @param \Drupal\Core\Url|null $about_url
+   *   (optional) A URL the current user may follow to resolve the refusal.
+   *
+   * @return array{'detail': string, 'code': string, 'links'?: array{'about': array{'href': string}}}
+   *   A subset of a JSON:API error object.
+   *
+   * @see https://jsonapi.org/format/#error-objects
+   * @see openapi.yml#/components/schemas/Refusal
+   */
+  private static function refusalToErrorObject(RefusalCode $code, string $detail, ?Url $about_url = NULL): array {
+    $error = [
+      'detail' => $detail,
+      'code' => $code->value,
+    ];
+    if ($about_url !== NULL) {
+      $error['links']['about']['href'] = $about_url->toString(TRUE)->getGeneratedUrl();
+    }
+    return $error;
   }
 
   /**

@@ -9,6 +9,7 @@ use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\ClientDataToEntityConverter;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Editor\LayoutCapabilities;
+use Drupal\canvas\Editor\RefusalCode;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
@@ -17,6 +18,7 @@ use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Exception\ConstraintViolationException;
+use Drupal\canvas\Exception\RefusalException;
 use Drupal\canvas\PageVariantResolver;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant;
@@ -48,6 +50,7 @@ use Drupal\language\ConfigurableLanguageManagerInterface;
 use GuzzleHttp\Psr7\Query;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -625,7 +628,7 @@ final class ApiLayoutController {
     // rather than silently dropping those regions' edits.
     $unexpected_regions = \array_diff_key($region_layouts, [CanvasPageVariant::MAIN_CONTENT_REGION => TRUE]);
     if ($unexpected_regions) {
-      throw new ConflictHttpException('The submitted layout contains regions that are no longer editable; please refresh your browser.');
+      throw new RefusalException(Response::HTTP_CONFLICT, RefusalCode::RegionsNoLongerEditable);
     }
 
     // We want to work with the auto-save entity from this point so that any
@@ -1351,7 +1354,7 @@ final class ApiLayoutController {
       // translation may only edit the inputs.
       // @todo Revisit once non-default translations can be published in https://git.drupalcode.org/project/canvas/-/work_items/3591703
       if ($this->layoutCapabilities->isSlotStructureLocked($entity, $slot_field) && self::treeStructure($rows) !== self::treeStructure($slot_field->getValue())) {
-        throw new AccessDeniedHttpException(\sprintf('The structure of the %s field can only be changed in the default translation.', $field_name));
+        throw new RefusalException(Response::HTTP_FORBIDDEN, RefusalCode::TranslationStructureLocked, \sprintf('The structure of the %s field can only be changed in the default translation.', $field_name));
       }
       foreach ($rows as $row) {
         $uuid = (string) ($row['uuid'] ?? '');
