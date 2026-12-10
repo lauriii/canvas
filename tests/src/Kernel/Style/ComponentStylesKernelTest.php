@@ -562,6 +562,19 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertSame('Regular', $offered['options']['medium']['label'] ?? NULL);
     self::assertSame(['large' => 'medium'], $offered['fallbacks'] ?? NULL);
     self::assertNull($this->styles->offeredFor($section, 'background_color'));
+    // A component's limits narrow the brand kit's options further: a fallback
+    // to an option the limit leaves out is dropped, and a limit that leaves no
+    // option and no custom value offers nothing.
+    $teaser = self::component('sdc.canvas_test_styles.teaser');
+    $settings = $teaser->getSettings();
+    $settings['style_limits'] = ['spacing' => ['options' => ['small']]];
+    $settings['style_parts']['title']['limits']['spacing'] = ['options' => ['large'], 'custom' => FALSE];
+    $teaser->createVersion($teaser->setSettings($settings)->getComponentSource()->generateVersionHash())->setSettings($settings)->save();
+    $teaser = self::component('sdc.canvas_test_styles.teaser');
+    $offered = $this->styles->offeredFor($teaser, 'spacing');
+    self::assertSame(['small'], \array_keys($offered['options'] ?? []));
+    self::assertSame([], $offered['fallbacks'] ?? NULL);
+    self::assertNull($this->styles->offeredFor($teaser, 'title.spacing'));
     // Acceptance is the component's own, before the brand kit.
     self::assertContains('background_color', $this->styles->forComponent($section));
 
