@@ -9,7 +9,7 @@ import {
 } from 'react';
 import clsx from 'clsx';
 import parse from 'html-react-parser';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import FolderIcon from '@assets/icons/folder.svg?react';
 import {
@@ -18,7 +18,9 @@ import {
   Component1Icon,
   CursorTextIcon,
   EyeOpenIcon,
+  FileTextIcon,
   LockClosedIcon,
+  Pencil1Icon,
   SectionIcon,
   TrashIcon,
 } from '@radix-ui/react-icons';
@@ -77,7 +79,10 @@ import {
 } from '@/features/build/editModeKit';
 import { useMoveToFolderAction } from '@/features/build/itemActions';
 import ItemActionsMenu from '@/features/build/ItemActionsMenu';
-import { getCodeComponentItemPath } from '@/features/build/sections/components';
+import {
+  getCodeComponentEditorPath,
+  getCodeComponentItemPath,
+} from '@/features/build/sections/components';
 import { getPatternItemPath } from '@/features/build/sections/patterns';
 import {
   getBuildSection,
@@ -88,7 +93,9 @@ import {
   withFrom,
 } from '@/features/build/shell/workspaceReturn';
 import { count } from '@/features/build/usage';
+import WhereUsedSheet from '@/features/build/WhereUsedSheet';
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
+import usePatternActions from '@/features/pattern/usePatternActions';
 import { setLibraryTab } from '@/features/ui/primaryPanelSlice';
 import { validateFolderNameClientSide } from '@/features/validation/validation';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
@@ -101,6 +108,7 @@ import {
   useCreateFolderMutation,
   useDeleteFolderMutation,
   useGetComponentsQuery,
+  useGetComponentUsageDetailsQuery,
   useGetFoldersQuery,
   useUpdateFolderMutation,
 } from '@/services/componentAndLayout';
@@ -113,6 +121,7 @@ import type {
   EditModeKitItem,
   EditModeKitKind,
 } from '@/features/build/editModeKit';
+import type { BuildItemAction } from '@/features/build/itemActions';
 import type { CanvasComponent, FolderInList } from '@/types/Component';
 import type { Pattern } from '@/types/Pattern';
 
@@ -123,7 +132,8 @@ import styles from '../BuildSection.module.css';
  *
  * Builders choose which components and patterns Edit's Add offers, folder by
  * folder, and item by item where an item differs from its folder. Each change
- * saves at once, with a toast and Undo. It uses the same mutations and cache
+ * saves at once, with a toast and Undo. An item's "⋯" has Build's other
+ * lists' actions: Edit code or Edit layout, Where it's used, Move to folder. It uses the same mutations and cache
  * as the Patterns section and Edit's Library, so they always agree, and the
  * navigation's count ("14/37") follows.
  *
@@ -285,6 +295,137 @@ const getItemPath = (kind: EditModeKitKind, item: LibraryItem) => {
   return source === 'Code component' && item.id.startsWith('js.')
     ? getCodeComponentItemPath(item.id.slice(3))
     : null;
+};
+
+/**
+ * Returns a code component's machine name, or null for other components.
+ */
+const getCodeComponentName = (kind: EditModeKitKind, item: LibraryItem) =>
+  kind === 'component' &&
+  (item as CanvasComponent).source === 'Code component' &&
+  item.id.startsWith('js.')
+    ? item.id.slice(3)
+    : null;
+
+/**
+ * An item that "Where it's used" is open for, with the "⋯" button that
+ * opened it.
+ */
+interface UsageTarget {
+  kind: EditModeKitKind;
+  item: LibraryItem;
+  trigger: HTMLElement | null;
+}
+
+/**
+ * Returns a function that lists an item row's "⋯" actions, as Build's other
+ * lists do: Edit code (code components) or Edit layout (patterns), and
+ * Where it's used (components), then Move to folder. Its name opens its
+ * page, so there is no Overview.
+ *
+ * Patterns have no "Where it's used": pages keep their own copy.
+ *
+ * @param onShowUsage
+ *   Opens "Where it's used" for an item.
+ */
+const useLibraryItemActions = (onShowUsage: (target: UsageTarget) => void) => {
+  const navigate = useNavigate();
+  const { from } = useWorkspaceReturn();
+  const isPermitted = useBuildSectionAccess();
+  const patternActions = usePatternActions();
+  const moveToFolderAction = useMoveToFolderAction();
+  return (
+    kind: EditModeKitKind,
+    item: LibraryItem,
+    folder: { id: string; name: string } | null,
+  ): BuildItemAction[] => {
+    const actions: BuildItemAction[] = [];
+    const codeComponent = getCodeComponentName(kind, item);
+    if (codeComponent && isPermitted('components')) {
+      actions.push({
+        id: 'edit',
+        label: 'Edit code',
+        icon: <CodeIcon />,
+        group: 'go',
+        onSelect: () =>
+          navigate(withFrom(getCodeComponentEditorPath(codeComponent), from)),
+      });
+    }
+    if (kind === 'pattern' && isPermitted('patterns')) {
+      actions.push({
+        id: 'edit',
+        label: 'Edit layout',
+        icon: <Pencil1Icon />,
+        group: 'go',
+        onSelect: () => patternActions.edit(item as Pattern),
+      });
+    }
+    if (kind === 'component') {
+      actions.push({
+        id: 'usage',
+        label: "Where it's used",
+        icon: <FileTextIcon />,
+        group: 'go',
+        onSelect: (trigger) => onShowUsage({ kind, item, trigger }),
+      });
+    }
+    return [
+      ...actions,
+      ...moveToFolderAction({
+        type: kind,
+        itemId: item.id,
+        name: item.name,
+        folder,
+      }),
+    ];
+  };
+};
+
+/**
+ * "Where it's used" for a component, in a sheet. Its usage is fetched once
+ * it opens.
+ */
+const LibraryUsageSheet = ({
+  target,
+  open,
+  onOpenChange,
+}: {
+  target: UsageTarget | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) => {
+  const { from } = useWorkspaceReturn();
+  const isPermitted = useBuildSectionAccess();
+  const {
+    data: usage,
+    isFetching,
+    isError,
+    refetch,
+  } = useGetComponentUsageDetailsQuery(target?.item.id ?? '', {
+    skip: !target || !open,
+  });
+  if (!target) {
+    return null;
+  }
+  const { kind, item, trigger } = target;
+  const path = getItemPath(kind, item);
+  return (
+    <WhereUsedSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      returnFocusTo={trigger}
+      name={item.name}
+      itemPath={
+        path && isPermitted(kind === 'pattern' ? 'patterns' : 'components')
+          ? withFrom(path, from)
+          : undefined
+      }
+      usage={usage}
+      isLoading={isFetching}
+      isError={isError}
+      onRetry={() => void refetch()}
+    />
+  );
 };
 
 const ItemIcon = ({
@@ -728,14 +869,16 @@ const ItemRow = ({
   kind,
   item,
   folders,
+  onShowUsage,
 }: {
   kind: EditModeKitKind;
   item: LibraryItem;
   folders: FolderData | undefined;
+  onShowUsage: (target: UsageTarget) => void;
 }) => {
   const { from } = useWorkspaceReturn();
   const isPermitted = useBuildSectionAccess();
-  const moveToFolderAction = useMoveToFolderAction();
+  const itemActions = useLibraryItemActions(onShowUsage);
   const folder = getItemFolder(kind, item.id, folders);
   const path = getItemPath(kind, item);
   const name =
@@ -781,18 +924,14 @@ const ItemRow = ({
       </Table.Cell>
       <Table.Cell>
         <Flex justify="end">
-          {/* Its name opens its page: the menu moves it. */}
           <ItemActionsMenu
             trigger="row"
             label={item.name}
-            actions={moveToFolderAction({
-              type: kind,
-              itemId: item.id,
-              name: item.name,
-              folder: folder
-                ? { id: folder.id, name: folder.name ?? '' }
-                : null,
-            })}
+            actions={itemActions(
+              kind,
+              item,
+              folder ? { id: folder.id, name: folder.name ?? '' } : null,
+            )}
           />
         </Flex>
       </Table.Cell>
@@ -849,6 +988,7 @@ const KindTree = ({
   show,
   onRenameFolder,
   onDeleteFolder,
+  onShowUsage,
   isLoading = false,
 }: {
   kind: EditModeKitKind;
@@ -858,6 +998,7 @@ const KindTree = ({
   show: ShowFilter;
   onRenameFolder: (folder: FolderInList) => void;
   onDeleteFolder: (folder: FolderInList) => void;
+  onShowUsage: (target: UsageTarget) => void;
   // Whether the items are loading: the table shows, with rows of bars, so
   // nothing moves when they arrive.
   isLoading?: boolean;
@@ -1038,6 +1179,7 @@ const KindTree = ({
                     kind={kind}
                     item={item}
                     folders={folders}
+                    onShowUsage={onShowUsage}
                   />
                 ))}
               {isOpen && group.folder && group.all.length === 0 && (
@@ -1082,6 +1224,9 @@ export const EditorsLibrarySection = () => {
   const { searchParams, setParam } = useBuildListParams();
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [dialog, setDialog] = useState<FolderDialogState>(null);
+  // "Where it's used": kept while the sheet slides out.
+  const [usageTarget, setUsageTarget] = useState<UsageTarget | null>(null);
+  const [isUsageOpen, setIsUsageOpen] = useState(false);
   // Renames a folder back, from the toast after a rename.
   const [renameFolder] = useRenameFolder();
   const query = (searchParams.get('q') ?? '').trim().toLowerCase();
@@ -1241,6 +1386,10 @@ export const EditorsLibrarySection = () => {
               onDeleteFolder={(folder) =>
                 setDialog({ mode: 'delete', id: folder.id, name: folder.name })
               }
+              onShowUsage={(target) => {
+                setUsageTarget(target);
+                setIsUsageOpen(true);
+              }}
             />
           </Tabs.Content>
         </Tabs.Root>
@@ -1255,6 +1404,11 @@ export const EditorsLibrarySection = () => {
         {body}
       </Box>
       <SeeAsEditorsSheet open={isSheetOpen} onOpenChange={setIsSheetOpen} />
+      <LibraryUsageSheet
+        target={usageTarget}
+        open={isUsageOpen}
+        onOpenChange={setIsUsageOpen}
+      />
       {(dialog?.mode === 'create' || dialog?.mode === 'rename') && (
         <FolderNameDialog
           state={dialog}

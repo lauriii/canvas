@@ -238,6 +238,12 @@ vi.mock(import('@/services/componentAndLayout'), async (importOriginal) => ({
     },
     { isLoading: false },
   ]) as never,
+  useGetComponentUsageDetailsQuery: (() => ({
+    data: null,
+    isFetching: false,
+    isError: false,
+    refetch: () => {},
+  })) as never,
 }));
 
 const Location = () => {
@@ -402,13 +408,28 @@ describe('EditorsLibrarySection', () => {
       '/build/components/card',
     );
     expect(card.getByText('Code component')).toBeInTheDocument();
-    // It moves from its "⋯" menu: rows have no inline select.
+    // Its "⋯" menu has the actions of Build's other lists, without
+    // Overview: its name opens its page. Rows have no inline select.
     expect(card.queryByRole('combobox')).toBeNull();
-    await userEvent.click(card.getByRole('button', { name: 'More for Card' }));
+    const more = card.getByRole('button', { name: 'More for Card' });
+    await userEvent.click(more);
+    expect(
+      within(screen.getByRole('menu'))
+        .getAllByRole('menuitem')
+        .map((menuItem) => menuItem.textContent),
+    ).toEqual(['Edit code', "Where it's used", 'Move to folderOther']);
     expect(
       screen.getByRole('menuitem', { name: /^Move to folder/ }),
     ).toHaveAttribute('aria-haspopup', 'menu');
+    await userEvent.click(
+      screen.getByRole('menuitem', { name: "Where it's used" }),
+    );
+    expect(
+      await screen.findByRole('dialog', { name: 'Where Card is used' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Not used yet')).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
+    expect(more).toHaveFocus();
     expect(
       card.getByRole('switch', { name: 'Show Card in Edit' }),
     ).toBeChecked();
