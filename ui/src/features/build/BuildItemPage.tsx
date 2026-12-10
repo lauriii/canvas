@@ -75,22 +75,23 @@ const ITEM_KINDS: Partial<Record<BuildSectionId, string>> = {
 /**
  * A titled card on an item page, e.g. "Where it's used" or "Props".
  *
+ * A card that lists things has their count after its title, unless there
+ * are none: its body says so. A breakdown of the count, e.g. "11 pages · 1
+ * pattern", goes in its description.
+ *
  * Its body is one of ItemRows, ItemCardEmpty or ItemCardBody, or a table.
  */
 export const ItemCard = ({
   title,
   count,
-  aside,
   action,
   description,
   children,
   testId,
 }: {
   title: string;
-  // How many things the card lists, as a badge after the title.
+  // How many things the card lists, as a badge after the title. None for 0.
   count?: number;
-  // A summary on the right of the header, e.g. "11 pages · 1 pattern".
-  aside?: ReactNode;
   // A button on the right of the header, e.g. "Change".
   action?: ReactNode;
   // A line under the title, e.g. what the card's rows mean.
@@ -105,7 +106,7 @@ export const ItemCard = ({
           <Heading as="h2" size="2">
             {title}
           </Heading>
-          {count !== undefined && (
+          {!!count && (
             <Badge size="1" color="gray" variant="soft" radius="full">
               {count}
             </Badge>
@@ -117,13 +118,8 @@ export const ItemCard = ({
           </Text>
         )}
       </Flex>
-      {(aside || action) && (
+      {action && (
         <Flex align="center" gap="3" flexShrink="0">
-          {aside && (
-            <Text size="1" color="gray" className={styles.cardAside}>
-              {aside}
-            </Text>
-          )}
           {action}
         </Flex>
       )}

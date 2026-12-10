@@ -70,8 +70,8 @@ import {
 } from '@/features/build/usage';
 import { useComponentUsages } from '@/features/build/useComponentUsages';
 import WhereUsedSheet, {
+  summarizeWhereUsed,
   WhereUsedList,
-  WhereUsedSummary,
 } from '@/features/build/WhereUsedSheet';
 import AddCodeComponentButton from '@/features/code-editor/AddCodeComponentButton';
 import derivedPropTypes from '@/features/code-editor/component-data/derivedPropTypes';
@@ -938,8 +938,9 @@ export const CodeComponentItemPage = () => {
 
   const { component } = row;
   const slots = Object.entries(component.slots ?? {});
-  const isUsed =
-    row.hasUsage && !isUsageFetching && groupComponentUsage(usage).length > 0;
+  const isUsageLoaded = row.hasUsage && !isUsageFetching && !isUsageError;
+  const summary = summarizeWhereUsed(usage);
+  const isUsed = isUsageLoaded && summary.count > 0;
 
   return (
     <BuildItemPage
@@ -1005,15 +1006,8 @@ export const CodeComponentItemPage = () => {
     >
       <ItemCard
         title="Where it's used"
-        aside={
-          row.hasUsage && (
-            <WhereUsedSummary
-              usage={usage}
-              isLoading={isUsageFetching}
-              isError={isUsageError}
-            />
-          )
-        }
+        count={isUsageLoaded ? summary.count : undefined}
+        description={isUsageLoaded ? summary.breakdown : undefined}
         testId="canvas-build-item-usage"
       >
         {!row.inLibrary && isUsed && (

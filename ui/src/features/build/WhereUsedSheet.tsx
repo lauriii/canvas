@@ -5,7 +5,6 @@ import {
   Dialog,
   Flex,
   IconButton,
-  Skeleton,
   Text,
   Tooltip,
 } from '@radix-ui/themes';
@@ -62,21 +61,19 @@ interface WhereUsedListProps {
 }
 
 /**
- * The usage summary for a card's or sheet's header: "12 pages · 1 pattern",
- * a gray bar while it loads, and nothing when there is nothing to sum up.
+ * What a "Where it's used" card's header says, once the usage is in: how
+ * many places use the item, and how many of each kind when there is more
+ * than one, e.g. "12 pages · 1 pattern". A single kind is named by its
+ * group's label.
  */
-export const WhereUsedSummary = ({
-  usage,
-  isLoading,
-  isError = false,
-}: Pick<WhereUsedListProps, 'usage' | 'isLoading' | 'isError'>) => {
-  if (isLoading) {
-    return <Skeleton width="80px" height="12px" />;
-  }
-  if (isError || groupComponentUsage(usage).length === 0) {
-    return null;
-  }
-  return <>{summarizeComponentUsage(usage)}</>;
+export const summarizeWhereUsed = (
+  usage: ComponentUsageDetailsResponse | null | undefined,
+): { count: number; breakdown?: string } => {
+  const groups = groupComponentUsage(usage);
+  return {
+    count: groups.reduce((sum, group) => sum + group.items.length, 0),
+    breakdown: groups.length > 1 ? summarizeComponentUsage(usage) : undefined,
+  };
 };
 
 /**

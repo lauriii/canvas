@@ -657,6 +657,7 @@ export const PageTemplateItemPage = () => {
       >
         <ItemCard
           title="Used by"
+          count={row.contentTemplates.length}
           description={
             row.isDefault
               ? "Every page and full content template that doesn't choose another page template."

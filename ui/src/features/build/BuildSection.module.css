@@ -526,11 +526,6 @@
   gap: var(--space-3);
 }
 
-.cardAside {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
 .cardBody {
   padding: var(--space-3) var(--space-4);
 }
