@@ -38,7 +38,9 @@ const Details = ({
         forceMount={true}
         className={clsx(styles.content, styles.detailsContent)}
       >
-        <Box p="1">{children}</Box>
+        <Box p="1" data-details-body>
+          {children}
+        </Box>
       </Collapsible.Content>
     </Collapsible.Root>
   );

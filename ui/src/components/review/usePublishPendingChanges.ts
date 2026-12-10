@@ -167,6 +167,20 @@ export const usePublishPendingChanges = ({
         );
       });
 
+      if (changedAssetLibraryIds.length) {
+        // As for code components above: once the auto-save is gone, the
+        // published asset library is loaded instead, and it must not be the
+        // version from before this publish.
+        dispatch(
+          assetLibraryApi.util.invalidateTags(
+            changedAssetLibraryIds.map((id) => ({
+              type: 'AssetLibraries' as const,
+              id,
+            })),
+          ),
+        );
+      }
+
       if (changedBrandKitIds.length) {
         dispatch(
           brandKitApi.util.invalidateTags([

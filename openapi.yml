@@ -851,6 +851,11 @@ paths:
                       js_header: ""
                       js_footer: ""
                       broken: false
+                      hiddenInEditMode: null
+                      editModeVisibility:
+                        hidden: false
+                        from: default
+                        default: shown
               schema:
                 type: object
                 minProperties: 0
@@ -860,6 +865,27 @@ paths:
                 # @see \Drupal\Core\Plugin\Component::$machineName
                 additionalProperties:
                   $ref: '#/components/schemas/Component'
+  '/canvas/api/v0/config/component/{configEntityId}':
+    description: A Component is read-only, except whether it is hidden in the UI's Edit mode.
+    patch:
+      summary: Hides or shows a Component in the UI's Edit mode
+      description: Requires the "administer components" permission. Hiding only guides the UI; it is not access control.
+      requestBody:
+        description: Whether the Component is hidden in the UI's Edit mode.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComponentUpdate'
+      parameters:
+        - $ref: '#/components/parameters/configEntityId'
+      responses:
+        '200':
+          description: Individual Component
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Component'
   /canvas/api/v0/config/content_template:
     description: Provides a list of Templates
     get:
@@ -1624,6 +1650,11 @@ paths:
                             expectations and continuously improve our offerings.
                     name: Pattern
                     id: pattern
+                    hiddenInEditMode: null
+                    editModeVisibility:
+                      hidden: false
+                      from: default
+                      default: shown
                     default_markup: >-
                       <!-- canvas-start-0b755464-281c-4487-82a0-ece34a9b1121 --><div
                       class="my-section__wrapper">
@@ -4210,6 +4241,35 @@ paths:
         '404':
           description: Non-existent content entity type or bundle.
           $ref: '#/components/responses/ClientErrorResponse'
+  /canvas/api/v0/ui/content_template/usage/{entityTypeId}/{bundle}:
+    description: Counts the content entities that a content template for the specified entity type and bundle applies to.
+    get:
+      summary: Counts the content entities that a content template for the specified entity type and bundle applies to.
+      parameters:
+        - $ref: '#/components/parameters/entityTypeId'
+        - $ref: '#/components/parameters/bundle'
+      responses:
+        '200':
+          description: The number of content entities of the bundle, including those the current user may not view, and excluding the anonymous user. A content template applies to all of them, in its view mode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentTemplateUsage'
+              examples:
+                Articles:
+                  value:
+                    count: 34
+                    label: Article content items
+                One user:
+                  value:
+                    count: 1
+                    label: user
+        '403':
+          description: Access denied response.
+          $ref: '#/components/responses/AuthenticationErrorResponse'
+        '404':
+          description: An entity type that does not support content templates, or a non-existent bundle.
+          $ref: '#/components/responses/ClientErrorResponse'
   /canvas/api/v0/ui/content_template/suggestions/prop-sources/{entityTypeId}/{bundle}/{configEntityId}:
     description: Provides suggestions for populating the props of a given component using prop sources available for the specified entity type and bundle.
     get:
@@ -4555,6 +4615,42 @@ paths:
                 type: object
                 additionalProperties: true
                 properties:
+                  content:
+                    type: array
+                    description: Content entity revisions that use the component.
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                        - title
+                        - type
+                        - bundle
+                        - id
+                        - revision_id
+                        - path
+                        - changed
+                      properties:
+                        title:
+                          type: string
+                          description: Label of the entity.
+                        type:
+                          type: string
+                          description: Entity type ID.
+                        bundle:
+                          type: string
+                          description: Bundle of the entity.
+                        id:
+                          type: string
+                          description: Entity ID.
+                        revision_id:
+                          type: string
+                          description: Revision ID.
+                        path:
+                          type: [string, 'null']
+                          description: The entity's canonical URL, e.g. its path alias, or null when it has none.
+                        changed:
+                          type: [integer, 'null']
+                          description: When the revision was changed, as a Unix timestamp, or null when the entity type does not track it.
                   configEntityId:
                     type: array
                     items:
@@ -4764,11 +4860,17 @@ components:
         - js_header
         - js_footer
         - broken
+        - hiddenInEditMode
+        - editModeVisibility
       additionalProperties: false
       properties:
         name:
           type: string
           description: The component name
+        hiddenInEditMode:
+          $ref: '#/components/schemas/HiddenInEditMode'
+        editModeVisibility:
+          $ref: '#/components/schemas/EditModeVisibility'
         id:
           type: string
           description: The component id
@@ -5880,6 +5982,8 @@ components:
         - layoutModel
         - name
         - id
+        - hiddenInEditMode
+        - editModeVisibility
         - default_markup
         - css
         - js_header
@@ -5903,6 +6007,10 @@ components:
         id:
           type: string
           description: The ID (possibly auto-generated from the given name).
+        hiddenInEditMode:
+          $ref: '#/components/schemas/HiddenInEditMode'
+        editModeVisibility:
+          $ref: '#/components/schemas/EditModeVisibility'
         default_markup:
           type: string
         css:
@@ -5922,6 +6030,8 @@ components:
         name:
           type: string
           description: Human-readable Pattern label
+        hiddenInEditMode:
+          $ref: '#/components/schemas/HiddenInEditMode'
         layout:
           type: array
           items:
@@ -5929,6 +6039,54 @@ components:
           minItems: 1
         model:
           $ref: '#/components/schemas/Model'
+      additionalProperties: false
+    HiddenInEditMode:
+      type: [boolean, "null"]
+      description: >-
+        Whether site builders chose to hide this item (true) from page editors in the UI's Edit mode, or to show it
+        (false). Null: a Library item follows its Folder, and a Folder's items follow their source's default.
+        It only guides the UI; it is not access control.
+        @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+    EditModeVisibility:
+      type: object
+      description: >-
+        Whether this item is offered to page editors in the UI's Edit mode, resolved from the item's own setting, then
+        its Folder's, then its source's default.
+        @see \Drupal\canvas\Entity\EditModeVisibility
+      required:
+        - hidden
+        - from
+        - default
+      additionalProperties: false
+      properties:
+        hidden:
+          type: boolean
+          description: Whether the item is hidden in Edit mode.
+        from:
+          type: string
+          description: What it was resolved from.
+          enum:
+            - item
+            - folder
+            - default
+        default:
+          type: string
+          description: >-
+            The default of the item's source: "never" items are never offered in Edit mode, whatever the item or its
+            Folder says.
+          enum:
+            - shown
+            - hidden
+            - never
+    ComponentUpdate:
+      title: Component update
+      description: '@see \Drupal\canvas\Entity\Component::updateFromClientSide()'
+      type: object
+      required:
+        - hiddenInEditMode
+      properties:
+        hiddenInEditMode:
+          $ref: '#/components/schemas/HiddenInEditMode'
       additionalProperties: false
     NewPattern:
       allOf:
@@ -5958,6 +6116,8 @@ components:
           items:
             type: string
             description: Singular Folder item id.
+        hiddenInEditMode:
+          $ref: '#/components/schemas/HiddenInEditMode'
       additionalProperties: false
     FolderType:
       type: string
@@ -5976,6 +6136,7 @@ components:
         - type
         - weight
         - items
+        - hiddenInEditMode
     NewFolder:
       type: object
       allOf:
@@ -6071,6 +6232,23 @@ components:
               input:
                 type: object
                 description: The action input.
+    ContentTemplateUsage:
+      title: Content template usage
+      description: The number of content entities that a content template applies to, including those the current user may not view.
+      type: object
+      additionalProperties: false
+      required:
+        - count
+        - label
+      properties:
+        count:
+          type: integer
+          minimum: 0
+        label:
+          type: string
+          description: What is counted, in the singular when the count is 1 and in the plural otherwise. The bundle label followed by the entity type label, or the entity type label alone for entity types without bundles.
+          examples:
+            - Article content items
     ContentTemplateList:
       title: List of Content templates grouped by entity type, bundles and view modes.
       type: object
@@ -6196,6 +6374,19 @@ components:
             - canvas
             - code-editor
             - page
+        modes:
+          type: array
+          description: The Canvas UI modes the extension appears in. Declared with the `modes` key, or else `build` for `code-editor` extensions and `edit` for the others.
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - edit
+              - build
+          examples:
+            - [edit]
+            - [edit, build]
         api_version:
           type: string
           description: Canvas Extension API version

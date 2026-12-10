@@ -6,6 +6,7 @@ import {
   setErrors,
   setPreviousPendingChanges,
 } from '@/components/review/PublishReview.slice';
+import { assetLibraryApi } from '@/services/assetLibrary';
 import { baseQuery } from '@/services/baseQuery';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import { patternApi } from '@/services/patterns';
@@ -264,6 +265,18 @@ export const pendingChangesApi = createApi({
               { type: 'PendingChanges', id: 'LIST' },
             ]),
           );
+          // Saving an asset library does not refetch its auto-save, so its
+          // cache entry still holds the discarded draft: Global CSS and the
+          // code editor would open on it, and save it again.
+          // @see useAutoSaveGlobalAssetLibrary()
+          if (change.entity_type === 'asset_library') {
+            dispatch(
+              assetLibraryApi.endpoints.getAutoSave.initiate(
+                String(change.entity_id),
+                { forceRefetch: true, subscribe: false },
+              ),
+            );
+          }
 
           // Reset errors
           dispatch(setConflicts());

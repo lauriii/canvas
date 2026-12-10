@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { Strong } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog from '@/components/Dialog';
@@ -13,7 +14,6 @@ import {
   selectDialogStates,
   selectSelectedCodeComponent,
 } from '@/features/ui/codeComponentDialogSlice';
-import { setActivePanel } from '@/features/ui/primaryPanelSlice';
 import { useUpdateCodeComponentMutation } from '@/services/componentAndLayout';
 
 // Helper function to get the machine name from a component.
@@ -33,15 +33,17 @@ const RemoveFromComponentsDialog = () => {
   const navigate = useNavigate();
   const [navigateTo, setNavigateTo] = useState(null as string | null);
   const selectedComponent = useAppSelector(selectSelectedCodeComponent);
-  const isCodeEditorOpen = !!useAppSelector(
-    selectCodeComponentProperty('machineName'),
-  );
+  const { codeComponentId: codeComponentBeingEditedId } = useParams();
+  // The code editor's state outlives the editor: only its route says it is
+  // open. Build's list and item pages remove components too.
+  const isCodeEditorOpen =
+    !!useAppSelector(selectCodeComponentProperty('machineName')) &&
+    !!codeComponentBeingEditedId;
   const [updateCodeComponent, { isLoading, isSuccess, isError, error, reset }] =
     useUpdateCodeComponentMutation();
   const dispatch = useAppDispatch();
   const { isRemoveFromComponentsDialogOpen } =
     useAppSelector(selectDialogStates);
-  const { codeComponentId: codeComponentBeingEditedId } = useParams();
   const handleSave = async () => {
     if (!selectedComponent) return;
 
@@ -81,9 +83,8 @@ const RemoveFromComponentsDialog = () => {
     if (navigateTo) {
       navigate(navigateTo);
       setNavigateTo(null);
-      dispatch(setActivePanel('code'));
     }
-  }, [navigateTo, navigate, dispatch]);
+  }, [navigateTo, navigate]);
 
   useEffect(() => {
     if (isSuccess) {
@@ -101,26 +102,18 @@ const RemoveFromComponentsDialog = () => {
     <Dialog
       open={isRemoveFromComponentsDialogOpen}
       onOpenChange={handleOpenChange}
-      title="Remove from components"
+      title="Remove from Library"
       description={
         <>
-          This component will be moved to the <b>Code</b> section and will no
-          longer be available to use on the page.
-          <br />
-          <br />
-          You can re-add it to <b>Components</b> from the <b>Code</b> section at
-          any time.
+          Editors won't be able to add{' '}
+          <Strong>{selectedComponent?.name}</Strong> to pages. You can add it
+          back at any time.
         </>
       }
       error={
         isError
           ? {
-              title: 'Failed to remove from components',
-              message: `An error ${
-                'status' in error ? '(HTTP ' + error.status + ')' : ''
-              } occurred while removing from components. Please check the browser console for more details.`,
-              resetButtonText: 'Try again',
-              onReset: handleSave,
+              title: "Couldn't remove it from the Library. Try again.",
             }
           : undefined
       }
@@ -130,7 +123,6 @@ const RemoveFromComponentsDialog = () => {
         onConfirm: handleSave,
         isConfirmDisabled: false,
         isConfirmLoading: isLoading,
-        isDanger: true,
       }}
     />
   );

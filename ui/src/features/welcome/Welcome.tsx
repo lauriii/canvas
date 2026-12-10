@@ -1,6 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
+import { Link as RouterLink, useNavigate } from 'react-router';
 import {
+  Cross2Icon,
   FileTextIcon,
   InfoCircledIcon,
   LayersIcon,
@@ -12,35 +14,99 @@ import {
   Callout,
   Flex,
   Heading,
+  IconButton,
+  Link,
   Spinner,
   Text,
 } from '@radix-ui/themes';
 
 import { usesOnlyComponents } from '@/components/list/PatternList';
+import { resolveInEditMode } from '@/features/build/editModeKit';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
+import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
+import { BUILD_PATH, canBuild } from '@/hooks/useWorkspaceMode';
+import { useGetFoldersQuery } from '@/services/componentAndLayout';
 import {
   useCreateContentMutation,
   useGetContentListQuery,
 } from '@/services/content';
 import { useGetPatternsQuery } from '@/services/patterns';
-import { getCanvasSettings } from '@/utils/drupal-globals';
+import { getCanvasSettings, getCurrentUserId } from '@/utils/drupal-globals';
+import { getLayoutItem, setLayoutItem } from '@/utils/layoutStorage';
 
 import type React from 'react';
 
 const RECENT_PAGES_LIMIT = 5;
 const PATTERNS_LIMIT = 6;
 
+// Kept per user: localStorage outlives a logout, and the next user in the
+// same browser must still see the link.
+const setupLinkDismissedKey = (): string => {
+  const uid = getCurrentUserId();
+  return uid ? `Canvas.setupLinkDismissed.${uid}` : 'Canvas.setupLinkDismissed';
+};
+
 /**
- * The screen shown when no page is open in the editor.
+ * A quiet link to Build, for builders, that they can dismiss.
  *
- * Offers the next steps the current user is allowed to take: create a page,
- * start a page from a pattern, or open a recently edited page. When the user
- * can do none of these, it says whom to ask.
+ * It asks for no choice: the Edit home works the same without it. Dismissing
+ * it is remembered in this browser, if storage is available.
+ */
+const SetupLink: React.FC = () => {
+  const [isDismissed, setIsDismissed] = useState(
+    () => getLayoutItem(setupLinkDismissedKey()) === '1',
+  );
+  if (isDismissed) {
+    return null;
+  }
+  return (
+    <Flex align="center" gap="2" data-testid="canvas-welcome-setup-link">
+      <Text size="1" color="gray">
+        Setting up the site?{' '}
+        <Link size="1" asChild>
+          <RouterLink to={BUILD_PATH}>
+            Templates, components, brand kit →
+          </RouterLink>
+        </Link>
+      </Text>
+      <IconButton
+        size="1"
+        variant="ghost"
+        color="gray"
+        aria-label="Dismiss"
+        onClick={() => {
+          setLayoutItem(setupLinkDismissedKey(), '1');
+          setIsDismissed(true);
+        }}
+      >
+        <Cross2Icon />
+      </IconButton>
+    </Flex>
+  );
+};
+
+/**
+ * The Edit home: the screen shown when no page is open in the editor.
+ *
+ * Offers the next steps the current user is allowed to take: create a page
+ * (the first one, on a site without pages), start a page from a pattern, or
+ * open a recently edited page. When the user can do none of these, it says
+ * whom to ask.
+ *
+ * Builders also get a quiet, dismissible link to Build. Builders who
+ * have nothing to do in Edit (e.g. those who may not create or edit pages) are
+ * offered Build instead of whom to ask. Previewing Edit as an editor
+ * shows neither.
+ *
+ * @see useHomePath()
  */
 const Welcome: React.FC = () => {
   const { showBoundary } = useErrorBoundary();
+  const navigate = useNavigate();
   const { navigateToEditor } = useEditorNavigation();
+  const { isPreviewingAsEditor } = usePreviewAsEditor();
+  const isBuilder = canBuild() && !isPreviewingAsEditor;
   const canCreatePages =
     !!getCanvasSettings()?.contentEntityCreateOperations?.canvas_page
       ?.canvas_page;
@@ -57,6 +123,11 @@ const Welcome: React.FC = () => {
   const { data: patterns } = useGetPatternsQuery(undefined, {
     skip: !canCreatePages,
   });
+  // A pattern follows its folder in Edit, unless it has its own setting.
+  const { data: folders, isLoading: isFoldersLoading } = useGetFoldersQuery(
+    undefined,
+    { skip: !canCreatePages },
+  );
   // Null when no headless frontend restricts which components can render.
   const { componentIds: frontendComponentIds, isLoading: isFrontendsLoading } =
     useActiveFrontendComponentIds();
@@ -80,25 +151,30 @@ const Welcome: React.FC = () => {
   const recentPages = (pageList?.items ?? [])
     .filter((page) => page.links['edit-form'])
     .slice(0, RECENT_PAGES_LIMIT);
-  // Same restriction as the Library: the active headless frontend can only
-  // render patterns built from its own components.
-  const patternList = isFrontendsLoading
-    ? []
-    : Object.values(patterns ?? {})
-        .filter(
-          (pattern) =>
-            !frontendComponentIds ||
-            usesOnlyComponents(
-              pattern.layoutModel.layout,
-              frontendComponentIds,
-            ),
-        )
-        .slice(0, PATTERNS_LIMIT);
+  // Same restrictions as Edit's Library: patterns hidden in Edit mode are
+  // left out, and the active headless frontend can only render patterns built
+  // from its own components.
+  const patternList =
+    isFrontendsLoading || isFoldersLoading
+      ? []
+      : Object.values(patterns ?? {})
+          .filter(
+            (pattern) =>
+              !resolveInEditMode('pattern', pattern, folders).hidden &&
+              (!frontendComponentIds ||
+                usesOnlyComponents(
+                  pattern.layoutModel.layout,
+                  frontendComponentIds,
+                )),
+          )
+          .slice(0, PATTERNS_LIMIT);
   const hasNothingToDo =
     !canCreatePages &&
     !isPagesLoading &&
     !isPagesError &&
     recentPages.length === 0;
+  // The site has no pages at all, not only none the user may edit.
+  const hasNoPages = !!pageList && pageList.items.length === 0;
 
   return (
     // The editor area does not scroll: scroll here, so short windows don't
@@ -107,13 +183,23 @@ const Welcome: React.FC = () => {
       <Flex direction="column" gap="5" maxWidth="480px" width="100%" m="auto">
         <Flex direction="column" gap="1">
           <Heading as="h2" size="5">
-            Welcome to Canvas
+            Pages
           </Heading>
           <Text color="gray" size="2">
-            Build pages by arranging components and patterns, then preview and
-            publish your changes.
+            Create and update the pages on your site.
           </Text>
         </Flex>
+
+        {canCreatePages && hasNoPages && (
+          <Flex direction="column" gap="1">
+            <Heading as="h3" size="2">
+              No pages yet
+            </Heading>
+            <Text color="gray" size="2">
+              Start with a blank page, or from a pattern.
+            </Text>
+          </Flex>
+        )}
 
         {canCreatePages && (
           <Button
@@ -124,7 +210,7 @@ const Welcome: React.FC = () => {
             <Spinner loading={isLoading}>
               <PlusIcon />
             </Spinner>
-            Create a blank page
+            {hasNoPages ? 'Create your first page' : 'Create a blank page'}
           </Button>
         )}
 
@@ -197,7 +283,24 @@ const Welcome: React.FC = () => {
           </Callout.Root>
         )}
 
-        {hasNothingToDo && (
+        {hasNothingToDo && isBuilder && (
+          <Flex direction="column" gap="3" align="start">
+            <Callout.Root color="gray">
+              <Callout.Icon>
+                <InfoCircledIcon />
+              </Callout.Icon>
+              <Callout.Text>
+                There are no pages for you to edit yet. You can set up the
+                templates, components and brand kit that pages use.
+              </Callout.Text>
+            </Callout.Root>
+            <Button onClick={() => navigate(BUILD_PATH)}>
+              Set up the site
+            </Button>
+          </Flex>
+        )}
+
+        {hasNothingToDo && !isBuilder && (
           <Callout.Root color="gray">
             <Callout.Icon>
               <InfoCircledIcon />
@@ -209,6 +312,8 @@ const Welcome: React.FC = () => {
             </Callout.Text>
           </Callout.Root>
         )}
+
+        {isBuilder && !hasNothingToDo && <SetupLink />}
       </Flex>
     </Flex>
   );

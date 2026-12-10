@@ -34,16 +34,18 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   config_export: [
     'id',
     'label',
+    'hidden_in_edit_mode',
     'component_tree',
   ],
 )]
 
-final class Pattern extends ComponentTreeConfigEntityBase implements CanvasHttpApiEligibleConfigEntityInterface, FolderItemInterface {
+final class Pattern extends ComponentTreeConfigEntityBase implements CanvasHttpApiEligibleConfigEntityInterface, FolderItemInterface, EditModeVisibilityInterface {
 
   public const string ENTITY_TYPE_ID = 'pattern';
   public const string ADMIN_PERMISSION = 'administer patterns';
 
   use ClientServerConversionTrait;
+  use EditModeVisibilityTrait;
 
   /**
    * Pattern entity ID.
@@ -115,14 +117,23 @@ final class Pattern extends ComponentTreeConfigEntityBase implements CanvasHttpA
    */
   public function normalizeForClientSide(): ClientSideRepresentation {
     $items = $this->getComponentTree();
-    return ClientSideRepresentation::create(
+    return $this->withEditModeVisibility(ClientSideRepresentation::create(
       values: [
         'layoutModel' => $items->getClientSideRepresentation(),
         'name' => $this->label(),
         'id' => $this->id(),
       ],
       preview: $items->toRenderable($this, TRUE),
-    )->addCacheableDependency($this);
+    )->addCacheableDependency($this));
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * Patterns are offered in Edit mode unless someone chose otherwise.
+   */
+  public function getDefaultEditModeVisibility(): EditModeDefaultEnum {
+    return EditModeDefaultEnum::Shown;
   }
 
   /**
@@ -157,12 +168,24 @@ final class Pattern extends ComponentTreeConfigEntityBase implements CanvasHttpA
       $this->setComponentTree(self::convertClientToServer($data['layout'], $data['model']));
     }
 
-    foreach (array_diff_key($data, array_flip(['layout', 'model'])) as $key => $value) {
+    if (\array_key_exists(EditModeVisibilityInterface::CLIENT_SIDE_KEY, $data)) {
+      $hidden = $data[EditModeVisibilityInterface::CLIENT_SIDE_KEY];
+      $this->setHiddenInEditMode($hidden === NULL ? NULL : (bool) $hidden);
+    }
+
+    foreach (array_diff_key($data, array_flip(['layout', 'model', EditModeVisibilityInterface::CLIENT_SIDE_KEY])) as $key => $value) {
       if ($key == 'name') {
         $key = 'label';
       }
       $this->set($key, $value);
     }
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function toArray(): array {
+    return self::omitUnsetEditModeVisibility(parent::toArray());
   }
 
   /**

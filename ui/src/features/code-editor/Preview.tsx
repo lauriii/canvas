@@ -4,11 +4,6 @@ import { Flex, ScrollArea, Spinner } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import ErrorCard from '@/components/error/ErrorCard';
-import { buildColorStyles } from '@/features/brandKit/colorCss';
-import {
-  buildFontFaceStyles,
-  getFontPreloadDefinitions,
-} from '@/features/brandKit/fontCss';
 import {
   clearDataFetches,
   selectBrandKit,
@@ -23,16 +18,15 @@ import {
   getImportsFromAst,
 } from '@/features/code-editor/utils/ast-utils';
 import {
+  buildPreviewDocument,
+  getPreviewImportMapTags,
+} from '@/features/code-editor/utils/previewDocument';
+import {
   getPropValuesForPreview,
   getSlotNamesForPreview,
   getTranslatableStrings,
 } from '@/features/code-editor/utils/utils';
 import { useGetCodeComponentsQuery } from '@/services/componentAndLayout';
-import {
-  getCanvasSettings,
-  getDrupal,
-  getDrupalSettings,
-} from '@/utils/drupal-globals';
 
 import MissingDefaultExportMessage, {
   CodeBlock,
@@ -43,9 +37,6 @@ import type { File } from '@babel/types';
 import type { BrandKit } from '@/types/CodeComponent';
 
 import styles from './Preview.module.css';
-
-const Drupal = getDrupal();
-const previewScriptUrl = getCanvasSettings()?.codeEditorPreviewUrl;
 
 const Preview = ({ isLoading = false }: { isLoading?: boolean }) => {
   const dispatch = useAppDispatch();
@@ -97,90 +88,7 @@ const Preview = ({ isLoading = false }: { isLoading?: boolean }) => {
       : [];
 
   // Copy import maps from the main window, adding preview-specific entries.
-  const importMapTags = useMemo(() => {
-    const importMapEls = document.querySelectorAll('script[type="importmap"]');
-    const previewImportMapAdditions = {
-      '@/components/': Drupal.url('canvas/api/v0/auto-saves/js/js_component/'),
-    };
-    return Array.from(importMapEls)
-      .map((el) => {
-        try {
-          const importMap = JSON.parse(el.textContent || '{}');
-          if (importMap.imports) {
-            importMap.imports = {
-              ...importMap.imports,
-              ...previewImportMapAdditions,
-            };
-          }
-          return `<script type="importmap">${JSON.stringify(importMap)}</script>`;
-        } catch {
-          return el.outerHTML;
-        }
-      })
-      .join('\n');
-  }, []);
-
-  const getIframeSrc = useCallback(
-    ({
-      previewGlobalCss,
-      previewGlobalColorCss,
-      previewGlobalFontCss,
-      previewGlobalFontPreloads,
-      previewCss,
-      previewJsData,
-    }: {
-      previewCss: string;
-      previewGlobalCss: string;
-      previewGlobalColorCss: string;
-      previewGlobalFontCss: string;
-      previewGlobalFontPreloads: string;
-      previewJsData: string;
-    }) => `
-    <html>
-      <head>
-        ${importMapTags}
-        ${previewGlobalFontPreloads}
-        <style>${previewGlobalFontCss}</style>
-        <style>${previewGlobalColorCss}</style>
-        <style>${previewGlobalCss}</style>
-        ${
-          // Add CSS for all code components except the current one.
-          // @todo Make this more efficient by introducing better backend support.
-          // @see https://drupal.org/i/3520867
-          codeComponents
-            ? Object.keys(codeComponents)
-                .filter(
-                  (componentName) =>
-                    codeComponents[componentName].machineName !== componentId,
-                )
-                .map(
-                  (componentName) =>
-                    `<link rel="stylesheet" href="${Drupal.url(`canvas/api/v0/auto-saves/css/js_component/${componentName}`)}" />`,
-                )
-                .join('\n')
-            : ''
-        }
-        <style>${previewCss}</style>
-        <script id="canvas-code-editor-preview-data" type="application/json">
-          ${previewJsData}
-        </script>
-        <script type="module" src="${previewScriptUrl}"></script>
-      </head>
-      <body>
-        <div id="canvas-code-editor-preview-root"></div>
-        <script>
-          document.addEventListener('click', function (e) {
-            const anchor = e.target.closest('a');
-            if (anchor) {
-              e.preventDefault();
-              e.stopPropagation();
-            }
-          });
-        </script>
-      </body>
-    </html>`,
-    [codeComponents, componentId, importMapTags],
-  );
+  const importMapTags = useMemo(() => getPreviewImportMapTags(), []);
 
   // Verifies that the component's JS code has a default export.
   const hasDefaultExport = (ast: File) => {
@@ -245,54 +153,34 @@ const Preview = ({ isLoading = false }: { isLoading?: boolean }) => {
     if (!compiledJs) {
       return;
     }
-    // The following data is going to be embedded in the iframe as a JSON
-    // object. It is used by a script that we load inside the iframe to render
-    // the component. The script is loaded via an `src` attribute instead of
-    // being added to the iframe inline because of Content Security Policy (CSP)
-    // restrictions.
+    // The preview script in the iframe renders the component with this data.
     // @see ui/lib/code-editor-preview.js
-    const propValues = getPropValuesForPreview(props, brandKitColors ?? null);
-    const slotNames = getSlotNamesForPreview(slots);
-    const previewGlobalColorCss = buildColorStyles(brandKitColors ?? []);
-    const previewGlobalFontCss = buildFontFaceStyles(brandKitFonts ?? []);
-    const previewGlobalFontPreloads = getFontPreloadDefinitions(
-      brandKitFonts ?? [],
-    )
-      .map(
-        ({ href, type }) =>
-          `<link rel="preload" as="font" type="${type}" href="${href}" crossorigin="anonymous" />`,
-      )
-      .join('\n');
-    // Remove the `canvas` and `canvasExtension` properties from `drupalSettings`.
-    // They are only added for the Canvas UI, and are not available normally.
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { canvas, canvasExtension, ...drupalSettings } = getDrupalSettings();
-    const previewJsData = JSON.stringify({
-      compiledJsUrl: URL.createObjectURL(
-        new Blob([compiledJs], { type: 'text/javascript' }),
-      ),
-      compiledJsForSlotsUrl: URL.createObjectURL(
-        new Blob([previewCompiledJsForSlots], { type: 'text/javascript' }),
-      ),
-      propValues,
-      slotNames,
-      drupalSettings,
-    });
     setIframeSrcDoc(
-      getIframeSrc({
-        previewCss: compiledCss,
-        previewGlobalCss: compiledGlobalCss,
-        previewGlobalColorCss,
-        previewGlobalFontCss,
-        previewGlobalFontPreloads,
-        previewJsData,
+      buildPreviewDocument({
+        importMapTags,
+        codeComponents,
+        componentId,
+        componentCss: compiledCss,
+        globalCss: compiledGlobalCss,
+        brandKitColors,
+        brandKitFonts,
+        compiledJsUrl: URL.createObjectURL(
+          new Blob([compiledJs], { type: 'text/javascript' }),
+        ),
+        compiledJsForSlotsUrl: URL.createObjectURL(
+          new Blob([previewCompiledJsForSlots], { type: 'text/javascript' }),
+        ),
+        propValues: getPropValuesForPreview(props, brandKitColors ?? null),
+        slotNames: getSlotNamesForPreview(slots),
       }),
     );
   }, [
+    codeComponents,
+    componentId,
     compiledCss,
     compiledGlobalCss,
     compiledJs,
-    getIframeSrc,
+    importMapTags,
     brandKitFonts,
     brandKitColors,
     previewCompiledJsForSlots,

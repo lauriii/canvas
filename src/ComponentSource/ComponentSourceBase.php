@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\ComponentSource;
 
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\EditModeDefaultEnum;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Utility\TypedDataHelper;
 use Drupal\Component\Utility\NestedArray;
@@ -32,6 +33,13 @@ abstract class ComponentSourceBase extends PluginBase implements ComponentSource
 
   public function determineDefaultFolder(): string {
     return 'Other';
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getDefaultEditModeVisibility(): EditModeDefaultEnum {
+    return EditModeDefaultEnum::Shown;
   }
 
   public function getSourceSpecificComponentId(): string {

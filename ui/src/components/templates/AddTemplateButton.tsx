@@ -1,0 +1,342 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import parse from 'html-react-parser';
+import { useLocation, useNavigate } from 'react-router';
+import { PlusIcon } from '@radix-ui/react-icons';
+import { Button, Flex, Select } from '@radix-ui/themes';
+
+import Dialog, { DialogField } from '@/components/Dialog';
+import {
+  getEditReturnFrom,
+  withFrom,
+} from '@/features/build/shell/workspaceReturn';
+import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
+import useEditorNavigation from '@/hooks/useEditorNavigation';
+import {
+  useCreateContentTemplateMutation,
+  useGetViewModesQuery,
+} from '@/services/componentAndLayout';
+import { getCanvasSettings } from '@/utils/drupal-globals';
+
+import type { DrupalSettings } from '@drupal-canvas/types';
+import type { ModeData } from '@/services/componentAndLayout';
+
+const canvasSettings = getCanvasSettings();
+const supportedEntityTypes: DrupalSettings['canvas']['contentTemplateEntityTypes'] =
+  canvasSettings?.contentTemplateEntityTypes ?? {};
+const entityTypeIds = Object.keys(supportedEntityTypes);
+
+/**
+ * The content template that the add-template dialog starts with.
+ *
+ * Any part may be left out. Unsupported entity types are ignored.
+ */
+export interface TemplateSelection {
+  entityType?: string;
+  bundle?: string;
+  viewMode?: string;
+}
+
+// Entity types without a separate bundle entity type have a single implicit
+// bundle equal to the entity type ID — no bundle selection needed.
+const hasBundleSelectionFor = (entityType: string | null): boolean =>
+  !!entityType && supportedEntityTypes[entityType]?.bundleLabel != null;
+
+/**
+ * A button that opens the dialog to add a content template.
+ *
+ * @param props.initial
+ *   (optional) The template the dialog starts with, e.g. the one a "Template
+ *   not found" notice is about.
+ * @param props.testId
+ *   (optional) The button's test ID.
+ * @param props.isPrimary
+ *   (optional) Whether it is the page's primary action, as in Build's Content
+ *   templates section.
+ */
+export const AddTemplateButton = ({
+  initial,
+  testId = 'big-add-template-button',
+  isPrimary = false,
+}: {
+  initial?: TemplateSelection;
+  testId?: string;
+  isPrimary?: boolean;
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <>
+      <Button
+        data-testid={testId}
+        variant={isPrimary ? 'solid' : 'soft'}
+        size={isPrimary ? '2' : '1'}
+        onClick={() => setIsOpen(true)}
+      >
+        <PlusIcon />
+        New content template
+      </Button>
+      {isOpen && (
+        <AddTemplateDialog
+          isOpen={isOpen}
+          setIsOpen={setIsOpen}
+          initial={initial}
+        />
+      )}
+    </>
+  );
+};
+
+interface TemplateDialogProps {
+  isOpen: boolean;
+  setIsOpen: (isOpen: boolean) => void;
+  initial?: TemplateSelection;
+}
+
+const AddTemplateDialog = ({
+  isOpen,
+  setIsOpen,
+  initial,
+}: TemplateDialogProps) => {
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  const { urlForTemplateEditor } = useEditorNavigation();
+  const defaultEntityType =
+    entityTypeIds.length === 1 ? entityTypeIds[0] : null;
+  const initialEntityType =
+    initial?.entityType && initial.entityType in supportedEntityTypes
+      ? initial.entityType
+      : defaultEntityType;
+  // The initial bundle and view mode only apply to the initial entity type.
+  const isInitialEntityType = initialEntityType === initial?.entityType;
+  const initialContentType = hasBundleSelectionFor(initialEntityType)
+    ? (isInitialEntityType && initial?.bundle) || null
+    : initialEntityType;
+  const [selectedEntityType, setSelectedEntityType] = useState<string | null>(
+    initialEntityType,
+  );
+  const [selectedContentType, setSelectedContentType] = useState<string | null>(
+    initialContentType,
+  );
+  const [selectedViewMode, setSelectedViewMode] = useState<string | null>(
+    (isInitialEntityType && initialContentType && initial?.viewMode) || null,
+  );
+  const selectedEntityTypeMeta = selectedEntityType
+    ? supportedEntityTypes[selectedEntityType]
+    : null;
+  const hasBundleSelection = hasBundleSelectionFor(selectedEntityType);
+
+  // A new entity type needs a new bundle (or its implicit one), and a new
+  // bundle needs a new view mode.
+  const selectEntityType = (entityType: string) => {
+    setSelectedEntityType(entityType);
+    setSelectedContentType(
+      hasBundleSelectionFor(entityType) ? null : entityType,
+    );
+    setSelectedViewMode(null);
+  };
+  const selectContentType = (contentType: string) => {
+    setSelectedContentType(contentType);
+    setSelectedViewMode('');
+  };
+
+  const [createTemplate, { reset, isSuccess, isError, error }] =
+    useCreateContentTemplateMutation();
+  const {
+    data,
+    error: getViewModeError,
+    isError: isGetViewModeError,
+  } = useGetViewModesQuery();
+
+  const redirectToSelectedAfterCreation = useCallback(() => {
+    if (!selectedContentType || !selectedEntityType || !selectedViewMode) {
+      return;
+    }
+    // Keep the page Build was opened from, if any.
+    navigate(
+      withFrom(
+        urlForTemplateEditor({
+          entityType: selectedEntityType,
+          bundle: selectedContentType,
+          viewMode: selectedViewMode,
+        }),
+        getEditReturnFrom(search),
+      ),
+    );
+  }, [
+    navigate,
+    search,
+    urlForTemplateEditor,
+    selectedContentType,
+    selectedEntityType,
+    selectedViewMode,
+  ]);
+
+  useEffect(() => {
+    if (isSuccess) {
+      setIsOpen(false);
+      redirectToSelectedAfterCreation();
+      reset();
+    }
+  }, [isSuccess, reset, setIsOpen, redirectToSelectedAfterCreation]);
+
+  const handleCreateTemplate = () => {
+    createTemplate({
+      entityType: selectedEntityType,
+      bundle: selectedContentType,
+      viewMode: selectedViewMode,
+    });
+  };
+
+  const availableTemplates = useMemo(
+    () =>
+      selectedEntityType && selectedContentType
+        ? Object.entries(
+            data?.[selectedEntityType]?.[selectedContentType] || {},
+          ).filter(([mode, modeData]) => {
+            const typedModeData = modeData as unknown as ModeData;
+            return !typedModeData.hasTemplate;
+          }).length
+        : null,
+    [data, selectedContentType, selectedEntityType],
+  );
+
+  // `canvasSettings` is untyped at runtime, so annotate what the controller
+  // guarantees: a map of bundle machine name to bundle label.
+  const entityBundleLabels: Record<string, string> = selectedEntityType
+    ? (canvasSettings?.entityTypeLabels?.[selectedEntityType] ?? {})
+    : {};
+  const showEntityTypeDropdown = entityTypeIds.length > 1;
+  return (
+    <Dialog
+      open={isOpen}
+      title="New content template"
+      description="Choose the content it lays out."
+      headerClose={false}
+      error={
+        isError || isGetViewModeError
+          ? {
+              title: isError
+                ? "Couldn't create the content template. Try again."
+                : "Couldn't load the content types. Close this and try again.",
+              message: parse(
+                extractErrorMessageFromApiResponse(error || getViewModeError),
+              ),
+            }
+          : undefined
+      }
+      footer={{
+        cancelText: 'Cancel',
+        confirmText: 'Create',
+        isConfirmDisabled: !(selectedContentType && selectedViewMode),
+        onConfirm: handleCreateTemplate,
+      }}
+      onOpenChange={(open) => setIsOpen(open)}
+    >
+      <Flex
+        direction="column"
+        data-testid="canvas-manage-library-add-template-content"
+        p="0"
+        gap="3"
+      >
+        {showEntityTypeDropdown && (
+          <DialogField label="Entity type" htmlFor="entity-type">
+            <Select.Root
+              name="entity-type"
+              required
+              value={selectedEntityType || undefined}
+              onValueChange={selectEntityType}
+              size="1"
+            >
+              <Select.Trigger
+                id="entity-type"
+                placeholder="Choose…"
+                style={{ width: '100%' }}
+              />
+              <Select.Content>
+                {Object.entries(supportedEntityTypes)
+                  // Entity types without a non-default view mode have nothing
+                  // to offer: the view modes endpoint omits them.
+                  .filter(([id]) => id in (data ?? {}))
+                  .map(([id, { label }]) => (
+                    <Select.Item key={id} value={id}>
+                      {label}
+                    </Select.Item>
+                  ))}
+              </Select.Content>
+            </Select.Root>
+          </DialogField>
+        )}
+        {hasBundleSelection && (
+          <DialogField
+            label={selectedEntityTypeMeta?.bundleLabel ?? 'Bundle'}
+            htmlFor="content-type"
+          >
+            <Select.Root
+              name="content-type"
+              required
+              disabled={!selectedEntityType}
+              value={selectedContentType || ''}
+              onValueChange={selectContentType}
+              size="1"
+            >
+              <Select.Trigger
+                id="content-type"
+                placeholder="Choose…"
+                style={{ width: '100%' }}
+              />
+              <Select.Content>
+                {Object.entries(entityBundleLabels).map(([type, label]) => (
+                  <Select.Item key={type} value={type}>
+                    {label}
+                  </Select.Item>
+                ))}
+              </Select.Content>
+            </Select.Root>
+          </DialogField>
+        )}
+        {selectedContentType && (
+          <DialogField label="Shown as" htmlFor="template-name">
+            <Select.Root
+              name="template name"
+              required
+              disabled={!selectedContentType}
+              value={selectedViewMode || ''}
+              onValueChange={(value) => setSelectedViewMode(value)}
+              size="1"
+            >
+              <Select.Trigger
+                id="template-name"
+                placeholder={
+                  availableTemplates === 0 ? 'All have a template' : 'Choose…'
+                }
+                style={{ width: '100%' }}
+                disabled={!selectedContentType}
+              />
+              <Select.Content>
+                <Select.Group>
+                  {!!selectedEntityType &&
+                    selectedContentType &&
+                    Object.entries(
+                      data?.[selectedEntityType]?.[selectedContentType] || {},
+                    ).map(([mode, modeData]) => {
+                      const typedModeData = modeData as unknown as ModeData;
+                      return (
+                        <Select.Item
+                          key={mode}
+                          value={mode}
+                          disabled={typedModeData.hasTemplate}
+                        >
+                          {typedModeData.label}
+                          {typedModeData.hasTemplate && ' (has a template)'}
+                        </Select.Item>
+                      );
+                    })}
+                </Select.Group>
+              </Select.Content>
+            </Select.Root>
+          </DialogField>
+        )}
+      </Flex>
+    </Dialog>
+  );
+};

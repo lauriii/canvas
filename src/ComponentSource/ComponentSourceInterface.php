@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\ComponentSource;
 
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\EditModeDefaultEnum;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\Component\Plugin\ConfigurableInterface;
 use Drupal\Component\Plugin\DependentPluginInterface;
@@ -82,6 +83,18 @@ interface ComponentSourceInterface extends PluginInspectionInterface, Derivative
   public function isBroken(): bool;
 
   public function determineDefaultFolder(): string;
+
+  /**
+   * Whether this source's component is offered in the UI's Edit mode.
+   *
+   * This is the default: it applies when neither the Component nor its Folder
+   * has a setting. Return EditModeDefaultEnum::Never for components that only
+   * make sense outside pages, such as in page templates: Edit mode never offers
+   * them.
+   *
+   * @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+   */
+  public function getDefaultEditModeVisibility(): EditModeDefaultEnum;
 
   /**
    * Gets referenced plugin classes for this instance.

@@ -9,6 +9,7 @@ use Drupal\canvas\ComponentDoesNotMeetRequirementsException;
 use Drupal\canvas\ComponentSource\ComponentSourceBase;
 use Drupal\canvas\ComponentSource\ComponentSourceWithSlotsInterface;
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\EditModeDefaultEnum;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
@@ -118,6 +119,16 @@ final class ThemePageTemplate extends ComponentSourceBase implements
     return $this->themeHandler->themeExists($theme_name)
       ? $this->themeHandler->getName($theme_name)
       : $theme_name;
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * A theme's page template only makes sense in a page template: Edit mode
+   * never offers it.
+   */
+  public function getDefaultEditModeVisibility(): EditModeDefaultEnum {
+    return EditModeDefaultEnum::Never;
   }
 
   /**

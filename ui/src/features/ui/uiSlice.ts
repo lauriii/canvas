@@ -1,6 +1,7 @@
 import { createSelector } from '@reduxjs/toolkit';
 
 import { createAppSlice } from '@/app/createAppSlice';
+import { getCurrentUserId } from '@/utils/drupal-globals';
 
 import type { Action, PayloadAction } from '@reduxjs/toolkit';
 
@@ -9,7 +10,6 @@ export interface DraggingStatus {
   treeDragging: boolean;
   listDragging: boolean;
   previewDragging: boolean;
-  codeDragging: boolean;
 }
 
 export interface EditorViewPort {
@@ -18,10 +18,67 @@ export interface EditorViewPort {
   scale: number;
 }
 
-export interface PreviouslyEdited {
-  name: string;
+/**
+ * A location to come back to, with a label to show for it.
+ */
+export interface LabeledLocation {
+  // A route path, optionally with a query string.
   path: string;
+  label: string;
 }
+
+/**
+ * The page to return to from Build: the last Edit page opened.
+ *
+ * Kept one level deep: opening another page replaces it, and moving between
+ * Build's sections and items keeps it.
+ */
+export type ReturnTo = LabeledLocation;
+
+const RETURN_TO_STORAGE_KEY = 'Canvas.returnTo';
+const LAST_BUILD_PATH_STORAGE_KEY = 'Canvas.lastBuildPath';
+const LAST_BUILD_SECTION_STORAGE_KEY = 'Canvas.lastBuildSection';
+const PREVIEW_AS_EDITOR_STORAGE_KEY = 'Canvas.previewAsEditor';
+
+// Mirrors a value to sessionStorage, so it survives a reload of the tab.
+// Storage can be unavailable (private browsing, blocked site data): the UI
+// then works without it.
+// The key includes the user ID: sessionStorage outlives a logout, and the next
+// user in the same tab must not be offered the previous user's pages.
+const sessionKey = (key: string): string => {
+  const uid = getCurrentUserId();
+  return uid ? `${key}.${uid}` : key;
+};
+
+const loadFromSession = <T>(key: string): T | null => {
+  try {
+    const stored = window.sessionStorage.getItem(sessionKey(key));
+    return stored ? (JSON.parse(stored) as T) : null;
+  } catch {
+    return null;
+  }
+};
+
+const saveToSession = (key: string, value: unknown) => {
+  try {
+    if (value === null) {
+      window.sessionStorage.removeItem(sessionKey(key));
+    } else {
+      window.sessionStorage.setItem(sessionKey(key), JSON.stringify(value));
+    }
+  } catch {
+    // Storage is unavailable: keep the value in memory only.
+  }
+};
+
+// Whether a remembered location leads to a path, or to a route below it.
+const leadsTo = (
+  location: string | null | undefined,
+  path: string,
+): boolean => {
+  const current = location?.split('?')[0];
+  return current === path || !!current?.startsWith(`${path}/`);
+};
 
 export interface Selection {
   consecutive: boolean;
@@ -83,7 +140,17 @@ export interface uiSliceState {
   undoStack: Array<UndoRedoStackItem>;
   redoStack: Array<UndoRedoStackItem>;
   currentRoute: RouteSnapshot;
-  PreviouslyEdited: PreviouslyEdited;
+  returnTo: ReturnTo | null;
+  // The last Build location (path and query string, without "from"), where
+  // the Edit | Build switch goes back to.
+  // @see features/build/shell/workspaceReturn.ts
+  lastBuildPath: string | null;
+  // The Build section last open, where /build goes back to.
+  lastBuildSection: string | null;
+  // Whether a builder previews Edit as a user who may not change shared parts
+  // sees it. Kept for the browser tab's session.
+  // @see usePreviewAsEditor()
+  previewAsEditor: boolean;
 }
 
 type UpdateViewportPayload = {
@@ -100,7 +167,6 @@ export const initialState: uiSliceState = {
     treeDragging: false,
     listDragging: false,
     previewDragging: false,
-    codeDragging: false,
   },
   panning: false,
   hoveredComponent: undefined,
@@ -134,7 +200,10 @@ export const initialState: uiSliceState = {
     items: [],
   },
   collapsedLayers: [],
-  PreviouslyEdited: { name: '', path: '' },
+  returnTo: loadFromSession<ReturnTo>(RETURN_TO_STORAGE_KEY),
+  lastBuildPath: loadFromSession<string>(LAST_BUILD_PATH_STORAGE_KEY),
+  lastBuildSection: loadFromSession<string>(LAST_BUILD_SECTION_STORAGE_KEY),
+  previewAsEditor: !!loadFromSession<boolean>(PREVIEW_AS_EDITOR_STORAGE_KEY),
 };
 
 export interface ScaleValue {
@@ -269,10 +338,6 @@ export const uiSlice = createAppSlice({
       state.dragging.isDragging = action.payload;
       state.dragging.listDragging = action.payload;
     }),
-    setCodeDragging: create.reducer((state, action: PayloadAction<boolean>) => {
-      state.dragging.isDragging = action.payload;
-      state.dragging.codeDragging = action.payload;
-    }),
     setIsPanning: create.reducer((state, action: PayloadAction<boolean>) => {
       state.panning = action.payload;
     }),
@@ -372,14 +437,50 @@ export const uiSlice = createAppSlice({
         }
       },
     ),
-    setPreviouslyEdited: create.reducer(
-      (state, action: PayloadAction<PreviouslyEdited>) => {
-        state.PreviouslyEdited = action.payload;
+    setReturnTo: create.reducer((state, action: PayloadAction<ReturnTo>) => {
+      state.returnTo = action.payload;
+      saveToSession(RETURN_TO_STORAGE_KEY, action.payload);
+    }),
+    forgetReturnTo: create.reducer((state) => {
+      state.returnTo = null;
+      saveToSession(RETURN_TO_STORAGE_KEY, null);
+    }),
+    // Forgets the page to return to and the last Build location when they
+    // lead to a path, e.g. because that page or item was deleted.
+    forgetPath: create.reducer((state, action: PayloadAction<string>) => {
+      if (leadsTo(state.returnTo?.path, action.payload)) {
+        state.returnTo = null;
+        saveToSession(RETURN_TO_STORAGE_KEY, null);
+      }
+      if (leadsTo(state.lastBuildPath, action.payload)) {
+        state.lastBuildPath = null;
+        saveToSession(LAST_BUILD_PATH_STORAGE_KEY, null);
+      }
+    }),
+    // Remembers the Build location and section last open.
+    // @see useRecordBuildLocation()
+    setLastBuildLocation: create.reducer(
+      (
+        state,
+        action: PayloadAction<{ path: string; section: string | null }>,
+      ) => {
+        const { path, section } = action.payload;
+        if (state.lastBuildPath !== path) {
+          state.lastBuildPath = path;
+          saveToSession(LAST_BUILD_PATH_STORAGE_KEY, path);
+        }
+        if (section && state.lastBuildSection !== section) {
+          state.lastBuildSection = section;
+          saveToSession(LAST_BUILD_SECTION_STORAGE_KEY, section);
+        }
       },
     ),
-    unsetPreviouslyEdited: create.reducer((state) => {
-      state.PreviouslyEdited = { name: '', path: '' };
-    }),
+    setPreviewAsEditor: create.reducer(
+      (state, action: PayloadAction<boolean>) => {
+        state.previewAsEditor = action.payload;
+        saveToSession(PREVIEW_AS_EDITOR_STORAGE_KEY, action.payload || null);
+      },
+    ),
     setCollapsedLayers: (state, action: PayloadAction<string[]>) => {
       state.collapsedLayers = action.payload;
     },
@@ -482,8 +583,17 @@ export const uiSlice = createAppSlice({
     selectCollapsedLayers: (ui): string[] => {
       return ui.collapsedLayers;
     },
-    selectPreviouslyEdited: (ui): PreviouslyEdited => {
-      return ui.PreviouslyEdited;
+    selectReturnTo: (ui): ReturnTo | null => {
+      return ui.returnTo;
+    },
+    selectLastBuildPath: (ui): string | null => {
+      return ui.lastBuildPath;
+    },
+    selectLastBuildSection: (ui): string | null => {
+      return ui.lastBuildSection;
+    },
+    selectPreviewAsEditor: (ui): boolean => {
+      return ui.previewAsEditor;
     },
     selectCurrentRoute: (ui): RouteSnapshot => {
       return ui.currentRoute;
@@ -497,7 +607,6 @@ export const {
   setTreeDragging,
   setPreviewDragging,
   setListDragging,
-  setCodeDragging,
   setIsPanning,
   setIsZooming,
   setHoveredComponent,
@@ -523,8 +632,11 @@ export const {
   clearUndoRedoHistory,
   clearSelection,
   setSelection,
-  setPreviouslyEdited,
-  unsetPreviouslyEdited,
+  setReturnTo,
+  forgetReturnTo,
+  forgetPath,
+  setLastBuildLocation,
+  setPreviewAsEditor,
   setCollapsedLayers,
   toggleCollapsedLayer,
   removeCollapsedLayers,
@@ -553,7 +665,10 @@ export const {
   selectSelection,
   selectIsMultiSelect,
   selectCollapsedLayers,
-  selectPreviouslyEdited,
+  selectReturnTo,
+  selectLastBuildPath,
+  selectLastBuildSection,
+  selectPreviewAsEditor,
   selectCurrentRoute,
 } = uiSlice.selectors;
 

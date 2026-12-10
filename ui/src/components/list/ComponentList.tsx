@@ -2,87 +2,85 @@ import { useEffect, useMemo } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
 
 import ListItem from '@/components/list/ListItem';
+import {
+  choosesEditModeKitInEdit,
+  describeItemInEditMode,
+  offeredInEditMode,
+  withoutNeverInEditMode,
+} from '@/features/build/editModeKit';
 import { LayoutItemType } from '@/features/ui/primaryPanelSlice';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
+import { filterLibraryComponents } from '@/hooks/useLibraryComponentVisibility';
 import {
   useGetComponentsQuery,
   useGetFoldersQuery,
 } from '@/services/componentAndLayout';
-import { isMarkerComponentType } from '@/services/pageVariants';
 
 import LibraryItemList from './LibraryItemList';
 
+import type { ComponentVisibility } from '@/hooks/useLibraryComponentVisibility';
 import type { CanvasComponent, ComponentsList } from '@/types/Component';
 import type { FolderData } from './FolderList';
 
 interface ComponentListProps {
   searchTerm: string;
   visibility: ComponentVisibility;
+  // Build's canvas editors: every component is listed, including those hidden
+  // in Edit mode. Otherwise, as in Edit, those are left out, unless the user
+  // chooses them there (see choosesEditModeKitInEdit()).
+  includeHidden?: boolean;
 }
 
-export type ComponentVisibility =
-  | 'all'
-  | 'external-only'
-  | 'non-external-only'
-  | 'non-external-and-fallback-external';
-
-const ComponentList = ({ searchTerm, visibility }: ComponentListProps) => {
+const ComponentList = ({
+  searchTerm,
+  visibility,
+  includeHidden = false,
+}: ComponentListProps) => {
   const { data: allComponents, error, isLoading } = useGetComponentsQuery();
   const {
     componentIds: activeFrontendComponentIds,
     error: frontendsError,
     isLoading: frontendsLoading,
   } = useActiveFrontendComponentIds();
-  // Markers (e.g. the page variant "Page content" marker) are intrinsic
-  // placeholders managed by Canvas: they are never offered in the library.
-  // Memoized: a fresh object on every render would remount the whole list on
-  // unrelated re-renders, dropping in-flight clicks on its menu items.
-  const components = useMemo(
-    () =>
-      allComponents
-        ? Object.fromEntries(
-            Object.entries(allComponents).filter(
-              ([id]) => !isMarkerComponentType(id),
-            ),
-          )
-        : allComponents,
-    [allComponents],
-  );
   const {
     data: folders,
     error: foldersError,
     isLoading: foldersLoading,
   } = useGetFoldersQuery();
-  const { showBoundary } = useErrorBoundary();
+  // Users who choose the Edit-mode kit in Edit's Library.
+  const choosesInEdit = !includeHidden && choosesEditModeKitInEdit();
+  // Edit's Library leaves out what is hidden in Edit mode, for everyone, so
+  // Edit shows exactly what editors get. Users who choose that in Edit's
+  // Library keep hidden items listed, to show them again, except those that
+  // are never offered on a page.
+  // Memoized: a fresh object on every render would remount the whole list on
+  // unrelated re-renders, dropping in-flight clicks on its menu items.
   const visibleComponents = useMemo(() => {
-    if (visibility === 'all') {
-      return components;
+    if (!allComponents) {
+      return allComponents;
     }
-
-    return Object.fromEntries(
-      Object.entries(components ?? {}).filter(([, component]) => {
-        if (visibility === 'external-only') {
-          return (
-            component.library === 'primary_components' &&
-            component.type === 'external' &&
-            (activeFrontendComponentIds === null ||
-              activeFrontendComponentIds.has(component.id))
-          );
-        }
-        if (visibility === 'non-external-only') {
-          return (
-            component.library !== 'primary_components' ||
-            component.type !== 'external'
-          );
-        }
-        return (
-          component.library !== 'primary_components' ||
-          component.type !== 'external' ||
-          component.hasFallbackImplementation === true
-        );
-      }),
+    const libraryComponents = filterLibraryComponents(
+      allComponents,
+      visibility,
+      activeFrontendComponentIds,
     );
-  }, [activeFrontendComponentIds, components, visibility]);
+    if (includeHidden) {
+      return libraryComponents;
+    }
+    return choosesInEdit
+      ? withoutNeverInEditMode(libraryComponents)
+      : offeredInEditMode('component', libraryComponents, folders);
+  }, [
+    activeFrontendComponentIds,
+    allComponents,
+    choosesInEdit,
+    folders,
+    includeHidden,
+    visibility,
+  ]);
+  // Edit's Library chooses the Edit-mode kit for users who choose it there.
+  const editModeKind = choosesInEdit ? 'component' : null;
+  const { showBoundary } = useErrorBoundary();
 
   useEffect(() => {
     if (error || foldersError || frontendsError) {
@@ -91,7 +89,22 @@ const ComponentList = ({ searchTerm, visibility }: ComponentListProps) => {
   }, [error, foldersError, frontendsError, showBoundary]);
 
   const renderItem = (item: CanvasComponent) => {
-    return <ListItem item={item} type={LayoutItemType.COMPONENT} />;
+    // Build lists what Edit doesn't offer too, and marks it.
+    const builtInEdit = includeHidden
+      ? describeItemInEditMode('component', item, folders)
+      : null;
+    return (
+      <ListItem
+        item={item}
+        type={LayoutItemType.COMPONENT}
+        inEditMode={
+          editModeKind
+            ? describeItemInEditMode(editModeKind, item, folders)
+            : undefined
+        }
+        hiddenFromEditors={!!builtInEdit && builtInEdit.hidden}
+      />
+    );
   };
 
   return (
@@ -104,6 +117,7 @@ const ComponentList = ({ searchTerm, visibility }: ComponentListProps) => {
       topLevelLabel="Components"
       itemType="component"
       renderItem={renderItem}
+      editModeKind={editModeKind}
     />
   );
 };

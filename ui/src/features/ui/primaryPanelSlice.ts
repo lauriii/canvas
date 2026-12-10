@@ -28,7 +28,6 @@ export enum LayoutItemType {
   PATTERN = 'pattern',
   COMPONENT = 'component',
   DYNAMIC = 'dynamicComponent',
-  CODE = 'code',
   COLOR = 'color',
   UNDEFINED = 'undefined',
 }
@@ -43,14 +42,11 @@ const initialState: PrimaryPanelState = {
 };
 
 // Temporary workaround to persist primary panel state when switching between entities until
-// we can use routing without full page reloads. It only remembers 'pages' or 'templates' as the active panel.
+// we can use routing without full page reloads. It only remembers 'pages' as the active panel.
 const saveToLocalStorage = (state: PrimaryPanelState) => {
   try {
     const dataToSave = {
-      activePanel:
-        state.activePanel === 'templates' || state.activePanel === 'pages'
-          ? state.activePanel
-          : '',
+      activePanel: state.activePanel === 'pages' ? state.activePanel : '',
     };
     localStorage.setItem(PANEL_STATE_KEY, JSON.stringify(dataToSave));
   } catch (e) {
@@ -65,6 +61,12 @@ export const primaryPanelSlice = createAppSlice({
   // The `reducers` field lets us define reducers and generate associated actions
   reducers: (create) => ({
     setActivePanel: create.reducer((state, action: PayloadAction<string>) => {
+      // Opening the Library opens its default tab, unless a tab is chosen
+      // after this.
+      // @see Library
+      if (action.payload === 'library' && state.activePanel !== 'library') {
+        state.manageLibraryTab = null;
+      }
       state.activePanel = action.payload;
       saveToLocalStorage(state);
     }),

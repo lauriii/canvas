@@ -1,4 +1,4 @@
-import { Cross2Icon, PlusIcon } from '@radix-ui/react-icons';
+import { Cross2Icon, UploadIcon } from '@radix-ui/react-icons';
 import {
   Box,
   Button,
@@ -110,8 +110,9 @@ const FontFamilyFlyout = ({
               disabled={isBusy}
               data-testid="canvas-brand-kit-font-add-variant-button"
             >
-              <PlusIcon />
-              Add variant
+              {/* It opens the file chooser, as the row's menu item does. */}
+              <UploadIcon />
+              Add variant…
             </Button>
           )}
           <Popover.Close aria-label="Close font details">

@@ -23,6 +23,7 @@ import { findPreviewDropZoneId } from '@/features/layout/previewOverlay/previewD
 import NotificationToastManager from '@/features/notifications/NotificationToastManager';
 import useNavigationListener from '@/hooks/useNavigationListener';
 import useRouteSync from '@/hooks/useRouteSync';
+import useWorkspaceMode from '@/hooks/useWorkspaceMode';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 
 import type React from 'react';
@@ -122,6 +123,10 @@ const App: React.FC = () => {
     },
   });
   const sensors = useSensors(pointerSensor);
+  // Build's shell has its own top bar, and Edit's AI panel is not part of it.
+  // @see BuildShell
+  const { mode } = useWorkspaceMode();
+  const isEdit = mode === 'edit';
   return (
     <div className="canvas-app">
       <div className={styles.canvasCalloutContainer}>
@@ -155,11 +160,11 @@ const App: React.FC = () => {
           >
             <Flex className={styles.canvasContainer} gap="0">
               <ErrorBoundary variant="page">
-                <AiPanel />
+                {isEdit && <AiPanel />}
                 <Outlet />
               </ErrorBoundary>
             </Flex>
-            <Topbar />
+            {isEdit && <Topbar />}
             <DragEventsHandler />
             {import.meta.env.DEV && <DevTools />}
             <SavingOverlay />

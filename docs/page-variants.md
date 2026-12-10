@@ -16,11 +16,13 @@ config entity per theme region). See ADR 0019.
 
 Variants are managed and edited entirely in the editor:
 
-- The "Page templates" section of the Templates panel lists all variants and
-  supports create, rename, duplicate, enable/disable, delete, and
-  set-as-default. Clicking a
-  variant opens its tree in the editor at `/canvas/editor/page_variant/{id}`,
-  served by the same layout API as other entities
+- Build's "Page templates" section (`/canvas/build/page-templates`) lists all
+  variants. "New page template" creates one, and each row's "⋯" menu offers
+  set as default, duplicate, enable/disable and delete. Clicking a row opens
+  the variant's item page (`/canvas/build/page-templates/{id}`), which also
+  offers rename. "Edit" on the row, ⌘-click or "Edit layout" on the item page
+  opens its tree in the editor at `/canvas/editor/page_variant/{id}`, served
+  by the same layout API as other entities
   (`/canvas/api/v0/layout/page_variant/{id}`).
 - In the variant editor, the "Page content" marker renders as a visible
   placeholder. It can be repositioned but never deleted, duplicated, or copied;
@@ -28,8 +30,11 @@ Variants are managed and edited entirely in the editor:
   through the same review flow as all Canvas changes. Empty regions render only
   here: live pages and the page editor skip them, like core block layout.
 - While editing a page, the resolved variant renders the chrome read-only. The
-  Layers tree nests the page's content under the variant's layer, and both that
-  layer and the topbar chip jump to editing the variant.
+  Layers tree nests the page's content under the variant's locked layer. Its
+  popover says where the chrome comes from. Users with "administer page
+  template" get an "Edit <label> page template" link to the variant editor;
+  others are told to ask a site builder. The topbar chip also jumps to editing
+  the variant.
 
 ## Selecting
 
@@ -37,8 +42,10 @@ Variants are managed and edited entirely in the editor:
   "Page data" form (the `page_variant` base field is an options list of the
   existing variants; empty means the site default, shown as "Site default").
   The section also links to editing the currently resolved variant.
-- Content templates select theirs from the "Page template" submenu in the
-  Templates panel, backed by `pageVariant` on the content template config HTTP
+- Content templates select theirs with the "Page template" submenu of the row
+  "⋯" menu in Build's "Content templates" section, or with the "Page
+  template" select in the Details of the content template's item page. It is
+  backed by `pageVariant` on the content template config HTTP
   API.
 
 ## Concepts

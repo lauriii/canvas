@@ -138,7 +138,7 @@ final class CanvasPageForm extends ContentEntityForm {
       && PageVariant::load($selected) !== NULL) {
       $form[$group]['edit_template'] = [
         '#type' => 'link',
-        '#title' => $this->t('Edit template'),
+        '#title' => $this->t('Edit page template'),
         // TRICKY: an unrouted base: URI, because /canvas/* is an SPA route
         // that Drupal's router would collapse to /canvas.
         '#url' => Url::fromUri('base:canvas/editor/page_variant/' . $selected),
@@ -147,6 +147,11 @@ final class CanvasPageForm extends ContentEntityForm {
           'data-testid' => 'canvas-page-template-edit',
         ],
         '#weight' => 10,
+        // A quiet heading over the link, as Canvas's other ways to a part that
+        // many pages share say it.
+        // @see ui/src/components/ChangeForAllPages.tsx
+        '#prefix' => '<div class="canvas-page-template-shortcut" role="group" aria-labelledby="canvas-page-template-shortcut-heading"><div class="canvas-page-template-shortcut-heading" id="canvas-page-template-shortcut-heading">' . $this->t('Change for all pages') . '</div>',
+        '#suffix' => '</div>',
       ];
     }
   }

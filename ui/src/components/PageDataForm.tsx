@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import clsx from 'clsx';
 import { useErrorBoundary } from 'react-error-boundary';
 import { useParams } from 'react-router';
+import { Text } from '@radix-ui/themes';
 import { skipToken } from '@reduxjs/toolkit/query';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import twigToJSXComponentMap from '@/components/form/twig-to-jsx-component-map';
 import FormSkeleton from '@/components/FormSkeleton';
+import { isNoEditableTreeError } from '@/features/editor/ContentNotEditable';
 import { FORM_TYPES } from '@/features/form/constants';
 import { selectFormValues } from '@/features/form/formStateSlice';
 import { setUpdatePreview } from '@/features/layout/layoutModelSlice';
@@ -15,7 +18,8 @@ import {
   setPageData,
 } from '@/features/pageData/pageDataSlice';
 import { useDrupalBehaviors } from '@/hooks/useDrupalBehaviors';
-import { useEditorNavigation } from '@/hooks/useEditorNavigation';
+import useOpenSharedPart from '@/hooks/useOpenSharedPart';
+import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import hyperscriptify from '@/local_packages/hyperscriptify';
 import propsify from '@/local_packages/hyperscriptify/propsify/standard/index.js';
 import { useGetPageLayoutQuery } from '@/services/componentAndLayout';
@@ -56,7 +60,11 @@ const PageDataFormRenderer = () => {
   );
 
   const formRef = useRef<HTMLDivElement>(null);
-  const { navigateToEditor } = useEditorNavigation();
+  // Opens the page template with this page as the way back.
+  const openSharedPart = useOpenSharedPart();
+  // The server adds an "Edit page template" shortcut for users who may edit page
+  // templates. Previewing Edit as an editor hides it.
+  const { isPreviewingAsEditor } = usePreviewAsEditor();
   const { data: defaultVariant } = useGetDefaultPageVariantQuery();
   const defaultVariantId = defaultVariant?.default_page_variant ?? null;
   // The edit-template link is server-rendered Drupal markup, not a react
@@ -90,10 +98,10 @@ const PageDataFormRenderer = () => {
       }
       if (variantId) {
         event.preventDefault();
-        navigateToEditor(PAGE_VARIANT_ENTITY_TYPE, variantId);
+        openSharedPart(`/editor/${PAGE_VARIANT_ENTITY_TYPE}/${variantId}`);
       }
     },
-    [navigateToEditor, defaultVariantId],
+    [openSharedPart, defaultVariantId],
   );
   const loading = isFetching || isFetchingLayout;
   useDrupalBehaviors(formRef, jsxFormContent, loading);
@@ -103,11 +111,14 @@ const PageDataFormRenderer = () => {
     pageDataOwner?.entityType === entityType &&
     pageDataOwner?.entityId === entityId;
 
+  // Content its template no longer lets Canvas edit: the canvas says so,
+  // with the way out, so the panel says only that it has nothing to show.
+  const hasNoEditableTree = isNoEditableTreeError(error);
   useEffect(() => {
-    if (error) {
+    if (error && !hasNoEditableTree) {
       showBoundary(error);
     }
-  }, [error, showBoundary]);
+  }, [error, hasNoEditableTree, showBoundary]);
 
   useEffect(() => {
     if (entityId && entityType) {
@@ -212,6 +223,19 @@ const PageDataFormRenderer = () => {
     };
   }, [formState, dispatch]);
 
+  if (hasNoEditableTree) {
+    return (
+      <Text
+        as="p"
+        size="1"
+        color="gray"
+        mt="4"
+        data-testid="canvas-page-data-none"
+      >
+        Page data isn't available for this content.
+      </Text>
+    );
+  }
   if (isFetching || isFetchingLayout || !pageDataExists) {
     return <FormSkeleton />;
   }
@@ -219,7 +243,14 @@ const PageDataFormRenderer = () => {
   /* Wrap the JSX form in a ref, so we can send it as a stable DOM element
       argument to Drupal.attachBehaviors() anytime jsxFormContent changes.
       See the useEffect just above this. */
-  return <div ref={formRef}>{jsxFormContent}</div>;
+  return (
+    <div
+      ref={formRef}
+      className={clsx(isPreviewingAsEditor && styles.previewAsEditor)}
+    >
+      {jsxFormContent}
+    </div>
+  );
 };
 
 export default PageDataFormRenderer;

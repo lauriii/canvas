@@ -1,11 +1,9 @@
-import { useCallback, useMemo } from 'react';
 import { kebabCase } from 'lodash';
 import { Box, Checkbox, Flex, Text } from '@radix-ui/themes';
 
-import { isConflictUxEnabled } from '@/features/conflict/conflictUtils';
-
 import { getGroupLabel } from '../utils';
 import ChangeRow from './ChangeRow';
+import useChangesSelection from './useChangesSelection';
 
 import type { UnpublishedChange } from '@/types/Review';
 
@@ -39,51 +37,11 @@ const ChangeGroup = ({
   onResolveConflict,
   pageStatusMap,
 }: ChangeGroupProps) => {
-  const conflictUxEnabled = isConflictUxEnabled();
-  const selectableChanges = useMemo(
-    () =>
-      conflictUxEnabled
-        ? changes.filter((change) => !change.hasConflict)
-        : changes,
-    [changes, conflictUxEnabled],
-  );
-
-  const isGroupSelected = useMemo(() => {
-    if (!selectableChanges.length) {
-      return false;
-    }
-
-    const groupSelectionCount = selectableChanges.filter((change) =>
-      selectedChanges.some((selected) => selected.pointer === change.pointer),
-    ).length;
-
-    if (groupSelectionCount === 0) return false;
-    if (groupSelectionCount < selectableChanges.length) return 'indeterminate';
-    return true;
-  }, [selectableChanges, selectedChanges]);
-
-  const handleGroupSelection = useCallback(() => {
-    const groupPointers = selectableChanges.map((change) => change.pointer);
-    // If the group is fully selected, deselect all changes in the group
-    if (isGroupSelected === true) {
-      setSelectedChanges(
-        selectedChanges.filter(
-          (change) => !groupPointers.includes(change.pointer),
-        ),
-      );
-      return;
-    }
-    // If the group is not fully selected, select remaining changes in the group
-    setSelectedChanges([
-      ...selectedChanges,
-      ...selectableChanges.filter(
-        (change) =>
-          !selectedChanges.some(
-            (selected) => selected.pointer === change.pointer,
-          ),
-      ),
-    ]);
-  }, [isGroupSelected, selectableChanges, selectedChanges, setSelectedChanges]);
+  const {
+    selectableChanges,
+    isSelected: isGroupSelected,
+    toggle: handleGroupSelection,
+  } = useChangesSelection(changes, selectedChanges, setSelectedChanges);
 
   const groupLabel = getGroupLabel(entityType);
 

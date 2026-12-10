@@ -1,17 +1,10 @@
 import { useCallback } from 'react';
 import clsx from 'clsx';
+import { Toolbar } from 'radix-ui';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import BrandKitIcon from '@assets/icons/brand-kit.svg?react';
 import CmsIcon from '@assets/icons/cms.svg?react';
 import ExtensionIcon from '@assets/icons/extension-sm.svg?react';
-import HeadlessIcon from '@assets/icons/headless.svg?react';
-import TemplateIcon from '@assets/icons/template.svg?react';
-import {
-  CodeIcon,
-  FileTextIcon,
-  LayersIcon,
-  PlusIcon,
-} from '@radix-ui/react-icons';
+import { FileTextIcon, LayersIcon, PlusIcon } from '@radix-ui/react-icons';
 import { Button, Flex, Tooltip } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -22,9 +15,11 @@ import {
   setActivePanel,
   unsetActivePanel,
 } from '@/features/ui/primaryPanelSlice';
-import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
+import useWorkspaceMode, {
+  isExtensionInMode,
+  useHasModeExtensions,
+} from '@/hooks/useWorkspaceMode';
 import { getCanvasSettings } from '@/utils/drupal-globals';
-import { hasPermission } from '@/utils/permissions';
 
 import type { PageExtension } from '@drupal-canvas/types';
 
@@ -51,32 +46,52 @@ interface SideMenuSeparator {
   hidden?: boolean;
 }
 type SideMenuItem = SideMenuButton | SideMenuLink | SideMenuSeparator;
-const { drupalSettings } = window;
+interface SideMenuProps {
+  /**
+   * Lists only these panel buttons, e.g. Add and Layers at the top of Build's
+   * rail while a canvas editor is open. The whole menu when left out.
+   *
+   * @see BuildNav
+   */
+  panels?: string[];
+}
 
-interface SideMenuProps {}
-
-export const SideMenu: React.FC<SideMenuProps> = () => {
+/**
+ * Edit's side menu: what changes the page being edited.
+ *
+ * It lists Add, Layers, Pages, Content and Edit's extensions. Extensions
+ * appear in the modes they declare, or else the mode of their type (see
+ * getExtensionModes()).
+ *
+ * With `panels`, it lists only those of its panel buttons, as a column
+ * embedded in Build's rail: Add and Layers in canvas editors, Extensions in
+ * the code editor, for Build's extensions. There they are a vertical toolbar,
+ * "Editor panels", apart from Build's navigation: one tab stop, with the
+ * arrow keys moving between its toggles.
+ *
+ * @see BuildNav
+ */
+export const SideMenu: React.FC<SideMenuProps> = ({ panels }) => {
   const activePanel = useAppSelector(selectActivePanel);
-  let hasLegacyExtensions = false;
-  if (drupalSettings && drupalSettings.canvasExtension) {
-    hasLegacyExtensions =
-      Object.values(drupalSettings.canvasExtension).length > 0;
-  }
-  const hasExtensions =
-    drupalSettings.canvas.extensionsAvailable || hasLegacyExtensions;
   const pageExtensions: PageExtension[] =
     getCanvasSettings()?.pageExtensions ?? [];
-  const headlessSettings = useCanvasHeadlessSettings();
-  const externalComponentsOnly = (headlessSettings?.frontends.length ?? 0) > 0;
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  // Each mode lists its own extensions: Build's rail lists Build's.
+  const { mode } = useWorkspaceMode();
+  const { hasModeExtensions } = useHasModeExtensions(mode);
+  // Page extensions that appear in Edit. Build's navigation lists Build's.
+  const editPageExtensions = pageExtensions.filter((extension) =>
+    isExtensionInMode(extension, 'edit'),
+  );
 
   const { pathname } = useLocation();
   const params = useParams();
   const segments = pathname.split('/').filter(Boolean); // removes empty strings
   const hasActiveEditorFrame =
     (segments.includes('editor') && params.entityId !== undefined) ||
-    (segments.includes('template') && params.previewEntityId !== undefined);
+    (segments.includes('template') && params.previewEntityId !== undefined) ||
+    (segments[0] === 'pattern' && params.patternId !== undefined);
   const isOnExtensionPage = segments[0] === 'app';
 
   // Page extensions replace the editor, so a modal extension is closed too.
@@ -88,6 +103,7 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
 
   const handleMenuClick = useCallback(
     (panelId: string) => {
+      // An extension page has no panels: open the panel on the Edit home.
       if (isOnExtensionPage) {
         dispatch(setActivePanel(panelId));
         navigate('/');
@@ -102,14 +118,13 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
     [dispatch, activePanel, isOnExtensionPage, navigate],
   );
 
-  const menuItems: SideMenuItem[] = [
+  const editItems: SideMenuItem[] = [
     {
       type: 'button',
       id: 'library',
       icon: <PlusIcon />,
-      label: 'Library',
+      label: 'Add',
       enabled: true,
-      hidden: false,
     },
     {
       type: 'button',
@@ -117,25 +132,14 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
       icon: <LayersIcon />,
       label: 'Layers',
       enabled: hasActiveEditorFrame,
-      hidden: false,
     },
-    { type: 'separator', hidden: false },
-
-    {
-      type: 'button',
-      id: 'code',
-      icon: <CodeIcon />,
-      label: 'Code',
-      enabled: true,
-      hidden: externalComponentsOnly || !hasPermission('codeComponents'),
-    },
+    { type: 'separator' },
     {
       type: 'button',
       id: 'pages',
       icon: <FileTextIcon />,
       label: 'Pages',
       enabled: true,
-      hidden: false,
     },
     {
       type: 'button',
@@ -143,33 +147,10 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
       icon: <CmsIcon />,
       label: 'Content',
       enabled: true,
-      hidden: false,
-    },
-    {
-      type: 'button',
-      id: 'templates',
-      icon: <TemplateIcon />,
-      label: 'Templates',
-      enabled: true,
-      // The panel holds content templates and page templates; show it when
-      // the user may manage either.
-      hidden:
-        !hasPermission('contentTemplates') && !hasPermission('pageVariants'),
-    },
-    {
-      type: 'link',
-      id: 'headless',
-      href: '/headless/',
-      icon: <HeadlessIcon />,
-      label: 'Headless frontends',
-      // Injected when the user may administer the Canvas Headless frontend
-      // list. Unlike the preview settings, this flag is present before the
-      // first frontend is configured.
-      hidden: !getCanvasSettings()?.canAdministerHeadlessFrontends,
     },
     {
       type: 'separator',
-      hidden: !hasExtensions && pageExtensions.length === 0,
+      hidden: !hasModeExtensions && editPageExtensions.length === 0,
     },
     {
       type: 'button',
@@ -177,9 +158,9 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
       icon: <ExtensionIcon />,
       label: 'Extensions',
       enabled: true,
-      hidden: !hasExtensions,
+      hidden: !hasModeExtensions,
     },
-    ...pageExtensions.map((ext): SideMenuLink => ({
+    ...editPageExtensions.map((ext): SideMenuLink => ({
       type: 'link',
       id: `page-ext-${ext.id}`,
       href: `/app/${ext.id}`,
@@ -195,69 +176,83 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
         <ExtensionIcon />
       ),
       label: ext.name,
-      hidden: false,
     })),
-    {
-      type: 'button',
-      id: 'brandKit',
-      icon: <BrandKitIcon />,
-      label: 'Brand kit',
-      enabled: true,
-      hidden: !hasPermission('brandKit'),
-    },
   ];
 
+  const menuItems = panels
+    ? editItems.filter(
+        (item) => item.type === 'button' && panels.includes(item.id),
+      )
+    : editItems;
+
+  const entries = menuItems
+    .filter((item) => !item.hidden)
+    .map((item, index) => {
+      if (item.type === 'separator') {
+        return <hr key={index} className={styles.separator} />;
+      }
+      if (item.type === 'link') {
+        const isActive =
+          pathname === item.href || pathname.startsWith(`${item.href}/`);
+        return (
+          <Tooltip key={item.id} content={item.label} side="right">
+            <Button
+              asChild
+              variant="ghost"
+              color="gray"
+              highContrast={true}
+              className={clsx(styles.menuItem, isActive && styles.active)}
+              aria-label={item.label}
+              aria-current={isActive ? 'page' : undefined}
+            >
+              <Link to={item.href} onClick={handlePageExtensionClick}>
+                {item.icon}
+              </Link>
+            </Button>
+          </Tooltip>
+        );
+      }
+      const button = (
+        <Button
+          variant="ghost"
+          color="gray"
+          highContrast={true}
+          disabled={!item.enabled}
+          className={clsx(
+            styles.menuItem,
+            !item.enabled && styles.disabled,
+            activePanel === item.id && styles.active,
+          )}
+          onClick={item.enabled ? () => handleMenuClick(item.id) : undefined}
+          aria-label={item.label}
+          aria-pressed={activePanel === item.id}
+        >
+          {item.icon}
+        </Button>
+      );
+      return (
+        <Tooltip key={item.id} content={item.label} side="right">
+          {panels ? <Toolbar.Button asChild>{button}</Toolbar.Button> : button}
+        </Tooltip>
+      );
+    });
+
+  // In Build's rail: the editor's panel toggles, as a toolbar.
+  if (panels) {
+    return (
+      <Toolbar.Root
+        orientation="vertical"
+        aria-label="Editor panels"
+        className={clsx(styles.sideMenu, styles.panelsOnly)}
+        data-testid="canvas-side-menu"
+      >
+        {entries}
+      </Toolbar.Root>
+    );
+  }
   return (
     <Flex gap="2" className={styles.sideMenu} data-testid="canvas-side-menu">
-      {menuItems
-        .filter((item) => !item.hidden)
-        .map((item, index) => {
-          if (item.type === 'separator') {
-            return <hr key={index} className={styles.separator} />;
-          }
-          if (item.type === 'link') {
-            const isActive =
-              pathname === item.href || pathname.startsWith(`${item.href}/`);
-            return (
-              <Tooltip key={item.id} content={item.label} side="right">
-                <Button
-                  asChild
-                  variant="ghost"
-                  color="gray"
-                  highContrast={true}
-                  className={clsx(styles.menuItem, isActive && styles.active)}
-                  aria-label={item.label}
-                  aria-current={isActive ? 'page' : undefined}
-                >
-                  <Link to={item.href} onClick={handlePageExtensionClick}>
-                    {item.icon}
-                  </Link>
-                </Button>
-              </Tooltip>
-            );
-          }
-          return (
-            <Tooltip key={item.id} content={item.label} side="right">
-              <Button
-                variant="ghost"
-                color="gray"
-                highContrast={true}
-                disabled={!item.enabled}
-                className={clsx(
-                  styles.menuItem,
-                  !item.enabled && styles.disabled,
-                  activePanel === item.id && styles.active,
-                )}
-                onClick={
-                  item.enabled ? () => handleMenuClick(item.id) : undefined
-                }
-                aria-label={item.label}
-              >
-                {item.icon}
-              </Button>
-            </Tooltip>
-          );
-        })}
+      {entries}
     </Flex>
   );
 };

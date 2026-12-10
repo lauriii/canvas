@@ -72,7 +72,7 @@ const buildProps = (overrides: Record<string, unknown> = {}) => ({
   onCopySnippet: vi.fn(),
   onFamilyCommit: vi.fn(),
   onOpenFamilyChange: vi.fn(),
-  onRemoveFamily: vi.fn().mockResolvedValue(undefined),
+  onDeleteFamily: vi.fn(),
   onRemoveFont: vi.fn(),
   onSelectFont: vi.fn(),
   onSetFamilyDraft: vi.fn(),
@@ -125,7 +125,7 @@ describe('FontFamiliesList', () => {
     expect(within(recursive).getByText('Variable')).toBeInTheDocument();
   });
 
-  it('deletes a whole family from the row overflow menu', async () => {
+  it('asks to delete a whole family from the row overflow menu', async () => {
     const user = userEvent.setup();
     const props = buildProps();
     render(
@@ -135,11 +135,11 @@ describe('FontFamiliesList', () => {
     );
 
     await user.click(
-      screen.getByRole('button', { name: 'Open Mona Sans contextual menu' }),
+      screen.getByRole('button', { name: 'More for Mona Sans' }),
     );
-    await user.click(await screen.findByText('Delete font'));
+    await user.click(await screen.findByText('Delete…'));
 
-    expect(props.onRemoveFamily).toHaveBeenCalledWith('Mona Sans');
+    expect(props.onDeleteFamily).toHaveBeenCalledWith('Mona Sans');
   });
 
   it('offers "Add variant" only for families that are not variable', async () => {
@@ -152,16 +152,16 @@ describe('FontFamiliesList', () => {
     );
 
     await user.click(
-      screen.getByRole('button', { name: 'Open Recursive contextual menu' }),
+      screen.getByRole('button', { name: 'More for Recursive' }),
     );
-    await screen.findByText('Delete font');
-    expect(screen.queryByText('Add variant')).not.toBeInTheDocument();
+    await screen.findByText('Delete…');
+    expect(screen.queryByText('Add variant…')).not.toBeInTheDocument();
     await user.keyboard('{Escape}');
 
     await user.click(
-      screen.getByRole('button', { name: 'Open Mona Sans contextual menu' }),
+      screen.getByRole('button', { name: 'More for Mona Sans' }),
     );
-    await user.click(await screen.findByText('Add variant'));
+    await user.click(await screen.findByText('Add variant…'));
 
     expect(props.onAddVariantClick).toHaveBeenCalledWith('Mona Sans');
   });

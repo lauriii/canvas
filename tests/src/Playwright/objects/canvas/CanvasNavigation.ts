@@ -84,14 +84,17 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
     /**********************
      * Main UI navigation *
      **********************/
+    /**
+     * Opens the Library, titled "Add" in both Edit and Build's editors.
+     */
     async openLibraryPanel() {
       const libraryHeading = this.page.getByRole('heading', {
-        name: 'Library',
+        name: /^(Add|Library)$/,
       });
       if (!(await libraryHeading.isVisible())) {
         await this.page
           .getByTestId('canvas-side-menu')
-          .getByLabel('Library')
+          .getByLabel(/^(Add|Library)$/)
           .click();
 
         await expect(
@@ -113,6 +116,26 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
         .click();
     }
 
+    /**
+     * Opens Build's Editors' library section on its Components tab.
+     *
+     * It chooses what Edit's Library ("Add") offers, folder by folder, and
+     * manages folders. Code components are made in the Code components
+     * section, patterns are renamed in the Patterns section.
+     */
+    async openBuildLibraryPanel() {
+      await (await this.revealBuildTool("Editors' library")).click();
+      const section = this.page.getByTestId('canvas-build-section-library');
+      await expect(section).toBeVisible();
+      await expect(
+        section.getByRole('heading', { name: "Editors' library" }),
+      ).toBeVisible();
+      await section.getByRole('tab', { name: 'Components' }).click();
+      await expect(
+        section.getByRole('tab', { name: 'Components', selected: true }),
+      ).toBeVisible();
+    }
+
     async openLayersPanel() {
       await this.page
         .getByTestId('canvas-side-menu')
@@ -131,32 +154,81 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
       }
     }
 
+    /**
+     * Shows a Build section in Build's navigation, switching to Build if
+     * needed.
+     *
+     * Build's sections (Code components, Content templates, Editors' library,
+     * Brand kit…) are in Build's own navigation. From an Edit route, the mode
+     * switch's Build segment goes to Build.
+     */
+    async revealBuildTool(label: string) {
+      const nav = this.page.getByTestId('canvas-build-nav');
+      if (!(await nav.isVisible())) {
+        await this.page.getByRole('radio', { name: 'Build' }).click();
+      }
+      await expect(nav).toBeVisible();
+      // Expanded entries are named by their text and count, rail entries by
+      // their label.
+      const item = nav
+        .getByRole('link', { name: new RegExp(`^${label}`) })
+        .first();
+      await expect(item).toBeVisible();
+      return item;
+    }
+
+    /**
+     * Opens a Build section's list by its navigation label, such as "Page
+     * templates" or "Patterns".
+     *
+     * Its rows are table rows named by the item's label. Clicking one opens
+     * the item's page; its "Edit <label>" button opens the editor, and its
+     * "More for <label>" button opens its menu.
+     */
+    async openBuildSection(label: string) {
+      await (await this.revealBuildTool(label)).click();
+      await expect(
+        this.page.getByRole('heading', { name: label, level: 1 }),
+      ).toBeVisible();
+    }
+
     async openCodePanel() {
-      await this.page
-        .getByTestId('canvas-side-menu')
-        .getByLabel('Code')
-        .click();
+      await (await this.revealBuildTool('Code components')).click();
 
       try {
         await expect(
-          this.page.getByRole('heading', { name: 'Code' }),
+          this.page.getByRole('heading', { name: 'Code components' }),
         ).toBeVisible();
         await expect(
-          this.page.locator('[data-testid="canvas-code-panel-content"]'),
+          this.page.getByTestId('canvas-build-section-components'),
         ).toBeVisible();
       } catch (error) {
         throw new Error(
-          'openCodePanel: Code panel did not open - was it already open?\n' +
+          'openCodePanel: Code components did not open.\n' +
             (error instanceof Error ? error.message : String(error)),
         );
       }
     }
 
+    /**
+     * Shows an Edit tool in the side menu, switching to Edit if needed.
+     *
+     * Pages and Content are only in the side menu on Edit routes. From a
+     * Build route, the mode switch's Edit segment returns to the page.
+     */
+    async revealEditTool(label: string) {
+      const sideMenu = this.page.getByTestId('canvas-side-menu');
+      await expect(sideMenu).toBeVisible();
+      const item = sideMenu.getByLabel(label, { exact: true });
+      if (!(await item.isVisible())) {
+        await this.page.getByRole('radio', { name: 'Edit' }).click();
+      }
+      await expect(item).toBeVisible();
+      return item;
+    }
+
     async openPagesPanel() {
-      await this.page
-        .getByTestId('canvas-side-menu')
-        .getByLabel('Pages')
-        .click();
+      await (await this.revealEditTool('Pages')).click();
       try {
         await expect(
           this.page.getByRole('heading', { name: 'Pages' }),
@@ -172,48 +244,81 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
       }
     }
 
+    /**
+     * Opens Build's Content templates section. Page templates are in their own
+     * section: see openBuildSection('Page templates').
+     */
     async openTemplatesPanel() {
-      await this.page
-        .getByTestId('canvas-side-menu')
-        .getByLabel('Templates')
-        .click();
+      await (await this.revealBuildTool('Content templates')).click();
       try {
         await expect(
-          this.page.getByRole('heading', { name: 'Templates' }),
+          this.page.getByRole('heading', { name: 'Content templates' }),
         ).toBeVisible();
         await expect(
           this.page.locator('[data-testid="big-add-template-button"]'),
         ).toBeVisible();
       } catch (error) {
         throw new Error(
-          'openTemplatesPanel: Templates panel did not open - was it already open?\n' +
+          'openTemplatesPanel: Content templates did not open.\n' +
             (error instanceof Error ? error.message : String(error)),
         );
       }
     }
 
+    /**
+     * Opens the Brand Kit, a Build section.
+     *
+     * From an Edit route it goes through ?task=brand-kit, as old links do,
+     * which keeps the page as the way back.
+     */
     async openBrandKitPanel() {
-      await this.page
-        .getByTestId('canvas-side-menu')
-        .getByLabel('Brand Kit')
-        .click();
+      const nav = this.page.getByTestId('canvas-build-nav');
+      if (await nav.isVisible()) {
+        await nav
+          .getByRole('link', { name: /^Brand kit/ })
+          .first()
+          .click();
+      } else {
+        // An in-app navigation, so the editor state is kept.
+        await this.page.evaluate(() => {
+          const url = new URL(window.location.href);
+          url.searchParams.set('task', 'brand-kit');
+          window.history.pushState(window.history.state, '', url);
+          window.dispatchEvent(
+            new PopStateEvent('popstate', { state: window.history.state }),
+          );
+        });
+      }
+      await expect(this.page).toHaveURL(/\/build\/brand-kit/);
       try {
         await expect(
           this.page.getByRole('heading', { name: 'Brand Kit' }),
         ).toBeVisible();
       } catch (error) {
         throw new Error(
-          'openBrandKitPanel: Brand Kit panel did not open - was it already open?\n' +
+          'openBrandKitPanel: Brand Kit did not open.\n' +
             (error instanceof Error ? error.message : String(error)),
         );
       }
     }
 
-    async openContentPanel() {
+    /**
+     * Leaves the Brand Kit for the page it was opened from, with the
+     * breadcrumb's "← <page>".
+     */
+    async closeBrandKit() {
       await this.page
-        .getByTestId('canvas-side-menu')
-        .getByLabel('Content')
+        .getByRole('navigation', { name: 'Breadcrumb' })
+        .getByRole('link', { name: /^Back to / })
         .click();
+      await expect(this.page).not.toHaveURL(/\/build\/brand-kit/);
+      await expect(
+        this.page.getByRole('heading', { name: 'Brand Kit' }),
+      ).toBeHidden();
+    }
+
+    async openContentPanel() {
+      await (await this.revealEditTool('Content')).click();
       try {
         await expect(
           this.page.getByRole('heading', { name: 'Content' }),

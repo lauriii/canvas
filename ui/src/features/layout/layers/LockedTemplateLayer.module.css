@@ -1,0 +1,21 @@
+.trigger {
+  display: block;
+  width: 100%;
+  cursor: pointer;
+  border-radius: var(--radius-2);
+}
+
+.trigger:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: -2px;
+}
+
+.lock {
+  color: var(--gray-10);
+}
+
+/* While its popover is open, the row keeps its hover fill, however it was
+   opened, so the popover reads as the row's. */
+.trigger[data-state="open"] > * {
+  background-color: var(--bg-hover);
+}

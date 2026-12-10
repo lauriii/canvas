@@ -24,8 +24,17 @@ export class CanvasBase {
     ).toBeAttached();
   }
 
+  /**
+   * Waits for Edit's side menu, or Build's navigation.
+   */
   async waitForCanvasSideMenu() {
-    await expect(this.page.getByTestId('canvas-side-menu')).toBeAttached();
+    await expect(
+      this.page
+        .locator(
+          '[data-testid="canvas-side-menu"], [data-testid="canvas-build-nav"]',
+        )
+        .first(),
+    ).toBeAttached();
   }
 
   async waitForCanvasTopbar() {

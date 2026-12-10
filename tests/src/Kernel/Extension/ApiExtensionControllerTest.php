@@ -91,6 +91,10 @@ class ApiExtensionControllerTest extends CanvasKernelTestBase {
     self::assertSame('/' . $module_location . '/index.html', $canvas_extension['url']);
     self::assertSame('/' . $module_location . '/icon.svg', $canvas_extension['icon']);
     self::assertSame(CanvasExtensionTypeEnum::Canvas->value, $canvas_extension['type']);
+    // The modes default from the type, or are declared.
+    self::assertSame(['edit'], $canvas_extension['modes']);
+    self::assertSame(['build'], $json['canvas_test_extension_multiple']['modes']);
+    self::assertSame(['edit', 'build'], $json['canvas_test_yet_another_extension']['modes']);
     self::assertSame('1.0', $canvas_extension['api_version']);
 
     // Assert we don't expose the security permissions, that's a security risk.

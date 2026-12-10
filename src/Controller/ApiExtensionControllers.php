@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\Controller;
 
 use Drupal\canvas\Extension\CanvasExtensionInterface;
+use Drupal\canvas\Extension\CanvasExtensionModeEnum;
 use Drupal\canvas\Extension\CanvasExtensionPluginManager;
 use Drupal\Core\Cache\CacheableJsonResponse;
 
@@ -55,6 +56,7 @@ final class ApiExtensionControllers {
       'icon' => $extension->getIcon(),
       'url' => $extension->getUrl(),
       'type' => $extension->getType()->value,
+      'modes' => \array_map(static fn (CanvasExtensionModeEnum $mode): string => $mode->value, $extension->getModes()),
       'api_version' => $extension->getApiVersion(),
       // NOTE: We don't expose permissions, that's a security risk.
       // @todo But we should filter the extensions the current account can access.

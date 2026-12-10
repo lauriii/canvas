@@ -107,12 +107,14 @@ const SetupSection = ({
   return (
     <Flex direction="column" gap="4">
       <Flex direction="column" gap="2">
-        <Text size="2" weight="bold">
+        <Text as="div" size="1" weight="medium" id="canvas-headless-framework">
           Framework
         </Text>
+        {/* As many in a row as fit: a name stays on one line. */}
         <RadioCards.Root
           size="1"
-          columns="5"
+          columns="repeat(auto-fit, minmax(104px, 1fr))"
+          className={styles.frameworks}
           value={framework.value}
           onValueChange={(value) => {
             const selected = FRAMEWORKS.find((item) => item.value === value);
@@ -120,7 +122,7 @@ const SetupSection = ({
               setFramework(selected);
             }
           }}
-          aria-label="Framework"
+          aria-labelledby="canvas-headless-framework"
           data-testid="canvas-headless-framework-select"
         >
           {FRAMEWORKS.map((item) => (
@@ -131,7 +133,7 @@ const SetupSection = ({
         </RadioCards.Root>
       </Flex>
       <Tabs.Root defaultValue="new">
-        <Tabs.List justify="start" size="1">
+        <Tabs.List justify="start" size="2">
           <Tabs.Trigger
             value="new"
             data-testid="canvas-headless-setup-new-tab-select"

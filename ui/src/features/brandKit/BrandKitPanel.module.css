@@ -1,9 +1,17 @@
-.tabContent {
-  width: 100%;
+/* At the top of the panel while it scrolls. The first tab's label lines up
+   with the content under it: the triggers pad their labels by 16px. */
+.tabList {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding-inline: calc(var(--space-6) - 16px);
+  background: var(--color-background);
 }
 
-.tabWrapper {
-  width: 100%;
+/* A tab's search fills its toolbar, beside the tab's one action. */
+.tabSearch.tabSearch {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .familyList {
@@ -14,23 +22,26 @@
 /*
  * The family row is a wrapper rather than a single control: the overflow menu
  * is its own button and cannot be nested inside the button that opens the
- * family's details.
+ * family's details. It is shaped as a color row: it pulls out by its
+ * padding, so both tabs share one left edge.
+ *
+ * @see ColorRow.module.css
  */
 .familyRowWrapper {
   position: relative;
   box-sizing: border-box;
-  width: 100%;
-  color: var(--slate-12);
+  margin-inline: calc(-1 * var(--space-2));
+  color: var(--gray-12);
   border-radius: var(--radius-2);
 }
 
 .familyRowWrapper:hover {
-  background: var(--blue-3);
+  background: var(--gray-a3);
 }
 
-.familyRowWrapper[data-state="active"] {
-  color: white;
-  background: var(--blue-9);
+.familyRowWrapper[data-state="active"],
+.familyRowWrapper:has(.familyMenuButton[data-state="open"]) {
+  background: var(--accent-a3);
 }
 
 .familyRow {
@@ -39,14 +50,16 @@
   align-items: center;
   box-sizing: border-box;
   width: 100%;
+  min-height: 44px;
   /* Room on the right for the overflow menu, which overlays the row. */
-  padding: var(--space-1) var(--space-5) var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-7) var(--space-2) var(--space-2);
   cursor: pointer;
-  gap: var(--space-1);
+  border-radius: inherit;
+  gap: var(--space-3);
 }
 
 .familyRow:focus-visible {
-  outline: 2px solid var(--blue-8);
+  outline: 2px solid var(--focus-8);
   outline-offset: -2px;
 }
 
@@ -69,11 +82,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: var(--gray-9);
-}
-
-.familyRowWrapper[data-state="active"] .familyFormat {
-  color: var(--blue-3);
+  color: var(--gray-11);
 }
 
 .familyBadge {
@@ -81,45 +90,43 @@
   padding: 0 var(--space-1);
   color: var(--gray-11);
   border-radius: var(--radius-1);
-  background-color: var(--gray-3);
+  background-color: var(--gray-a3);
 }
 
-.familyRowWrapper[data-state="active"] .familyBadge {
-  color: white;
-  background-color: var(--blue-10);
+/* "Aa" in the family, where a color row has its swatch. */
+.familySpecimen {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--gray-12);
+  border-radius: var(--radius-2);
+  background: var(--gray-a3);
+  box-shadow: inset 0 0 0 1px var(--gray-a5);
+  font-size: 11px;
+  line-height: 1;
 }
 
 /*
- * Revealed on hover, but faded rather than hidden: `visibility: hidden` and
- * `display: none` both take an element out of the tab order, which would leave
- * the menu unreachable from the keyboard. The row reserves its space either
- * way, so nothing shifts when it appears.
+ * Revealed on hover, as a color row's: faded rather than hidden, so the
+ * keyboard still reaches it. The row reserves its space either way, so
+ * nothing shifts when it appears. Doubled to out-rank Radix's button.
  */
-.familyMenuButton {
+.familyMenuButton.familyMenuButton {
   position: absolute;
   top: 50%;
-  right: var(--space-1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px;
-  cursor: pointer;
+  right: var(--space-2);
+  margin: 0;
   transform: translateY(-50%);
   opacity: 0;
-  color: inherit;
-  border: 0;
-  border-radius: var(--radius-1);
-  background: transparent;
 }
 
 .familyRowWrapper:hover .familyMenuButton,
-.familyMenuButton[data-state="open"],
-.familyMenuButton:focus-visible {
+.familyRowWrapper:focus-within .familyMenuButton,
+.familyMenuButton.familyMenuButton[data-state="open"] {
   opacity: 1;
-}
-
-.familyMenuButton:hover {
-  background-color: var(--blue-5);
 }
 
 /*
@@ -287,12 +294,12 @@
 }
 
 .variantRow[data-state="active"] {
-  border-color: var(--blue-6);
-  background: var(--blue-2);
+  border-color: var(--accent-6);
+  background: var(--accent-2);
 }
 
 .variantRow:has(:focus-visible) {
-  outline: 2px solid var(--blue-8);
+  outline: 2px solid var(--focus-8);
   outline-offset: -2px;
 }
 
@@ -411,7 +418,7 @@
 }
 
 .axisSlider:focus-visible {
-  outline: 2px solid var(--blue-8);
+  outline: 2px solid var(--focus-8);
   outline-offset: 2px;
 }
 
@@ -438,10 +445,8 @@
 }
 
 .codeBlock {
-  position: relative;
   overflow: hidden;
   padding: var(--space-3);
-  padding-right: var(--space-6);
   border-radius: var(--radius-3);
   background: var(--gray-12);
 }
@@ -451,31 +456,13 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   color: var(--gray-1);
-  font-family:
-    ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    'Liberation Mono',
-    'Courier New',
-    monospace;
+  font-family: var(--code-font-family);
   font-size: 12px;
   line-height: 1.45;
 }
 
-/* Positioned through a wrapper: Radix's own `position` on the button
-   would otherwise win over this class. */
-.codeBlockCopyButton {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
-}
-
-.codeBlockCopyIcon {
-  color: var(--gray-1);
-}
-
-.codeBlockCopyIcon:hover {
-  background-color: var(--gray-11);
+/* Ghost buttons pull out by their padding: this one stays at the code's
+   right edge. */
+.codeBlockCopyButton.codeBlockCopyButton {
+  margin: 0;
 }

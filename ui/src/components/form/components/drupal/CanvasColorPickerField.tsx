@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import {
   CaretRightIcon,
@@ -7,7 +8,7 @@ import {
 } from '@radix-ui/react-icons';
 import * as Popover from '@radix-ui/react-popover';
 
-import { useAppDispatch } from '@/app/hooks';
+import ChangeForAllPages from '@/components/ChangeForAllPages';
 import ColorPicker from '@/components/ColorPicker';
 import { useFieldContext } from '@/components/form/contexts/FieldContext';
 import {
@@ -15,10 +16,13 @@ import {
   sortFolderList,
 } from '@/components/list/FolderList';
 import { useBrandKitColors } from '@/features/brandKit/hooks/useBrandKitColors';
-import { setActivePanel } from '@/features/ui/primaryPanelSlice';
+import {
+  brandKitLocation,
+  FOCUS_BRAND_KIT_STATE,
+} from '@/features/brandKit/useBrandKitTask';
+import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import { useGetFoldersQuery } from '@/services/componentAndLayout';
 import { ALL_FOLDERS_ID } from '@/utils/colorConstants';
-import { getCanvasPermissions } from '@/utils/drupal-globals';
 
 import type { BrandKitColor, BrandKitColorValue } from '@/types/CodeComponent';
 import type { FolderInList, FoldersInList } from '@/types/Component';
@@ -201,11 +205,13 @@ const CanvasColorPickerField = ({
   attributes = {},
 }: CanvasColorPickerFieldProps) => {
   const fieldContext = useFieldContext();
-  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [value, setValue] = useState(initialValue);
   const [searchTerm, setSearchTerm] = useState('');
-  const permissions = getCanvasPermissions();
+  // Previewing Edit as an editor hides the link to the brand kit.
+  const { hasPermission } = usePreviewAsEditor();
   // Get Brand Kit data
   const { colors, isLoading: colorsLoading } = useBrandKitColors();
   const { data: foldersData, isLoading: foldersLoading } = useGetFoldersQuery();
@@ -577,17 +583,6 @@ const CanvasColorPickerField = ({
                 {/* Brand kit sub-header */}
                 <div className={styles.brandKitSubheader}>
                   <span className={styles.brandKitLabel}>Brand kit</span>
-                  {permissions?.brandKit && (
-                    <button
-                      type="button"
-                      className={styles.editButton}
-                      onClick={() => {
-                        dispatch(setActivePanel('brandKit'));
-                      }}
-                    >
-                      Edit
-                    </button>
-                  )}
                 </div>
 
                 {colorsLoading || foldersLoading ? (
@@ -624,6 +619,25 @@ const CanvasColorPickerField = ({
                   </>
                 )}
               </div>
+            )}
+
+            {/* Like Edit's other links to shared parts, the link to the brand
+                kit sits under a heading that says the change reaches every
+                page. It stays visible below the scrolling color list. */}
+            {showKitColors && hasPermission('brandKit') && (
+              <ChangeForAllPages
+                className={styles.changeForAllPages}
+                actionLabel="Edit brand kit"
+                onAction={() => {
+                  // Opens the brand kit in Build, from this page: Build
+                  // leads back to it, and focus moves into its panel.
+                  // @see brandKitLocation()
+                  setPopoverOpen(false);
+                  navigate(brandKitLocation(pathname, search), {
+                    state: FOCUS_BRAND_KIT_STATE,
+                  });
+                }}
+              />
             )}
           </Popover.Content>
         </Popover.Portal>

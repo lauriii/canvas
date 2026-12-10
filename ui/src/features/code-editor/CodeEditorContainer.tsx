@@ -1,16 +1,20 @@
-import { useEffect } from 'react';
-import { Navigate, useParams } from 'react-router';
+import { Navigate, useLocation, useParams } from 'react-router';
 
-import { useAppDispatch } from '@/app/hooks';
+import { COMPONENTS_PATH } from '@/features/build/sections/components';
+import {
+  getEditReturnFrom,
+  withFrom,
+} from '@/features/build/shell/workspaceReturn';
 import CodeEditorUi from '@/features/code-editor/CodeEditorUi';
-import { setActivePanel } from '@/features/ui/primaryPanelSlice';
 import WelcomeCodeEditor from '@/features/welcome/WelcomeCodeEditor';
 import { useGetCodeComponentsQuery } from '@/services/componentAndLayout';
 import { hasPermission } from '@/utils/permissions';
 
 const CodeEditorContainer = () => {
   const { codeComponentId } = useParams();
-  const dispatch = useAppDispatch();
+  const { search } = useLocation();
+  // The list keeps the page Build was opened from.
+  const listPath = withFrom(COMPONENTS_PATH, getEditReturnFrom(search));
   const canEditCodeComponents = hasPermission('codeComponents');
   const { data: codeComponents, isLoading } = useGetCodeComponentsQuery(
     undefined,
@@ -19,15 +23,14 @@ const CodeEditorContainer = () => {
     },
   );
 
-  /**
-   * Set the active panel to "code" when the code editor loads
-   */
-  useEffect(() => {
-    dispatch(setActivePanel('code'));
-  }, [dispatch]);
-
-  if (!codeComponentId || !canEditCodeComponents) {
+  if (!canEditCodeComponents) {
     return <WelcomeCodeEditor />;
+  }
+
+  // Code components are picked in Build's list, its breadcrumb's item
+  // switcher and its search (⌘K): the code editor has no list of its own.
+  if (!codeComponentId) {
+    return <Navigate to={listPath} replace />;
   }
 
   if (isLoading) {
@@ -35,7 +38,7 @@ const CodeEditorContainer = () => {
   }
 
   if (codeComponents?.[codeComponentId]?.type === 'external') {
-    return <Navigate to="/code-editor/" replace />;
+    return <Navigate to={listPath} replace />;
   }
 
   return <CodeEditorUi />;

@@ -229,6 +229,10 @@ export const withAutoSavesInjection: (
           'createContentTemplate',
           'updateContentTemplate',
           'updateFolder',
+          // Whether a component or a folder's items are hidden in Edit mode
+          // is not auto-saved.
+          'setComponentHiddenInEditMode',
+          'setFolderHiddenInEditMode',
           'uploadFont',
           'createColor',
           'updateColor',

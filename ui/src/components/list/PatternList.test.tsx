@@ -1,18 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, renderHook, screen } from '@testing-library/react';
 
-import PatternList from '@/components/list/PatternList';
+import PatternList, { useListedPatterns } from '@/components/list/PatternList';
 import { NodeType } from '@/features/layout/layoutModelSlice';
 
 import type { ComponentNode } from '@/features/layout/layoutModelSlice';
 import type { PatternsList } from '@/types/Pattern';
 
 const queryMocks = vi.hoisted(() => ({
+  permissions: new Set<string>(),
   patterns: vi.fn(),
   folders: vi.fn(),
   frontends: vi.fn(),
   headlessSettings: vi.fn(),
   showBoundary: vi.fn(),
+}));
+
+vi.mock('@/utils/permissions', () => ({
+  hasPermission: (permission: string) => queryMocks.permissions.has(permission),
 }));
 
 vi.mock('@/services/patterns', () => ({
@@ -96,6 +101,7 @@ const patterns: PatternsList = {
 
 describe('PatternList', () => {
   beforeEach(() => {
+    queryMocks.permissions.clear();
     queryMocks.patterns.mockReturnValue({
       data: patterns,
       error: undefined,
@@ -129,7 +135,7 @@ describe('PatternList', () => {
   });
 
   it('shows all patterns by default', () => {
-    render(<PatternList searchTerm="" />);
+    render(<PatternList searchTerm="" includeHidden />);
 
     expect(screen.getByText('Frontend cards')).toBeInTheDocument();
     expect(screen.getByText('Cards with a block')).toBeInTheDocument();
@@ -137,7 +143,9 @@ describe('PatternList', () => {
   });
 
   it('shows only patterns built from the active frontend components', () => {
-    render(<PatternList searchTerm="" frontendComponentsOnly={true} />);
+    render(
+      <PatternList searchTerm="" frontendComponentsOnly={true} includeHidden />,
+    );
 
     expect(screen.getByText('Frontend cards')).toBeInTheDocument();
     expect(screen.queryByText('Cards with a block')).not.toBeInTheDocument();
@@ -155,7 +163,7 @@ describe('PatternList', () => {
       isFetching: true,
     });
 
-    render(<PatternList searchTerm="" />);
+    render(<PatternList searchTerm="" includeHidden />);
 
     expect(screen.getByText('Loading patterns')).toBeInTheDocument();
     expect(screen.queryByText('Frontend cards')).not.toBeInTheDocument();
@@ -170,8 +178,89 @@ describe('PatternList', () => {
       isFetching: false,
     });
 
-    render(<PatternList searchTerm="" />);
+    render(<PatternList searchTerm="" includeHidden />);
 
     expect(queryMocks.showBoundary).toHaveBeenCalledWith(error);
+  });
+  it('leaves out patterns hidden in Edit mode from Edit only', () => {
+    queryMocks.patterns.mockReturnValue({
+      data: {
+        ...patterns,
+        nestedBlock: { ...patterns.nestedBlock, hiddenInEditMode: true },
+      },
+      error: undefined,
+      isLoading: false,
+    });
+
+    const { unmount } = render(<PatternList searchTerm="" />);
+    expect(screen.getByText('Frontend cards')).toBeInTheDocument();
+    expect(screen.queryByText('Cards with a block')).not.toBeInTheDocument();
+    unmount();
+
+    // Build's editors list it.
+    render(<PatternList searchTerm="" includeHidden />);
+    expect(screen.getByText('Cards with a block')).toBeInTheDocument();
+  });
+
+  it('leaves out patterns in a folder hidden in Edit mode', () => {
+    queryMocks.folders.mockReturnValue({
+      data: {
+        folders: {
+          blocks: {
+            name: 'Blocks',
+            type: 'pattern',
+            items: ['nested_block'],
+            hiddenInEditMode: true,
+          },
+        },
+        componentIndexedFolders: { nested_block: 'blocks' },
+      },
+      error: undefined,
+      isLoading: false,
+    });
+
+    render(<PatternList searchTerm="" />);
+    expect(screen.getByText('Frontend cards')).toBeInTheDocument();
+    expect(screen.queryByText('Cards with a block')).not.toBeInTheDocument();
+  });
+
+  it('keeps hidden patterns in Edit for users who choose the kit there and may manage patterns', () => {
+    queryMocks.patterns.mockReturnValue({
+      data: {
+        ...patterns,
+        nestedBlock: { ...patterns.nestedBlock, hiddenInEditMode: true },
+      },
+      error: undefined,
+      isLoading: false,
+    });
+    // May administer components, but can't reach Build.
+    queryMocks.permissions.add('components');
+    const { unmount } = render(<PatternList searchTerm="" />);
+    expect(screen.queryByText('Cards with a block')).not.toBeInTheDocument();
+    unmount();
+
+    queryMocks.permissions.add('patterns');
+    render(<PatternList searchTerm="" />);
+    expect(screen.getByText('Cards with a block')).toBeInTheDocument();
+  });
+
+  it('counts only the patterns Edit offers, also where it lists hidden ones', () => {
+    queryMocks.patterns.mockReturnValue({
+      data: Object.fromEntries(
+        Object.entries(patterns).map(([id, item]) => [
+          id,
+          { ...item, hiddenInEditMode: true },
+        ]),
+      ),
+      error: undefined,
+      isLoading: false,
+    });
+    queryMocks.permissions.add('components');
+    queryMocks.permissions.add('patterns');
+
+    const { result } = renderHook(() => useListedPatterns({}));
+    // Listed to show them again, but Edit offers none of them.
+    expect(Object.keys(result.current.patterns ?? {})).toHaveLength(3);
+    expect(result.current.offeredCount).toBe(0);
   });
 });

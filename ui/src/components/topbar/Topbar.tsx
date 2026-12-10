@@ -1,9 +1,8 @@
 import clsx from 'clsx';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import DropIcon from '@assets/icons/drop.svg?react';
 import { CardStackPlusIcon, PersonIcon } from '@radix-ui/react-icons';
 import * as Menubar from '@radix-ui/react-menubar';
-import { Box, Button, Flex, Grid, Tooltip } from '@radix-ui/themes';
+import { Box, Button, Flex, Grid } from '@radix-ui/themes';
 
 import { useAppSelector } from '@/app/hooks';
 import AIToggleButton from '@/components/aiExtension/AiToggleButton';
@@ -11,7 +10,9 @@ import FrontendSelect from '@/components/frontendSelect/FrontendSelect';
 import LanguageSelect from '@/components/languageSelect/LanguageSelect';
 import PreviewControls from '@/components/PreviewControls';
 import UnpublishedChanges from '@/components/review/UnpublishedChanges';
-import ContentPreviewSelector from '@/components/templates/ContentPreviewSelector';
+import TemplatePreviewEntitySelector from '@/components/templates/TemplatePreviewEntitySelector';
+import ExitButton from '@/components/topbar/ExitButton';
+import ModeSwitch from '@/components/topbar/ModeSwitch';
 import UndoRedo from '@/components/UndoRedo';
 import NotificationBell from '@/features/notifications/NotificationBell';
 import PreviewWidthSelector from '@/features/pagePreview/PreviewWidthSelector';
@@ -20,8 +21,6 @@ import {
   selectEditorFrameContext,
 } from '@/features/ui/uiSlice';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
-import useEditorNavigation from '@/hooks/useEditorNavigation';
-import { useGetPreviewContentEntitiesQuery } from '@/services/componentAndLayout';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 
 import PageInfo from '../pageInfo/PageInfo';
@@ -29,22 +28,18 @@ import { isPreviewPath } from './topbarPreviewMode';
 
 import styles from './Topbar.module.css';
 
-const PREVIOUS_URL_STORAGE_KEY = 'CanvasPreviousURL';
-
 const Topbar = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { entityType, bundle, previewEntityId } = useParams();
+  const { entityType } = useParams();
   const isPreview = isPreviewPath(location.pathname);
   const isEditor = location.pathname.includes('/editor');
   const isSegments = location.pathname.includes('/segments');
-  const isHeadlessFrontends = location.pathname.startsWith('/headless');
   const editorFrameContext = useAppSelector(selectEditorFrameContext);
   const isTemplateEditorContext =
     editorFrameContext === EditorFrameContext.TEMPLATE;
   const isPatternEditorContext =
     editorFrameContext === EditorFrameContext.PATTERN;
-  const { setTemplatePreviewEntityId } = useEditorNavigation();
 
   let hasAiExtensionAvailable = false;
   let hasPersonalizeExtensionAvailable = false;
@@ -71,39 +66,7 @@ const Topbar = () => {
     hasPersonalizeExtensionAvailable = true;
   }
 
-  // Fetch preview content entities for template routes
-  const { data: previewEntities = {} } = useGetPreviewContentEntitiesQuery(
-    {
-      entityTypeId: entityType || '',
-      bundle: bundle || '',
-    },
-    {
-      skip: !isTemplateEditorContext || !entityType || !bundle,
-    },
-  );
-
-  // Handle preview entity selection change
-  const handlePreviewEntityChange = (selectedEntityId: string) => {
-    setTemplatePreviewEntityId(selectedEntityId);
-  };
-
-  const backHref =
-    window.sessionStorage.getItem(PREVIOUS_URL_STORAGE_KEY) ?? '/';
-
-  const exitButton = (
-    <Tooltip content="Exit Drupal Canvas">
-      <a
-        href={backHref}
-        aria-labelledby="back-to-previous-label"
-        className={clsx(styles.topBarButton, styles.exitButton)}
-      >
-        <span className="visually-hidden" id="back-to-previous-label">
-          Exit Drupal Canvas
-        </span>
-        <DropIcon className={styles.drupalLogo} height="24" width="auto" />
-      </a>
-    </Tooltip>
-  );
+  const exitButton = <ExitButton />;
 
   return (
     <Menubar.Root data-testid="canvas-topbar" asChild>
@@ -147,6 +110,8 @@ const Topbar = () => {
               )}
               {hasPersonalizeExtensionAvailable && (
                 <>
+                  {/* "Personalize", not "Builder": that would read like the
+                      Edit/Build switch next to it. */}
                   <Button
                     variant={isEditor ? 'soft' : 'ghost'}
                     color={isEditor ? 'blue' : 'gray'}
@@ -154,7 +119,7 @@ const Topbar = () => {
                   >
                     <CardStackPlusIcon />
                     <span className={isEditor ? '' : 'visually-hidden'}>
-                      Builder
+                      Personalize
                     </span>
                   </Button>
                   <Button
@@ -170,20 +135,15 @@ const Topbar = () => {
                 </>
               )}
               <div className={clsx(styles.verticalDivider)}></div>
-              {!isHeadlessFrontends && <UndoRedo />}
+              <ModeSwitch />
+              <UndoRedo />
               {isFrontendEmbedded && (
                 <FrontendSelect settings={headlessSettings} />
               )}
             </Flex>
             <Flex align="center" justify="center" gap="2">
               <PageInfo />
-              {isTemplateEditorContext && (
-                <ContentPreviewSelector
-                  items={previewEntities}
-                  selectedItemId={previewEntityId}
-                  onSelectionChange={handlePreviewEntityChange}
-                />
-              )}
+              {isTemplateEditorContext && <TemplatePreviewEntitySelector />}
             </Flex>
             <Flex align="center" justify="end" gap="2">
               <NotificationBell />

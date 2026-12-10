@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel\Controller;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\Folder;
 use Drupal\canvas\Entity\JavaScriptComponent;
@@ -249,6 +250,7 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
           'publishChanges' => FALSE,
           'folders' => FALSE,
           'configureLanguages' => FALSE,
+          'components' => FALSE,
         ],
       ],
       [
@@ -266,6 +268,7 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
           'publishChanges' => TRUE,
           'folders' => FALSE,
           'configureLanguages' => FALSE,
+          'components' => FALSE,
         ],
       ],
       [
@@ -283,6 +286,7 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
           'publishChanges' => FALSE,
           'folders' => FALSE,
           'configureLanguages' => FALSE,
+          'components' => FALSE,
         ],
       ],
       [
@@ -301,6 +305,7 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
           'publishChanges' => FALSE,
           'folders' => FALSE,
           'configureLanguages' => FALSE,
+          'components' => FALSE,
         ],
       ],
       [
@@ -313,6 +318,7 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
           AutoSaveManager::PUBLISH_PERMISSION,
           Folder::ADMIN_PERMISSION,
           'administer languages',
+          Component::ADMIN_PERMISSION,
         ],
         [
           'pageVariants' => TRUE,
@@ -323,6 +329,7 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
           'publishChanges' => TRUE,
           'folders' => TRUE,
           'configureLanguages' => TRUE,
+          'components' => TRUE,
         ],
       ],
     ];
@@ -469,6 +476,8 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
     self::assertArrayHasKey('canvas_test_page', $extensions_by_id);
     self::assertArrayHasKey('canvas_test_page_no_permissions', $extensions_by_id);
     self::assertSame('/canvas/app/canvas_test_page', $extensions_by_id['canvas_test_page']['url']);
+    // The side menu lists a page extension in its modes: Edit, by default.
+    self::assertSame(['edit'], $extensions_by_id['canvas_test_page']['modes']);
 
     // Deep links into the extension's own client-side routes must survive a
     // full page load.

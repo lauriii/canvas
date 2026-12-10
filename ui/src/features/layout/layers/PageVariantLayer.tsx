@@ -3,9 +3,11 @@ import { skipToken } from '@reduxjs/toolkit/query';
 
 import { useAppSelector } from '@/app/hooks';
 import { ListIndentContext } from '@/components/sidePanel/ListIndentContext';
-import SidebarNode from '@/components/sidePanel/SidebarNode';
+import { pageTemplateName } from '@/features/build/usage';
+import LockedTemplateLayer from '@/features/layout/layers/LockedTemplateLayer';
 import { selectPageData } from '@/features/pageData/pageDataSlice';
 import { useEditorNavigation } from '@/hooks/useEditorNavigation';
+import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import { useTemplateRef } from '@/hooks/useTemplateRef';
 import { useGetPageLayoutQuery } from '@/services/componentAndLayout';
 import {
@@ -14,7 +16,6 @@ import {
   useGetDefaultPageVariantQuery,
   useGetPageVariantsQuery,
 } from '@/services/pageVariants';
-import { hasPermission } from '@/utils/permissions';
 
 import type React from 'react';
 
@@ -23,19 +24,24 @@ import type React from 'react';
  *
  * The page's content renders inside the variant (at its "Page content"
  * marker), so the content region nests under this layer. The variant itself
- * is edited separately; clicking the layer jumps to editing it.
+ * is edited separately: the locked row explains where it comes from, and
+ * offers "Edit <label> page template" to users who may edit it.
  *
  * Editing a variant needs "administer page template". Without that permission
  * both the variant editor route and the variants list (which supplies the
- * label) return 403, so the row is rendered as a non-navigating, generically
- * labeled node rather than dropping the user into the editor's error boundary.
+ * label) return 403, so the row has a generic label and no link: it tells the
+ * user to ask a site builder instead.
+ *
+ * @see LockedTemplateLayer
  */
 const PageVariantLayer = ({ children }: { children: React.ReactNode }) => {
   const { entityType, entityId } = useParams();
   const { isTemplateContext, isTemplatePreviewRoute } = useTemplateRef();
   const { urlForEditor } = useEditorNavigation();
   const pageData = useAppSelector(selectPageData);
-  // Same flag the Templates panel gates its "Page templates" section on.
+  // The flag that gates Build's Page templates section (pageVariants).
+  // Previewing Edit as an editor shows the row as users without it see it.
+  const { hasPermission } = usePreviewAsEditor();
   const canEditVariants = hasPermission('pageVariants');
 
   const isEntityEditorRoute =
@@ -64,20 +70,24 @@ const PageVariantLayer = ({ children }: { children: React.ReactNode }) => {
     return children;
   }
 
+  // Without the permission the variants list is unavailable, so use a
+  // generic label instead of exposing the raw machine name.
+  const label = canEditVariants
+    ? variants?.[variantId]?.label || variantId
+    : 'Page template';
+  const name = canEditVariants ? pageTemplateName(label) : 'page template';
+
   return (
     <div data-testid="canvas-page-variant-layer">
-      <SidebarNode
-        // Without the permission the variants list is unavailable, so use a
-        // generic label instead of exposing the raw machine name.
-        title={
+      <LockedTemplateLayer
+        title={label}
+        description={`Part of the ${name}. Pages that use it share this.`}
+        edit={
           canEditVariants
-            ? variants?.[variantId]?.label || variantId
-            : 'Page template'
-        }
-        variant="template"
-        to={
-          canEditVariants
-            ? urlForEditor(PAGE_VARIANT_ENTITY_TYPE, variantId)
+            ? {
+                label: `Edit ${name}`,
+                to: urlForEditor(PAGE_VARIANT_ENTITY_TYPE, variantId),
+              }
             : undefined
         }
       />

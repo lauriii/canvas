@@ -1,20 +1,14 @@
 import { useParams } from 'react-router';
-import { ContextMenu, HoverCard, Text } from '@radix-ui/themes';
+import { ContextMenu } from '@radix-ui/themes';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import PermissionCheck from '@/components/PermissionCheck';
 import SidebarNode from '@/components/sidePanel/SidebarNode';
 import UnifiedMenu from '@/components/UnifiedMenu';
-import { selectLayout } from '@/features/layout/layoutModelSlice';
-import { componentExistsInLayout } from '@/features/layout/layoutUtils';
-import {
-  openDeleteDialog,
-  openInLayoutDialog,
-  openRemoveFromComponentsDialog,
-  openRenameDialog,
-} from '@/features/ui/codeComponentDialogSlice';
-import { selectActivePanel } from '@/features/ui/primaryPanelSlice';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
+import useOpenSharedPart, {
+  CHANGE_FOR_ALL_PAGES,
+} from '@/hooks/useOpenSharedPart';
+import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
+import useWorkspaceMode from '@/hooks/useWorkspaceMode';
 
 import type { CodeComponentSerialized } from '@/types/CodeComponent';
 import type { JSComponent } from '@/types/Component';
@@ -36,140 +30,77 @@ export function getComponentId(
 
 interface CodeComponentItemProps {
   component: JSComponent | CodeComponentSerialized;
-  exposed: boolean;
   onMenuOpenChange?: (open: boolean) => void;
   disabled?: boolean;
   insertMenuItem?: React.ReactNode;
   menuTitleItems?: React.ReactNode;
+  // "Hide in Edit mode" or "Show in Edit mode", where the Edit-mode kit is
+  // chosen.
+  editModeMenuItem?: React.ReactNode;
+  // Where the Edit-mode kit is chosen: marks a component hidden in Edit mode.
+  trailingContent?: React.ReactNode;
 }
 
+/**
+ * A code component in the Library ("Add").
+ *
+ * Its menu inserts it, plus "Edit code component" under "Change for all
+ * pages" for users who may edit code components. In Build's editors it is
+ * "Edit code", as in the component's menu there, without the warning: Build
+ * is where shared parts change. Build's Code components section manages
+ * them.
+ */
 const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
   component,
-  exposed,
   onMenuOpenChange = () => {},
   disabled = false,
   insertMenuItem,
   menuTitleItems,
+  editModeMenuItem,
+  trailingContent,
 }) => {
-  const dispatch = useAppDispatch();
   const componentId = getComponentId(component);
   const machineName = removeJsPrefix(componentId);
-  const layout = useAppSelector(selectLayout);
-  const isComponentInLayout = componentExistsInLayout(layout, componentId);
-  const { navigateToCodeEditor, urlForCodeEditor } = useEditorNavigation();
   const { codeComponentId: selectedComponent } = useParams();
-  const activePanel = useAppSelector(selectActivePanel);
+  const { urlForCodeEditor } = useEditorNavigation();
+  const openSharedPart = useOpenSharedPart();
+  const { hasPermission: hasEditPermission } = usePreviewAsEditor();
   const isExternal = component.type === 'external';
+  const isBuild = useWorkspaceMode().mode === 'build';
 
-  // Menu item handlers
-  const handleRemoveFromComponentsClick = (
-    e: React.MouseEvent<HTMLDivElement>,
-  ) => {
-    e.stopPropagation();
-    if (isComponentInLayout) {
-      dispatch(openInLayoutDialog());
-    } else {
-      dispatch(
-        openRemoveFromComponentsDialog(component as CodeComponentSerialized),
-      );
-    }
-  };
-  const handleRenameClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    dispatch(openRenameDialog(component as CodeComponentSerialized));
-  };
-  const handleDeleteClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    if (isComponentInLayout) {
-      dispatch(openInLayoutDialog());
-    } else {
-      dispatch(openDeleteDialog(component as CodeComponentSerialized));
-    }
-  };
   const handleEditClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();
-    navigateToCodeEditor(machineName);
+    openSharedPart(urlForCodeEditor(machineName));
   };
 
-  // Menu items for exposed code components. External components offer no
-  // management actions: the external application owns their implementation,
-  // name, and status, and the synchronization would revert any change.
-  const exposedMenuItems = (
+  // The code is shared by every page that uses the component, so the link to
+  // it is set apart and says so. It is hidden while previewing Edit as an
+  // editor. External components have no link: the external application owns
+  // their implementation. Users who choose the Edit-mode kit in Edit also get
+  // its toggle.
+  const menuContent = (
     <>
-      {activePanel === 'library' && insertMenuItem}
-      {isExternal ? (
-        activePanel !== 'library' && (
-          <UnifiedMenu.Item disabled>No actions available</UnifiedMenu.Item>
-        )
-      ) : (
-        <PermissionCheck
-          hasPermission="codeComponents"
-          denied={
-            activePanel !== 'library' && (
-              <UnifiedMenu.Item disabled>No actions available</UnifiedMenu.Item>
-            )
-          }
-        >
-          <UnifiedMenu.Item onClick={handleRemoveFromComponentsClick}>
-            Remove from components
-          </UnifiedMenu.Item>
-          <UnifiedMenu.Item onClick={handleEditClick}>
-            Edit code
-          </UnifiedMenu.Item>
-          <UnifiedMenu.Item onClick={handleRenameClick}>
-            Rename
-          </UnifiedMenu.Item>
-        </PermissionCheck>
+      {insertMenuItem}
+      {editModeMenuItem}
+      {!isExternal && hasEditPermission('codeComponents') && (
+        <>
+          <UnifiedMenu.Separator />
+          {isBuild ? (
+            <UnifiedMenu.Item onClick={handleEditClick}>
+              Edit code
+            </UnifiedMenu.Item>
+          ) : (
+            <>
+              <UnifiedMenu.Label>{CHANGE_FOR_ALL_PAGES}</UnifiedMenu.Label>
+              <UnifiedMenu.Item onClick={handleEditClick}>
+                Edit code component
+              </UnifiedMenu.Item>
+            </>
+          )}
+        </>
       )}
     </>
   );
-
-  // Menu items for non-exposed code components
-  const nonExposedMenuItems = (
-    <PermissionCheck
-      hasPermission="codeComponents"
-      denied={
-        <UnifiedMenu.Item disabled>No actions available</UnifiedMenu.Item>
-      }
-    >
-      {!isExternal && (
-        <UnifiedMenu.Item onClick={handleEditClick}>Edit code</UnifiedMenu.Item>
-      )}
-      {!isExternal && (
-        <UnifiedMenu.Item onClick={handleRenameClick}>Rename</UnifiedMenu.Item>
-      )}
-      {/* @todo: Add this item back in https://drupal.org/i/3524274.}
-      {/* <UnifiedMenu.Item*/}
-      {/*  onClick={(e: React.MouseEvent<HTMLDivElement>) => {*/}
-      {/*    e.stopPropagation();*/}
-      {/*    handleAddToComponentsClick(component);*/}
-      {/*  }}*/}
-      {/*>*/}
-      {/*  Add to components*/}
-      {/*</UnifiedMenu.Item>*/}
-      <UnifiedMenu.Separator />
-      {/* If the delete form is present, the component is safe to delete. */}
-      {'links' in component && component?.links?.['delete-form'] ? (
-        <UnifiedMenu.Item color="red" onClick={handleDeleteClick}>
-          Delete
-        </UnifiedMenu.Item>
-      ) : (
-        <UnifiedMenu.Item color="gray" disabled={true}>
-          <HoverCard.Root>
-            <HoverCard.Trigger onClick={(e) => e.stopPropagation()}>
-              <Text as="span">Delete</Text>
-            </HoverCard.Trigger>
-            <HoverCard.Content>
-              <Text as="p">Cannot delete components that are being used.</Text>
-            </HoverCard.Content>
-          </HoverCard.Root>
-        </UnifiedMenu.Item>
-      )}
-    </PermissionCheck>
-  );
-
-  // Choose menu content based on 'exposed'
-  const menuContent = exposed ? exposedMenuItems : nonExposedMenuItems;
 
   return (
     <ContextMenu.Root key={componentId} onOpenChange={onMenuOpenChange}>
@@ -177,8 +108,9 @@ const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
         <SidebarNode
           key={componentId}
           title={component.name}
-          variant={exposed ? 'component' : 'code'}
+          variant="component"
           disabled={disabled}
+          trailingContent={trailingContent}
           dropdownMenuContent={
             <UnifiedMenu.Content menuType="dropdown">
               {menuTitleItems}
@@ -188,11 +120,6 @@ const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
           selected={machineName === selectedComponent}
           onMenuOpenChange={onMenuOpenChange}
           draggable={true}
-          to={
-            activePanel === 'code' && !isExternal
-              ? urlForCodeEditor(machineName)
-              : undefined
-          }
         />
       </ContextMenu.Trigger>
       <UnifiedMenu.Content menuType="context" align="start" side="right">

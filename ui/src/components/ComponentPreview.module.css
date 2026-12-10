@@ -18,3 +18,23 @@
   pointer-events: none;
   border: 0;
 }
+
+/* Shown instead of a component that renders nothing visible. */
+.empty {
+  display: none;
+  color: var(--gray-11);
+  font-size: var(--font-size-1);
+  line-height: var(--line-height-1);
+}
+
+.wrapper[data-empty] .empty {
+  display: block;
+}
+
+/* The <iframe> keeps rendering, for the component to hydrate into, but
+   takes no room. */
+.wrapper[data-empty] .scaled {
+  overflow: hidden;
+  width: 0;
+  height: 0;
+}

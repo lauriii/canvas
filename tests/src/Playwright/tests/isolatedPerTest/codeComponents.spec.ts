@@ -65,60 +65,42 @@ test.describe('Code Components', () => {
     await canvas.publishAllChanges(['DeleteGate', 'Global CSS']);
     await canvas.saveCodeComponent('js.deletegate');
     await canvas.addComponent({ id: 'js.deletegate' }, { hasInputs: false });
-
-    const libraryItem = page
-      .getByTestId('canvas-primary-panel')
-      .locator('[data-canvas-name="DeleteGate"]');
-
-    // Component is in the draft layout — "Remove from components" is blocked.
-    await libraryItem.hover();
-    await libraryItem.getByLabel('Open contextual menu').click();
-    await page
-      .getByRole('menuitem', { name: 'Remove from components' })
-      .click();
-    await expect(page.getByText('Component in use')).toBeVisible();
-    await page.getByRole('button', { name: 'Cancel' }).click();
-
     await canvas.publishAllChanges();
 
-    // Remove the instance and demote the component back to internal.
+    // Remove the instance on the page, and demote the component back to
+    // internal in Build's Code components section. Build's sections open no
+    // layout, so Delete relies on the server's usage check.
     await canvas.deleteComponent('js.deletegate');
-
-    await libraryItem.hover();
-    await libraryItem.getByLabel('Open contextual menu').click();
-    await page
-      .getByRole('menuitem', { name: 'Remove from components' })
-      .click();
+    await canvas.openCodePanel();
+    const codeItem = page.locator('[data-row-id="deletegate"]');
+    await expect(codeItem).toBeVisible();
+    const openRowMenu = () =>
+      codeItem.getByRole('button', { name: 'More for DeleteGate' }).click();
+    await openRowMenu();
+    await page.getByRole('menuitem', { name: 'Remove from Library…' }).click();
     await expect(
-      page.getByRole('dialog', { name: 'Remove from components' }),
+      page.getByRole('dialog', { name: 'Remove from Library' }),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Remove' }).click();
     await expect(
-      page.getByRole('dialog', { name: 'Remove from components' }),
+      page.getByRole('dialog', { name: 'Remove from Library' }),
     ).toBeHidden();
-
-    await canvas.openCodePanel();
-
-    const codeItem = page
-      .getByTestId('canvas-primary-panel')
-      .locator('[data-canvas-name="DeleteGate"]');
-    await expect(codeItem).toBeVisible();
-    await codeItem.hover();
-    await codeItem.getByLabel('Open contextual menu').click();
 
     // The layout removal is unpublished — backend still considers the component
     // in use, so Delete must be disabled.
-    await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeDisabled();
+    await openRowMenu();
+    await expect(
+      page.getByRole('menuitem', { name: 'Delete…' }),
+    ).toBeDisabled();
     await page.keyboard.press('Escape');
 
     // Publish the layout removal, then Delete should be enabled.
     await canvas.publishAllChanges();
 
-    await codeItem.hover();
-    await codeItem.getByLabel('Open contextual menu').click();
-    await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeEnabled();
+    await openRowMenu();
+    await expect(page.getByRole('menuitem', { name: 'Delete…' })).toBeEnabled();
 
-    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await page.getByRole('menuitem', { name: 'Delete…' }).click();
     await page.getByRole('button', { name: 'Delete' }).click();
     await expect(codeItem).not.toBeAttached();
   });

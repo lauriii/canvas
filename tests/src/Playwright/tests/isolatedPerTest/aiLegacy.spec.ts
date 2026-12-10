@@ -86,7 +86,7 @@ test.describe('AI legacy chat', () => {
       .getByRole('checkbox', { name: 'Select all changes in Assets' })
       .click();
     await page.getByRole('button', { name: 'Publish 2 selected' }).click();
-    await page.getByRole('button', { name: 'Add to components' }).click();
+    await page.getByRole('button', { name: 'Add to Library…' }).click();
     await page.getByRole('button', { name: 'Add' }).click();
     await expect(page).toHaveURL(/\/canvas\/editor\/canvas_page\/\d+$/);
     await canvas.openLibraryPanel();

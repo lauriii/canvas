@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Flex, Text, TextField } from '@radix-ui/themes';
+import { TextField } from '@radix-ui/themes';
 
-import Dialog, { DialogFieldLabel } from '@/components/Dialog';
+import Dialog, { DialogField } from '@/components/Dialog';
 
 interface AddFrontendDialogProps {
   open: boolean;
@@ -61,7 +61,7 @@ const getSaveErrorMessage = (error: unknown): string => {
       return data.error;
     }
   }
-  return 'The frontend could not be saved. Please try again.';
+  return '';
 };
 
 const AddFrontendDialog = ({
@@ -72,14 +72,15 @@ const AddFrontendDialog = ({
 }: AddFrontendDialogProps) => {
   const [url, setUrl] = useState('');
   const [validationError, setValidationError] = useState('');
-  const [submitError, setSubmitError] = useState('');
+  // What the server said about a failed save, or null.
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isSubmitDisabled = !url.trim() || !!validationError || isSubmitting;
 
   const handleOnChange = (newUrl: string) => {
     setUrl(newUrl);
-    setSubmitError('');
+    setSubmitError(null);
     setValidationError(
       newUrl.trim() ? validateFrontendUrl(newUrl.trim(), existingUrls) : '',
     );
@@ -89,7 +90,7 @@ const AddFrontendDialog = ({
     if (!isOpen) {
       setUrl('');
       setValidationError('');
-      setSubmitError('');
+      setSubmitError(null);
     }
     onOpenChange(isOpen);
   };
@@ -99,7 +100,7 @@ const AddFrontendDialog = ({
       return;
     }
     setIsSubmitting(true);
-    setSubmitError('');
+    setSubmitError(null);
     try {
       await onAdd(url.trim());
       handleOpenChange(false);
@@ -125,8 +126,11 @@ const AddFrontendDialog = ({
         isConfirmLoading: isSubmitting,
       }}
       error={
-        submitError
-          ? { title: 'Failed to add frontend', message: submitError }
+        submitError !== null
+          ? {
+              title: "Couldn't add the frontend. Try again.",
+              message: submitError || undefined,
+            }
           : undefined
       }
     >
@@ -136,10 +140,11 @@ const AddFrontendDialog = ({
           void handleAdd();
         }}
       >
-        <Flex direction="column" gap="2">
-          <DialogFieldLabel htmlFor="frontendUrl">
-            Frontend URL
-          </DialogFieldLabel>
+        <DialogField
+          label="Frontend URL"
+          htmlFor="frontendUrl"
+          error={validationError}
+        >
           <TextField.Root
             autoComplete="off"
             id="frontendUrl"
@@ -149,12 +154,7 @@ const AddFrontendDialog = ({
             placeholder="https://example.com"
             size="1"
           />
-          {validationError && (
-            <Text size="1" color="red" weight="medium">
-              {validationError}
-            </Text>
-          )}
-        </Flex>
+        </DialogField>
       </form>
     </Dialog>
   );

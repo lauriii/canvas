@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { toast } from 'sonner';
 import { arrayMove } from '@dnd-kit/sortable';
-import { GearIcon } from '@radix-ui/react-icons';
-import { Box, Button, Flex, Heading, Spinner, Text } from '@radix-ui/themes';
+import { ReaderIcon } from '@radix-ui/react-icons';
+import { Box, Button, Flex, Skeleton } from '@radix-ui/themes';
 
 import Dialog from '@/components/Dialog';
-import ErrorCard from '@/components/error/ErrorCard';
+import {
+  BuildSectionHeader,
+  LoadError,
+} from '@/features/build/BuildSectionPage';
+import { buildToastError } from '@/features/build/toast';
 import ConflictWarning from '@/features/editor/ConflictWarning';
 import {
   useGetFrontendsQuery,
@@ -17,6 +20,7 @@ import AddFrontendDialog from './AddFrontendDialog';
 import FrontendsList from './FrontendsList';
 import RemoveFrontendDialog from './RemoveFrontendDialog';
 import SetupGuide from './SetupGuide';
+import SubsectionLabel from './SubsectionLabel';
 
 import type {
   ConnectionStatus,
@@ -24,10 +28,10 @@ import type {
   PackageManager,
 } from './types';
 
-import styles from './HeadlessFrontends.module.css';
+import buildStyles from '@/features/build/BuildSection.module.css';
 
 const HeadlessFrontendsPage = () => {
-  const { data: snapshot, isLoading, error } = useGetFrontendsQuery();
+  const { data: snapshot, isLoading, error, refetch } = useGetFrontendsQuery();
   const storedFrontends = snapshot?.frontends;
   const [setFrontends, { isLoading: isSaving }] = useSetFrontendsMutation();
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -56,6 +60,7 @@ const HeadlessFrontendsPage = () => {
   // the first frontend is connected, and lives in the setup guide dialog
   // afterwards.
   const hasFrontends = frontends.length > 0;
+  const isGuideInline = !isLoading && error === undefined && !hasFrontends;
 
   const saveList = async (list: HeadlessFrontend[]) => {
     if (!snapshot || isSaving || hasConflict) {
@@ -84,7 +89,7 @@ const HeadlessFrontendsPage = () => {
   const handleReorder = (oldIndex: number, newIndex: number) => {
     void saveList(arrayMove(frontends, oldIndex, newIndex)).catch((error) => {
       if (!isFrontendConflict(error))
-        toast.error('The frontend order could not be saved. Please try again.');
+        buildToastError("Couldn't save the frontend order. Try again.");
     });
   };
 
@@ -99,7 +104,9 @@ const HeadlessFrontendsPage = () => {
       setFrontendToRemove(null);
     } catch (error) {
       if (!isFrontendConflict(error))
-        toast.error('The frontend could not be removed. Please try again.');
+        buildToastError(
+          `Couldn't remove ${frontendToRemove?.url ?? 'the frontend'}. Try again.`,
+        );
     }
   };
 
@@ -107,81 +114,81 @@ const HeadlessFrontendsPage = () => {
     setStatuses((current) => ({ ...current, [id]: status }));
   };
 
-  if (hasConflict) {
-    return <ConflictWarning />;
-  }
-
   return (
     <Box
       width="100%"
-      className={styles.page}
+      className={buildStyles.page}
       data-testid="canvas-headless-frontends-page"
     >
-      <Box maxWidth="760px" mx="auto" px="6" py="6">
-        <Flex direction="column" gap="7">
-          <Flex justify="between" align="start" gap="3">
-            <Flex direction="column" gap="2">
-              <Heading as="h1" size="5">
-                Headless frontends
-              </Heading>
-              <Text size="2" color="gray">
-                Connect the frontend apps that render your Drupal Canvas
-                content, and get your codebase set up.
-              </Text>
-            </Flex>
-            {hasFrontends && (
+      {/* Laid out as Build's list pages: their header, then the frontends
+          and the setup guide, as wide as the header. */}
+      <Box className={buildStyles.content}>
+        <BuildSectionHeader
+          section="headless"
+          description="Connect the frontend apps that show your Canvas content."
+          action={
+            // Whenever the guide isn't on the page: while the frontends load,
+            // when they can't be, and once there is one.
+            !isGuideInline && (
+              // It opens the guide in a dialog.
               <Button
-                variant="ghost"
+                size="2"
+                variant="soft"
                 color="gray"
-                mt="1"
                 onClick={() => setIsSetupGuideOpen(true)}
                 data-testid="canvas-headless-setup-guide-button"
               >
-                <GearIcon />
-                Setup guide
+                <ReaderIcon aria-hidden />
+                Setup guide…
               </Button>
-            )}
-          </Flex>
+            )
+          }
+        />
+        {hasConflict ? (
+          // A stale change can't be saved: the list must be loaded again.
+          <ConflictWarning />
+        ) : (
+          <Flex direction="column" gap="5">
+            <Flex direction="column" gap="2">
+              <SubsectionLabel>Frontends</SubsectionLabel>
+              {isLoading && (
+                // Rows of the loaded rows' height, so nothing moves.
+                <Flex direction="column" gap="2" aria-busy="true">
+                  <Skeleton height="44px" />
+                  <Skeleton height="44px" />
+                </Flex>
+              )}
+              {!isLoading && error !== undefined && (
+                <LoadError
+                  message="Couldn't load frontends."
+                  onRetry={() => void refetch()}
+                />
+              )}
+              {!isLoading && error === undefined && (
+                <FrontendsList
+                  frontends={frontends}
+                  onAdd={() => setIsAddDialogOpen(true)}
+                  onReorder={handleReorder}
+                  onRemove={(id) =>
+                    setFrontendToRemove(
+                      frontends.find((item) => item.id === id) ?? null,
+                    )
+                  }
+                  onStatusChange={handleStatusChange}
+                  onOpenSetupGuide={() => setIsSetupGuideOpen(true)}
+                  disabled={isSaving}
+                />
+              )}
+            </Flex>
 
-          <Flex direction="column" gap="3">
-            <Heading as="h2" size="3">
-              Frontends
-            </Heading>
-            {isLoading && (
-              <Flex width="100%" justify="center" py="6">
-                <Spinner size="3" loading={true} />
-              </Flex>
-            )}
-            {!isLoading && error !== undefined && (
-              <ErrorCard
-                title="Failed to load the frontends."
-                error="Please contact your site administrator if you believe this is an error."
+            {isGuideInline && (
+              <SetupGuide
+                packageManager={packageManager}
+                onPackageManagerChange={setPackageManager}
               />
             )}
-            {!isLoading && error === undefined && (
-              <FrontendsList
-                frontends={frontends}
-                onAdd={() => setIsAddDialogOpen(true)}
-                onReorder={handleReorder}
-                onRemove={(id) =>
-                  setFrontendToRemove(
-                    frontends.find((item) => item.id === id) ?? null,
-                  )
-                }
-                onStatusChange={handleStatusChange}
-                onOpenSetupGuide={() => setIsSetupGuideOpen(true)}
-                disabled={isSaving}
-              />
-            )}
           </Flex>
-
-          {!isLoading && error === undefined && !hasFrontends && (
-            <SetupGuide
-              packageManager={packageManager}
-              onPackageManagerChange={setPackageManager}
-            />
-          )}
-        </Flex>
+        )}
       </Box>
       <AddFrontendDialog
         open={isAddDialogOpen}
@@ -211,6 +218,7 @@ const HeadlessFrontendsPage = () => {
           <SetupGuide
             packageManager={packageManager}
             onPackageManagerChange={setPackageManager}
+            isInDialog
           />
         </Box>
       </Dialog>

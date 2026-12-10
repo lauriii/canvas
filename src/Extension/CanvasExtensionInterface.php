@@ -42,6 +42,18 @@ interface CanvasExtensionInterface {
   public function getType(): CanvasExtensionTypeEnum;
 
   /**
+   * Returns the Canvas UI modes this extension appears in.
+   *
+   * Declared with the `modes` key, or else derived from the type.
+   *
+   * @return non-empty-list<\Drupal\canvas\Extension\CanvasExtensionModeEnum>
+   *   The modes, in the order they are declared.
+   *
+   * @see \Drupal\canvas\Extension\CanvasExtensionModeEnum::defaultsForType()
+   */
+  public function getModes(): array;
+
+  /**
    * Returns the Canvas Extension API version targeted by this extension.
    */
   public function getApiVersion(): string;

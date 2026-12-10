@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AppWrapper from '@tests/vitest/components/AppWrapper';
 
@@ -10,13 +10,14 @@ import type React from 'react';
 import type { UnpublishedChange } from '@/types/Review';
 
 let conflictUxEnabled = true;
+let canPublish = true;
 
 vi.mock('@/features/conflict/conflictUtils', () => ({
   isConflictUxEnabled: () => conflictUxEnabled,
 }));
 
 vi.mock('@/components/PermissionCheck', () => ({
-  default: ({ children }: any) => <>{children}</>,
+  default: ({ children, denied }: any) => <>{canPublish ? children : denied}</>,
 }));
 
 const baseChange: UnpublishedChange = {
@@ -69,6 +70,24 @@ const renderReview = (
 describe('PublishReview conflict UI', () => {
   beforeEach(() => {
     conflictUxEnabled = true;
+    canPublish = true;
+  });
+
+  it('reassures users who cannot publish that their changes are saved', async () => {
+    canPublish = false;
+    const user = userEvent.setup();
+    renderReview([baseChange]);
+
+    await user.click(screen.getByTestId('canvas-publish-review'));
+
+    expect(
+      screen.getByText(
+        'Your changes are saved. Someone who can publish will see them here.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Publish/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('skips conflicted rows when selecting all', async () => {
@@ -299,5 +318,102 @@ describe('PublishReview conflict UI', () => {
     expect(
       screen.queryByRole('button', { name: 'Review selected changes' }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('PublishReview sections', () => {
+  const cardChange: UnpublishedChange = {
+    ...baseChange,
+    pointer: 'js_component:card:en',
+    label: 'Card',
+    entity_id: 'card',
+    entity_type: 'js_component',
+  };
+
+  beforeEach(() => {
+    conflictUxEnabled = false;
+    canPublish = true;
+  });
+
+  const sectionTitles = () =>
+    screen
+      .getAllByRole('region')
+      .map((region) => region.getAttribute('aria-label'));
+
+  it('lists page changes before shared parts', async () => {
+    const user = userEvent.setup();
+    renderReview([cardChange, baseChange]);
+
+    await user.click(screen.getByTestId('canvas-publish-review'));
+
+    expect(sectionTitles()).toEqual([
+      'This page and content',
+      'Used across the site',
+    ]);
+    expect(
+      within(
+        screen.getByRole('region', { name: 'Used across the site' }),
+      ).getByText('Card'),
+    ).toBeInTheDocument();
+    expect(
+      within(
+        screen.getByRole('region', { name: 'This page and content' }),
+      ).getByText('Page 1'),
+    ).toBeInTheDocument();
+  });
+
+  it('lists shared parts first in Build', async () => {
+    const user = userEvent.setup();
+    renderReview([baseChange, cardChange], { sharedFirst: true });
+
+    await user.click(screen.getByTestId('canvas-publish-review'));
+
+    expect(sectionTitles()).toEqual([
+      'Used across the site',
+      'This page and content',
+    ]);
+  });
+
+  it('omits a section without changes', async () => {
+    const user = userEvent.setup();
+    renderReview([baseChange]);
+
+    await user.click(screen.getByTestId('canvas-publish-review'));
+
+    expect(sectionTitles()).toEqual(['This page and content']);
+  });
+
+  it('publishes both sections together', async () => {
+    const user = userEvent.setup();
+    const { props } = renderReview([baseChange, cardChange]);
+
+    await user.click(screen.getByTestId('canvas-publish-review'));
+    await user.click(
+      screen.getByLabelText('Select all changes in This page and content'),
+    );
+    expect(screen.getByText('1 of 2 changes selected')).toBeInTheDocument();
+    await user.click(
+      screen.getByLabelText('Select all changes in Used across the site'),
+    );
+    expect(screen.getByText('2 of 2 changes selected')).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: /Publish 2 selected/ }),
+    );
+    expect(props.onPublishClick).toHaveBeenCalledWith([baseChange, cardChange]);
+  });
+
+  it('deselects a whole section', async () => {
+    const user = userEvent.setup();
+    renderReview([baseChange, cardChange]);
+
+    await user.click(screen.getByTestId('canvas-publish-review'));
+    await user.click(screen.getByTestId('canvas-publish-review-select-all'));
+    await user.click(
+      screen.getByLabelText('Select all changes in Used across the site'),
+    );
+
+    expect(screen.getByText('1 of 2 changes selected')).toBeInTheDocument();
+    expect(screen.getByLabelText('Select change Card')).not.toBeChecked();
   });
 });

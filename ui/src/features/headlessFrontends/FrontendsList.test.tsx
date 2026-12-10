@@ -22,7 +22,8 @@ vi.mock('@/services/headlessFrontends', () => ({
   useGetFrontendsQuery: pageMocks.query,
   useSetFrontendsMutation: () => [pageMocks.save, { isLoading: false }],
 }));
-vi.mock('@/utils/drupal-globals', () => ({
+vi.mock('@/utils/drupal-globals', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   setCanvasHeadlessFrontends: vi.fn(),
 }));
 
@@ -48,7 +49,10 @@ vi.mock('./checkFrontendConnection', () => ({
 }));
 
 const requestMocks = vi.hoisted(() => ({ baseQuery: vi.fn() }));
-vi.mock('@/services/baseQuery', () => ({ baseQuery: requestMocks.baseQuery }));
+vi.mock('@/services/baseQuery', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  baseQuery: requestMocks.baseQuery,
+}));
 
 describe('FrontendsList', () => {
   it('opens the setup guide from the setup-needed tooltip', async () => {
@@ -76,6 +80,14 @@ describe('FrontendsList', () => {
         </TooltipProvider>
       </Theme>,
     );
+
+    // Each row's controls name its frontend.
+    expect(
+      screen.getByRole('button', { name: 'Reorder https://frontend.example' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Remove https://frontend.example' }),
+    ).toBeInTheDocument();
 
     await user.hover(screen.getByText('Setup needed'));
     await user.click(

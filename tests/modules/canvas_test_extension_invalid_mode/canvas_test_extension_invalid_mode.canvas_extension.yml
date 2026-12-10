@@ -1,0 +1,8 @@
+canvas_test_extension_invalid_mode:
+  name: Canvas Test Extension Invalid Mode
+  description: Demonstrates nothing a Canvas extension can do
+  url: index.html
+  # Invalid mode: only "edit" and "build" exist.
+  modes:
+    - design
+  api_version: "1.0"

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { MagnifyingGlassIcon, PlusIcon } from '@radix-ui/react-icons';
-import { Button, Callout, Flex, Spinner, TextField } from '@radix-ui/themes';
+import { FontFamilyIcon, TrashIcon, UploadIcon } from '@radix-ui/react-icons';
+import { Button, Flex, Spinner } from '@radix-ui/themes';
 
-import EmptyStateCallout from '@/components/EmptyStateCallout';
+import Dialog from '@/components/Dialog';
 import FontFamiliesList from '@/features/brandKit/components/FontFamiliesList';
 import {
   groupFontsByFamily,
@@ -17,15 +17,25 @@ import {
   syncFontDefaultsFromAxisSettings,
   writeStoredAxisSelections,
 } from '@/features/brandKit/variableFontState';
+import {
+  BuildEmptyState,
+  BuildSearchField,
+  LoadError,
+  NoMatch,
+} from '@/features/build/BuildSectionPage';
 
-import type { FormEvent } from 'react';
 import type {
   AssetLibraryFont,
   AssetLibraryFontAxis,
 } from '@/types/CodeComponent';
 
+import deleteStyles from '@/features/brandKit/components/DeleteColorDialog.module.css';
+import styles from './BrandKitPanel.module.css';
+
 const BrandKitFontsSection = () => {
   const [searchTerm, setSearchTerm] = useState('');
+  // The family whose deletion is being confirmed.
+  const [familyToDelete, setFamilyToDelete] = useState<string | null>(null);
   const {
     errorMessage: fontsErrorMessage,
     fonts,
@@ -205,6 +215,10 @@ const BrandKitFontsSection = () => {
     await saveFonts(nextFonts);
   };
 
+  const familyFileCount = fonts.filter(
+    (font) => normalizeFontFamilyName(font) === familyToDelete,
+  ).length;
+
   const handleRemoveFont = async (fontId: string) => {
     const nextFonts = fonts.filter((font) => font.id !== fontId);
     if (
@@ -219,76 +233,75 @@ const BrandKitFontsSection = () => {
   if (isLoading) {
     return (
       <Flex width="100%" justify="center" py="6">
-        <Spinner size="3" loading={true} />
+        <Spinner />
       </Flex>
     );
   }
 
   return (
-    <Flex direction="column" gap="2">
-      {/* Same shape as the colors tab's header: search, then the one action. */}
-      <Flex direction="row" gap="2" mb="2">
-        <form
-          style={{ flexGrow: '1' }}
-          onSubmit={(event: FormEvent<HTMLFormElement>) => {
-            event.preventDefault();
-          }}
-        >
-          <TextField.Root
-            autoComplete="off"
-            placeholder="Search…"
-            radius="medium"
-            aria-label="Search fonts"
-            size="1"
+    <Flex direction="column">
+      {/* Same shape as the colors tab's toolbar: search, then the one
+          action. With no fonts, the empty state's button is the way to
+          upload: the toolbar shows once there is something to search. */}
+      {(allGroupedFonts.length > 0 || !!errorMessage) && (
+        <Flex direction="row" gap="2" mb="3">
+          <BuildSearchField
+            label="Search fonts"
             value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
+            onValueChange={setSearchTerm}
+            className={styles.tabSearch}
+          />
+          {/* The file chooser is a dialog. */}
+          <Button
+            size="2"
+            variant="soft"
+            onClick={handleUploadClick}
+            disabled={isBusy}
+            data-testid="canvas-brand-kit-upload-font-button"
           >
-            <TextField.Slot>
-              <MagnifyingGlassIcon height="16" width="16" />
-            </TextField.Slot>
-          </TextField.Root>
-        </form>
-        <Button
-          size="1"
-          variant="soft"
-          onClick={handleUploadClick}
-          disabled={isBusy}
-          data-testid="canvas-brand-kit-upload-font-button"
-        >
-          <PlusIcon />
-          Upload
-        </Button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          hidden
-          multiple
-          accept={acceptedFileTypes}
-          onChange={(event) => void handleFilesSelected(event)}
-        />
-      </Flex>
-
-      {errorMessage && (
-        <Callout.Root color="red" size="1">
-          <Callout.Text>{errorMessage}</Callout.Text>
-        </Callout.Root>
+            <UploadIcon aria-hidden />
+            Upload…
+          </Button>
+        </Flex>
       )}
+      <input
+        ref={fileInputRef}
+        type="file"
+        hidden
+        multiple
+        accept={acceptedFileTypes}
+        onChange={(event) => void handleFilesSelected(event)}
+      />
 
-      {groupedFonts.length === 0 && !errorMessage && (
-        <EmptyStateCallout
-          my="3"
-          title={
-            searchTerm
-              ? 'No results match your search.'
-              : 'No fonts uploaded yet.'
-          }
-          description={
-            searchTerm
-              ? ''
-              : 'Upload one or more font files to generate reusable CSS snippets for the global asset library.'
-          }
-        />
-      )}
+      {errorMessage && <LoadError message={errorMessage} />}
+
+      {groupedFonts.length === 0 &&
+        !errorMessage &&
+        (searchTerm ? (
+          <NoMatch
+            itemNoun="fonts"
+            action={{ label: 'Clear search', onClick: () => setSearchTerm('') }}
+          />
+        ) : (
+          <BuildEmptyState
+            compact
+            icon={<FontFamilyIcon />}
+            title="No fonts yet"
+            description="Upload font files to use them on the site."
+            action={
+              <Button
+                size="2"
+                variant="soft"
+                onClick={handleUploadClick}
+                disabled={isBusy}
+                data-testid="canvas-brand-kit-upload-font-button"
+              >
+                <UploadIcon aria-hidden />
+                Upload…
+              </Button>
+            }
+          />
+        ))}
 
       {groupedFonts.length > 0 && (
         <FontFamiliesList
@@ -302,7 +315,7 @@ const BrandKitFontsSection = () => {
           onCopySnippet={copySnippet}
           onFamilyCommit={handleFamilyCommit}
           onOpenFamilyChange={setOpenFamily}
-          onRemoveFamily={handleRemoveFamily}
+          onDeleteFamily={setFamilyToDelete}
           onRemoveFont={handleRemoveFont}
           onSelectFont={selectFont}
           onSetFamilyDraft={setFamilyDraft}
@@ -313,6 +326,38 @@ const BrandKitFontsSection = () => {
           selectedFont={selectedFont}
         />
       )}
+
+      {/* As a color's deletion: a confirmation, then saved as a draft. */}
+      <Dialog
+        open={familyToDelete !== null}
+        onOpenChange={(open) => !open && setFamilyToDelete(null)}
+        title={
+          <>
+            <TrashIcon className={deleteStyles.titleIcon} />
+            Delete font
+          </>
+        }
+        description={
+          <>
+            Delete <b>{familyToDelete}</b>
+            {familyFileCount > 1 && ` and its ${familyFileCount} font files`}?
+            The deletion publishes with your other changes.
+          </>
+        }
+        footer={{
+          cancelText: 'Cancel',
+          confirmText: 'Delete',
+          onConfirm: () => {
+            const family = familyToDelete;
+            setFamilyToDelete(null);
+            if (family) {
+              void handleRemoveFamily(family);
+            }
+          },
+          isConfirmDisabled: isBusy,
+          isDanger: true,
+        }}
+      />
     </Flex>
   );
 };

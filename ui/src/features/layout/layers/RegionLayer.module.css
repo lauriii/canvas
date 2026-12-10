@@ -1,0 +1,11 @@
+/* Under the item's name: the row's indent, its icon's padding, the 15px
+   icon and the name's padding. */
+.emptyItem {
+  margin: 0;
+  padding: var(--space-1) 0 var(--space-2) calc(var(--indent) * var(--space-2) + var(--space-2) * 2 + 15px);
+}
+
+/* One sentence a line: the panel is too narrow for both on one. */
+.emptyLine {
+  display: block;
+}

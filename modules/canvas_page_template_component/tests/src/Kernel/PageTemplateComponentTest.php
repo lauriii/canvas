@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas_page_template_component\Kernel;
 
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\EditModeDefaultEnum;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
@@ -80,6 +81,11 @@ final class PageTemplateComponentTest extends CanvasKernelTestBase {
     self::assertEntityIsValid($component);
     self::assertSame('Stark page template', $component->label());
     self::assertSame(ThemePageTemplate::SOURCE_PLUGIN_ID, $component->get('source'));
+    // It only makes sense in page templates: the UI's Edit mode never offers
+    // it, even when the component itself says to show it.
+    // @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+    self::assertSame(EditModeDefaultEnum::Never, $component->getDefaultEditModeVisibility());
+    self::assertTrue((clone $component)->setHiddenInEditMode(FALSE)->resolveEditModeVisibility()->hidden);
 
     // The theme's regions become the component's slots, including the
     // `content` slot where page variants place the "Page content" marker.

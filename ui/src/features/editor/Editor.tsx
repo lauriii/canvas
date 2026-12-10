@@ -27,7 +27,6 @@ import {
   unsetEditorFrameContext,
 } from '@/features/ui/uiSlice';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
-import useReturnableLocation from '@/hooks/useReturnableLocation';
 import { useUndoRedo } from '@/hooks/useUndoRedo';
 
 import type { EditorFrameContext } from '@/features/ui/uiSlice';
@@ -42,7 +41,6 @@ interface EditorProps {
 const Editor: React.FC<EditorProps> = ({ context, disable = false }) => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  useReturnableLocation();
   const { isUndoable, dispatchUndo } = useUndoRedo();
   const latestError = useAppSelector(selectLatestError);
   const editorFrameContext = useAppSelector(selectEditorFrameContext);

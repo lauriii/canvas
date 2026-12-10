@@ -45,9 +45,10 @@ export function useEditorNavigation() {
   const setTemplatePreviewEntityId = useCallback(
     (entityId?: string | number) => {
       const newPath = setPreviewEntityIdInPathname(location.pathname, entityId);
-      navigate(newPath);
+      // Keep the query string, such as the page Build was opened from.
+      navigate({ pathname: newPath, search: location.search });
     },
-    [navigate, location.pathname],
+    [navigate, location.pathname, location.search],
   );
 
   /**
@@ -164,24 +165,6 @@ export function useEditorNavigation() {
   );
 
   /**
-   * Navigates to the pattern editor for a given pattern.
-   * @param patternId - The ID of the pattern to edit.
-   * @param options - Optional React Router navigation options.
-   */
-  const navigateToPatternEditor = useCallback(
-    (patternId?: string, options?: NavigateOptions) => {
-      if (!patternId) {
-        console.warn(
-          '[useEditorNavigation] navigateToPatternEditor called with undefined patternId',
-        );
-        return;
-      }
-      navigate(urlForPatternEditor(patternId), options);
-    },
-    [navigate, urlForPatternEditor],
-  );
-
-  /**
    * Navigates to the code editor for a given component.
    * @param machineName - The machine name of the component to edit.
    * @param options - Optional React Router navigation options.
@@ -211,7 +194,6 @@ export function useEditorNavigation() {
     urlForCodeEditor,
     navigateToEditor,
     navigateToTemplateEditor,
-    navigateToPatternEditor,
     navigateToCodeEditor,
   };
 

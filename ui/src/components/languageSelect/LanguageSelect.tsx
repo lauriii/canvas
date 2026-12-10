@@ -95,7 +95,7 @@ const DeleteTranslationDialog = ({
       error={
         deleteError
           ? {
-              title: 'Failed to delete translation',
+              title: "Couldn't delete the translation. Try again.",
               message: deleteError,
             }
           : undefined
@@ -484,7 +484,7 @@ const LanguageSelect = () => {
         title="Switch language"
         error={
           switchError
-            ? { title: 'Failed to switch language', message: switchError }
+            ? { title: "Couldn't switch the language.", message: switchError }
             : undefined
         }
         footer={{ hidden: true }}

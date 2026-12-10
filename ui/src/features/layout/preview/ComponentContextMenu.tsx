@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { ContextMenu } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -20,7 +20,12 @@ import useComponentSelection from '@/hooks/useComponentSelection';
 import useCopyPasteComponents from '@/hooks/useCopyPasteComponents';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import useGetComponentName from '@/hooks/useGetComponentName';
+import useOpenSharedPart, {
+  CHANGE_FOR_ALL_PAGES,
+} from '@/hooks/useOpenSharedPart';
+import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import useProtectedDeleteNode from '@/hooks/useProtectedDeleteNode';
+import useWorkspaceMode from '@/hooks/useWorkspaceMode';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import { isMarkerComponentType } from '@/services/pageVariants';
 
@@ -53,6 +58,17 @@ interface ComponentContextMenuProps {
   component: ComponentNode;
 }
 
+/**
+ * The menu of a component in the preview and in Layers.
+ *
+ * In Edit it lists content actions, then, for users who may change them, the
+ * shared parts the component uses under "Change for all pages", e.g. "Edit
+ * code component", then Delete, which ends the menu as everywhere else.
+ * "Edit code component" opens Build's code editor with ?from= set to the
+ * page and this component, so "Back to <page>" selects it again. In Build
+ * (templates, patterns and page templates) it is the full menu, with "Edit
+ * code" first and each slot's actions.
+ */
 export const ComponentContextMenuContent: React.FC<
   Pick<ComponentContextMenuProps, 'component'> & {
     menuType?: UnifiedMenuType;
@@ -69,9 +85,15 @@ export const ComponentContextMenuContent: React.FC<
   const componentUuid = component.uuid;
   const { copySelectedComponent, pasteAfterSelectedComponent } =
     useCopyPasteComponents();
-  const { navigateToCodeEditor } = useEditorNavigation();
+  const { urlForCodeEditor } = useEditorNavigation();
+  const openSharedPart = useOpenSharedPart();
   const isTemplateContext =
     useAppSelector(selectEditorFrameContext) === EditorFrameContext.TEMPLATE;
+  // Edit: content actions, then the shared parts this component uses, set
+  // apart under "Change for all pages". Build: the full menu. Previewing Edit
+  // as an editor hides what changes shared parts, such as "Create pattern".
+  const isEditMode = useWorkspaceMode().mode === 'edit';
+  const { hasPermission: hasEditPermission } = usePreviewAsEditor();
 
   // Check if this is a code component
   const [componentType] = (component.type || '').split('@');
@@ -183,11 +205,13 @@ export const ComponentContextMenuContent: React.FC<
       if (component.type && component.type.startsWith('js.')) {
         const machineNameAndVersion = component.type.substring(3);
         const [machineName] = machineNameAndVersion.split('@');
-        navigateToCodeEditor(machineName);
+        // Back on the page, this component is selected.
+        openSharedPart(urlForCodeEditor(machineName), componentUuid);
       }
     },
-    [component.type, navigateToCodeEditor],
+    [component.type, componentUuid, openSharedPart, urlForCodeEditor],
   );
+  const canEditCode = isCodeComponent && !isExternal;
 
   const closeContextMenu = () => {
     // @todo https://www.drupal.org/i/3506657: There has to be a better way to close the context menu than firing an esc key press.
@@ -200,7 +224,15 @@ export const ComponentContextMenuContent: React.FC<
     document.dispatchEvent(escapeEvent);
   };
 
+  // The zoom the menu was rendered at: only a change of it closes the menu.
+  // On mount, the Escape would close whatever else is open, e.g. "Search
+  // Build" opened while a preview loads.
+  const renderedScale = useRef(editorViewPortScale);
   useEffect(() => {
+    if (renderedScale.current === editorViewPortScale) {
+      return;
+    }
+    renderedScale.current = editorViewPortScale;
     // If the user zooms, close the context menu. Panning is no problem as the context menu prevents scrolling with the
     // mouse wheel, and it is closed automatically when panning via clicking the mouse.
     closeContextMenu();
@@ -214,7 +246,7 @@ export const ComponentContextMenuContent: React.FC<
       side="right"
     >
       <UnifiedMenu.Label>{componentName}</UnifiedMenu.Label>
-      {isCodeComponent && !isExternal && (
+      {!isEditMode && canEditCode && (
         <PermissionCheck hasPermission="codeComponents">
           <UnifiedMenu.Item onClick={handleEditCodeClick}>
             Edit code
@@ -236,13 +268,14 @@ export const ComponentContextMenuContent: React.FC<
       <UnifiedMenu.Item onClick={handlePasteClick} shortcut="⌘ V">
         Paste
       </UnifiedMenu.Item>
-      {!isMarker && (
-        <PermissionCheck hasPermission="patterns">
+      {!isMarker && hasEditPermission('patterns') && (
+        <>
           <UnifiedMenu.Separator />
+          {/* "…": a dialog asks for the pattern's name. */}
           <UnifiedMenu.Item onClick={handleCreatePatternClick}>
-            Create pattern
+            Create pattern…
           </UnifiedMenu.Item>
-        </PermissionCheck>
+        </>
       )}
       <UnifiedMenu.Separator />
 
@@ -276,6 +309,16 @@ export const ComponentContextMenuContent: React.FC<
           )}
         </UnifiedMenu.SubContent>
       </UnifiedMenu.Sub>
+      {/* Edit: the shared parts, before Delete, which ends every menu. */}
+      {isEditMode && canEditCode && hasEditPermission('codeComponents') && (
+        <>
+          <UnifiedMenu.Separator />
+          <UnifiedMenu.Label>{CHANGE_FOR_ALL_PAGES}</UnifiedMenu.Label>
+          <UnifiedMenu.Item onClick={handleEditCodeClick}>
+            Edit code component
+          </UnifiedMenu.Item>
+        </>
+      )}
       {!isMarker && (
         <>
           <UnifiedMenu.Separator />

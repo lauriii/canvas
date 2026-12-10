@@ -31,9 +31,11 @@ const CommandSnippet = ({
   return (
     <Flex gap="2" align="center">
       <div className={styles.snippetBox}>
-        <pre className={styles.snippetPre} data-testid={dataTestId}>
-          {command}
-        </pre>
+        <div className={styles.snippetScroll}>
+          <pre className={styles.snippetPre} data-testid={dataTestId}>
+            {command}
+          </pre>
+        </div>
       </div>
       <Tooltip content={isCopied ? 'Copied' : 'Copy command'}>
         <IconButton

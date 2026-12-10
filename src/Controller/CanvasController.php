@@ -10,12 +10,14 @@ use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\Config\ThemeSettingsDiscovery;
 use Drupal\canvas\ContentTemplateRepository;
 use Drupal\canvas\Entity\BrandKit;
+use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\Folder;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Entity\Pattern;
+use Drupal\canvas\Extension\CanvasExtensionModeEnum;
 use Drupal\canvas\Extension\CanvasExtensionPluginManager;
 use Drupal\canvas\Extension\CanvasExtensionTypeEnum;
 use Drupal\canvas\GlobalImports;
@@ -169,6 +171,8 @@ HTML;
           'url' => Url::fromRoute('canvas.boot.app', ['extension_id' => $ext->id()])->toString(),
           'extension_url' => $ext->getUrl(),
           'icon' => $ext->getIcon(),
+          // The Canvas UI modes whose side menu lists the extension.
+          'modes' => \array_map(static fn (CanvasExtensionModeEnum $mode): string => $mode->value, $ext->getModes()),
         ];
       }
     }
@@ -265,6 +269,9 @@ HTML;
               'publishChanges' => $this->currentUser->hasPermission(AutoSaveManager::PUBLISH_PERMISSION),
               'folders' => $this->currentUser->hasPermission(Folder::ADMIN_PERMISSION),
               'configureLanguages' => $this->currentUser->hasPermission('administer languages'),
+              // Choose which components are offered in the UI's Edit mode.
+              // @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+              'components' => $this->currentUser->hasPermission(Component::ADMIN_PERMISSION),
             ],
             'contentEntityCreateOperations' => $content_entity_create_operations,
             'homepagePath' => $system_site_config->get('page.front'),

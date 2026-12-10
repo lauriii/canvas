@@ -161,6 +161,10 @@ class CanvasHeadlessHooks {
     if ($controller !== CanvasController::class && !\str_starts_with($controller, CanvasController::class . '::')) {
       return;
     }
+    // Build has a Headless frontends section only on sites with this module:
+    // without it, the section's link is an unknown page, not a denied one.
+    $settings['canvas']['headlessFrontendsAvailable'] = TRUE;
+
     // The management screen must be reachable before the first frontend is
     // configured. Gate it independently from preview access: changing the
     // site-wide frontend list is more privileged than using that list.

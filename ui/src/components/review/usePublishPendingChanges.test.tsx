@@ -5,6 +5,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { makeStore } from '@/app/store';
 import { addOrUpdateAutoSavesHash } from '@/components/review/PublishReview.slice';
 import { usePublishPendingChanges } from '@/components/review/usePublishPendingChanges';
+import { assetLibraryApi } from '@/services/assetLibrary';
 
 import type { PropsWithChildren } from 'react';
 import type { AppStore } from '@/app/store';
@@ -101,6 +102,26 @@ describe('usePublishPendingChanges', () => {
       expect(Object.keys(autoSavesHash[ASSET_LIBRARY_KEY])).not.toContain(
         'stale',
       );
+    });
+  });
+
+  it('drops the cached published asset library, so it is loaded again after the auto-save is gone', async () => {
+    store.dispatch(
+      assetLibraryApi.util.upsertQueryData('getAssetLibrary', 'global', {
+        id: 'global',
+        label: 'Global',
+        css: { original: 'before publishing', compiled: '' },
+        js: { original: '', compiled: '' },
+      }),
+    );
+    await publish([makeChange('asset_library', 'global')]);
+
+    await waitFor(() => {
+      expect(
+        assetLibraryApi.endpoints.getAssetLibrary.select('global')(
+          store.getState(),
+        ).data,
+      ).toBeUndefined();
     });
   });
 

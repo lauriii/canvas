@@ -72,20 +72,21 @@ test.describe('Canvas UI Permissions', () => {
     ).not.toBeAttached();
 
     await canvas.closeContentNavigation();
+    // Edit's Library only inserts: it has no "New".
     await canvas.openLibraryPanel();
-    // Open the "New" dropdown
-    await page.getByTestId('canvas-page-list-new-button').click();
-
-    // The add new code component button should be visible
     await expect(
-      page.getByTestId('canvas-library-new-code-component-button'),
+      page.getByTestId('canvas-page-list-new-button'),
+    ).not.toBeAttached();
+    // Code components are made in Build's Code components section.
+    await canvas.openCodePanel();
+    await expect(
+      page.getByTestId('canvas-build-new-code-component-button'),
     ).toBeVisible();
 
-    // Close the dropdown
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('menu', { name: 'New' })).not.toBeAttached();
-
-    // Make a change to the page
+    // Back on the page, make a change to it.
+    await page.getByRole('radio', { name: 'Edit' }).click();
+    await canvas.waitForEditorUi();
+    await canvas.openLibraryPanel();
     await canvas.addComponent({ name: 'Hero' });
 
     await expect(page.getByLabel('Sub-heading')).toBeAttached();
@@ -196,13 +197,20 @@ test.describe('Canvas UI Permissions', () => {
         .filter({ hasText: 'Unpublished changes' }),
     ).toBeVisible();
     await page.getByTestId('canvas-publish-review-select-all').click();
-    // but the user should not be able to publish changes.
+    // but the user should not be able to publish changes. They are told the
+    // changes are saved instead.
     await expect(page.getByText('Publish 1 selected')).not.toBeAttached();
+    await expect(
+      page.getByText(
+        'Your changes are saved. Someone who can publish will see them here.',
+      ),
+    ).toBeVisible();
 
-    // User without "administer components" should not be able to access the code editor.
+    // User without "administer components" should not be able to access the
+    // code editor: it is part of Build, which this user may not open.
     await page.goto('/canvas/code-editor/code/foobar');
     await expect(
-      page.getByText('You do not have permission to access the code editor.'),
+      page.getByText("You don't have access to Build."),
     ).toBeVisible();
   });
 });

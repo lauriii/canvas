@@ -32,6 +32,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
     'configEntityTypeId',
     'weight',
     'items',
+    'hidden_in_edit_mode',
   ],
   constraints: [
     'ImmutableProperties' => [
@@ -57,6 +58,19 @@ final class Folder extends ConfigEntityBase implements CanvasHttpApiEligibleConf
   protected int $weight = 0;
   protected array $items = [];
 
+  /**
+   * Whether this Folder's items are hidden in the UI's Edit mode, if set.
+   *
+   * Named after its config key, as config entity properties are. Only stored
+   * when set. Not versioned, like the setting of the items themselves.
+   *
+   * @var bool|null
+   *
+   * @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+   */
+  // phpcs:ignore Drupal.NamingConventions.ValidVariableName.LowerCamelName
+  protected ?bool $hidden_in_edit_mode = NULL;
+
   public function id(): ?string {
     return $this->uuid();
   }
@@ -69,6 +83,7 @@ final class Folder extends ConfigEntityBase implements CanvasHttpApiEligibleConf
         'type' => $this->configEntityTypeId,
         'weight' => $this->weight,
         'items' => $this->items,
+        EditModeVisibilityInterface::CLIENT_SIDE_KEY => $this->hidden_in_edit_mode,
       ],
       preview: NULL,
     )->addCacheableDependency($this);
@@ -78,15 +93,69 @@ final class Folder extends ConfigEntityBase implements CanvasHttpApiEligibleConf
     $data['configEntityTypeId'] = $data['type'];
     unset($data['id']);
     unset($data['type']);
-    return static::create($data);
+    return static::create(self::mapEditModeVisibilityFromClientSide($data));
   }
 
   public function updateFromClientSide(array $data): void {
     unset($data['id']);
     unset($data['type']);
-    foreach ($data as $key => $value) {
+    foreach (self::mapEditModeVisibilityFromClientSide($data) as $key => $value) {
       $this->set($key, $value);
     }
+  }
+
+  /**
+   * Maps the client-side `hiddenInEditMode` key to its config property.
+   */
+  private static function mapEditModeVisibilityFromClientSide(array $data): array {
+    if (\array_key_exists(EditModeVisibilityInterface::CLIENT_SIDE_KEY, $data)) {
+      $hidden = $data[EditModeVisibilityInterface::CLIENT_SIDE_KEY];
+      $data[EditModeVisibilityInterface::PROPERTY] = $hidden === NULL ? NULL : (bool) $hidden;
+      unset($data[EditModeVisibilityInterface::CLIENT_SIDE_KEY]);
+    }
+    return $data;
+  }
+
+  /**
+   * Gets whether this Folder's items are hidden in the UI's Edit mode.
+   *
+   * Applies to the items that have no setting of their own. Only meaningful
+   * for Folders of items that implement EditModeVisibilityInterface.
+   *
+   * @return bool|null
+   *   TRUE if its items are hidden, FALSE if they are shown, NULL if each
+   *   follows its source default.
+   *
+   * @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+   */
+  public function getHiddenInEditMode(): ?bool {
+    return $this->hidden_in_edit_mode;
+  }
+
+  /**
+   * Sets whether this Folder's items are hidden in the UI's Edit mode.
+   *
+   * @param bool|null $hidden
+   *   TRUE to hide its items, FALSE to show them, NULL to let each follow its
+   *   source default. Items with a setting of their own keep it.
+   *
+   * @return $this
+   */
+  public function setHiddenInEditMode(?bool $hidden): static {
+    $this->set(EditModeVisibilityInterface::PROPERTY, $hidden);
+    return $this;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function toArray(): array {
+    $properties = parent::toArray();
+    // Only stored when set, so existing config needs no update.
+    if (($properties[EditModeVisibilityInterface::PROPERTY] ?? NULL) === NULL) {
+      unset($properties[EditModeVisibilityInterface::PROPERTY]);
+    }
+    return $properties;
   }
 
   public static function refineListQuery(QueryInterface &$query, RefinableCacheableDependencyInterface $cacheability): void {

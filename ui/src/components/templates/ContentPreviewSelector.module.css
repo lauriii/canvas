@@ -1,8 +1,35 @@
+/* "Preview with" keeps its words while it shows. */
+.label {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* In Build's top bar, short of room, "Preview with" goes first: the chip's
+   name says it too. Then the chip shortens the content's title. */
+@container preview-with (max-width: 300px) {
+  .label {
+    display: none;
+  }
+}
+
+/* The chip shortens the content's title in a narrow top bar, keeping its
+   icon and chevron: Radix buttons don't shrink by default. */
+.trigger.trigger {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.triggerIcon {
+  flex-shrink: 0;
+}
+
 /* Truncate the selected node title so a long one does not overflow the topbar
    and overlap the template label. */
 .triggerLabel {
   overflow: hidden;
-  max-width: 20ch;
+  min-width: 0;
+  max-width: 24ch;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -45,7 +72,25 @@
   background: none;
   gap: var(--space-2);
 
-  &[data-selected] {
-    color: var(--accent-11);
+  &:focus-visible {
+    border-radius: var(--radius-2);
+    outline: 2px solid var(--focus-8);
+    outline-offset: -2px;
   }
+}
+
+/* A fixed column for the current row's check, so every title starts at one
+   edge. */
+.check {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  width: 15px;
+  height: 15px;
+}
+
+/* Without content to preview, one quiet line. */
+.empty {
+  min-width: 0;
+  white-space: nowrap;
 }

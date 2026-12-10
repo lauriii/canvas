@@ -686,10 +686,13 @@ Cypress.Commands.add(
   },
 );
 
-Cypress.Commands.add('openLibraryPanel', () => {
-  cy.findByTestId('canvas-side-menu').findByLabelText('Library').click();
+// The Library is "Add" in Edit (insert only) and "Library" in Build.
+const LIBRARY_LABEL = /^(Add|Library)$/;
 
-  cy.findByText('Library', { selector: 'h4' }).should(($el) => {
+Cypress.Commands.add('openLibraryPanel', () => {
+  cy.findByTestId('canvas-side-menu').findByLabelText(LIBRARY_LABEL).click();
+
+  cy.findByText(LIBRARY_LABEL, { selector: 'h4' }).should(($el) => {
     expect(
       $el.length,
       'openLibraryPanel: Library panel did not open - was it already open?.',
@@ -697,6 +700,8 @@ Cypress.Commands.add('openLibraryPanel', () => {
   });
 
   cy.findByTestId('canvas-components-library-loading').should('not.exist');
+  // Edit's Add opens on Patterns when Edit offers any.
+  cy.findByTestId('canvas-library-components-tab-select').click();
 });
 
 Cypress.Commands.add('openLayersPanel', () => {
@@ -1503,7 +1508,7 @@ Cypress.Commands.add('insertComponent', (identifier, options = {}) => {
   const { id, name } = identifier;
   const { hasInputs = true, waitForVisible = true } = options;
 
-  cy.findByText('Library', { selector: 'h4' }).should(($el) => {
+  cy.findByText(LIBRARY_LABEL, { selector: 'h4' }).should(($el) => {
     expect(
       $el.length,
       'The Library panel must be open before calling insertComponent.',

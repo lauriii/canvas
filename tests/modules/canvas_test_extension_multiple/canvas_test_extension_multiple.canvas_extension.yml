@@ -13,6 +13,10 @@ canvas_test_yet_another_extension:
   description: Demonstrates many things that multiple Canvas extensions can do
   # With a remote url.
   url: https://example.org/canvas-extension.html
+  # Appears in both Canvas UI modes.
+  modes:
+    - edit
+    - build
   api_version: "0.1"
   permissions:
     - access content

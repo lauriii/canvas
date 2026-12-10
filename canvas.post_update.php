@@ -873,3 +873,11 @@ function canvas_post_update_0032_install_empty_slot_marker(): void {
   // slots need the marker component to represent empty overrides.
   Marker::ensureComponent(Marker::EMPTY_SLOT_LOCAL_ID);
 }
+
+/**
+ * Rediscovers extensions so their definitions include the Edit/Build modes.
+ */
+function canvas_post_update_0033_extension_modes(): void {
+  // Empty update to trigger a cache wipe, which re-triggers extension
+  // discovery and rebuilds the router for the content template usage route.
+}

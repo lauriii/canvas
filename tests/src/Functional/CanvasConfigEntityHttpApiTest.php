@@ -97,6 +97,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
         'sdc.canvas_test_sdc.document',
         'sdc.canvas_test_sdc.video',
       ],
+      'hiddenInEditMode' => NULL,
     ],
     '1e06667f-933d-49ff-8966-c8ab5a11720d' => [
       'name' => 'Lists (Views)',
@@ -107,6 +108,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
         'block.views_block.content_recent-block_1',
         'block.views_block.who_s_online-who_s_online_block',
       ],
+      'hiddenInEditMode' => NULL,
     ],
     '344a9eb6-7abe-457e-b732-2698672f0779' => [
       'name' => 'Forms',
@@ -116,6 +118,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'items' => [
         'block.user_login_block',
       ],
+      'hiddenInEditMode' => NULL,
     ],
     '359f17e0-9786-43e0-86cd-0619394bf12a' => [
       'name' => 'User',
@@ -125,6 +128,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'items' => [
         'block.views_block.who_s_new-block_1',
       ],
+      'hiddenInEditMode' => NULL,
     ],
     '54d29693-2b4e-46d2-83a6-8d6ffdbd7eae' => [
       'name' => 'Container/Special',
@@ -134,6 +138,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'items' => [
         'sdc.canvas_test_sdc.shoe_tab_group',
       ],
+      'hiddenInEditMode' => NULL,
     ],
     '5ef4ff01-32b2-40d9-8471-15c9288c67ea' => [
       'name' => 'System',
@@ -147,6 +152,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
         'block.system_messages_block',
         'block.system_powered_by_block',
       ],
+      'hiddenInEditMode' => NULL,
     ],
     '8150c8fa-26e9-403c-8225-852a32490c35' => [
       'name' => 'Atom/Text',
@@ -158,6 +164,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
         'sdc.canvas_test_sdc.heading',
         'sdc.canvas_test_sdc.shoe_badge',
       ],
+      'hiddenInEditMode' => NULL,
     ],
     '8bacc99f-b9b8-418b-b14a-db564364592d' => [
       'name' => 'core',
@@ -169,6 +176,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
         'block.local_tasks_block',
         'block.page_title_block',
       ],
+      'hiddenInEditMode' => NULL,
     ],
     '912ee056-75f7-490e-84ad-cc485e469f13' => [
       'name' => 'Menus',
@@ -182,6 +190,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
         'block.system_menu_block.main',
         'block.system_menu_block.tools',
       ],
+      'hiddenInEditMode' => NULL,
     ],
     'cf03636e-6f4f-4cef-992d-bcf319a7cb69' => [
       'name' => 'Other',
@@ -227,6 +236,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
         'sdc.canvas_test_sdc.image-without-ref',
         'sdc.canvas_test_sdc.color-valid',
       ],
+      'hiddenInEditMode' => NULL,
     ],
     'd0ba87b2-79b4-4622-98e1-cf82dc3655a0' => [
       'name' => 'Container',
@@ -239,6 +249,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
         'sdc.canvas_test_sdc.one_column',
         'sdc.canvas_test_sdc.two_column',
       ],
+      'hiddenInEditMode' => NULL,
     ],
     'd64b91c6-f99e-43fc-b251-777c7e2f4669' => [
       'name' => 'Atom/Tabs',
@@ -249,6 +260,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
         'sdc.canvas_test_sdc.shoe_tab_panel',
         'sdc.canvas_test_sdc.shoe_tab',
       ],
+      'hiddenInEditMode' => NULL,
     ],
     'e3fac676-8929-4205-abe8-df94ec85e0d2' => [
       'name' => 'Status',
@@ -259,6 +271,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
         'sdc.canvas_test_sdc.experimental',
         'sdc.canvas_test_sdc.deprecated',
       ],
+      'hiddenInEditMode' => NULL,
     ],
   ];
 
@@ -515,6 +528,12 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       ],
       'name' => 'Test pattern, please ignore',
       'id' => 'testpatternpleaseignore',
+      'hiddenInEditMode' => NULL,
+      'editModeVisibility' => [
+        'hidden' => FALSE,
+        'from' => 'default',
+        'default' => 'shown',
+      ],
       'default_markup' => '<!-- canvas-start-a3ade070-dc70-4989-b078-85cfd8fc741e --><div  data-component-id="canvas_test_sdc:props-no-slots" style="font-family: Helvetica, Arial, sans-serif; width: 100%; height: 100vh; background-color: #f5f5f5; display: flex; justify-content: center; align-items: center; flex-direction: column; text-align: center; padding: 20px; box-sizing: border-box;">
   <h1 style="font-size: 3em; margin: 0.5em 0; color: #333;"><!-- canvas-prop-start-a3ade070-dc70-4989-b078-85cfd8fc741e/heading -->Hello, world!<!-- canvas-prop-end-a3ade070-dc70-4989-b078-85cfd8fc741e/heading --></h1>
 </div>
@@ -528,7 +547,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     ];
     $this->assertSame($expected_pattern_normalization, $body);
     // The same normalization should be present when GETting the `Location`.
-    $body = $this->assertExpectedResponse('GET', Url::fromUri("base:/canvas/api/v0/config/pattern/testpatternpleaseignore"), [], 200, ['languages:language_interface', 'theme', 'user.permissions'], ['config:canvas.component.sdc.canvas_test_sdc.props-no-slots', 'config:canvas.pattern.testpatternpleaseignore', 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', Url::fromUri("base:/canvas/api/v0/config/pattern/testpatternpleaseignore"), [], 200, ['languages:language_interface', 'theme', 'user.permissions'], ['config:canvas.component.sdc.canvas_test_sdc.props-no-slots', 'config:canvas.pattern.testpatternpleaseignore', 'config:folder_list', 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
     $this->assertSame($expected_pattern_normalization, $body);
 
     // Creating a Pattern with an already-in-use ID: 409.
@@ -611,13 +630,13 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $this->assertExpectedResponse('DELETE', Url::fromUri('base:/canvas/api/v0/config/pattern/nested'), [], 204, NULL, NULL, NULL, NULL);
 
     // Re-retrieve list: 200, non-empty list. Dynamic Page Cache miss.
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['languages:language_interface', 'user.permissions', 'theme'], ['config:canvas.component.sdc.canvas_test_sdc.props-no-slots', 'config:pattern_list', 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['languages:language_interface', 'user.permissions', 'theme'], ['config:canvas.component.sdc.canvas_test_sdc.props-no-slots', 'config:folder_list', 'config:pattern_list', 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
     $this->assertSame([
       "testpatternpleaseignore" => $expected_pattern_normalization,
     ], $body);
     // Use the individual URL in the list response body. Already requested
     // immediately after POSTing it, so should be a Dynamic Page Cache hit.
-    $individual_body = $this->assertExpectedResponse('GET', Url::fromUri('base:/canvas/api/v0/config/pattern/testpatternpleaseignore'), [], 200, ['languages:language_interface', 'user.permissions', 'theme'], ['config:canvas.component.sdc.canvas_test_sdc.props-no-slots', 'config:canvas.pattern.testpatternpleaseignore', 'http_response'], 'UNCACHEABLE (request policy)', 'HIT');
+    $individual_body = $this->assertExpectedResponse('GET', Url::fromUri('base:/canvas/api/v0/config/pattern/testpatternpleaseignore'), [], 200, ['languages:language_interface', 'user.permissions', 'theme'], ['config:canvas.component.sdc.canvas_test_sdc.props-no-slots', 'config:canvas.pattern.testpatternpleaseignore', 'config:folder_list', 'http_response'], 'UNCACHEABLE (request policy)', 'HIT');
     $expected_individual_body_normalization = $expected_pattern_normalization;
     $expected_individual_body_normalization['js_footer'] = str_replace('canvas\/api\/config\/pattern', 'canvas\/api\/config\/pattern\/testpatternpleaseignore', $expected_pattern_normalization['js_footer']);
     $this->assertSame($expected_individual_body_normalization, $individual_body);
@@ -664,8 +683,26 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $body = $this->assertExpectedResponse('PATCH', Url::fromUri('base:/canvas/api/v0/config/pattern/testpatternpleaseignore'), $request_options, 200, NULL, NULL, NULL, NULL);
     $this->assertSame($expected_individual_body_normalization, $body);
 
+    // Hide a Pattern in the UI's Edit mode, and show it again: 200.
+    // @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+    $request_options[RequestOptions::JSON] = ['hiddenInEditMode' => TRUE];
+    $body = $this->assertExpectedResponse('PATCH', Url::fromUri('base:/canvas/api/v0/config/pattern/testpatternpleaseignore'), $request_options, 200, NULL, NULL, NULL, NULL);
+    $expected_hidden_normalization = $expected_individual_body_normalization;
+    $expected_hidden_normalization['hiddenInEditMode'] = TRUE;
+    $expected_hidden_normalization['editModeVisibility'] = [
+      'hidden' => TRUE,
+      'from' => 'item',
+      'default' => 'shown',
+    ];
+    $this->assertSame($expected_hidden_normalization, $body);
+    $this->assertTrue(Pattern::load('testpatternpleaseignore')?->getHiddenInEditMode());
+    // Follow its Folder again.
+    $request_options[RequestOptions::JSON] = ['hiddenInEditMode' => NULL];
+    $body = $this->assertExpectedResponse('PATCH', Url::fromUri('base:/canvas/api/v0/config/pattern/testpatternpleaseignore'), $request_options, 200, NULL, NULL, NULL, NULL);
+    $this->assertSame($expected_individual_body_normalization, $body);
+
     // Re-retrieve list: 200, non-empty list. Dynamic Page Cache miss.
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['languages:language_interface', 'user.permissions', 'theme'], ['config:canvas.component.sdc.canvas_test_sdc.props-no-slots', 'config:pattern_list', 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['languages:language_interface', 'user.permissions', 'theme'], ['config:canvas.component.sdc.canvas_test_sdc.props-no-slots', 'config:folder_list', 'config:pattern_list', 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
     $this->assertSame([
       "testpatternpleaseignore" => $expected_pattern_normalization,
     ], $body);
@@ -2339,6 +2376,10 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $expected_cache_tags = [
       'config:component_list',
       'config:core.extension',
+      // A Folder's setting can change whether its components are offered in
+      // the UI's Edit mode.
+      // @see \Drupal\canvas\Entity\EditModeVisibilityTrait::withEditModeVisibility()
+      'config:folder_list',
       'config:system.menu.footer',
       'config:system.menu.main',
       'config:system.site',
@@ -2400,6 +2441,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $expected_tags = [
       'config:component_list',
       'config:core.extension',
+      'config:folder_list',
       'config:canvas.js_component.my-cta',
       // A processed-text example prop bubbles its text format's cache tag.
       // @see \Drupal\text\TextProcessed::getCacheTags()
@@ -2540,6 +2582,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'name' => 'Test folder, please ignore',
       'type' => Component::ENTITY_TYPE_ID,
       'weight' => 0,
+      'hiddenInEditMode' => NULL,
     ];
     $request_options[RequestOptions::JSON] = $folder_to_send;
     $body = $this->assertExpectedResponse('POST', $list_url, $request_options, 500, NULL, NULL, NULL, NULL);

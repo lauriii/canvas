@@ -18,7 +18,8 @@ const getCanvasSettingsMock = vi.hoisted(() =>
   vi.fn<() => Record<string, unknown>>(() => ({ devMode: true })),
 );
 
-vi.mock('@/utils/drupal-globals', () => ({
+vi.mock('@/utils/drupal-globals', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   getDrupal: () => ({}),
   getBaseUrl: () => '/',
   getCanvasSettings: () => getCanvasSettingsMock(),

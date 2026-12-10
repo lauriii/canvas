@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
 import parse from 'html-react-parser';
-import { useParams } from 'react-router';
-import { Flex, Text, TextField } from '@radix-ui/themes';
+import { useNavigate, useParams } from 'react-router';
+import { TextField } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import Dialog, { DialogFieldLabel } from '@/components/Dialog';
+import Dialog, { DialogField } from '@/components/Dialog';
+import {
+  useWorkspaceReturn,
+  withFrom,
+} from '@/features/build/shell/workspaceReturn';
 import { setCodeComponentProperty } from '@/features/code-editor/codeEditorSlice';
 import getStarterComponentTemplate from '@/features/code-editor/starterComponentTemplate';
 import { getTranslatableStringsPayload } from '@/features/code-editor/utils/utils';
@@ -13,22 +17,54 @@ import {
   closeAllDialogs,
   selectDialogStates,
 } from '@/features/ui/codeComponentDialogSlice';
-import { setActivePanel } from '@/features/ui/primaryPanelSlice';
 import { validateCodeMachineNameClientSide } from '@/features/validation/validation';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
-import { useCreateCodeComponentMutation } from '@/services/componentAndLayout';
+import {
+  useCreateCodeComponentMutation,
+  useGetCodeComponentsQuery,
+} from '@/services/componentAndLayout';
+
+import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
+
+/**
+ * Returns the machine name a code component's name gives.
+ */
+const toMachineName = (name: string) => name.toLowerCase().replace(/\s+/g, '_');
 
 const AddCodeComponentDialog = () => {
   const [componentName, setComponentName] = useState('');
-  const [validationError, setValidationError] = useState('');
   const [
     createCodeComponent,
     { isLoading, isSuccess, isError, error, reset, data },
   ] = useCreateCodeComponentMutation();
-  const { navigateToCodeEditor } = useEditorNavigation();
+  const { urlForCodeEditor } = useEditorNavigation();
+  const navigate = useNavigate();
+  // Build's list keeps the page it was opened from; so does the editor.
+  const { from } = useWorkspaceReturn();
   const dispatch = useAppDispatch();
   const { isAddDialogOpen } = useAppSelector(selectDialogStates);
   const { entityId, entityType } = useParams();
+  // The code components there are: a name one of them has is taken.
+  const { data: codeComponents } = useGetCodeComponentsQuery(undefined, {
+    skip: !isAddDialogOpen,
+  });
+
+  const machineName = toMachineName(componentName.trim());
+  const taken = machineName ? codeComponents?.[machineName] : undefined;
+  // The server says a name is taken with a 409, e.g. for a component made
+  // since the list loaded.
+  const isConflict =
+    isError &&
+    !!error &&
+    'status' in error &&
+    (error as FetchBaseQueryError).status === 409;
+  // What is wrong with the name, under its field: trying again won't help.
+  let validationError = componentName.trim()
+    ? validateCodeMachineNameClientSide(componentName)
+    : '';
+  if (!validationError && (taken || isConflict)) {
+    validationError = `A code component named ${taken?.name ?? componentName.trim()} already exists.`;
+  }
 
   const handleSave = async () => {
     if (validationError) {
@@ -38,7 +74,7 @@ const AddCodeComponentDialog = () => {
     const sourceCodeJs = getStarterComponentTemplate(componentName);
     await createCodeComponent({
       name: componentName,
-      machineName: componentName.toLowerCase().replace(/\s+/g, '_'),
+      machineName: toMachineName(componentName),
       // Mark this code component as "internal": do not make it available to Content Creators yet.
       // @see docs/config-management.md, section 3.2.1
       status: false,
@@ -50,13 +86,11 @@ const AddCodeComponentDialog = () => {
       dataDependencies: {},
       ...getTranslatableStringsPayload(sourceCodeJs),
     });
-    dispatch(setActivePanel('code'));
   };
 
   const handleOpenChange = (open: boolean) => {
     if (!open) {
       setComponentName('');
-      setValidationError('');
       reset();
       dispatch(closeAllDialogs());
     }
@@ -66,16 +100,17 @@ const AddCodeComponentDialog = () => {
     if (isSuccess && data?.machineName) {
       dispatch(setCodeComponentProperty(['name', componentName]));
       setComponentName('');
-      setValidationError('');
       dispatch(closeAllDialogs());
-      navigateToCodeEditor(data.machineName);
+      navigate(withFrom(urlForCodeEditor(data.machineName), from));
       reset();
     }
   }, [
     isSuccess,
     data?.machineName,
     dispatch,
-    navigateToCodeEditor,
+    navigate,
+    urlForCodeEditor,
+    from,
     componentName,
     reset,
     entityType,
@@ -90,23 +125,23 @@ const AddCodeComponentDialog = () => {
 
   const handleOnChange = (newName: string) => {
     setComponentName(newName);
-    setValidationError(
-      newName.trim() ? validateCodeMachineNameClientSide(newName) : '',
-    );
+    // A failed request was for the name as it was.
+    if (isError) {
+      reset();
+    }
   };
 
   return (
     <Dialog
       open={isAddDialogOpen}
       onOpenChange={handleOpenChange}
-      title="Create new code component"
+      title="New code component"
       error={
-        isError
+        isError && !isConflict
           ? {
-              title: 'Failed to create code component',
+              title: "Couldn't create the code component. Try again.",
+              // The server's validation messages say what to change.
               message: parse(extractErrorMessageFromApiResponse(error)),
-              resetButtonText: 'Try again',
-              onReset: handleSave,
             }
           : undefined
       }
@@ -126,24 +161,19 @@ const AddCodeComponentDialog = () => {
           }
         }}
       >
-        <Flex direction="column" gap="2">
-          <DialogFieldLabel htmlFor={'componentName'}>
-            Component name
-          </DialogFieldLabel>
+        <DialogField
+          label="Name"
+          htmlFor="componentName"
+          error={validationError}
+        >
           <TextField.Root
             autoComplete="off"
-            id={'componentName'}
+            id="componentName"
             value={componentName}
             onChange={(e) => handleOnChange(e.target.value)}
-            placeholder="Enter a name"
             size="1"
           />
-          {validationError && (
-            <Text size="1" color="red" weight="medium">
-              {validationError}
-            </Text>
-          )}
-        </Flex>
+        </DialogField>
       </form>
     </Dialog>
   );

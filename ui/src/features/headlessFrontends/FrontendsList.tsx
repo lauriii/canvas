@@ -27,11 +27,14 @@ import {
   Badge,
   Button,
   Flex,
+  IconButton,
   Link,
   Spinner,
   Text,
   Tooltip,
 } from '@radix-ui/themes';
+
+import { TruncatedText } from '@/features/build/BuildSectionPage';
 
 import { checkFrontendConnection } from './checkFrontendConnection';
 
@@ -192,11 +195,11 @@ const FrontendRow = ({
     transition,
   };
 
+  // Each row's controls say which frontend they are for.
   return (
     <Flex
       ref={setNodeRef}
-      p="2"
-      pr="3"
+      px="2"
       gap="2"
       align="center"
       className={clsx(styles.frontendRow, {
@@ -205,35 +208,38 @@ const FrontendRow = ({
       style={style}
       data-testid={dataTestId}
     >
-      <Button
+      <IconButton
         {...attributes}
         {...listeners}
-        aria-label="Reorder frontend"
-        disabled={disabled}
+        size="1"
         variant="ghost"
         color="gray"
+        aria-label={`Reorder ${frontend.url}`}
+        disabled={disabled}
         className={clsx(styles.rowControl, styles.dragHandle)}
       >
         <DragHandleDots2Icon />
-      </Button>
-      <Text size="2" className={styles.frontendUrl}>
+      </IconButton>
+      <TruncatedText size="2" className={styles.frontendUrl}>
         {frontend.url}
-      </Text>
+      </TruncatedText>
       <Flex align="center" gap="3" ml="auto" flexShrink="0">
         <ConnectionStatusIndicator
           status={frontend.status}
           onOpenSetupGuide={onOpenSetupGuide}
         />
-        <Button
-          onClick={onRemove}
-          aria-label="Remove frontend"
-          disabled={disabled}
+        {/* Gray until the pointer is on it: one red per row, the status's. */}
+        <IconButton
+          size="1"
           variant="ghost"
-          color="red"
-          className={styles.rowControl}
+          color="gray"
+          onClick={onRemove}
+          aria-label={`Remove ${frontend.url}`}
+          disabled={disabled}
+          className={clsx(styles.rowControl, styles.removeButton)}
         >
           <TrashIcon />
-        </Button>
+        </IconButton>
       </Flex>
     </Flex>
   );

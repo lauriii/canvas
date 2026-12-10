@@ -95,9 +95,8 @@ export default function Slots() {
               <InfoCircledIcon />
             </Callout.Icon>
             <Callout.Text>
-              Changing the name of an existing slot is not allowed when a
-              component is added to <b>Components</b> in the Library. Remove
-              slot and create a new one instead.
+              You can&apos;t rename a slot while the component is in the
+              Library. Remove it and add a new slot instead.
             </Callout.Text>
           </Callout.Root>
         </Box>

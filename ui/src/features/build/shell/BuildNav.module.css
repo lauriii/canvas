@@ -1,0 +1,228 @@
+/* The expanded navigation, also in the rail's drawer: Radix size 2 text on
+   the space scale. */
+.expanded {
+  flex-shrink: 0;
+  width: var(--build-nav-width);
+  height: 100%;
+  border-right: 1px solid var(--gray-5);
+  background: var(--gray-2);
+}
+
+.navBody {
+  display: flex;
+  overflow-y: auto;
+  flex-direction: column;
+  padding: var(--space-4) var(--space-3);
+  gap: 2px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* The first label lines up with the page title's top edge. */
+.groupLabel {
+  padding: var(--space-4) var(--space-2) var(--space-1);
+}
+
+.group:first-child .groupLabel {
+  padding-top: var(--space-1);
+}
+
+.entry {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: var(--space-6);
+  padding: 0 var(--space-2);
+  text-decoration: none;
+  color: var(--gray-12);
+  border-radius: var(--radius-2);
+  font-size: var(--font-size-2);
+  line-height: var(--line-height-2);
+  gap: var(--space-2);
+}
+
+.entry:hover {
+  background: var(--gray-a3);
+}
+
+.entry:focus-visible,
+.railEntry.railEntry:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: -1px;
+}
+
+.entry .icon {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--gray-11);
+}
+
+/* Radix icons are drawn on a 15px grid: at that size their 1px strokes stay
+   sharp. Build's own icons are drawn to match. */
+.entry .icon svg,
+.railEntry svg {
+  width: 15px;
+  height: 15px;
+}
+
+.label {
+  overflow: hidden;
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.count {
+  flex-shrink: 0;
+  color: var(--gray-10);
+  font-size: var(--font-size-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.entry.active {
+  color: var(--accent-11);
+  background: var(--accent-a3);
+  font-weight: 500;
+}
+
+.entry.active:hover {
+  background: var(--accent-a4);
+}
+
+.entry.active .icon,
+.entry.active .count {
+  color: var(--accent-11);
+}
+
+/* Unpublished changes: pinned to the end, apart from the sections, so its
+   coming and going moves nothing. */
+.pinned {
+  display: flex;
+  flex-direction: column;
+  margin-top: auto;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--gray-a5);
+}
+
+/* The rail: as wide as Edit's side menu, with 28px targets. Add and Layers
+   sit where they do in Edit: centered 20px from the left edge and 20px below
+   the top bar, so the canvas doesn't move between Edit and Build. */
+.rail {
+  position: relative;
+  z-index: 1; /* Above the primary panel, which slides underneath. */
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-items: center;
+  width: var(--side-menu-width);
+  height: 100%;
+  padding: 6px 0 var(--space-2);
+  border-right: 1px solid var(--gray-5);
+  background: var(--gray-2);
+  gap: var(--space-1);
+}
+
+/* The sections, below the editor's toolbar. */
+.railNav {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  gap: var(--space-1);
+}
+
+.railGroup,
+.railFoot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.railFoot {
+  margin-top: auto;
+}
+
+/* Ghost buttons pull out by their padding: the rail keeps its own gaps. */
+.railEntry.railEntry {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+}
+
+.railEntry.railEntry.active {
+  background: var(--accent-a3);
+}
+
+.railEntry.railEntry.active:hover {
+  background: var(--accent-a4);
+}
+
+.separator {
+  width: var(--space-5);
+  margin: var(--space-1) 0;
+  padding: 0;
+  border: none;
+  border-bottom: 1px solid var(--gray-a5);
+}
+
+/* The editor's tools: room for two 28px toggles, 5px apart, in every
+   editor. The code editor has one or none, and its sections still start
+   where the canvas editors' do. */
+.tools {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-items: center;
+  min-height: calc(28px * 2 + 5px);
+}
+
+/* Between the editor's tools and the sections: the rail's full width, unlike
+   the short rules between groups, so tools read apart from navigation.
+   Hidden, it still takes its room. */
+.separator.toolsSeparator {
+  align-self: stretch;
+  width: auto;
+  margin: var(--space-2) 0;
+}
+
+.separator.toolsSeparator[hidden] {
+  display: block;
+  visibility: hidden;
+}
+
+/* The rail's drawer: flush with the rail, and as tall. */
+.overlay.overlay {
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+  /* Portaled, outside the shell that sets the width. */
+  width: var(--build-nav-width, 232px);
+  /* As tall as the rail it slides out from. */
+  height: var(--radix-popper-anchor-height);
+  max-height: none;
+  padding: 0;
+  border-right: 1px solid var(--gray-5);
+  border-radius: 0;
+  background: var(--gray-2);
+}
+
+.overlay .navBody {
+  flex: 1;
+}
+
+.maskIcon {
+  display: block;
+  width: 15px;
+  height: 15px;
+  background-color: currentColor;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}

@@ -16,3 +16,9 @@
     font-size: var(--font-size-3);
   }
 }
+
+/* Framed by its container instead. */
+.canvasCodeMirrorEditor.bare {
+  height: 100%;
+  border: 0;
+}

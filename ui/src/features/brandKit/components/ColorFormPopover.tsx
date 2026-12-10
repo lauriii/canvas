@@ -9,6 +9,8 @@ import {
   IconButton,
   Text,
   TextField,
+  Theme,
+  useThemeContext,
 } from '@radix-ui/themes';
 
 import ColorPicker from '@/components/ColorPicker';
@@ -195,6 +197,9 @@ const ColorFormPopover = ({
   open,
   onOpenChange,
 }: ColorFormPopoverProps) => {
+  // Portaled to the app's root theme: the form keeps the accent of where it
+  // opens, blue in Edit and violet in Build.
+  const { accentColor } = useThemeContext();
   const [
     createColor,
     {
@@ -452,313 +457,324 @@ const ColorFormPopover = ({
           document.querySelector<HTMLElement>('.radix-themes') ?? document.body
         }
       >
-        <Popover.Content
-          side="bottom"
-          align={align}
-          sideOffset={4}
-          avoidCollisions
-          collisionPadding={8}
-          className={styles.popoverContent}
-          data-testid="canvas-color-form-popover"
-          onOpenAutoFocus={(e) => {
-            e.preventDefault();
-          }}
-          onFocusOutside={(e) => {
-            e.preventDefault();
-          }}
-          onInteractOutside={(e) => {
-            // When the DropdownMenu that triggered this popover closes, Radix
-            // briefly moves focus to the menu content element before removing
-            // it from the DOM. Ignore that event so the popover stays open.
-            const target = e.target as Element | null;
-            if (target?.hasAttribute('data-radix-menu-content')) {
+        <Theme asChild accentColor={accentColor}>
+          <Popover.Content
+            side="bottom"
+            align={align}
+            sideOffset={4}
+            avoidCollisions
+            collisionPadding={8}
+            className={styles.popoverContent}
+            data-testid="canvas-color-form-popover"
+            onOpenAutoFocus={(e) => {
               e.preventDefault();
-            }
-          }}
-        >
-          {/* Header with title and close button */}
-          <Flex
-            justify="between"
-            align="center"
-            className={styles.header}
-            px="3"
-            py="3"
-            data-testid="canvas-color-form-header"
-          >
-            <Text size="2" weight="bold" data-testid="color-form-title">
-              {title}
-            </Text>
-            <Popover.Close asChild>
-              <IconButton
-                variant="ghost"
-                size="1"
-                aria-label="Close"
-                data-testid="color-form-close-button"
-              >
-                <Cross2Icon />
-              </IconButton>
-            </Popover.Close>
-          </Flex>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSave();
             }}
-            className={styles.form}
-            data-testid="color-form"
+            onFocusOutside={(e) => {
+              e.preventDefault();
+            }}
+            onInteractOutside={(e) => {
+              // When the DropdownMenu that triggered this popover closes, Radix
+              // briefly moves focus to the menu content element before removing
+              // it from the DOM. Ignore that event so the popover stays open.
+              const target = e.target as Element | null;
+              if (target?.hasAttribute('data-radix-menu-content')) {
+                e.preventDefault();
+              }
+            }}
           >
-            <Flex direction="column" gap="3">
-              {operation === 'add' && (
-                <>
-                  <Flex direction="column" gap="1" px="3">
-                    <label htmlFor="colorName" className={styles.fieldLabel}>
-                      Color name
-                    </label>
-                    <TextField.Root
-                      id="colorName"
-                      value={colorName}
-                      onChange={(e) => handleColorNameChange(e.target.value)}
-                      placeholder="Enter a name"
-                      size="1"
-                      data-testid="canvas-color-name-input"
-                    />
-                    {colorNameError && (
-                      <Text size="1" color="red" data-testid="color-name-error">
-                        {colorNameError}
-                      </Text>
-                    )}
-                  </Flex>
-                </>
-              )}
-
-              <Flex
-                direction="column"
-                gap="1"
-                px="3"
-                className={styles.verticalPadding}
-              >
-                <label htmlFor="variableName" className={styles.fieldLabel}>
-                  Variable name
-                </label>
-                <TextField.Root
-                  id="variableName"
-                  value={variableName}
-                  onChange={(e) => handleVariableNameChange(e.target.value)}
-                  placeholder="e.g., color-primary"
+            {/* Header with title and close button */}
+            <Flex
+              justify="between"
+              align="center"
+              className={styles.header}
+              px="3"
+              py="3"
+              data-testid="canvas-color-form-header"
+            >
+              <Text size="2" weight="bold" data-testid="color-form-title">
+                {title}
+              </Text>
+              <Popover.Close asChild>
+                <IconButton
+                  variant="ghost"
+                  color="gray"
                   size="1"
-                  data-testid="canvas-color-variable-input"
+                  aria-label="Close"
+                  data-testid="color-form-close-button"
                 >
-                  <TextField.Slot side="left">--</TextField.Slot>
-                </TextField.Root>
-                {variableNameError && (
-                  <Text size="1" color="red" data-testid="color-variable-error">
-                    {variableNameError}
-                  </Text>
+                  <Cross2Icon />
+                </IconButton>
+              </Popover.Close>
+            </Flex>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSave();
+              }}
+              className={styles.form}
+              data-testid="color-form"
+            >
+              <Flex direction="column" gap="3">
+                {operation === 'add' && (
+                  <>
+                    <Flex direction="column" gap="1" px="3">
+                      <label htmlFor="colorName" className={styles.fieldLabel}>
+                        Color name
+                      </label>
+                      <TextField.Root
+                        id="colorName"
+                        value={colorName}
+                        onChange={(e) => handleColorNameChange(e.target.value)}
+                        placeholder="Enter a name"
+                        size="1"
+                        data-testid="canvas-color-name-input"
+                      />
+                      {colorNameError && (
+                        <Text
+                          size="1"
+                          color="red"
+                          data-testid="color-name-error"
+                        >
+                          {colorNameError}
+                        </Text>
+                      )}
+                    </Flex>
+                  </>
+                )}
+
+                <Flex
+                  direction="column"
+                  gap="1"
+                  px="3"
+                  className={styles.verticalPadding}
+                >
+                  <label htmlFor="variableName" className={styles.fieldLabel}>
+                    Variable name
+                  </label>
+                  <TextField.Root
+                    id="variableName"
+                    value={variableName}
+                    onChange={(e) => handleVariableNameChange(e.target.value)}
+                    placeholder="e.g., color-primary"
+                    size="1"
+                    data-testid="canvas-color-variable-input"
+                  >
+                    <TextField.Slot side="left">--</TextField.Slot>
+                  </TextField.Root>
+                  {variableNameError && (
+                    <Text
+                      size="1"
+                      color="red"
+                      data-testid="color-variable-error"
+                    >
+                      {variableNameError}
+                    </Text>
+                  )}
+                </Flex>
+
+                {operation === 'add' && (
+                  <>
+                    <ErrorBoundary
+                      title="Color picker unavailable"
+                      variant="card"
+                    >
+                      <ColorPicker
+                        value={colorValue}
+                        onChange={handleColorPickerChange}
+                        onValidityChange={handleColorValidityChange}
+                        data-testid="color-picker"
+                      />
+                    </ErrorBoundary>
+                    {colorValueError && (
+                      <Box px="3">
+                        <Text
+                          size="1"
+                          color="red"
+                          data-testid="color-value-error"
+                        >
+                          {colorValueError}
+                        </Text>
+                      </Box>
+                    )}
+
+                    {folderId && (
+                      <input type="hidden" name="folder" value={folderId} />
+                    )}
+                  </>
+                )}
+
+                {operation === 'edit' && (
+                  <>
+                    {/* Current and Preview color display */}
+                    <Flex
+                      gap="3"
+                      px="3"
+                      className={styles.previewRow}
+                      data-testid="color-preview-row"
+                    >
+                      <Flex
+                        direction="column"
+                        gap="1"
+                        className={styles.previewColumn}
+                        data-testid="color-current-preview"
+                      >
+                        <Text size="1" className={styles.previewLabel}>
+                          Current
+                        </Text>
+                        <div
+                          className={styles.previewSwatch}
+                          style={{
+                            backgroundColor: originalColor
+                              ? `${getColorHex(originalColor.value)}${Math.round(
+                                  getColorAlpha(originalColor.value) * 255,
+                                )
+                                  .toString(16)
+                                  .padStart(2, '0')}`
+                              : 'transparent',
+                          }}
+                          aria-label="Current color"
+                          data-testid="canvas-color-current-swatch"
+                        />
+                        <Text
+                          size="1"
+                          className={styles.previewHex}
+                          data-testid="color-current-hex"
+                        >
+                          {originalColor?.value?.hex?.toUpperCase() ??
+                            getColorHex(
+                              originalColor?.value ?? DEFAULT_COLOR_VALUE,
+                            ).toUpperCase()}
+                        </Text>
+                      </Flex>
+                      <Flex
+                        direction="column"
+                        gap="1"
+                        className={styles.previewColumn}
+                        data-testid="color-new-preview"
+                      >
+                        <Text size="1" className={styles.previewLabel}>
+                          Preview
+                        </Text>
+                        <div
+                          className={styles.previewSwatch}
+                          style={{
+                            backgroundColor: `${getColorHex(colorValue)}${Math.round(
+                              getColorAlpha(colorValue) * 255,
+                            )
+                              .toString(16)
+                              .padStart(2, '0')}`,
+                          }}
+                          aria-label="Preview color"
+                          data-testid="canvas-color-preview-swatch"
+                        />
+                        <Text
+                          size="1"
+                          className={styles.previewHex}
+                          data-testid="color-preview-hex"
+                        >
+                          {getColorHex(colorValue).toUpperCase()}
+                        </Text>
+                      </Flex>
+                    </Flex>
+
+                    <ErrorBoundary
+                      title="Color picker unavailable"
+                      variant="card"
+                    >
+                      <ColorPicker
+                        value={colorValue}
+                        onChange={handleColorPickerChange}
+                        onValidityChange={handleColorValidityChange}
+                        data-testid="color-picker"
+                      />
+                    </ErrorBoundary>
+                    {colorValueError && (
+                      <Box px="3">
+                        <Text
+                          size="1"
+                          color="red"
+                          data-testid="color-value-error"
+                        >
+                          {colorValueError}
+                        </Text>
+                      </Box>
+                    )}
+
+                    {!isUsageLoading && hasChanges && (
+                      <Box px="3" pt="3">
+                        <div
+                          className={styles.infoBox}
+                          data-testid="canvas-color-edit-info"
+                        >
+                          <svg
+                            className={styles.infoIcon}
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                          >
+                            <path
+                              d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"
+                              fill="currentColor"
+                            />
+                          </svg>
+                          <Text
+                            size="1"
+                            className={styles.infoText}
+                            data-testid="color-variable-edit-info"
+                          >
+                            Changing this color will affect {componentCount}{' '}
+                            component
+                            {componentCount !== 1 ? 's' : ''} across your
+                            design.
+                          </Text>
+                        </div>
+                      </Box>
+                    )}
+                  </>
                 )}
               </Flex>
 
-              {operation === 'add' && (
-                <>
-                  <ErrorBoundary
-                    title="Color picker unavailable"
-                    variant="card"
-                  >
-                    <ColorPicker
-                      value={colorValue}
-                      onChange={handleColorPickerChange}
-                      onValidityChange={handleColorValidityChange}
-                      data-testid="color-picker"
-                    />
-                  </ErrorBoundary>
-                  {colorValueError && (
-                    <Box px="3">
-                      <Text
-                        size="1"
-                        color="red"
-                        data-testid="color-value-error"
-                      >
-                        {colorValueError}
-                      </Text>
-                    </Box>
-                  )}
-
-                  {folderId && (
-                    <input type="hidden" name="folder" value={folderId} />
-                  )}
-                </>
+              {error && (
+                <Box px="3" mt="3" mb="3" data-testid="color-error-card">
+                  <ErrorCard title={error.title} error={error.message} />
+                </Box>
               )}
 
-              {operation === 'edit' && (
-                <>
-                  {/* Current and Preview color display */}
-                  <Flex
-                    gap="3"
-                    px="3"
-                    className={styles.previewRow}
-                    data-testid="color-preview-row"
-                  >
-                    <Flex
-                      direction="column"
-                      gap="1"
-                      className={styles.previewColumn}
-                      data-testid="color-current-preview"
-                    >
-                      <Text size="1" className={styles.previewLabel}>
-                        Current
-                      </Text>
-                      <div
-                        className={styles.previewSwatch}
-                        style={{
-                          backgroundColor: originalColor
-                            ? `${getColorHex(originalColor.value)}${Math.round(
-                                getColorAlpha(originalColor.value) * 255,
-                              )
-                                .toString(16)
-                                .padStart(2, '0')}`
-                            : 'transparent',
-                        }}
-                        aria-label="Current color"
-                        data-testid="canvas-color-current-swatch"
-                      />
-                      <Text
-                        size="1"
-                        className={styles.previewHex}
-                        data-testid="color-current-hex"
-                      >
-                        {originalColor?.value?.hex?.toUpperCase() ??
-                          getColorHex(
-                            originalColor?.value ?? DEFAULT_COLOR_VALUE,
-                          ).toUpperCase()}
-                      </Text>
-                    </Flex>
-                    <Flex
-                      direction="column"
-                      gap="1"
-                      className={styles.previewColumn}
-                      data-testid="color-new-preview"
-                    >
-                      <Text size="1" className={styles.previewLabel}>
-                        Preview
-                      </Text>
-                      <div
-                        className={styles.previewSwatch}
-                        style={{
-                          backgroundColor: `${getColorHex(colorValue)}${Math.round(
-                            getColorAlpha(colorValue) * 255,
-                          )
-                            .toString(16)
-                            .padStart(2, '0')}`,
-                        }}
-                        aria-label="Preview color"
-                        data-testid="canvas-color-preview-swatch"
-                      />
-                      <Text
-                        size="1"
-                        className={styles.previewHex}
-                        data-testid="color-preview-hex"
-                      >
-                        {getColorHex(colorValue).toUpperCase()}
-                      </Text>
-                    </Flex>
-                  </Flex>
-
-                  <ErrorBoundary
-                    title="Color picker unavailable"
-                    variant="card"
-                  >
-                    <ColorPicker
-                      value={colorValue}
-                      onChange={handleColorPickerChange}
-                      onValidityChange={handleColorValidityChange}
-                      data-testid="color-picker"
-                    />
-                  </ErrorBoundary>
-                  {colorValueError && (
-                    <Box px="3">
-                      <Text
-                        size="1"
-                        color="red"
-                        data-testid="color-value-error"
-                      >
-                        {colorValueError}
-                      </Text>
-                    </Box>
-                  )}
-
-                  {!isUsageLoading && hasChanges && (
-                    <Box px="3" pt="3">
-                      <div
-                        className={styles.infoBox}
-                        data-testid="canvas-color-edit-info"
-                      >
-                        <svg
-                          className={styles.infoIcon}
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                        >
-                          <path
-                            d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"
-                            fill="currentColor"
-                          />
-                        </svg>
-                        <Text
-                          size="1"
-                          className={styles.infoText}
-                          data-testid="color-variable-edit-info"
-                        >
-                          Changing this color will affect {componentCount}{' '}
-                          component
-                          {componentCount !== 1 ? 's' : ''} across your design.
-                        </Text>
-                      </div>
-                    </Box>
-                  )}
-                </>
-              )}
-            </Flex>
-
-            {error && (
-              <Box px="3" mt="3" mb="3" data-testid="color-error-card">
-                <ErrorCard title={error.title} error={error.message} />
-              </Box>
-            )}
-
-            {/* Footer with action buttons */}
-            <Flex
-              gap="2"
-              justify="end"
-              px="3"
-              pb="3"
-              pt="3"
-              mt="3"
-              className={styles.footer}
-            >
-              <Popover.Close asChild>
-                <Button
-                  variant="outline"
-                  size="1"
-                  data-testid="canvas-color-cancel-button"
-                >
-                  Cancel
-                </Button>
-              </Popover.Close>
-              <Button
-                type="submit"
-                disabled={isConfirmDisabled}
-                loading={isCreating || isUpdating}
-                size="1"
-                color="blue"
-                data-testid="canvas-color-save-button"
+              {/* Footer with action buttons */}
+              <Flex
+                gap="2"
+                justify="end"
+                px="3"
+                pb="3"
+                pt="3"
+                mt="3"
+                className={styles.footer}
               >
-                {confirmText}
-              </Button>
-            </Flex>
-          </form>
-        </Popover.Content>
+                <Popover.Close asChild>
+                  <Button
+                    variant="outline"
+                    size="1"
+                    data-testid="canvas-color-cancel-button"
+                  >
+                    Cancel
+                  </Button>
+                </Popover.Close>
+                <Button
+                  type="submit"
+                  disabled={isConfirmDisabled}
+                  loading={isCreating || isUpdating}
+                  size="1"
+                  data-testid="canvas-color-save-button"
+                >
+                  {confirmText}
+                </Button>
+              </Flex>
+            </form>
+          </Popover.Content>
+        </Theme>
       </Popover.Portal>
     </Popover.Root>
   );

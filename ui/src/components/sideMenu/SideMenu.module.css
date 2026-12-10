@@ -22,15 +22,14 @@
 }
 
 .menuItem:hover {
-  color: var(--blue-9);
+  color: var(--accent-9);
   background: none;
 }
 
 .menuItem.active {
-  color: var(--blue-9);
-  outline: 1px solid var(--blue-8);
+  color: var(--accent-9);
+  outline: 1px solid var(--accent-8);
 }
-
 
 .separator {
   width: 24px;
@@ -52,4 +51,49 @@
 .menuItem.disabled {
   cursor: default;
   pointer-events: none;
+}
+
+/* Embedded in Build's rail, which has its own width, border and background. */
+.sideMenu.panelsOnly {
+  width: auto;
+  height: auto;
+  padding: 0;
+  border-right: none;
+  background: none;
+}
+
+/* Styled like Build's rail entries around them: 28px targets with Radix's
+   15px icons at their own size. An open panel shows as pressed, gray: the
+   accent marks the current section only. */
+/* 5px apart: Layers sits where it does in Edit's side menu too. */
+.panelsOnly {
+  gap: 5px;
+}
+
+.panelsOnly .menuItem.menuItem {
+  width: 28px;
+  height: 28px;
+  color: var(--gray-11);
+  border-radius: var(--radius-2);
+}
+
+.panelsOnly .menuItem.menuItem svg {
+  width: 15px;
+  height: 15px;
+}
+
+.panelsOnly .menuItem.menuItem:hover {
+  color: var(--gray-12);
+  background: var(--gray-a3);
+}
+
+.panelsOnly .menuItem.menuItem.active {
+  color: var(--gray-12);
+  outline: none;
+  background: var(--gray-a4);
+}
+
+.panelsOnly .menuItem.menuItem:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: -1px;
 }

@@ -146,6 +146,58 @@ export const codeEditorSlice = createSlice({
       }),
     ),
 
+    /**
+     * Initializes the global asset library alone, without a code component.
+     *
+     * For Build's Global CSS section. Its compiled CSS is kept until it is
+     * compiled again.
+     *
+     * @see useGlobalCssEditor()
+     */
+    initializeGlobalAssetLibrary: create.reducer(
+      (state, action: PayloadAction<AssetLibrary>) => ({
+        ...initialState,
+        globalAssetLibrary: {
+          ...initialState.globalAssetLibrary,
+          ...action.payload,
+          css: {
+            ...initialState.globalAssetLibrary.css,
+            ...action.payload.css,
+          },
+          js: {
+            ...initialState.globalAssetLibrary.js,
+            ...action.payload.js,
+          },
+        },
+      }),
+    ),
+
+    /**
+     * Replaces the global asset library with a version saved elsewhere.
+     *
+     * For when its draft is discarded while it is open: the status is kept,
+     * and nothing is marked to auto-save.
+     *
+     * @see useAutoSaveGlobalAssetLibrary()
+     */
+    syncGlobalAssetLibrary: create.reducer(
+      (state, action: PayloadAction<AssetLibrary>) => ({
+        ...state,
+        globalAssetLibrary: {
+          ...state.globalAssetLibrary,
+          ...action.payload,
+          css: {
+            ...initialState.globalAssetLibrary.css,
+            ...action.payload.css,
+          },
+          js: {
+            ...initialState.globalAssetLibrary.js,
+            ...action.payload.js,
+          },
+        },
+      }),
+    ),
+
     resetCodeEditor: create.reducer(() => initialState),
 
     setStatus: create.reducer(
@@ -477,6 +529,19 @@ export const codeEditorSlice = createSlice({
 
 export const selectStatus = (state: RootState) => state.codeEditor.status;
 
+/**
+ * Whether the code editor still has a change to compile or save.
+ *
+ * Leaving the code editor waits for this.
+ *
+ * @see SavingOverlay
+ * @see DoneButton
+ */
+export const selectIsProcessing = (state: RootState): boolean => {
+  const { isCompiling, isSaving, hasUnsavedChanges } = selectStatus(state);
+  return isCompiling || isSaving || hasUnsavedChanges;
+};
+
 // Select the entire code component (deserialized), or a specific property.
 export const selectCodeComponent = <
   K extends keyof CodeComponent | undefined = undefined,
@@ -575,7 +640,9 @@ export const selectInitialSlotIds = (state: RootState) =>
 
 export const {
   initializeCodeEditor,
+  initializeGlobalAssetLibrary,
   resetCodeEditor,
+  syncGlobalAssetLibrary,
   setStatus,
   setCodeComponentProperty,
   setGlobalAssetLibraryProperty,

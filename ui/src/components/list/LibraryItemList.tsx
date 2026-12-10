@@ -2,22 +2,23 @@ import { useMemo } from 'react';
 import { Skeleton } from '@radix-ui/themes';
 
 import EmptyStateCallout from '@/components/EmptyStateCallout';
+import { FolderInEditModeToggle } from '@/components/list/EditModeVisibility';
 
 import FolderList, { folderfyComponents, sortFolderList } from './FolderList';
 import List from './List';
-import UncategorizedDropZone from './UncategorizedDropZone';
 
+import type {
+  EditModeKitItem,
+  EditModeKitKind,
+} from '@/features/build/editModeKit';
 import type { LayoutItemType } from '@/features/ui/primaryPanelSlice';
-import type { CodeComponentSerialized } from '@/types/CodeComponent';
 import type { ComponentsList } from '@/types/Component';
 import type { PatternsList } from '@/types/Pattern';
 import type { FolderData } from './FolderList';
 
-type AllowedItemTypes =
-  ComponentsList | PatternsList | Record<string, CodeComponentSerialized>;
+type AllowedItemTypes = ComponentsList | PatternsList;
 
-type AllowedLayoutType =
-  LayoutItemType.PATTERN | LayoutItemType.COMPONENT | LayoutItemType.CODE;
+type AllowedLayoutType = LayoutItemType.PATTERN | LayoutItemType.COMPONENT;
 
 interface LibraryItemListProps<T extends { id: string; name: string }> {
   items: AllowedItemTypes | undefined;
@@ -28,8 +29,19 @@ interface LibraryItemListProps<T extends { id: string; name: string }> {
   topLevelLabel: string;
   itemType: string;
   renderItem: (item: T, extra?: any) => React.ReactNode;
+  // Where the Edit-mode kit is chosen: each folder says how many of its items
+  // Edit offers, with a toggle for the whole folder.
+  // @see FolderInEditModeToggle
+  editModeKind?: EditModeKitKind | null;
 }
 
+/**
+ * The Library's items, grouped by folder.
+ *
+ * Folders only group items: they can't be managed, nothing can be dropped on
+ * them, and empty ones are left out. Build's Editors' library section manages
+ * them.
+ */
 function LibraryItemList<T extends { id: string; name: string }>({
   items,
   folders,
@@ -39,6 +51,7 @@ function LibraryItemList<T extends { id: string; name: string }>({
   topLevelLabel,
   itemType,
   renderItem,
+  editModeKind = null,
 }: LibraryItemListProps<T>) {
   const { topLevelComponents, folderComponents } = useMemo(
     () => folderfyComponents(items, folders, isLoading, false, itemType),
@@ -76,9 +89,10 @@ function LibraryItemList<T extends { id: string; name: string }>({
         ) as unknown as AllowedItemTypes,
       };
     })
-    .filter((folder) =>
-      searchTerm ? Object.keys(folder.items).length > 0 : true,
-    );
+    // Leave out folders with nothing to show: those with no match for the
+    // search, and empty ones. Edit leaves out items hidden in Edit mode, and
+    // nothing can be dropped on the Library's folders.
+    .filter((folder) => Object.keys(folder.items).length > 0);
 
   // Only show Callout if there are no items to show and loading is done.
   const showCallout =
@@ -123,7 +137,24 @@ function LibraryItemList<T extends { id: string; name: string }>({
       {/* Render folders with filtered items */}
       {filteredFolderEntries.length > 0 &&
         filteredFolderEntries.map((folder) => (
-          <FolderList key={folder.id} folder={folder}>
+          <FolderList
+            key={folder.id}
+            folder={folder}
+            readOnly
+            trailingSlot={
+              editModeKind ? (
+                <FolderInEditModeToggle
+                  folder={folder}
+                  // Count every item of the folder, not only search matches.
+                  items={
+                    Object.values(
+                      folderComponents[folder.id]?.items ?? {},
+                    ) as EditModeKitItem[]
+                  }
+                />
+              ) : undefined
+            }
+          >
             <List
               items={folder.items as ComponentsList | PatternsList}
               type={
@@ -139,21 +170,16 @@ function LibraryItemList<T extends { id: string; name: string }>({
           </FolderList>
         ))}
       {/* Render top-level items not in folders */}
-      <UncategorizedDropZone
-        itemType={itemType}
-        hasItems={filteredTopLevelFilteredArray.length > 0}
-      >
-        <List
-          items={filteredTopLevel as ComponentsList | PatternsList}
-          type={
-            layoutType as
-              | LayoutItemType.COMPONENT
-              | LayoutItemType.PATTERN
-              | LayoutItemType.DYNAMIC
-          }
-          renderItem={renderItem}
-        />
-      </UncategorizedDropZone>
+      <List
+        items={filteredTopLevel as ComponentsList | PatternsList}
+        type={
+          layoutType as
+            | LayoutItemType.COMPONENT
+            | LayoutItemType.PATTERN
+            | LayoutItemType.DYNAMIC
+        }
+        renderItem={renderItem}
+      />
     </>
   );
 }

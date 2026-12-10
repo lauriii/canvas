@@ -16,6 +16,7 @@ import {
   setSnapshotHTML,
   setSnapshotTitle,
 } from '@/features/pagePreview/previewSlice';
+import { forgetPath } from '@/features/ui/uiSlice';
 import { baseQueryWithAutoSaves } from '@/services/baseQuery';
 import { brandKitApi } from '@/services/brandKit';
 import { pendingChangesApi } from '@/services/pendingChangesApi';
@@ -35,7 +36,11 @@ import type {
 } from '@/services/preview';
 import type { AutoSavesHash } from '@/types/AutoSaves';
 import type { CodeComponentSerialized } from '@/types/CodeComponent';
-import type { ComponentsList, libraryTypes } from '@/types/Component';
+import type {
+  CanvasComponent,
+  ComponentsList,
+  libraryTypes,
+} from '@/types/Component';
 
 type getComponentsQueryOptions = {
   libraries: libraryTypes[];
@@ -139,6 +144,17 @@ export type PreviewContentEntitiesResponse = {
   [key: string]: PreviewContentEntity;
 };
 
+/**
+ * How many content entities a content template applies to.
+ *
+ * Only entities the current user may view are counted. The label words what
+ * is counted, e.g. "Article content items", in the singular for one.
+ */
+export type ContentTemplateUsageResponse = {
+  count: number;
+  label: string;
+};
+
 export type ComponentUsageListResponse = {
   data: Record<string, boolean>;
   links: {
@@ -146,15 +162,31 @@ export type ComponentUsageListResponse = {
     next: string | null;
   };
 };
-export type ComponentUsageDetailsResponse = {
-  content: Array<{
-    id: string;
-    title: string;
-    type?: string;
-    bundle?: string;
-    revision_id?: string;
-  }>;
-};
+/**
+ * What uses a component, by entity type: saved content under "content", and
+ * component tree config entities (page_variant, page_region,
+ * content_template, pattern) under their entity type ID. Null when nothing
+ * uses it.
+ *
+ * @see \Drupal\canvas\Controller\ApiUsageControllers::componentDetails()
+ */
+export type ComponentUsageDetailsResponse = Partial<
+  Record<
+    string,
+    Array<{
+      id: string;
+      title: string;
+      // Content only.
+      type?: string;
+      bundle?: string;
+      revision_id?: string;
+      // Content only: the entity's URL, e.g. its path alias, and when the
+      // revision was changed, as a Unix timestamp.
+      path?: string | null;
+      changed?: number | null;
+    }>
+  >
+>;
 
 /** Rebuilds component id → folder id map from folder records (matches `getFolders` transformResponse). */
 export function rebuildComponentIndexedFolders(
@@ -213,6 +245,47 @@ export const componentAndLayoutApi = createApi({
             a.name.localeCompare(b.name),
           ),
         );
+      },
+    }),
+    // Hides or shows a component in Edit mode's Library, or lets it follow its
+    // folder again (null): the Edit-mode kit. The setting is not versioned and
+    // does not change the component, so every cached listing is updated in
+    // place instead of fetched again with every preview, and restored if the
+    // server rejects the change.
+    // @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+    setComponentHiddenInEditMode: builder.mutation<
+      CanvasComponent,
+      { id: string; hidden: boolean | null }
+    >({
+      query: ({ id, hidden }) => ({
+        url: `canvas/api/v0/config/component/${id}`,
+        method: 'PATCH',
+        body: { hiddenInEditMode: hidden },
+      }),
+      async onQueryStarted(
+        { id, hidden },
+        { dispatch, getState, queryFulfilled },
+      ) {
+        const patchResults = componentAndLayoutApi.util
+          .selectCachedArgsForQuery(getState(), 'getComponents')
+          .map((args) =>
+            dispatch(
+              componentAndLayoutApi.util.updateQueryData(
+                'getComponents',
+                args,
+                (draft) => {
+                  if (draft[id]) {
+                    draft[id].hiddenInEditMode = hidden;
+                  }
+                },
+              ),
+            ),
+          );
+        try {
+          await queryFulfilled;
+        } catch {
+          patchResults.forEach((patchResult) => patchResult.undo());
+        }
       },
     }),
     // Global assets for component preview <iframe>s, rendered with the
@@ -554,7 +627,12 @@ export const componentAndLayoutApi = createApi({
       async onQueryStarted(isExposing, { dispatch, queryFulfilled }) {
         // If the component is newly exposed, refetch our folder config.
         if (isExposing) {
-          await queryFulfilled;
+          try {
+            await queryFulfilled;
+          } catch {
+            // The caller shows the failure; there is nothing to refetch.
+            return;
+          }
           dispatch(
             componentAndLayoutApi.endpoints.getFolders.initiate(undefined, {
               forceRefetch: true,
@@ -587,6 +665,8 @@ export const componentAndLayoutApi = createApi({
         );
         try {
           await queryFulfilled;
+          // The Edit | Build switch must not lead back to it.
+          dispatch(forgetPath(`/code-editor/component/${id}`));
         } catch (error) {
           deleteCacheEntry.undo();
         }
@@ -742,6 +822,46 @@ export const componentAndLayoutApi = createApi({
         return [{ type: 'Folders', id: 'LIST' }, { type: 'Layout' }];
       },
     }),
+    // Hides or shows a folder's items in Edit mode's Library, or lets each
+    // follow its source's default (null). Items with a setting of their own
+    // keep it. Like the items' setting, the folders listing is updated in
+    // place, and restored if the server rejects the change. Nothing else is
+    // fetched again: the Library resolves each item with its folder.
+    // @see \Drupal\canvas\Entity\Folder::getHiddenInEditMode()
+    setFolderHiddenInEditMode: builder.mutation<
+      unknown,
+      {
+        id: string;
+        name: string;
+        weight: number;
+        items: string[];
+        hidden: boolean | null;
+      }
+    >({
+      query: ({ id, name, weight, items, hidden }) => ({
+        url: `canvas/api/v0/config/folder/${id}`,
+        method: 'PATCH',
+        body: { name, weight, items, hiddenInEditMode: hidden },
+      }),
+      async onQueryStarted({ id, hidden }, { dispatch, queryFulfilled }) {
+        const patchResult = dispatch(
+          componentAndLayoutApi.util.updateQueryData(
+            'getFolders',
+            undefined,
+            (draft) => {
+              if (draft.folders[id]) {
+                draft.folders[id].hiddenInEditMode = hidden;
+              }
+            },
+          ),
+        );
+        try {
+          await queryFulfilled;
+        } catch {
+          patchResult.undo();
+        }
+      },
+    }),
     deleteFolder: builder.mutation<void, string>({
       query: (id) => ({
         url: `canvas/api/v0/config/folder/${id}`,
@@ -828,6 +948,16 @@ export const componentAndLayoutApi = createApi({
         url: `canvas/api/v0/config/content_template/${id}`,
         method: 'DELETE',
       }),
+      async onQueryStarted(id, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          // The Edit | Build switch must not lead back to it. The ID is
+          // "<entity type>.<bundle>.<view mode>".
+          dispatch(forgetPath(`/template/${id.split('.').join('/')}`));
+        } catch {
+          // The mutation error is surfaced by its caller.
+        }
+      },
       invalidatesTags: [
         { type: 'ContentTemplates', id: 'LIST' },
         { type: 'ViewModes', id: 'LIST' },
@@ -870,11 +1000,22 @@ export const componentAndLayoutApi = createApi({
         { type: 'PreviewContentEntities', id: `${entityTypeId}-${bundle}` },
       ],
     }),
+    // Fetched once per bundle, when a content template opens in Build, and
+    // cached: the count is the same for every view mode.
+    getContentTemplateUsage: builder.query<
+      ContentTemplateUsageResponse,
+      { entityTypeId: string; bundle: string }
+    >({
+      query: ({ entityTypeId, bundle }) =>
+        `canvas/api/v0/ui/content_template/usage/${entityTypeId}/${bundle}`,
+    }),
   }),
 });
 
 export const {
   useGetComponentsQuery,
+  useSetComponentHiddenInEditModeMutation,
+  useSetFolderHiddenInEditModeMutation,
   useGetComponentUsageDetailsQuery,
   useGetComponentUsageListQuery,
   useGetPageLayoutQuery,
@@ -902,6 +1043,7 @@ export const {
   useGetContentTemplatesQuery,
   useGetViewModesQuery,
   useGetPreviewContentEntitiesQuery,
+  useGetContentTemplateUsageQuery,
   useDeletePageTranslationMutation,
   useGetPreviewAssetsQuery,
 } = componentAndLayoutApi;

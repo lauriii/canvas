@@ -23,8 +23,11 @@
     flex-shrink: 0;
   }
 
+  /* The "..." keeps its room while hidden, so nothing on the row, such as
+     a marker, moves when it shows. */
   .dots {
-    display: none;
+    display: flex;
+    visibility: hidden;
     align-items: center;
     justify-content: center;
     padding: 2px;
@@ -37,9 +40,11 @@
     }
   }
 
-  /* While the contextual menu is open, the dots button should always show */
-  &:has(.contextualTrigger[data-state="open"]) .dots {
-    display: flex;
+  /* While the contextual menu is open, or its button has keyboard focus,
+     the dots button should always show */
+  &:has(.contextualTrigger[data-state="open"]) .dots,
+  .contextualTrigger:focus-visible .dots {
+    visibility: visible;
   }
 
   /* .hovered className required for when hover is programmatically applied to layers when hovering them in the preview */
@@ -50,7 +55,7 @@
       border-radius: var(--radius-2);
     }
     .dots {
-      display: flex;
+      visibility: visible;
     }
   }
 
@@ -154,6 +159,22 @@
   --bg-selected-dots-hover: var(--blue-11);
 
   composes: default;
+}
+
+/* The item open in a Build editor: neutral, like Build's navigation, which
+   shows the same icon. It heads the tree and does nothing on click, so it
+   has no hover fill. */
+.itemVariant {
+  --bg-hover: transparent;
+  --bg-selected: var(--gray-11);
+  --bg-hover-dots: var(--gray-5);
+  --bg-selected-dots-hover: var(--gray-12);
+
+  composes: default;
+
+  & .title {
+    font-weight: 500;
+  }
 }
 
 /* Templates share the green identity with the page-content marker. */

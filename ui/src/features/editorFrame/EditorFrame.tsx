@@ -7,7 +7,7 @@ import {
 } from 'react';
 import clsx from 'clsx';
 import { useHotkeys } from 'react-hotkeys-hook';
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { useDebouncedCallback } from 'use-debounce';
 import { useGesture } from '@use-gesture/react';
 
@@ -24,6 +24,7 @@ import {
   selectEditorViewPort,
   selectFirstLoadComplete,
   selectPanning,
+  selectViewportWidth,
   setEditorFrameModeEditing,
   setEditorFrameModeInteractive,
   setEditorFrameViewPort,
@@ -36,6 +37,7 @@ import useProtectedDeleteNode from '@/hooks/useProtectedDeleteNode';
 import useResizeObserver from '@/hooks/useResizeObserver';
 import useSyncParamsToState from '@/hooks/useSyncParamsToState';
 import { useUndoRedo } from '@/hooks/useUndoRedo';
+import { isBrandKitTask } from '@/hooks/useWorkspaceMode';
 import { isMarkerComponentType } from '@/services/pageVariants';
 import { getHalfwayScrollPosition } from '@/utils/function-utils';
 
@@ -48,6 +50,9 @@ import {
 import type React from 'react';
 
 import styles from './EditorFrame.module.css';
+
+// The space around the read-only preview, in the pane.
+const READ_ONLY_MARGIN = 24;
 
 // Zoom sensitivity for Ctrl/Cmd + wheel, picked based on how it feels during
 // testing. A trackpad pinch sends many small deltas and a mouse wheel notch one
@@ -173,25 +178,44 @@ const EditorFrame: React.FC = () => {
     keydown: false,
     keyup: true,
   });
-  useHotkeys(['Backspace', 'Delete'], () => {
-    if (selectedComponent && !selectedComponentIsMarker) {
-      // Route through the exposed-slot delete protection: in the template
-      // editor the confirmation dialog owns the deletion (and exposed slot cleanup)
-      // when the component hosts exposed slots.
-      const deferredToDialog = protectedDeleteNode(selectedComponent);
-      if (!deferredToDialog) {
-        unsetSelectedComponent();
+  // The page that previews the brand kit is read-only: its editing shortcuts
+  // are off, even with a component still selected.
+  const isReadOnly = isBrandKitTask(useLocation().search);
+  // The read-only preview can't be panned or zoomed: it is scaled to fit.
+  const viewportWidth = useAppSelector(selectViewportWidth);
+  const viewportWidthRef = useRef(viewportWidth);
+  viewportWidthRef.current = viewportWidth;
+  useHotkeys(
+    ['Backspace', 'Delete'],
+    () => {
+      if (selectedComponent && !selectedComponentIsMarker) {
+        // Route through the exposed-slot delete protection: in the template
+        // editor the confirmation dialog owns the deletion (and exposed slot cleanup)
+        // when the component hosts exposed slots.
+        const deferredToDialog = protectedDeleteNode(selectedComponent);
+        if (!deferredToDialog) {
+          unsetSelectedComponent();
+        }
       }
-    }
-  });
-  useHotkeys('mod+c', () => {
-    if (!selectedComponentIsMarker) {
-      copySelectedComponent();
-    }
-  });
-  useHotkeys('mod+v', () => {
-    pasteAfterSelectedComponent();
-  });
+    },
+    { enabled: !isReadOnly },
+  );
+  useHotkeys(
+    'mod+c',
+    () => {
+      if (!selectedComponentIsMarker) {
+        copySelectedComponent();
+      }
+    },
+    { enabled: !isReadOnly },
+  );
+  useHotkeys(
+    'mod+v',
+    () => {
+      pasteAfterSelectedComponent();
+    },
+    { enabled: !isReadOnly },
+  );
 
   // Update the width/height of the editorFrame to accommodate the scaled viewport.
   // CSS transforms don't affect layout, so we manually sync the parent's dimensions.
@@ -205,7 +229,40 @@ const EditorFrame: React.FC = () => {
     editorFrameRef.current.style.height = rect.height ? `${rect.height}px` : '';
   }, []);
 
-  useResizeObserver(scalingContainerRef, updateEditorFrameSize);
+  // Where the read-only preview's top is in the pane's content, once it is
+  // positioned.
+  const readOnlyPreviewTopRef = useRef<number | null>(null);
+  const measurePreviewTop = useCallback(() => {
+    const pane = editorPaneRef.current;
+    const scalingContainer = scalingContainerRef.current;
+    if (!pane || !scalingContainer) {
+      return null;
+    }
+    return (
+      scalingContainer.getBoundingClientRect().top -
+      pane.getBoundingClientRect().top +
+      pane.scrollTop
+    );
+  }, []);
+
+  const handlePreviewResize = useCallback(() => {
+    updateEditorFrameSize();
+    // The read-only preview is scaled around its center, so its top moves
+    // down when its page grows after it was positioned, e.g. as the page
+    // fits its content: keep its top where it was.
+    const pane = editorPaneRef.current;
+    const positionedTop = readOnlyPreviewTopRef.current;
+    if (!isReadOnly || !pane || positionedTop === null) {
+      return;
+    }
+    const top = measurePreviewTop();
+    if (top !== null && top !== positionedTop) {
+      pane.scrollTop += top - positionedTop;
+      readOnlyPreviewTopRef.current = top;
+    }
+  }, [isReadOnly, measurePreviewTop, updateEditorFrameSize]);
+
+  useResizeObserver(scalingContainerRef, handlePreviewResize);
 
   // The point, in client coordinates, that stays in place on the next scale
   // change. Null means the center of the editor pane.
@@ -403,19 +460,60 @@ const EditorFrame: React.FC = () => {
     spaceKeyPressedRef.current = spaceKeyPressed;
   }, [spaceKeyPressed]);
 
+  // Fits the read-only preview to the pane's width, with a margin on each
+  // side, never past 100%, and shows its top, centered. The scale is not
+  // snapped to a zoom level: the preview can't be zoomed, and shows no zoom.
+  const fitReadOnlyPreview = useCallback(() => {
+    const pane = editorPaneRef.current;
+    const scalingContainer = scalingContainerRef.current;
+    const width = viewportWidthRef.current;
+    if (!pane || !scalingContainer || !width || !pane.clientWidth) {
+      return;
+    }
+    const scale = Math.max(
+      0.1,
+      Math.min(1, (pane.clientWidth - 2 * READ_ONLY_MARGIN) / width),
+    );
+    applyScale(scale);
+    const paneRect = pane.getBoundingClientRect();
+    const previewRect = scalingContainer.getBoundingClientRect();
+    const x = Math.round(
+      previewRect.left -
+        paneRect.left +
+        pane.scrollLeft +
+        (previewRect.width - pane.clientWidth) / 2,
+    );
+    const y = Math.round(
+      previewRect.top - paneRect.top + pane.scrollTop - READ_ONLY_MARGIN,
+    );
+    // Also scroll the DOM right away, so the preview doesn't show at the
+    // previous position first.
+    pane.scrollLeft = x;
+    pane.scrollTop = y;
+    dispatch(setEditorFrameViewPort({ x, y, scale }));
+    readOnlyPreviewTopRef.current = measurePreviewTop();
+  }, [applyScale, dispatch, measurePreviewTop]);
+
   // A layout effect, so that hiding, resetting and showing the preview happen
   // before the browser paints, and the reset shows as a single step.
   useLayoutEffect(() => {
     if (!firstLoadComplete) {
       // Hide the previous entity's preview while the next one loads.
       setIsVisible(false);
+      readOnlyPreviewTopRef.current = null;
       return;
     }
     const pane = editorPaneRef.current;
+    if (isReadOnly) {
+      fitReadOnlyPreview();
+      setIsVisible(true);
+      return;
+    }
     if (scalingContainerRef.current && pane) {
-      // Each entity or template opens at 100%. Apply it to the DOM right away,
-      // so the preview is measured at that scale.
-      applyScale(1);
+      // Each entity or template opens at 100%. Apply it to the DOM right
+      // away, so the preview is measured at that scale.
+      const scale = 1;
+      applyScale(scale);
 
       // Measure the preview's actual offset in the pane. Deriving it from the
       // pane's scrollHeight is unreliable, because content can briefly
@@ -432,10 +530,37 @@ const EditorFrame: React.FC = () => {
       // so the preview doesn't show at the previous position first.
       pane.scrollLeft = x;
       pane.scrollTop = y;
-      dispatch(setEditorFrameViewPort({ x, y, scale: 1 }));
+      dispatch(setEditorFrameViewPort({ x, y, scale }));
       setIsVisible(true);
     }
-  }, [applyScale, dispatch, firstLoadComplete]);
+  }, [applyScale, dispatch, firstLoadComplete, fitReadOnlyPreview, isReadOnly]);
+
+  // The read-only preview fits again when its viewport changes, and when the
+  // pane is resized, e.g. with the window, at most once a frame.
+  useLayoutEffect(() => {
+    if (isReadOnly && firstLoadComplete) {
+      fitReadOnlyPreview();
+    }
+  }, [firstLoadComplete, fitReadOnlyPreview, isReadOnly, viewportWidth]);
+  const fitFrameRef = useRef<number | null>(null);
+  const handlePaneResize = useCallback(() => {
+    if (!isReadOnly || !firstLoadComplete || fitFrameRef.current !== null) {
+      return;
+    }
+    fitFrameRef.current = requestAnimationFrame(() => {
+      fitFrameRef.current = null;
+      fitReadOnlyPreview();
+    });
+  }, [firstLoadComplete, fitReadOnlyPreview, isReadOnly]);
+  useResizeObserver(editorPaneRef, handlePaneResize);
+  useEffect(
+    () => () => {
+      if (fitFrameRef.current !== null) {
+        cancelAnimationFrame(fitFrameRef.current);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     // We can't update the scroll position while dragging is happening because DNDKit seems to cancel the drag operation
@@ -723,10 +848,14 @@ const EditorFrame: React.FC = () => {
           </div>
         </div>
       </div>
-      <ViewportToolbar
-        editorPaneRef={editorPaneRef}
-        scalingContainerRef={scalingContainerRef}
-      />
+      {/* The read-only preview fits itself, and its viewport is picked
+          outside the canvas: it has no floating toolbar. */}
+      {!isReadOnly && (
+        <ViewportToolbar
+          editorPaneRef={editorPaneRef}
+          scalingContainerRef={scalingContainerRef}
+        />
+      )}
     </div>
   );
 };

@@ -8,6 +8,7 @@ use Drupal\canvas\Attribute\ComponentSource;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\ComponentSource\ComponentSourceBase;
 use Drupal\canvas\Entity\Component as ComponentEntity;
+use Drupal\canvas\Entity\EditModeDefaultEnum;
 use Drupal\canvas\Form\ClientFormSubmissionHelper;
 use Drupal\canvas\MissingComponentInputsException;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
@@ -79,6 +80,13 @@ final class BlockComponent extends ComponentSourceBase implements ContainerFacto
   public const EXPLICIT_INPUT_NAME = 'settings';
 
   /**
+   * The untranslated name of core's block category for system blocks.
+   *
+   * @see ::getDefaultEditModeVisibility()
+   */
+  private const string SYSTEM_CATEGORY = 'System';
+
+  /**
    * Constructs a new BlockComponent.
    *
    * @param array $configuration
@@ -137,6 +145,25 @@ final class BlockComponent extends ComponentSourceBase implements ContainerFacto
     \assert(!empty($plugin_definition['category']));
 
     return (string) $plugin_definition['category'];
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * Blocks in core's "System" category, such as Messages, Breadcrumbs and
+   * Powered by Drupal, belong in page templates more than on pages: they are
+   * hidden in Edit mode by default. Every other block is shown.
+   */
+  public function getDefaultEditModeVisibility(): EditModeDefaultEnum {
+    try {
+      $category = $this->blockManager->getDefinition($this->configuration['local_source_id'])['category'] ?? NULL;
+    }
+    catch (PluginNotFoundException) {
+      return EditModeDefaultEnum::Shown;
+    }
+    // Compare the untranslated category, as the site's language may differ.
+    $category = $category instanceof TranslatableMarkup ? $category->getUntranslatedString() : (string) $category;
+    return $category === self::SYSTEM_CATEGORY ? EditModeDefaultEnum::Hidden : EditModeDefaultEnum::Shown;
   }
 
   /**

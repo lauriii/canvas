@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Flex, TextField } from '@radix-ui/themes';
+import { TextField } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import Dialog, { DialogFieldLabel } from '@/components/Dialog';
+import Dialog, { DialogField } from '@/components/Dialog';
 import {
   selectDialogOpen,
   setDialogWithDataClosed,
@@ -58,12 +58,7 @@ const RenamePatternDialog = () => {
       error={
         isError
           ? {
-              title: 'Failed to rename pattern',
-              message: `An error ${
-                'status' in error ? '(HTTP ' + error.status + ')' : ''
-              } occurred while renaming the pattern. Please check the browser console for more details.`,
-              resetButtonText: 'Try again',
-              onReset: handleRename,
+              title: "Couldn't rename it. Try again.",
             }
           : undefined
       }
@@ -81,19 +76,15 @@ const RenamePatternDialog = () => {
           handleRename();
         }}
       >
-        <Flex direction="column" gap="2">
-          <DialogFieldLabel htmlFor="patternRenameInput">
-            Pattern name
-          </DialogFieldLabel>
+        <DialogField label="Name" htmlFor="patternRenameInput">
           <TextField.Root
             autoComplete="off"
             id="patternRenameInput"
             value={patternName}
             onChange={(e) => setPatternName(e.target.value)}
-            placeholder="Enter a new name"
             size="1"
           />
-        </Flex>
+        </DialogField>
       </form>
     </Dialog>
   );

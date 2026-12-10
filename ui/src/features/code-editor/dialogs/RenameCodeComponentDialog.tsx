@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
-import { Flex, TextField } from '@radix-ui/themes';
+import { TextField } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import Dialog, { DialogFieldLabel } from '@/components/Dialog';
+import Dialog, { DialogField } from '@/components/Dialog';
 import {
   getComponentId,
   removeJsPrefix,
@@ -91,16 +91,11 @@ const RenameCodeComponentDialog = () => {
     <Dialog
       open={isRenameDialogOpen}
       onOpenChange={handleOpenChange}
-      title="Rename component"
+      title="Rename code component"
       error={
         isError
           ? {
-              title: 'Failed to rename component',
-              message: `An error ${
-                'status' in error ? '(HTTP ' + error.status + ')' : ''
-              } occurred while renaming the component. Please check the browser console for more details.`,
-              resetButtonText: 'Try again',
-              onReset: handleSave,
+              title: "Couldn't rename it. Try again.",
             }
           : undefined
       }
@@ -121,19 +116,15 @@ const RenameCodeComponentDialog = () => {
           handleSave();
         }}
       >
-        <Flex direction="column" gap="2">
-          <DialogFieldLabel htmlFor={'componentName'}>
-            Component name
-          </DialogFieldLabel>
+        <DialogField label="Name" htmlFor="componentName">
           <TextField.Root
             autoComplete="off"
-            id={'componentName'}
+            id="componentName"
             value={componentName}
             onChange={(e) => setComponentName(e.target.value)}
-            placeholder="Enter a new name"
             size="1"
           />
-        </Flex>
+        </DialogField>
       </form>
     </Dialog>
   );

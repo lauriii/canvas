@@ -6,6 +6,17 @@
   min-height: 0;
 }
 
+.readOnly {
+  /* The page previews the brand kit: keep it visible, but don't let it be
+     edited. */
+  cursor: default;
+  user-select: none;
+
+  & > * {
+    pointer-events: none;
+  }
+}
+
 .center {
   display: flex;
   overflow: hidden;

@@ -1,0 +1,92 @@
+/* A Build item's "⋯" menu. One left edge for the icons, one for the
+   labels: every item has a 15px icon first. */
+
+.content {
+  min-width: 220px;
+}
+
+.item > svg:first-child {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--gray-11);
+}
+
+.item[data-accent-color="red"] > svg:first-child {
+  color: currentColor;
+}
+
+.item[data-highlighted] > svg:first-child {
+  color: var(--accent-contrast);
+}
+
+/* Quiet text on the right, in the menu's shortcut column. */
+.detail {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  padding-left: var(--space-4);
+  white-space: nowrap;
+  color: var(--gray-a11);
+}
+
+.item[data-highlighted] .detail {
+  color: inherit;
+}
+
+/* A disabled action stays reachable, to say why in its tooltip. */
+.unavailable.unavailable,
+.unavailable.unavailable[data-highlighted] {
+  cursor: default;
+  color: var(--gray-a8);
+}
+
+.unavailable.unavailable[data-highlighted] {
+  background-color: var(--gray-a3);
+}
+
+.unavailable.unavailable > svg:first-child {
+  color: var(--gray-a8);
+}
+
+/* A submenu's current value sits just before its chevron. */
+.current {
+  overflow: hidden;
+  max-width: 120px;
+  margin-left: auto;
+  padding-left: var(--space-4);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--gray-a11);
+}
+
+.sub :global(.rt-BaseMenuShortcut) {
+  margin-left: 0;
+  padding-left: var(--space-2);
+}
+
+.sub[data-highlighted] .current {
+  color: inherit;
+}
+
+.subContent {
+  min-width: 180px;
+  max-height: 300px;
+}
+
+/* A value in a submenu: one line, then "…", so that the submenu is at most
+   280px wide. The menu's scroll area sizes to its content, so the label
+   itself is capped. */
+.choiceLabel {
+  overflow: hidden;
+  max-width: 224px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* In an editor's top bar, the button is joined to the breadcrumb's item, a
+   soft gray chip as the item is, 2px after it. */
+.crumbTrigger.crumbTrigger {
+  flex-shrink: 0;
+  margin: 0 0 0 -6px;
+}

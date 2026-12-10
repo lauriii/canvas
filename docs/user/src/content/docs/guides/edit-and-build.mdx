@@ -1,0 +1,282 @@
+---
+title: Edit and Build
+---
+
+The Canvas editor has two modes. What you open decides the mode.
+
+- **Edit** is for making and updating pages and content. Every change stays on
+  the page you are editing.
+- **Build** is for changing templates, code components, patterns and the
+  Brand kit. Changes can reach many pages: each one says how far its changes
+  reach.
+
+Users who may change a template, a code component, a pattern or the Brand kit
+get an **Edit | Build** switch in the top bar. Other users only see Edit.
+Permissions are still checked by the server: the modes only decide which tools
+the editor shows.
+
+## Moving between modes
+
+Each mode remembers where you were.
+
+- **Build** goes back to where you last were in Build, or else to its first
+  section you may use. Opened from a page, Build keeps that page as the way
+  back: the top bar starts with **← _page_**, which returns to it.
+- **Edit** goes back to the last page you opened, with the same component
+  selected, or to the list of pages. On a site without pages, the list offers
+  **Create your first page**.
+- On the list of pages, site builders also see a quiet **Setting up the site?**
+  link to Build. Its **Dismiss** button hides it in that browser. Site builders
+  who have no pages to edit get **Set up the site** instead, and start in
+  Build.
+
+Users who may only edit patterns get Build on a pattern, with a way back, but
+no switch.
+
+## Build's sections and item pages
+
+Build has its own top bar and navigation. Each section of the navigation opens
+a list, such as the list of code components. Click a row to open the item's
+page: what it is, where it is used and its details, such as its folder. From
+the row or the item's page, **Edit** opens the item's editor. **Done** in the
+editor's top bar returns to the item's page. **Global CSS**, **Brand kit**,
+**Editors' library** and **Headless frontends** open their editor directly,
+with no list and no **Done**.
+
+The top bar shows where you are, such as **Code components / _Paragraph_**.
+Click the section's name to return to its list. In a narrow window, the
+section shows as its icon. The name of the open item is a menu that lists the
+other items of its section, with a search, so you can move from one to
+another. When you opened Build from a page, the top bar starts with
+**← _page_**, which returns to that page. In an editor opened from a page,
+**Done** reads **Back to _page_** instead.
+
+The navigation on the left lists Build's sections, as your permissions allow:
+
+- **Code**: **Code components** and **Global CSS**;
+- **Layouts**: **Patterns**, **Content templates** and **Page templates**;
+- **Style**: **Brand kit**;
+- **What editors see**: **Editors' library**;
+- **Connections**: **Headless frontends**;
+- **Extensions**: the extension pages that appear in Build;
+- **Unpublished changes**, at the bottom, while there are some.
+
+With a headless frontend, **Code components** and **Global CSS** are not
+listed, and links to them lead to **Headless frontends**. Each section shows
+how many items it has. **Editors' library** shows how many of its items editors
+are offered, such as **14/18**.
+
+**Unpublished changes** lists the changes to code components, Global CSS,
+templates, patterns and the Brand kit that are not published yet: what changed,
+who changed it and when. Click a row to open the item, or use **⋯** to open its
+editor. Publish them with **Review _N_ changes** in the top bar.
+
+**Search Build** (⌘K, or Ctrl K) finds any code component, pattern, template
+or color. Enter opens its editor, ⌥Enter (Alt+Enter) its page.
+
+## Code components
+
+**Code components** lists each code component with its folder, whether it is
+in the Library, where it is used, whether editors see it in **Add**, and
+whether it has unpublished changes. Search, **Folder**, **Show** and
+**Unpublished only** narrow the list. When you came from a page, **On _page_**
+shows only the components that page uses, counted from saved pages. **Show
+all** lists the others again.
+
+Click a row to open the component's page: where it is used, grouped into pages,
+templates and patterns, its props and slots, and its details, such as its
+folder and whether editors see it in **Add**. **Edit** on the row, ⌘-click
+(Ctrl-click) or **Edit code** opens the code editor. The **⋯** menu renames the
+component, moves it to another folder, adds it to or removes it from the
+Library, and deletes it. **Delete** works only for components that nothing
+uses.
+
+In the code editor, the component's name in the top bar is a menu with
+**Overview**, **Where it's used** and the same actions.
+
+**Global CSS** holds the styles loaded on every page, before component styles.
+Edit them on the left. On the right, a code component shows them as you type;
+**Preview with** picks another component. Drag the line between them to give
+either side more room. Changes are saved as you type, as a draft to publish. The
+code editor's **Global CSS** tab edits the same draft, so you can switch between
+the two at any time.
+
+## Patterns and templates
+
+**Patterns** lists each pattern with its folder, how many components it
+contains, whether editors see it in **Add** and whether it has unpublished
+changes. The **Shown in Edit** switch is the same setting as in **Editors'
+library**. A pattern's page outlines its components. Pages that used a pattern
+keep their own copy, so the list has no **Used on**. To make a pattern,
+right-click a component on a page and choose **Create pattern**.
+
+**Content templates** lists the templates by entity type, with their status,
+the page template around them and how many items they apply to. A template's
+page also lists the slots editors fill on each item. Its **⋯** menu enables or
+disables it, changes its page template, opens its fields and deletes it.
+
+**Page templates** lists the default first. **Used by** says which pages get
+each one and counts the content templates that use it. A page template's page
+lists its regions and how many components each holds. The default can't be
+disabled or deleted: set another default first.
+
+As with code components, a row opens the item's page, and **Edit** on the row,
+⌘-click (Ctrl-click) or **Edit layout** opens its editor. **Done** in the
+editor returns to the item's page. In Edit, **Edit page template** in **Page
+data** and **Edit _Article_ template** in **Layers** open the template with
+**Back to _page_**.
+
+While you edit an item, the navigation narrows to a row of icons. **»** at the
+bottom slides it out in full, and **«** hides it again. A template or pattern
+also gets **Add** and **Layers** at the top, where they are in Edit. In
+**Layers**, the top row is the item you are editing. In **Add**, the crossed-out
+eye marks what editors don't get, and a row's menu has **Edit code** or **Edit
+layout**. The top bar then adds
+undo and redo after the **Edit** | **Build** switch, a search icon for
+**Search Build** and, last, **Back to _page_** when you opened the item from a
+page, or else **Done**. Every change is saved automatically: both wait for
+your last change to be saved.
+
+Each extension says which modes it appears in. Unless it says otherwise, an
+extension for the code editor appears in Build, in the code editor, and other
+extensions appear in Edit.
+
+## Adding to a page, and changing for all pages
+
+In Edit, **Add** lists the components and patterns you can add to the page. It
+opens on **Patterns** when Edit offers any, as starting from a pattern is
+quicker, unless you chose the other tab while the panel was open. It only adds
+them. If you may change a code component, its menu here and on the page has a
+**Change for all pages** group with **Edit code component**. If you may change
+a pattern, its menu has a **Change for new uses** group with **Edit pattern**:
+adding a pattern copies it into the page, so pages that already use it keep
+their copy. These links open the component or pattern in Build, and **Back to
+_page_** leads back to your page, with the component still selected.
+
+In Build, create code components in **Code components**. Rename, move or
+delete code components and patterns in their sections, and manage folders in
+**Editors' library**.
+
+## Choosing what editors can add
+
+Site builders choose which components and patterns Edit offers. A hidden item
+is left out of **Add** and of **Start from a pattern** on the list of pages, for
+everyone in Edit, site builders included. So Edit shows exactly what editors
+get.
+
+A site that was never set up already offers a sensible choice:
+
+- Drupal's **System** blocks, such as **Messages**, **Breadcrumbs** and
+  **Powered by Drupal**, are hidden in Edit. Other blocks, such as menus,
+  lists and forms, are shown.
+- Page template components, such as **Stark page template**, and the **Page
+  content** marker are never offered on a page. They stay in **Add** while you
+  edit a page template.
+- Everything else is shown.
+
+Choose in Build's **Editors' library**. The **Components** and **Patterns**
+tabs each show how many items editors can add, for example **14 of 37**. The
+navigation shows the same count. Each tab lists the folders. Each folder says
+how many of its items Edit offers, for example **3 of 4 shown**, and has a
+switch that hides or shows the whole folder. Items that are never offered on a
+page are not counted, and the folder says so, for example **1 only in page
+templates**. New items you put in a folder follow it. Drupal's
+**System** folder says **by default** after its count until you change it.
+
+Open a folder to choose item by item. Each item has a switch and says where its
+setting comes from: **from folder**, **by default**, or **overrides folder**
+when it differs from its folder. **Reset to folder** makes it follow its folder
+again. Items that are never offered on a page say **only in page templates**,
+and their switch is off. An item's name opens its page in Build. Its **⋯**
+menu has **Edit code** or **Edit layout**, **Where it's used** for components,
+and **Move to folder**, which can also take it out of its folder (**No
+folder**). **New folder** is at the end of the toolbar,
+and each folder's **⋯** menu renames it or deletes it once it is empty. Each
+change is saved at once, with **Undo** in the message. Nothing needs to be
+published.
+
+To check the result, click **See as editors**. A panel opens with **Add** as
+editors get it, on the tab you are looking at. Once you have opened a page to return to, a button such as
+**Open Services as editors** turns on **Preview as editor** and returns to your
+page. **Back to
+Build** at the top of **Add** stops the preview and returns to choosing.
+
+While you edit a template or a pattern in Build, **Add** lists every component
+and pattern, including those hidden from editors, so you can use them in a
+template. Its menus are the same as in Edit: you choose what editors can add
+in **Editors' library**.
+
+Choosing components requires the **Administer components** permission. Choosing
+patterns requires **Administer patterns**. Hiding or showing a folder requires
+**Administer folders**. Users who may only edit patterns choose them in
+**Editors' library** or in the **Patterns** section. Users who may administer components but
+have no Build tool to open get no **Edit | Build** switch. They choose in
+**Add** instead, where hidden items stay listed with the crossed-out eye, so
+they can show them again. Hiding an item does not create a new version of it,
+and pages that already use it keep it. It only guides the editor: it does not
+change who may use the item.
+
+## Locked rows in Layers
+
+Components that come from a template, such as the header and footer of a page
+template or the fixed components of a content template, show as locked rows in
+**Layers**. Click one to see which template it comes from. If you may change
+that template, the row offers **Edit _Article_ template**. A content template
+opened this way previews the page you came from. Otherwise, ask a site builder
+to change it.
+
+If a template stops exposing any slots, its content can no longer be edited in
+Canvas. The page says so, and if you may change the template it offers **Edit
+_Article_ template**.
+
+## The Brand kit
+
+The Brand kit is a Build section. It shows its colors and fonts next to a page
+that previews them: the page you came from, or else the page that was changed
+most recently. **Preview on** picks another page. The page fits the width of
+its column. The menu beside **Open in Edit** shows it at another screen size.
+Under each color, **Used in _N_ components** opens where each of those
+components uses it. Select a color to edit it. Its **⋯** menu also renames or
+deletes it.
+
+Color changes are published right away, for every page. Font changes are saved
+as a draft, which you publish with **Review _N_ changes**.
+
+In a color field, **Edit brand kit** sits under **Change for all pages**, since
+its colors and fonts are used across the site. It opens the Brand kit, and
+**← _page_** in the top bar returns to your page.
+
+## Reviewing and publishing
+
+**Review _N_ changes** lists your unpublished changes in two sections: **This
+page and content**, and **Used across the site**. Changes to components,
+templates and the Brand kit reach every page that uses them. Pattern changes
+apply the next time a pattern is added. In Build, **Used across the site**
+comes first. You can select each section as a whole, and everything you select
+is published together.
+
+If you can't publish, the list says that your changes are saved, and that
+someone who can publish will see them there.
+
+## Previewing Edit as an editor
+
+Site builders can check what editors see. In Edit, the ID card button next to
+the **Edit | Build** switch turns on **Preview as editor**: "See this page as
+people who only edit pages see it." Edit then shows what they see:
+
+- no **Edit | Build** switch;
+- no **Change for all pages** or **Change for new uses** links, and no
+  **Create pattern**;
+- locked rows in **Layers** that say to ask a site builder;
+- no **Edit brand kit** link in color fields;
+- only the components and patterns chosen for Edit in **Add**.
+
+The top bar says **Previewing as editor** while it is on. **Stop previewing**
+turns it off. It stays on in that browser tab until you turn it off, and Build
+is not affected. It only changes what the editor shows: you keep your
+permissions.
+
+## Undo after returning to a page
+
+Changes are saved as you make them. Undo and redo only cover what you did since
+you last opened the page, so going to Build and back starts a new undo history.

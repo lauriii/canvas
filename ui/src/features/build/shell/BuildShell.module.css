@@ -1,0 +1,419 @@
+.shell {
+  --build-nav-width: 232px;
+
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.main {
+  position: relative;
+  display: flex;
+  overflow: hidden;
+  flex-grow: 1;
+  min-width: 0;
+}
+
+.content {
+  overflow-y: auto;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: var(--gray-1);
+}
+
+/* Top bar: only the breadcrumb shortens. */
+.left > * {
+  flex-shrink: 0;
+}
+
+.left > .crumbs {
+  flex-shrink: 1;
+}
+
+/* "Preview with" shortens before the breadcrumb does. Its label hides
+   first, by its width. @see ContentPreviewSelector.module.css */
+.center {
+  overflow: hidden;
+  min-width: 0;
+  container: preview-with / inline-size;
+}
+
+.center button {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.center button > * {
+  min-width: 0;
+}
+
+.center svg,
+.itemCrumb svg {
+  flex-shrink: 0;
+}
+
+.center button span {
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Breadcrumb: the item and the section shorten; the way back never does.
+   The padding keeps focus rings inside what it clips.
+
+   Every crumb is a 24px target with 8px of padding, so they share one
+   hover fill and focus ring, and a crumb's text stays put whether it is a
+   link or the current page. The gap is small: the padding spaces the
+   text. */
+.crumbs {
+  display: flex;
+  overflow: hidden;
+  align-items: center;
+  min-width: 0;
+  margin: -4px;
+  padding: 4px;
+  color: var(--gray-11);
+  font-size: var(--font-size-2);
+  gap: var(--space-1);
+}
+
+.crumbDivider.crumbDivider {
+  flex-shrink: 0;
+  margin-inline: var(--space-1);
+}
+
+/* The way back and the section, when it is a link: ghost buttons at the
+   breadcrumb's text size. Ghost buttons pull out by their padding: here it
+   stays in, so the crumbs' gap stays even. */
+.crumbButton.crumbButton {
+  flex-shrink: 0;
+  margin: 0;
+  color: var(--gray-11);
+  font-size: var(--font-size-2);
+  font-weight: 400;
+  gap: var(--space-1);
+}
+
+.crumbButton.crumbButton:hover {
+  color: var(--gray-12);
+}
+
+.backCrumb.backCrumb {
+  max-width: 140px;
+}
+
+.crumbButton svg {
+  flex-shrink: 0;
+}
+
+.crumbLabel {
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.crumbSeparator {
+  flex-shrink: 0;
+  color: var(--gray-8);
+}
+
+/* The section keeps its name: short of room, it shows its icon only (see
+   useTopbarFit). As the current page, it is darker and medium, with the
+   padding of a link crumb. */
+.sectionCrumb {
+  white-space: nowrap;
+}
+
+.currentCrumb {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: var(--space-5);
+  padding-inline: var(--space-2);
+  color: var(--gray-12);
+}
+
+/* A page extension's name shortens. */
+.extensionCrumb.extensionCrumb {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.sectionIcon {
+  display: none;
+}
+
+.sectionIcon svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Short of room for the open item's name, the top bar gives way in steps
+   (see useTopbarFit): Search Build shows its magnifier only (see
+   .searchButton); then the section shows its icon only, and the item crumb
+   drops its icon, which the section's now shows; then the way back shows
+   only its arrow. */
+.topbar[data-fit~="section"] .sectionLabel,
+.topbar[data-fit~="section"] .itemCrumbIcon,
+.topbar[data-fit~="back"] .backCrumb .crumbLabel {
+  display: none;
+}
+
+.topbar[data-fit~="section"] .sectionIcon {
+  display: inline-flex;
+}
+
+/* A tooltip's second line, quieter than its first. */
+.tipLines {
+  display: flex;
+  flex-direction: column;
+}
+
+.tipNote {
+  opacity: 0.75;
+}
+
+/* The open item, as Edit's page switcher (PageInfo) shows the open page:
+   a soft gray pill with its kind's icon, here at the breadcrumb's text size,
+   its name the darkest text of the breadcrumb. The chevron follows the
+   name. Its name shortens only once the top bar has given way, and never
+   below a few letters: the tooltip names it. */
+.itemCrumb.itemCrumb {
+  flex-shrink: 1;
+  justify-content: flex-start;
+  min-width: 0;
+  max-width: 360px;
+  font-size: var(--font-size-2);
+  font-weight: 500;
+  gap: var(--space-2);
+}
+
+.topbar[data-fit] .itemCrumb.itemCrumb {
+  min-width: 104px;
+}
+
+.itemCrumb.itemCrumb .crumbLabel {
+  text-align: start;
+  color: var(--gray-12);
+}
+
+.itemCrumb.itemCrumb:hover,
+.itemCrumb.itemCrumb[data-state="open"] {
+  background-color: var(--gray-a5);
+}
+
+/* Inside its edge, as the other crumbs' rings are. */
+.itemCrumb.itemCrumb:focus-visible {
+  border-radius: var(--radius-2);
+  outline: 2px solid var(--focus-8);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+
+/* The only item of its section: no pill and no chevron, as there is
+   nothing to switch to. As the current page, its text sits where it would
+   in the pill; in an editor, it is a link to its item page, filled on
+   hover as the other crumbs are. */
+.itemCrumbPlain.itemCrumbPlain {
+  display: inline-flex;
+  align-items: center;
+  height: var(--space-5);
+  padding-inline: var(--space-2);
+  color: var(--gray-12);
+}
+
+.itemCrumbPlain.itemCrumbPlain:hover {
+  background: none;
+}
+
+.itemCrumbLink.itemCrumbLink {
+  margin: 0;
+  color: var(--gray-12);
+}
+
+.itemCrumbLink.itemCrumbLink:hover {
+  background-color: var(--gray-a3);
+}
+
+.itemCrumbIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--gray-11);
+}
+
+.itemCrumbIcon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.itemCrumbChevron {
+  flex-shrink: 0;
+  color: var(--gray-11);
+}
+
+/* The breadcrumb's item switcher. */
+.switcher.switcher {
+  padding: var(--space-2);
+}
+
+/* Brand kit: the panel narrows with the window, so the preview keeps room.
+   It scrolls on its own, under its tabs. */
+.brandKitPanel {
+  overflow-y: auto;
+  flex-shrink: 0;
+  width: clamp(320px, 28vw, 380px);
+  border-right: 1px solid var(--gray-5);
+  background: var(--color-background);
+}
+
+.brandKitPreview {
+  background: var(--gray-3);
+}
+
+/* Global CSS: the CSS and the preview side by side, split by a line that
+   can be dragged. */
+.globalCssSplit {
+  --separator-border: var(--gray-5);
+  --focus-border: var(--focus-8);
+
+  flex: 1;
+  min-width: 0;
+}
+
+.globalCssEditor {
+  overflow: hidden;
+  background: var(--color-background);
+}
+
+.globalCssStage {
+  background: var(--gray-3);
+}
+
+/* The stage scrolls when the sample is taller than it. */
+.globalCssStageScroll {
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.globalCssCard {
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-3);
+  background: white;
+}
+
+/* As tall as the component in it: see SamplePreview. */
+.globalCssFrame {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: white;
+}
+
+/* The split's keyboard handle: on the CSS column's right edge, under the
+   line dragged with the pointer, which takes the pointer. On focus, it is
+   the line, in the accent. */
+.globalCssSplitHandle {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 2px;
+  pointer-events: none;
+  outline: none;
+}
+
+.globalCssSplitHandle:focus-visible {
+  background: var(--focus-8);
+}
+
+.cover {
+  position: absolute;
+  inset: 0;
+}
+
+/* As wide as "Saving…", so the bar doesn't shift. */
+.saveState {
+  min-width: 72px;
+}
+
+/* The bell and the preview eye: gray icon buttons, like the search beside
+   them. They take the accent from the top bar, so it is set to gray here;
+   focus rings keep the accent. */
+.quietTools {
+  --accent-3: var(--gray-a3);
+  --accent-4: var(--gray-a4);
+  --accent-11: var(--gray-11);
+  --accent-12: var(--gray-12);
+  --accent-a3: var(--gray-a3);
+  --accent-a4: var(--gray-a4);
+  --accent-a5: var(--gray-a5);
+  --accent-a11: var(--gray-11);
+
+  display: contents;
+}
+
+/* Search Build ⌘K: as tall as the buttons around it. */
+.searchButton.searchButton {
+  justify-content: flex-start;
+  width: 240px;
+  color: var(--gray-10);
+  font-weight: 400;
+}
+
+.searchButton.searchButton svg {
+  flex-shrink: 0;
+  color: var(--gray-11);
+}
+
+.searchButton kbd {
+  margin-left: auto;
+}
+
+/* In a narrow window, or short of room for the open item's name (see
+   useTopbarFit), the field is a square with its magnifier only, as tall as
+   before. */
+.searchButtonCompact.searchButtonCompact,
+.topbar[data-fit~="search"] .searchButton.searchButton {
+  justify-content: center;
+  width: var(--space-6);
+  padding: 0;
+}
+
+.searchButtonCompact .searchLabel,
+.searchButtonCompact .searchKbd,
+.topbar[data-fit~="search"] .searchLabel,
+.topbar[data-fit~="search"] .searchKbd {
+  display: none;
+}
+
+/* Search Build: the picker lays out its own field, list and hint bar,
+   edge to edge. */
+.searchDialog.searchDialog {
+  overflow: hidden;
+  align-self: flex-start;
+  margin-top: 10vh;
+  padding: 0;
+}
+
+/* Holds Build's dialogs, which render in a portal: out of the grid. */
+.dialogs {
+  position: absolute;
+}
+
+/* A color in Search Build: its swatch, in the icon column. */
+.searchSwatch {
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin: 1.5px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--gray-a5);
+}

@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useParams } from 'react-router';
 import { ExternalLinkIcon } from '@radix-ui/react-icons';
-import { Badge, Box, ContextMenu, Flex } from '@radix-ui/themes';
+import { Badge, Box, ContextMenu, Flex, Text } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { useIndentContext } from '@/components/sidePanel/ListIndentContext';
@@ -35,8 +35,11 @@ import { useGetPreviewContentEntitiesQuery } from '@/services/componentAndLayout
 import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 
 import type React from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { SlotRegionState } from '@/features/layout/exposedSlots';
 import type { RegionNode } from '@/features/layout/layoutModelSlice';
+
+import styles from './RegionLayer.module.css';
 
 const SLOT_STATE_BADGES: Record<
   SlotRegionState,
@@ -60,7 +63,15 @@ const SLOT_STATE_BADGES: Record<
   },
 };
 
-const RegionLayer: React.FC<{ region: RegionNode }> = ({ region }) => {
+interface RegionLayerProps {
+  region: RegionNode;
+  // The Build item whose layout this region is, e.g. a pattern: its row
+  // names the item, with its section's icon, in place of the region.
+  // @see useEditedBuildItem()
+  item?: { label: string; icon: ReactNode } | null;
+}
+
+const RegionLayer: React.FC<RegionLayerProps> = ({ region, item }) => {
   const dispatch = useAppDispatch();
   const isHovered = useAppSelector((state) => {
     return selectIsComponentHovered(state, region.id);
@@ -106,6 +117,8 @@ const RegionLayer: React.FC<{ region: RegionNode }> = ({ region }) => {
       />
     ) : null;
 
+  const title = item?.label || region.name;
+
   // Template editor: the content region is where a user jumps to editing the
   // previewed entity, mirroring the page navigator's contextual menu. Only
   // shown for a templated bundle with exposed slots.
@@ -132,7 +145,7 @@ const RegionLayer: React.FC<{ region: RegionNode }> = ({ region }) => {
   const contentEditItems =
     editActions.length > 0 ? (
       <>
-        <UnifiedMenu.Label>{region.name}</UnifiedMenu.Label>
+        <UnifiedMenu.Label>{title}</UnifiedMenu.Label>
         <UnifiedMenu.Separator />
         {editActions.map((action) => (
           <UnifiedMenu.Item
@@ -184,8 +197,9 @@ const RegionLayer: React.FC<{ region: RegionNode }> = ({ region }) => {
       onMouseOut={handleMouseOut}
       onClick={unsetSelectedComponent}
       draggable={false}
-      title={region.name}
-      variant="page"
+      title={title}
+      variant={item ? 'item' : 'page'}
+      icon={item?.icon}
       open={!isInherited}
       hovered={isHovered}
       selected={
@@ -229,6 +243,20 @@ const RegionLayer: React.FC<{ region: RegionNode }> = ({ region }) => {
       ) : (
         sidebarNode
       )}
+      {/* An empty Build item says how to start, at the components' level. */}
+      {item && visibleComponents.length === 0 && (
+        <Text
+          as="p"
+          size="1"
+          color="gray"
+          className={styles.emptyItem}
+          style={{ '--indent': indent } as CSSProperties}
+          data-testid="canvas-layers-empty-item"
+        >
+          <span className={styles.emptyLine}>No components yet.</span>
+          <span className={styles.emptyLine}>Use Add to place one.</span>
+        </Text>
+      )}
       {!isInherited && (
         <Box role="tree">
           {visibleComponents.map((component, index) => (
@@ -237,7 +265,9 @@ const RegionLayer: React.FC<{ region: RegionNode }> = ({ region }) => {
               key={component.uuid}
               component={component}
               parentNode={region}
-              indent={indent + 1}
+              // Under a Build item's name, one more step in: the
+              // components' carets then sit right of its icon, as children.
+              indent={item ? indent + 2 : indent + 1}
             />
           ))}
         </Box>

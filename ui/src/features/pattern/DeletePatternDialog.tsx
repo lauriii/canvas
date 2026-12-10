@@ -1,11 +1,17 @@
 import { useEffect } from 'react';
+import { useLocation, useParams } from 'react-router';
+import { Strong } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog from '@/components/Dialog';
+import { useLeaveDeletedItem } from '@/features/build/BuildSectionPage';
+import { getBuildSectionPath } from '@/features/build/shell/buildSections';
+import { buildToast } from '@/features/build/toast';
 import {
   selectDialogOpen,
   setDialogWithDataClosed,
 } from '@/features/ui/dialogSlice';
+import { isBuildPath } from '@/hooks/useWorkspaceMode';
 import { useDeletePatternMutation } from '@/services/patterns';
 
 const DeletePatternDialog = () => {
@@ -15,6 +21,13 @@ const DeletePatternDialog = () => {
   const [deletePattern, { isLoading, isSuccess, isError, error, reset }] =
     useDeletePatternMutation();
   const { name, id } = data;
+  const { patternId, itemId } = useParams();
+  const { pathname } = useLocation();
+  // The open item page or editor, if the deleted pattern is shown in one.
+  const openId = pathname.startsWith(`${getBuildSectionPath('patterns')}/`)
+    ? itemId
+    : patternId;
+  const leaveDeleted = useLeaveDeletedItem('patterns', !!patternId);
 
   const handleDelete = async () => {
     if (!id) {
@@ -33,27 +46,45 @@ const DeletePatternDialog = () => {
   useEffect(() => {
     if (isSuccess) {
       dispatch(setDialogWithDataClosed('deletePatternConfirm'));
+      reset();
+      // Build says what it deleted; Edit's library shows it gone.
+      if (isBuildPath(pathname)) {
+        buildToast(`${name} deleted`);
+      }
+      if (openId && openId === id) {
+        leaveDeleted();
+      }
     }
     if (isError) {
       console.error('Failed to delete pattern:', error);
     }
-  }, [isSuccess, isError, dispatch, error]);
+  }, [
+    isSuccess,
+    isError,
+    dispatch,
+    error,
+    reset,
+    openId,
+    id,
+    leaveDeleted,
+    pathname,
+    name,
+  ]);
 
   return (
     <Dialog
       open={open}
       onOpenChange={handleOpenChange}
       title="Delete pattern"
-      description={`Are you sure you want to delete "${name}"? This action cannot be undone.`}
+      description={
+        <>
+          <Strong>{name}</Strong> will be deleted. You can't undo this.
+        </>
+      }
       error={
         isError
           ? {
-              title: 'Failed to delete pattern',
-              message: `An error ${
-                'status' in error ? '(HTTP ' + error.status + ')' : ''
-              } occurred while deleting the pattern. Please check the browser console for more details.`,
-              resetButtonText: 'Try again',
-              onReset: handleDelete,
+              title: "Couldn't delete it. Try again.",
             }
           : undefined
       }

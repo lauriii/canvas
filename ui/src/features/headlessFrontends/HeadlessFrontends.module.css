@@ -1,13 +1,11 @@
-.page {
-  overflow-y: auto;
-  height: 100%;
-}
-
+/* Bordered as Build's cards, and as tall as Build's other rows. */
 .frontendRow {
   flex-shrink: 0;
-  border: 1px solid var(--gray-5);
+  box-sizing: border-box;
+  min-height: 44px;
+  border: 1px solid var(--gray-a5);
   border-radius: var(--radius-3);
-  background-color: var(--color-panel-solid);
+  background-color: var(--color-background);
 }
 
 .frontendRowDragging {
@@ -16,8 +14,16 @@
   border: 1px dashed var(--gray-7);
 }
 
-.rowControl {
-  --button-ghost-padding-x: var(--space-1) !important;
+/* Ghost buttons pull out by their padding: these stay in, so their focus
+   rings keep clear of the URL. */
+.rowControl.rowControl {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.removeButton.removeButton:hover {
+  color: var(--red-11);
+  background-color: var(--red-a3);
 }
 
 .dragHandle:hover {
@@ -29,15 +35,13 @@
 }
 
 .frontendUrl {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  flex: 1;
 }
 
 .setupGuideTooltipLink.setupGuideTooltipLink {
   cursor: pointer;
   text-decoration: underline;
-  color: var(--blue-7);
+  color: var(--accent-11);
 }
 
 /* A full-width dashed row at the end of the list, so the add action reads as
@@ -54,28 +58,39 @@
   border-radius: var(--radius-3);
 }
 
+/* A command longer than its box fades out at the right edge, where it
+   scrolls on. */
 .snippetBox {
-  overflow-x: auto;
+  position: relative;
+  overflow: hidden;
   flex-grow: 1;
-  padding: var(--space-2) var(--space-3);
+  min-width: 0;
   border: 1px solid var(--gray-5);
   border-radius: var(--radius-3);
   background: var(--gray-3);
+}
+
+.snippetBox::after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--space-6);
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(to right, transparent, var(--gray-3));
+}
+
+.snippetScroll {
+  overflow-x: auto;
+  padding: var(--space-2) var(--space-6) var(--space-2) var(--space-3);
 }
 
 .snippetPre {
   margin: 0;
   white-space: pre;
   color: var(--gray-12);
-  font-family:
-    ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    'Liberation Mono',
-    'Courier New',
-    monospace;
+  font-family: var(--code-font-family);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -92,9 +107,31 @@
   background-color: var(--gray-3);
 }
 
+/* The selected framework: filled with the accent's tint, its name in the
+   accent, so it doesn't read as a focus ring. Its card's surface is the
+   item's ::before. A name stays on one line. */
+.frameworks :global(.rt-RadioCardsItem) {
+  white-space: nowrap;
+}
+
+.frameworks :global(.rt-RadioCardsItem)[data-state="checked"] {
+  color: var(--accent-12);
+  font-weight: var(--font-weight-medium);
+}
+
+.frameworks :global(.rt-RadioCardsItem)[data-state="checked"]::before {
+  background-color: var(--accent-3);
+}
+
 .sectionCard {
   padding: var(--space-4);
-  border: 1px solid var(--gray-5);
+  border: 1px solid var(--gray-a5);
   border-radius: var(--radius-3);
-  background-color: var(--color-panel-solid);
+  background-color: var(--color-background);
+}
+
+/* The frontend to remove, in its dialog. */
+.removeUrl {
+  margin-bottom: var(--space-1);
+  font-family: var(--code-font-family);
 }

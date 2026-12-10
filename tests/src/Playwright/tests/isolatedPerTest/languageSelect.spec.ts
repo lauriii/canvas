@@ -479,7 +479,7 @@ test.describe('Language Select', () => {
 
     // Clicking delete opens a confirmation dialog instead of deleting immediately.
     const deleteDialog = page
-      .locator('[role="dialog"][data-state="open"]')
+      .locator('[role="alertdialog"][data-state="open"]')
       .filter({
         has: page.locator('h1', { hasText: 'Delete translation' }),
       })
@@ -756,20 +756,18 @@ test.describe('Language Select', () => {
     await login({ username: 'editor', password: 'editor', drupal });
     await canvas.createCanvas();
 
-    // Create a page variant through the Templates panel, disable it and open
-    // it. A disabled variant is reported as new by the layout API, but the
-    // langcode endpoint only exists for canvas_page.
-    await page
-      .getByTestId('canvas-side-menu')
-      .getByRole('button', { name: 'Templates' })
-      .click();
+    // Create a page variant in Build's Page templates section, disable it and
+    // open it. A disabled variant is reported as new by the layout API, but
+    // the langcode endpoint only exists for canvas_page. Creating a page
+    // template opens it in the editor.
+    await canvas.openBuildSection('Page templates');
     await page.getByTestId('canvas-page-variant-new-button').click();
     await page.getByTestId('canvas-page-variant-label-input').fill('Marketing');
-    await page.getByRole('button', { name: 'Create template' }).click();
-    const row = page.getByTestId('canvas-page-variant-marketing');
-    await expect(row).toBeVisible();
-    await row.hover();
-    await row.getByLabel('Open contextual menu').click();
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(page).toHaveURL(/\/canvas\/editor\/page_variant\/marketing/);
+    await canvas.openBuildSection('Page templates');
+    const row = page.locator('[data-row-id="marketing"]');
+    await row.getByRole('button', { name: 'More for Marketing' }).click();
     const disableResponse = page.waitForResponse(
       (response) =>
         response
@@ -780,7 +778,7 @@ test.describe('Language Select', () => {
     await page.getByRole('menuitem', { name: 'Disable' }).click();
     await disableResponse;
     await expect(row.getByText('Disabled')).toBeVisible();
-    await row.click();
+    await row.getByRole('button', { name: 'Edit Marketing' }).click();
     await expect(page).toHaveURL(/\/canvas\/editor\/page_variant\/marketing/);
     await canvas.waitForEditorFrame();
     const layout = await page.evaluate(() =>
@@ -790,13 +788,11 @@ test.describe('Language Select', () => {
     );
     expect(layout.isNew).toBe(true);
 
+    // Build's top bar has no language switcher.
     const topbar = page.locator('[data-testid="canvas-topbar"]');
-    await topbar.locator('[data-testid="language-select-trigger"]').click();
+    await expect(topbar).toBeVisible();
     await expect(
-      page.locator('[data-testid="language-option-fr"]'),
-    ).toBeVisible();
-    await expect(
-      page.locator('[data-testid="language-options-popover-trigger"]'),
+      topbar.locator('[data-testid="language-select-trigger"]'),
     ).toHaveCount(0);
     await expect(page.locator('[data-testid="language-switch"]')).toHaveCount(
       0,

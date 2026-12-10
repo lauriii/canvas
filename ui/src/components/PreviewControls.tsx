@@ -57,7 +57,6 @@ const PreviewControls = ({ isPreview }: PreviewControlsProps) => {
         <Tooltip content="Preview">
           <Button
             onClick={handleChangeModeClick}
-            color="blue"
             variant="ghost"
             size="1"
             className={styles.previewButton}
@@ -71,7 +70,6 @@ const PreviewControls = ({ isPreview }: PreviewControlsProps) => {
         <Tooltip content="Exit Preview">
           <Button
             onClick={handleChangeModeClick}
-            color="blue"
             variant="ghost"
             size="1"
             className={styles.previewButton}

@@ -31,6 +31,7 @@ import {
   clearSelection,
   selectSelectedComponentUuid,
 } from '@/features/ui/uiSlice';
+import useWorkspaceMode from '@/hooks/useWorkspaceMode';
 import { brandKitApi } from '@/services/brandKit';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import { contentApi, useGetContentListQuery } from '@/services/content';
@@ -76,6 +77,7 @@ const UnpublishedChanges = () => {
   const { entityType, entityId, codeComponentId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const { mode } = useWorkspaceMode();
   const dispatch = useAppDispatch();
   const { showBoundary } = useErrorBoundary();
   const entity_form_fields = useAppSelector(selectPageData);
@@ -290,6 +292,8 @@ const UnpublishedChanges = () => {
       isPublishing={isPublishing}
       isDiscarding={isDiscarding}
       pageStatusMap={pageStatusMap}
+      // Build is about shared parts: list them first there.
+      sharedFirst={mode === 'build'}
     />
   );
 };

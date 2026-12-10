@@ -29,6 +29,8 @@ const VARIANTS = {
   dynamicComponent: { icon: <ComponentBooleanIcon /> },
   homepage: { icon: <HomeIcon /> },
   page: { icon: <FileTextIcon /> },
+  // The item open in a Build editor, e.g. a pattern: its own icon is passed.
+  item: { icon: <FileTextIcon /> },
   region: { icon: <CubeIcon /> },
   pattern: { icon: <SectionIcon /> },
   slot: { icon: <BoxModelIcon /> },

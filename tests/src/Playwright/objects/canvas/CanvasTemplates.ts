@@ -40,11 +40,11 @@ export function CanvasTemplatesMixin<TBase extends Constructor<CanvasBase>>(
       await expect(
         this.page
           .getByRole('dialog')
-          .getByRole('button', { name: 'Add new template' }),
+          .getByRole('button', { name: 'Create', exact: true }),
       ).toBeEnabled();
       await this.page
         .getByRole('dialog')
-        .getByRole('button', { name: 'Add new template' })
+        .getByRole('button', { name: 'Create', exact: true })
         .click();
       // The dialog should close after adding a template.
       await expect(

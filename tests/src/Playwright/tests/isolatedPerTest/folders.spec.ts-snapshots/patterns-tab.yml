@@ -9,14 +9,14 @@
   - img
   - button "Things"
   - button "Open contextual menu"
-  - text: ""
+  - button "Hide Things folder in Edit"
   - button "Collapse Things folder" [expanded]:
     - img
   - list
   - img
   - button "Stuff"
   - button "Open contextual menu"
-  - text: ""
+  - button "Hide Stuff folder in Edit"
   - button "Collapse Stuff folder" [expanded]:
     - img
   - list

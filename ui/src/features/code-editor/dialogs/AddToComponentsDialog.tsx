@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { useNavigate } from 'react-router';
+import { useParams } from 'react-router';
+import { Strong } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog from '@/components/Dialog';
@@ -8,7 +9,7 @@ import {
   selectDialogStates,
   selectSelectedCodeComponent,
 } from '@/features/ui/codeComponentDialogSlice';
-import { selectPreviouslyEdited } from '@/features/ui/uiSlice';
+import useReturnTo from '@/hooks/useReturnTo';
 import { useUpdateCodeComponentMutation } from '@/services/componentAndLayout';
 
 import type { CodeComponentSerialized } from '@/types/CodeComponent';
@@ -16,23 +17,26 @@ import type { CodeComponentSerialized } from '@/types/CodeComponent';
 // This handles the dialog for adding a JS component to components. This changes
 // the component from being "internal" to "exposed".
 const AddToComponentsDialog = () => {
-  const navigate = useNavigate();
   const selectedComponent = useAppSelector(selectSelectedCodeComponent);
   const [updateCodeComponent, { isLoading, isSuccess, isError, error, reset }] =
     useUpdateCodeComponentMutation();
   const dispatch = useAppDispatch();
   const { isAddToComponentsDialogOpen } = useAppSelector(selectDialogStates);
-  const previouslyEdited = useAppSelector(selectPreviouslyEdited);
+  const { returnToPage } = useReturnTo();
+  const { codeComponentId } = useParams();
 
   const handleSave = async () => {
     if (!selectedComponent) return;
+    const { machineName } = selectedComponent as CodeComponentSerialized;
 
     await updateCodeComponent({
-      id: (selectedComponent as CodeComponentSerialized).machineName,
+      id: machineName,
       changes: {
-        // @todo: Remove "...selectedComponent" and only send wanted changes in the PATCH request in
-        //   https://drupal.org/i/3524274.
-        ...selectedComponent,
+        // From its editor, the editor's state is saved along. Build's list
+        // and item pages have the saved component, without the imports its
+        // code needs: they only change the status.
+        // @todo: Remove "...selectedComponent" and only send wanted changes in the PATCH request in https://drupal.org/i/3524274.
+        ...(codeComponentId === machineName ? selectedComponent : {}),
         // Mark this code component as "exposed", to make it available to content creators.
         // @see docs/config-management.md, section 3.2.1
         // @see \Drupal\canvas\EntityHandlers\JavascriptComponentStorage::createOrUpdateComponentEntity()
@@ -54,13 +58,14 @@ const AddToComponentsDialog = () => {
   useEffect(() => {
     if (isSuccess) {
       dispatch(closeAllDialogs());
-      if (!previouslyEdited.path) {
-        navigate('/editor');
-      } else {
-        navigate(previouslyEdited.path);
+      reset();
+      // From its editor, the component is now available to add: go back to
+      // the page. Build's list and item pages stay.
+      if (codeComponentId) {
+        returnToPage();
       }
     }
-  }, [isSuccess, dispatch, navigate, previouslyEdited.path]);
+  }, [isSuccess, dispatch, returnToPage, reset, codeComponentId]);
 
   useEffect(() => {
     if (isError) {
@@ -72,25 +77,16 @@ const AddToComponentsDialog = () => {
     <Dialog
       open={isAddToComponentsDialogOpen}
       onOpenChange={handleOpenChange}
-      title="Add to components"
+      title="Add to Library"
       description={
         <>
-          This component will be moved to the <b>Components</b> section and will
-          be available to use on the page.
-          <br />
-          <br />
-          You can remove it from <b>Components</b> at any time.
+          Editors can add <Strong>{selectedComponent?.name}</Strong> to pages.
         </>
       }
       error={
         isError
           ? {
-              title: 'Failed to add to components',
-              message: `An error ${
-                'status' in error ? '(HTTP ' + error.status + ')' : ''
-              } occurred while adding to components. Please check the browser console for more details.`,
-              resetButtonText: 'Try again',
-              onReset: handleSave,
+              title: "Couldn't add it to the Library. Try again.",
             }
           : undefined
       }

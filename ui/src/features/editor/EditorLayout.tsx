@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppSelector } from '@/app/hooks';
 import ContextualPanel from '@/components/panel/ContextualPanel';
 import Editor from '@/features/editor/Editor';
 import {
@@ -11,7 +11,6 @@ import {
   SIDEBAR_MAX_PX,
   SIDEBAR_MIN_PX,
 } from '@/features/editor/editorLayoutStorage';
-import { setActivePanel } from '@/features/ui/primaryPanelSlice';
 import {
   EditorFrameContext,
   EditorFrameMode,
@@ -20,6 +19,8 @@ import {
   selectIsMultiSelect,
   selectSelectedComponentUuid,
 } from '@/features/ui/uiSlice';
+import useReturnableLocation from '@/hooks/useReturnableLocation';
+import { isBrandKitTask } from '@/hooks/useWorkspaceMode';
 import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 
 import type React from 'react';
@@ -37,20 +38,20 @@ const EditorLayout: React.FC<EditorLayoutProps> = ({ context }) => {
   const isMultiSelect = useAppSelector(selectIsMultiSelect);
 
   const { entityType } = useParams();
-  const dispatch = useAppDispatch();
-  // While a page template is edited, open the Templates panel so the left
-  // sidebar shows which template is on the canvas.
-  useEffect(() => {
-    if (entityType === PAGE_VARIANT_ENTITY_TYPE) {
-      dispatch(setActivePanel('templates'));
-    }
-  }, [entityType, dispatch]);
+  useReturnableLocation();
+  // The brand kit's section previews it on a page, read-only, without the
+  // page's own settings.
+  // @see BrandKitSection
+  const isReadOnly = isBrandKitTask(useLocation().search);
   const isTemplateContext = editorFrameContext === EditorFrameContext.TEMPLATE;
-  // Like templates, page variants have no "Page data" tab, so the right panel
-  // only appears when a component is selected.
+  // Like templates, patterns and page variants have no "Page data" tab, so the
+  // right panel only appears when a component is selected.
   const isSettingsOnlyContext =
-    isTemplateContext || entityType === PAGE_VARIANT_ENTITY_TYPE;
+    isTemplateContext ||
+    context === EditorFrameContext.PATTERN ||
+    entityType === PAGE_VARIANT_ENTITY_TYPE;
   const isPanelHidden =
+    isReadOnly ||
     editorFrameMode === EditorFrameMode.INTERACTIVE ||
     (isSettingsOnlyContext && !isMultiSelect && !selectedComponent);
 
@@ -151,13 +152,23 @@ const EditorLayout: React.FC<EditorLayoutProps> = ({ context }) => {
     };
   }, [handlePointerMove, handlePointerUp]);
 
+  // `inert` also keeps keyboard focus out of the read-only page. React 18
+  // does not know the attribute, so set it directly.
+  useEffect(() => {
+    layoutRef.current?.toggleAttribute('inert', isReadOnly);
+  }, [isReadOnly]);
+
   const effectiveRightWidth = isPanelHidden ? 0 : rightWidthPx;
   const showHandle = !isPanelHidden;
 
   const resizeCursor = getResizeCursor(rightWidthPx);
 
   return (
-    <div ref={layoutRef} className={styles.layout}>
+    <div
+      ref={layoutRef}
+      className={clsx(styles.layout, { [styles.readOnly]: isReadOnly })}
+      data-testid="canvas-editor-layout"
+    >
       <div className={styles.center}>
         <Editor context={context} />
       </div>

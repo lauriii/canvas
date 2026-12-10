@@ -9,21 +9,22 @@
   - img
   - button "Cake"
   - button "Open contextual menu"
-  - text: ""
+  - button "Hide Cake folder in Edit"
   - button "Collapse Cake folder" [expanded]:
     - img
   - list
   - img
   - button "Pie"
   - button "Open contextual menu"
-  - text: ""
+  - button "Hide Pie folder in Edit"
   - button "Collapse Pie folder" [expanded]:
     - img
   - list
   - img
   - button "Menus"
   - button "Open contextual menu"
-  - text: ""
+  - text: 2 of 2 in Edit
+  - button "Hide Menus folder in Edit"
   - button "Collapse Menus folder" [expanded]:
     - img
   - list:
@@ -38,7 +39,8 @@
   - img
   - button "System"
   - button "Open contextual menu"
-  - text: ""
+  - text: 0 of 4 in Edit
+  - button "Show System folder in Edit"
   - button "Collapse System folder" [expanded]:
     - img
   - list:

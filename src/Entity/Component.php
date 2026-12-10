@@ -81,6 +81,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
     'source',
     'source_local_id',
     'provider',
+    'hidden_in_edit_mode',
     'active_version',
     'versioned_properties',
   ],
@@ -90,7 +91,9 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
     ],
   ],
 )]
-final class Component extends VersionedConfigEntityBase implements ComponentInterface, CanvasHttpApiEligibleConfigEntityInterface, FolderItemInterface {
+final class Component extends VersionedConfigEntityBase implements ComponentInterface, CanvasHttpApiEligibleConfigEntityInterface, FolderItemInterface, EditModeVisibilityInterface {
+
+  use EditModeVisibilityTrait;
 
   public const string ADMIN_PERMISSION = 'administer components';
 
@@ -380,7 +383,7 @@ final class Component extends VersionedConfigEntityBase implements ComponentInte
       $info = ['broken' => TRUE];
     }
 
-    return ClientSideRepresentation::create(
+    return $this->withEditModeVisibility(ClientSideRepresentation::create(
       values: $info + [
         'id' => $this->id(),
         'name' => (string) $this->label(),
@@ -389,7 +392,18 @@ final class Component extends VersionedConfigEntityBase implements ComponentInte
         'version' => $this->getActiveVersion(),
       ],
       preview: $build,
-    )->addCacheableDependency($this);
+    )->addCacheableDependency($this));
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * Its source decides.
+   *
+   * @see \Drupal\canvas\ComponentSource\ComponentSourceInterface::getDefaultEditModeVisibility()
+   */
+  public function getDefaultEditModeVisibility(): EditModeDefaultEnum {
+    return $this->getComponentSource()->getDefaultEditModeVisibility();
   }
 
   /**
@@ -450,10 +464,28 @@ final class Component extends VersionedConfigEntityBase implements ComponentInte
   /**
    * {@inheritdoc}
    *
+   * Only whether the component is hidden in the UI's Edit mode can be changed
+   * from the client side: TRUE, FALSE, or NULL to follow its Folder. Everything
+   * else is read-only for the client side, and mutable only on the server side:
+   * other keys are ignored.
+   *
+   * This corresponds to `ComponentUpdate` in openapi.yml.
+   *
    * @see docs/config-management.md#3.1
+   * @see \Drupal\canvas\Entity\EditModeVisibilityInterface
    */
-  public function updateFromClientSide(array $data): never {
-    throw new \LogicException('Not supported: read-only for the client side, mutable only on the server side.');
+  public function updateFromClientSide(array $data): void {
+    if (\array_key_exists(EditModeVisibilityInterface::CLIENT_SIDE_KEY, $data)) {
+      $hidden = $data[EditModeVisibilityInterface::CLIENT_SIDE_KEY];
+      $this->setHiddenInEditMode($hidden === NULL ? NULL : (bool) $hidden);
+    }
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function toArray(): array {
+    return self::omitUnsetEditModeVisibility(parent::toArray());
   }
 
   /**

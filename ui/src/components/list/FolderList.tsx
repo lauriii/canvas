@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import parse from 'html-react-parser';
+import { CursorTextIcon, TrashIcon } from '@radix-ui/react-icons';
 import { Flex, Text, TextField } from '@radix-ui/themes';
 
 import SidebarFolder from '@/components/sidePanel/SidebarFolder';
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
 import { validateFolderNameClientSide } from '@/features/validation/validation';
 import {
+  rebuildComponentIndexedFolders,
   useDeleteFolderMutation,
   useUpdateFolderMutation,
 } from '@/services/componentAndLayout';
@@ -24,27 +26,49 @@ import type {
 } from '@/types/Component';
 import type { PatternsList } from '@/types/Pattern';
 
+import menuStyles from '@/features/build/ItemActionsMenu.module.css';
+
 interface FolderData {
   componentIndexedFolders: Record<string, string>;
   folders: Record<
     string,
-    { name?: string; weight?: number; [key: string]: any }
+    {
+      name?: string;
+      weight?: number;
+      type?: string;
+      items?: string[];
+      // @see \Drupal\canvas\Entity\Folder::getHiddenInEditMode()
+      hiddenInEditMode?: boolean | null;
+      [key: string]: any;
+    }
   >;
 }
 
 // Displays a list of components or patterns in a folder structure.
+// A read-only folder only groups its items: it can't be renamed, deleted,
+// reordered or have items dropped on it.
 const FolderList = ({
   folder,
   children,
   extraMenuItems,
   onMenuCloseAutoFocus,
   deleteWarning,
+  readOnly = false,
+  trailingSlot,
+  withIcons = false,
 }: {
   folder: FolderInList;
   children: ReactNode;
   extraMenuItems?: ReactNode;
   onMenuCloseAutoFocus?: (event: Event) => void;
   deleteWarning?: string;
+  readOnly?: boolean;
+  // Replaces the item count, for example with how many items Edit offers.
+  trailingSlot?: ReactNode;
+  // Gives the menu an icon column, with Delete apart, as Build's item menus
+  // have it. extraMenuItems then bring their own icons.
+  // @see ItemActionsMenu
+  withIcons?: boolean;
 }) => {
   const [isRenaming, setIsRenaming] = useState(false);
   const [folderName, setFolderName] = useState(folder.name);
@@ -214,12 +238,16 @@ const FolderList = ({
     <>
       {extraMenuItems}
       <UnifiedMenu.Item
+        className={withIcons ? menuStyles.item : undefined}
         data-testid="canvas-rename-folder-button"
         onClick={() => setIsRenaming(true)}
       >
+        {withIcons && <CursorTextIcon />}
         Rename
       </UnifiedMenu.Item>
+      {withIcons && <UnifiedMenu.Separator />}
       <UnifiedMenu.Item
+        className={withIcons ? menuStyles.item : undefined}
         data-testid="canvas-delete-folder-button"
         onClick={handleDelete}
         disabled={isDeleting || hasItems}
@@ -230,6 +258,7 @@ const FolderList = ({
             : undefined
         }
       >
+        {withIcons && <TrashIcon />}
         Delete folder
       </UnifiedMenu.Item>
     </>
@@ -295,13 +324,16 @@ const FolderList = ({
       name={folderName}
       nameSlot={nameSlot}
       errorSlot={errorSlot}
-      count={getItemsLength()}
-      menuItems={isRenaming ? undefined : menuItems}
+      count={trailingSlot ? undefined : getItemsLength()}
+      trailingSlot={trailingSlot}
+      menuItems={isRenaming || readOnly ? undefined : menuItems}
       onMenuCloseAutoFocus={onMenuCloseAutoFocus}
       isOpen={isFolderOpen}
       onOpenChange={setIsFolderOpen}
-      onNameDoubleClick={handleNameDoubleClick}
+      onNameDoubleClick={readOnly ? undefined : handleNameDoubleClick}
       weight={folder.weight}
+      isDraggable={!readOnly}
+      isDroppable={!readOnly}
     >
       {children}
     </SidebarFolder>
@@ -335,15 +367,27 @@ export const folderfyComponents = (
   const folderComponents: Record<string, FolderInList> = {};
   const topLevelComponents: Record<string, any> = {};
 
+  // Folder item ids are only unique per folder type, so the listing's
+  // componentIndexedFolders, which spans all types, can't place items.
+  // @see getItemFolder()
+  const typeIndexedFolders = rebuildComponentIndexedFolders(
+    Object.fromEntries(
+      Object.entries(folders?.folders ?? {}).filter(
+        ([, folder]) => folder.type === type,
+      ),
+    ),
+  );
+
   Object.entries(components || {}).forEach(([id, component]) => {
-    if (folders && folders.componentIndexedFolders[id]) {
-      const folderId = folders.componentIndexedFolders[id];
+    const folderId = typeIndexedFolders[id];
+    if (folders && folderId) {
       if (!folderComponents[folderId]) {
         folderComponents[folderId] = {
           id: folderId,
           name: folders.folders[folderId]?.name || 'Unknown folder',
           items: {},
           weight: folders.folders[folderId]?.weight || 0,
+          hiddenInEditMode: folders.folders[folderId]?.hiddenInEditMode,
         };
       }
       folderComponents[folderId].items[id] = component;
@@ -360,6 +404,7 @@ export const folderfyComponents = (
         name: folder.name || '',
         items: {} as ComponentsList,
         weight: folder.weight || 0,
+        hiddenInEditMode: folder.hiddenInEditMode,
       };
     }
   });

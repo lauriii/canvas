@@ -24,6 +24,9 @@ interface SidebarFolderProps {
   // Optional slot for error messages if any
   errorSlot?: React.ReactNode;
   count?: number;
+  // Shown before the count, outside the folder's menu: for example how many
+  // of its items Edit offers, and a toggle.
+  trailingSlot?: React.ReactNode;
   // If menuItems are provided, wrap in ContextMenu and DropdownMenu
   menuItems?: React.ReactNode;
   // Called when either menu closes; prevent default to keep focus elsewhere
@@ -39,6 +42,8 @@ interface SidebarFolderProps {
   weight?: number;
   // Whether the folder can be dragged (default: true)
   isDraggable?: boolean;
+  // Whether items and folders can be dropped on the folder (default: true)
+  isDroppable?: boolean;
 }
 
 const SidebarFolder: React.FC<SidebarFolderProps> = ({
@@ -46,6 +51,7 @@ const SidebarFolder: React.FC<SidebarFolderProps> = ({
   nameSlot,
   errorSlot,
   count,
+  trailingSlot,
   menuItems,
   onMenuCloseAutoFocus,
   className,
@@ -57,6 +63,7 @@ const SidebarFolder: React.FC<SidebarFolderProps> = ({
   id,
   weight = 0,
   isDraggable: isDraggableProp = true,
+  isDroppable = true,
 }) => {
   const [isOpen, setIsOpen] = useState(isOpenProp ?? true);
   const [dropPosition, setDropPosition] = useState<'above' | 'below' | null>(
@@ -94,7 +101,7 @@ const SidebarFolder: React.FC<SidebarFolderProps> = ({
       weight,
     },
     // previewDragging is true when user drags from the editor frame - we disable dropping into folders in that case.
-    disabled: !administerFolders || previewDragging,
+    disabled: !administerFolders || !isDroppable || previewDragging,
   });
 
   // Combine drag and drop refs
@@ -187,6 +194,11 @@ const SidebarFolder: React.FC<SidebarFolderProps> = ({
           </DropdownMenu.Root>
         </Flex>
       )}
+      {trailingSlot && (
+        <Flex px="1" align="center" flexShrink="0">
+          {trailingSlot}
+        </Flex>
+      )}
       {typeof count === 'number' && (
         <Flex
           align="end"
@@ -202,9 +214,9 @@ const SidebarFolder: React.FC<SidebarFolderProps> = ({
       )}
       <Collapsible.Trigger asChild>
         <Flex
-          pl="2"
           align="end"
           flexShrink="0"
+          className={listStyles.chevronSlot}
           role="button"
           aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${name} folder`}
         >

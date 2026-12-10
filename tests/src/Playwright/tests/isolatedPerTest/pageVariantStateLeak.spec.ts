@@ -18,18 +18,42 @@ import type { Page } from '@playwright/test';
 
 test.use({ modules: ['canvas_test_sdc'], enableTestExtensions: true });
 
+/**
+ * Opens Build's Page templates section, switching to Build first when on a
+ * page.
+ */
 async function openTemplatesPanel(page: Page) {
-  await page
-    .getByTestId('canvas-side-menu')
-    .getByRole('button', { name: 'Templates' })
+  const nav = page.getByTestId('canvas-build-nav');
+  if (!(await nav.isVisible())) {
+    await page.getByRole('radio', { name: 'Build' }).click();
+  }
+  await nav
+    .getByRole('link', { name: /^Page templates/ })
+    .first()
     .click();
+  await expect(
+    page.getByRole('heading', { name: 'Page templates' }),
+  ).toBeVisible();
 }
 
+/**
+ * Creates a page variant in Build's Page templates section, which opens it in
+ * the editor.
+ */
 async function createVariant(page: Page, label: string, id: string) {
+  await openTemplatesPanel(page);
   await page.getByTestId('canvas-page-variant-new-button').click();
   await page.getByTestId('canvas-page-variant-label-input').fill(label);
-  await page.getByRole('button', { name: 'Create template' }).click();
-  await expect(page.getByTestId(`canvas-page-variant-${id}`)).toBeVisible();
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/canvas/editor/page_variant/${id}`));
+}
+
+/**
+ * Opens a variant's editor from Build's Page templates section.
+ */
+async function openVariant(page: Page, label: string) {
+  await openTemplatesPanel(page);
+  await page.getByRole('button', { name: `Edit ${label}` }).click();
 }
 
 test.describe('Page variant state isolation', () => {
@@ -65,12 +89,11 @@ test.describe('Page variant state isolation', () => {
     await drupal.login({ username: 'editor', password: 'editor' });
     await canvas.openCanvas(await canvas.createCanvas({ title: 'Host' }));
 
-    await openTemplatesPanel(page);
     await createVariant(page, 'Alpha', 'alpha');
     await createVariant(page, 'Beta', 'beta');
 
     // Give Alpha a distinctive heading.
-    await page.getByTestId('canvas-page-variant-alpha').click();
+    await openVariant(page, 'Alpha');
     await expect(page).toHaveURL(/\/canvas\/editor\/page_variant\/alpha/);
     await canvas.waitForEditorFrame();
     await canvas.openLibraryPanel();
@@ -104,8 +127,7 @@ test.describe('Page variant state isolation', () => {
         /\/canvas\/api\/v0\/layout\/page_variant\/beta(\?|$)/.test(r.url()) &&
         r.request().method() === 'GET',
     );
-    await openTemplatesPanel(page);
-    await page.getByTestId('canvas-page-variant-beta').click();
+    await openVariant(page, 'Beta');
     await expect(page).toHaveURL(/\/canvas\/editor\/page_variant\/beta/);
     // Wait briefly so we act squarely inside the still-loading window.
     // eslint-disable-next-line playwright/no-wait-for-timeout
