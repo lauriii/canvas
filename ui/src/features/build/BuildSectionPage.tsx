@@ -389,6 +389,115 @@ export const TruncatedText = ({
   );
 };
 
+/**
+ * A list's search field, in its toolbar: the search is in the query string
+ * (?q=). "×" and Escape clear it.
+ */
+export const BuildSearchField = ({
+  label,
+  disabled = false,
+}: {
+  // Its accessible name, and its placeholder with "…": "Search patterns".
+  label: string;
+  disabled?: boolean;
+}) => {
+  const { searchParams, setParam } = useBuildListParams();
+  const ref = useRef<HTMLInputElement>(null);
+  const query = searchParams.get('q') ?? '';
+  return (
+    <TextField.Root
+      ref={ref}
+      size="2"
+      placeholder={`${label}…`}
+      aria-label={label}
+      value={query}
+      disabled={disabled}
+      onChange={(event) => setParam('q', event.target.value)}
+      onKeyDown={(event) => {
+        // Escape clears the search, then leaves it to others.
+        if (event.key === 'Escape' && query) {
+          event.preventDefault();
+          setParam('q', null);
+        }
+      }}
+      className={styles.search}
+    >
+      <TextField.Slot>
+        <MagnifyingGlassIcon aria-hidden />
+      </TextField.Slot>
+      {query && (
+        <TextField.Slot side="right">
+          <IconButton
+            size="1"
+            variant="ghost"
+            color="gray"
+            aria-label="Clear search"
+            onClick={() => {
+              setParam('q', null);
+              ref.current?.focus();
+            }}
+          >
+            <Cross2Icon />
+          </IconButton>
+        </TextField.Slot>
+      )}
+    </TextField.Root>
+  );
+};
+
+/**
+ * What a list shows when its search or filters match nothing, in place of
+ * its rows: "No patterns match", a hint, and the way out, by default
+ * "Clear filters" or "Clear search".
+ */
+export const NoMatch = ({
+  itemNoun,
+  hint,
+  action,
+}: {
+  // E.g. "patterns".
+  itemNoun: string;
+  // Defaults to a hint for the search and filters that are set.
+  hint?: string;
+  // Defaults to clearing the search and filters.
+  action?: { label: string; onClick: () => void };
+}) => {
+  const { searchParams, clearParams } = useBuildListParams();
+  const query = searchParams.get('q') ?? '';
+  const hasFilters = FILTER_PARAMS.some(
+    (name) => name !== 'q' && searchParams.get(name),
+  );
+  return (
+    <Flex
+      direction="column"
+      align="center"
+      justify="center"
+      gap="2"
+      className={styles.noMatch}
+    >
+      <MagnifyingGlassIcon width="20" height="20" aria-hidden="true" />
+      <Text size="2" weight="medium">
+        No {itemNoun} match
+      </Text>
+      <Text size="2" color="gray">
+        {hint ??
+          (hasFilters
+            ? `Try ${query ? 'another search or ' : ''}fewer filters.`
+            : 'Check the spelling, or try another name.')}
+      </Text>
+      <Button
+        size="1"
+        variant="soft"
+        color="gray"
+        mt="1"
+        onClick={action?.onClick ?? clearParams}
+      >
+        {action?.label ?? (hasFilters ? 'Clear filters' : 'Clear search')}
+      </Button>
+    </Flex>
+  );
+};
+
 // Whether the toolbar is disabled, while the list loads: the toolbar's
 // fieldset disables its native controls, and toggles read this to look it.
 const ToolbarDisabledContext = createContext(false);
@@ -635,9 +744,8 @@ const BuildSectionPage = <T,>({
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const { from } = useWorkspaceReturn();
-  const { searchParams, setParam, clearParams } = useBuildListParams();
+  const { searchParams } = useBuildListParams();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
   const [activeRowId, setActiveRowId] = useState<string | null>(null);
   const tableRef = useRef<HTMLTableSectionElement>(null);
   const rowHintId = useId();
@@ -977,48 +1085,20 @@ const BuildSectionPage = <T,>({
           {rows.length === 0 && !isSettling && (
             <Table.Row>
               <Table.Cell colSpan={columns.length + 1}>
-                <Flex
-                  direction="column"
-                  align="center"
-                  justify="center"
-                  gap="2"
-                  className={styles.noMatch}
-                >
-                  <MagnifyingGlassIcon
-                    width="20"
-                    height="20"
-                    aria-hidden="true"
+                {/* The way out names what hides the rows: filters, the
+                    search, or else only the "On <page>" chip. */}
+                {hasFilters || query ? (
+                  <NoMatch itemNoun={itemNoun} />
+                ) : (
+                  <NoMatch
+                    itemNoun={itemNoun}
+                    hint={`None are on ${onPage?.label ?? 'this page'}.`}
+                    action={{
+                      label: `Show all ${total}`,
+                      onClick: () => onPage?.setSelected(false),
+                    }}
                   />
-                  <Text size="2" weight="medium">
-                    No {itemNoun} match
-                  </Text>
-                  {/* The way out names what hides the rows: filters, the
-                      search, or else only the "On <page>" chip. */}
-                  <Text size="2" color="gray">
-                    {hasFilters
-                      ? `Try ${query ? 'another search or ' : ''}fewer filters.`
-                      : query
-                        ? 'Check the spelling, or try another name.'
-                        : `None are on ${onPage?.label ?? 'this page'}.`}
-                  </Text>
-                  <Button
-                    size="1"
-                    variant="soft"
-                    color="gray"
-                    mt="1"
-                    onClick={
-                      hasFilters || query
-                        ? clearParams
-                        : () => onPage?.setSelected(false)
-                    }
-                  >
-                    {hasFilters
-                      ? 'Clear filters'
-                      : query
-                        ? 'Clear search'
-                        : `Show all ${total}`}
-                  </Button>
-                </Flex>
+                )}
               </Table.Cell>
             </Table.Row>
           )}
@@ -1052,43 +1132,7 @@ const BuildSectionPage = <T,>({
               aria-label="Filters"
               className={styles.toolbar}
             >
-              <TextField.Root
-                ref={searchRef}
-                size="2"
-                placeholder={`${searchLabel}…`}
-                aria-label={searchLabel}
-                value={query}
-                disabled={isLoading}
-                onChange={(event) => setParam('q', event.target.value)}
-                onKeyDown={(event) => {
-                  // Escape clears the search, then leaves it to others.
-                  if (event.key === 'Escape' && query) {
-                    event.preventDefault();
-                    setParam('q', null);
-                  }
-                }}
-                className={styles.search}
-              >
-                <TextField.Slot>
-                  <MagnifyingGlassIcon aria-hidden />
-                </TextField.Slot>
-                {query && (
-                  <TextField.Slot side="right">
-                    <IconButton
-                      size="1"
-                      variant="ghost"
-                      color="gray"
-                      aria-label="Clear search"
-                      onClick={() => {
-                        setParam('q', null);
-                        searchRef.current?.focus();
-                      }}
-                    >
-                      <Cross2Icon />
-                    </IconButton>
-                  </TextField.Slot>
-                )}
-              </TextField.Root>
+              <BuildSearchField label={searchLabel} disabled={isLoading} />
               <ToolbarDisabledContext.Provider value={isLoading}>
                 {filters}
               </ToolbarDisabledContext.Provider>
