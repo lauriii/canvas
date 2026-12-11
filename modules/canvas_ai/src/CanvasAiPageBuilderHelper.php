@@ -1821,8 +1821,8 @@ class CanvasAiPageBuilderHelper {
       [
         "name" => "json_api_client",
         "type" => "Bundled npm package",
-        "description" => "A JSON:API client for fetching Drupal content from code components. Use it with drupal-jsonapi-params to build query strings and swr to load and cache remote data.",
-        "code" => "```js\nimport { JsonApiClient } from '@drupal-api-client/json-api-client';\nimport { DrupalJsonApiParams } from 'drupal-jsonapi-params';\nimport useSWR from 'swr';\n```",
+        "description" => "A JSON:API client for fetching Drupal content from code components, returned by the useJsonApiClient() hook inside the component. Use it with drupal-jsonapi-params to build query strings and swr to load and cache remote data. HTTP errors reject with JsonApiError; check them with isJsonApiError().",
+        "code" => "```js\nimport { isJsonApiError } from 'drupal-canvas';\nimport { useJsonApiClient } from 'drupal-canvas/react';\nimport { DrupalJsonApiParams } from 'drupal-jsonapi-params';\nimport useSWR from 'swr';\n```",
       ],
       [
         "name" => "drupal_jsonapi_params",
