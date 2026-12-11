@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { createSelector } from '@reduxjs/toolkit';
 import { createApi } from '@reduxjs/toolkit/query/react';
 
@@ -14,9 +15,14 @@ import {
 } from '@/features/pagePreview/previewSlice';
 import {
   baseQueryWithAutoSaves,
+  clearCanvasLayoutRequestIfIdle,
   popCanvasLayoutRequest,
   pushCanvasLayoutRequest,
 } from '@/services/baseQuery';
+import {
+  usePostPatternLayoutMutation,
+  usePostTemplateLayoutMutation,
+} from '@/services/componentAndLayout';
 import { pendingChangesApi } from '@/services/pendingChangesApi';
 import { handleAutoSavesHashUpdate } from '@/utils/autoSaves';
 import { getEntityTitle } from '@/utils/entityTitle';
@@ -254,6 +260,7 @@ export const usePatchComponent = () => {
     // Prevent duplicate requests
     const stringBody = JSON.stringify(arg);
     if (stringBody === lastBody) {
+      clearCanvasLayoutRequestIfIdle();
       // Return a resolved promise to mimic successful completion
       return Promise.resolve({ data: undefined }) as any;
     }
@@ -338,37 +345,98 @@ type PostPreviewArg = {
   entityType: string;
 };
 
-// Module-level queue state for postPreview requests.
-// Prevents parallel requests to the endpoint - only the most recent
-// queued request executes when the active one completes.
-let activePreviewRequest: Promise<PostPreviewResult> | null = null;
-let pendingPreviewArg: PostPreviewArg | null = null;
-
 // Incremented each time a postPreview request completes successfully.
 // Used to detect whether an error has been superseded by a later success.
 let previewSuccessCount = 0;
 
 /**
- * Waits for all active or queued preview requests to complete.
+ * Creates a queue that sends an editor context's layout saves one at a time.
+ *
+ * The server applies saves in the order they arrive, so saves sent in parallel
+ * can arrive out of order, and an older layout would overwrite a newer one.
+ * While a save is in flight, a new one waits, and only the newest waiting save
+ * is sent when it finishes. Each save holds the whole layout, so a waiting save
+ * that a newer one replaces is outdated: it is never sent and never settles.
+ * Each save names its target in its argument, because the editor may show
+ * another entity by the time the save is sent.
+ */
+export const createLayoutSaveQueue = () => {
+  let active: Promise<unknown> | null = null;
+  // Identifies the newest waiting save.
+  let pending: object | null = null;
+  return {
+    async send<Result>(request: () => Promise<Result>): Promise<Result> {
+      const save = {};
+      pending = save;
+      while (active) {
+        await active.catch(() => {});
+        if (pending !== save) {
+          return new Promise<never>(() => {});
+        }
+      }
+      pending = null;
+      const promise = request();
+      active = promise;
+      try {
+        return await promise;
+      } finally {
+        if (active === promise) {
+          active = null;
+        }
+      }
+    },
+    async waitUntilIdle(): Promise<void> {
+      while (active || pending) {
+        await (active ?? Promise.resolve()).catch(() => {});
+      }
+    },
+  };
+};
+
+const layoutSaveQueues = {
+  entity: createLayoutSaveQueue(),
+  template: createLayoutSaveQueue(),
+  pattern: createLayoutSaveQueue(),
+};
+
+/**
+ * Sends a layout save mutation's requests through a layout save queue.
+ *
+ * The returned trigger keeps its identity across renders, like the mutation's
+ * own trigger, so effects can depend on it.
+ */
+const useQueuedLayoutSaves = <Arg, Result, State>(
+  queue: ReturnType<typeof createLayoutSaveQueue>,
+  [trigger, mutationState]: readonly [
+    (arg: Arg) => { unwrap: () => Promise<Result> },
+    State,
+  ],
+): [(arg: Arg) => Promise<Result>, State] => [
+  useCallback(
+    (arg: Arg) => queue.send(() => trigger(arg).unwrap()),
+    [queue, trigger],
+  ),
+  mutationState,
+];
+
+/**
+ * Waits for all active or queued layout saves to complete.
  *
  * Required before operations that move the auto-save entry (like changing the
  * langcode) to ensure requests-in-progress aren't written to the old key.
  */
 export async function waitForPreviewRequests(): Promise<void> {
-  while (activePreviewRequest) {
-    await activePreviewRequest.catch(() => {});
-  }
+  await Promise.all(
+    Object.values(layoutSaveQueues).map((queue) => queue.waitUntilIdle()),
+  );
 }
 
 /**
  * Queued version of usePostPreviewMutation that prevents parallel requests.
  *
- * When a request is in flight, subsequent calls are queued. Only the most
- * recent queued request executes when the active one completes - earlier
- * queued requests never resolve (their data would be stale since preview
- * values are cumulative).
+ * This also prevents entity lock contention on the backend.
  *
- * This prevents entity lock contention on the backend.
+ * @see createLayoutSaveQueue()
  */
 export function useQueuedPostPreviewMutation(
   options?: Parameters<typeof usePostPreviewMutation>[0],
@@ -376,36 +444,37 @@ export function useQueuedPostPreviewMutation(
   (arg: PostPreviewArg) => Promise<PostPreviewResult>,
   ReturnType<typeof usePostPreviewMutation>[1],
 ] {
-  const [postPreview, mutationState] = usePostPreviewMutation(options);
-
-  const queuedPostPreview = async (
-    arg: PostPreviewArg,
-  ): Promise<PostPreviewResult> => {
-    if (activePreviewRequest) {
-      pendingPreviewArg = arg;
-      await activePreviewRequest.catch(() => {});
-      if (pendingPreviewArg !== arg) {
-        // Superseded by a newer request - never resolve
-        return new Promise(() => {});
-      }
-      pendingPreviewArg = null;
-    }
-
-    activePreviewRequest = postPreview(arg).unwrap();
-    try {
-      return await activePreviewRequest;
-    } finally {
-      activePreviewRequest = null;
-      if (pendingPreviewArg) {
-        const nextArg = pendingPreviewArg;
-        pendingPreviewArg = null;
-        queuedPostPreview(nextArg);
-      }
-    }
-  };
-
-  return [queuedPostPreview, mutationState];
+  return useQueuedLayoutSaves(
+    layoutSaveQueues.entity,
+    usePostPreviewMutation(options),
+  );
 }
+
+/**
+ * Queued version of usePostTemplateLayoutMutation.
+ *
+ * @see createLayoutSaveQueue()
+ */
+export const useQueuedPostTemplateLayoutMutation = (
+  options?: Parameters<typeof usePostTemplateLayoutMutation>[0],
+) =>
+  useQueuedLayoutSaves(
+    layoutSaveQueues.template,
+    usePostTemplateLayoutMutation(options),
+  );
+
+/**
+ * Queued version of usePostPatternLayoutMutation.
+ *
+ * @see createLayoutSaveQueue()
+ */
+export const useQueuedPostPatternLayoutMutation = (
+  options?: Parameters<typeof usePostPatternLayoutMutation>[0],
+) =>
+  useQueuedLayoutSaves(
+    layoutSaveQueues.pattern,
+    usePostPatternLayoutMutation(options),
+  );
 
 // A selector that can be called from anywhere in the code base to
 // determine the current update mutation loading state given a component

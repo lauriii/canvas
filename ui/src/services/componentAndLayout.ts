@@ -389,6 +389,13 @@ export const componentAndLayoutApi = createApi({
         previewSlotOverrides?: Record<string, SlotOverrideState>;
       },
       {
+        // The template, and the entity it is previewed with. Saves are queued,
+        // so the target is named when the save is made, not read from the
+        // current location when it is sent.
+        entityType: string;
+        bundle: string;
+        viewMode: string;
+        previewEntityId: string;
         layout: any;
         model: any;
         entity_form_fields: any;
@@ -396,8 +403,8 @@ export const componentAndLayoutApi = createApi({
         exposed_slots?: Record<string, ExposedSlotServerDefinition>;
       }
     >({
-      query: (body) => ({
-        url: 'canvas/api/v0/layout-content-template/{entity_type}.{template_bundle}.{template_view_mode}/{entity_id}',
+      query: ({ entityType, bundle, viewMode, previewEntityId, ...body }) => ({
+        url: `canvas/api/v0/layout-content-template/${entityType}.${bundle}.${viewMode}/${previewEntityId}`,
         method: 'POST',
         body,
       }),
@@ -451,10 +458,17 @@ export const componentAndLayoutApi = createApi({
 
     postPatternLayout: builder.mutation<
       { html: string; autoSaves: AutoSavesHash },
-      { layout: any; model: any; entity_form_fields: any }
+      {
+        // Saves are queued, so the pattern is named when the save is made, not
+        // read from the current location when it is sent.
+        patternId: string;
+        layout: any;
+        model: any;
+        entity_form_fields: any;
+      }
     >({
-      query: (body) => ({
-        url: 'canvas/api/v0/layout-pattern/{entity_id}',
+      query: ({ patternId, ...body }) => ({
+        url: `canvas/api/v0/layout-pattern/${patternId}`,
         method: 'POST',
         body,
       }),
