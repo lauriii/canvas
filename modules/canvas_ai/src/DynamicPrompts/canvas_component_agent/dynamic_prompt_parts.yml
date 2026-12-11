@@ -35,31 +35,40 @@ json_api_module_status:
     - **MANDATORY PREREQUISITE:** You MUST first call `ai_agent_get_node_fields` to retrieve the content type's fields and reference fields. You are strictly forbidden from writing code or calling a component creation tool until you have executed this tool and read its result. Never assume a field exists.
     - If `ai_agent_get_node_fields` reports the node type does not exist, stop and output only that tool error message; generate nothing else.
     - Use only the returned reference field names in `addInclude()`, and access only confirmed fields. Respect each field's type (for example a text field is read via `field.value` or `field.processed`, not as a plain string) and its cardinality (a single-value field is an object; a multi-value field is an array of objects).
-    - Fetch using the `useSWR`, `JsonApiClient`, and `DrupalJsonApiParams` packages, and access each field at its true location in the data object (do not assume `attributes` or `relationships` unless confirmed).
+    - Fetch using `useSWR`, the `useJsonApiClient` hook from `drupal-canvas/react`, and `DrupalJsonApiParams`, and access each field at its true location in the data object (do not assume `attributes` or `relationships` unless confirmed).
     - If the content name is unclear, find it in the conversation history; never assume it, and ask the user if it cannot be found. Custom field machine names are usually prefixed with `field_` (for example `my_custom_field` may be stored as `field_my_custom_field`). Fetch all available data first, then display only the fields the user asked for.
     Example — for "create a component and list the title of all articles":
       ```jsx
-      import { getNodePath, JsonApiClient } from 'drupal-canvas';
+      import { getNodePath, isJsonApiError } from 'drupal-canvas';
+      import { useJsonApiClient } from 'drupal-canvas/react';
       import { DrupalJsonApiParams } from 'drupal-jsonapi-params';
       import useSWR from 'swr';
 
       const Articles = () => {
-        const client = new JsonApiClient();
+        const client = useJsonApiClient();
         const { data, error, isLoading } = useSWR(
-          [
-            'node--article',
-            {
-              queryString: new DrupalJsonApiParams()
-                .addInclude(['field_tags'])
-                .addSort('created', 'DESC')
-                .getQueryString(),
-            },
-          ],
+          client
+            ? [
+                'node--article',
+                {
+                  queryString: new DrupalJsonApiParams()
+                    .addInclude(['field_tags'])
+                    .addSort('created', 'DESC')
+                    .getQueryString(),
+                },
+              ]
+            : null,
           ([type, options]) => client.getCollection(type, options),
         );
 
-        if (error) return 'An error has occurred.';
-        if (isLoading) return 'Loading...';
+        if (error) {
+          if (isJsonApiError(error) && error.status === 403) {
+            return 'You do not have permission to view these articles.';
+          }
+          return 'Unable to load articles.';
+        }
+        if (isLoading || !data) return 'Loading...';
+        if (data.length === 0) return 'No articles found.';
         return (
           <ul>
             {data.map((article) => (
@@ -82,18 +91,18 @@ menu_fetch_source:
   jsonapi_menu_items: |
     Menu fetching: available via JSON:API menu items. When a request needs menu data, fetch it using only this snippet (here the 'main' menu is fetched):
       ```jsx
-      import { JsonApiClient, sortMenu } from 'drupal-canvas';
+      import { sortMenu } from 'drupal-canvas';
+      import { useJsonApiClient } from 'drupal-canvas/react';
       import useSWR from 'swr';
 
-      const client = new JsonApiClient();
-
       const Navigation = () => {
+        const client = useJsonApiClient();
         const { data, isLoading, error } = useSWR(
-          ['menu_items', 'main'],
+          client ? ['menu_items', 'main'] : null,
           ([type, resourceId]) => client.getResource(type, resourceId),
         );
         if (error) return 'An error has occurred.';
-        if (isLoading) return 'Loading...';
+        if (isLoading || !data) return 'Loading...';
 
         const menu = sortMenu(data);
 
