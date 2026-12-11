@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { ContextMenu } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -48,6 +48,32 @@ const SlotSubmenu: React.FC<{ slot: SlotNode; component: ComponentNode }> = ({
   );
 };
 
+// Rendered inside the menu, so it exists only while the menu is open. The
+// Escape key press closes the topmost layer, which then is this menu, so it
+// cannot close another popover or dialog.
+const CloseOnZoom = () => {
+  const editorViewPortScale = useAppSelector(selectEditorViewPortScale);
+  const openedAtScale = useRef(editorViewPortScale);
+
+  useEffect(() => {
+    if (editorViewPortScale === openedAtScale.current) {
+      return;
+    }
+    // If the user zooms, close the context menu. Panning is no problem as the context menu prevents scrolling with the
+    // mouse wheel, and it is closed automatically when panning via clicking the mouse.
+    // @todo https://www.drupal.org/i/3506657: There has to be a better way to close the context menu than firing an esc key press.
+    const escapeEvent = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      code: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(escapeEvent);
+  }, [editorViewPortScale]);
+
+  return null;
+};
+
 interface ComponentContextMenuProps {
   children: ReactNode;
   component: ComponentNode;
@@ -61,7 +87,6 @@ export const ComponentContextMenuContent: React.FC<
   const dispatch = useAppDispatch();
   const { data: components } = useGetComponentsQuery();
   const componentName = useGetComponentName(component);
-  const editorViewPortScale = useAppSelector(selectEditorViewPortScale);
   const selectedComponent = useAppSelector(selectSelectedComponentUuid);
   const { setSelectedComponent, unsetSelectedComponent } =
     useComponentSelection();
@@ -189,23 +214,6 @@ export const ComponentContextMenuContent: React.FC<
     [component.type, navigateToCodeEditor],
   );
 
-  const closeContextMenu = () => {
-    // @todo https://www.drupal.org/i/3506657: There has to be a better way to close the context menu than firing an esc key press.
-    const escapeEvent = new KeyboardEvent('keydown', {
-      key: 'Escape',
-      code: 'Escape',
-      bubbles: true,
-      cancelable: true,
-    });
-    document.dispatchEvent(escapeEvent);
-  };
-
-  useEffect(() => {
-    // If the user zooms, close the context menu. Panning is no problem as the context menu prevents scrolling with the
-    // mouse wheel, and it is closed automatically when panning via clicking the mouse.
-    closeContextMenu();
-  }, [editorViewPortScale]);
-
   return (
     <UnifiedMenu.Content
       aria-label={`Context menu for ${componentName}`}
@@ -213,6 +221,7 @@ export const ComponentContextMenuContent: React.FC<
       align="start"
       side="right"
     >
+      <CloseOnZoom />
       <UnifiedMenu.Label>{componentName}</UnifiedMenu.Label>
       {isCodeComponent && !isExternal && (
         <PermissionCheck hasPermission="codeComponents">
