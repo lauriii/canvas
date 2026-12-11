@@ -1039,6 +1039,53 @@ final class JsComponentEvolutionTest extends CanvasKernelTestBase {
       ], canAutoUpdate: FALSE, withChild: TRUE);
   }
 
+  /**
+   * Opening a page after a component changes only changes the page if needed.
+   *
+   * The layout API serves instances updated to the active version, but only
+   * auto-saves the page when the update changes what it stores.
+   */
+  public function testLayoutGetAfterNewVersion(): void {
+    $page = Page::load(1);
+    self::assertInstanceOf(Page::class, $page);
+    $page->setComponentTree(self::convertClientToServer($this->originalClientModel['layout'], $this->originalClientModel['model']))->save();
+    $url = Url::fromRoute('canvas.api.layout.get', [
+      'entity_type' => Page::ENTITY_TYPE_ID,
+      'entity' => $page->id(),
+    ])->toString();
+    $auto_save_manager = $this->container->get(AutoSaveManager::class);
+
+    // A new example only creates a version.
+    $js_component = $this->reloadJavascriptComponent();
+    $props = $js_component->getProps();
+    \assert(\is_array($props));
+    $props['name']['examples'] = ['Changed example'];
+    $js_component->setProps($props)->save();
+    $active_version = $this->reloadComponent()->getActiveVersion();
+    self::assertNotSame($this->originalVersion, $active_version);
+    $data = self::decodeResponse($this->request(Request::create($url)));
+    self::assertSame(self::COMPONENT_ID . '@' . $active_version, $data['layout'][0]['components'][0]['type']);
+    self::assertTrue($auto_save_manager->getAutoSaveEntity($page)->isEmpty());
+
+    // A new required prop's example is stored by the next edit, and renders
+    // for the older version until then.
+    $this->addOrUpdateAgeProp(required: TRUE);
+    $active_version = $this->reloadComponent()->getActiveVersion();
+    $data = self::decodeResponse($this->request(Request::create($url)));
+    self::assertSame(self::COMPONENT_ID . '@' . $active_version, $data['layout'][0]['components'][0]['type']);
+    self::assertSame(['name' => 'D. Boon', 'age' => 27], $data['model'][self::COMPONENT_INSTANCE_UUID]['resolved']);
+    self::assertTrue($auto_save_manager->getAutoSaveEntity($page)->isEmpty());
+
+    // Removing a slot removes its content, which is auto-saved.
+    $this->removeDescriptionSlot();
+    $data = self::decodeResponse($this->request(Request::create($url)));
+    self::assertSame([], $data['layout'][0]['components'][0]['slots']);
+    $draft = $auto_save_manager->getAutoSaveEntity($page)->entity;
+    self::assertInstanceOf(Page::class, $draft);
+    self::assertNull($draft->getComponentTree()->getComponentTreeItemByUuid(self::CHILD_COMPONENT_INSTANCE_ID));
+    self::assertSame($this->reloadComponent()->getActiveVersion(), $draft->getComponentTree()->getComponentTreeItemByUuid(self::COMPONENT_INSTANCE_UUID)?->getComponentVersion());
+  }
+
   public static function providerTrueFalse(): iterable {
     yield 'Using Drupal APIS' => [FALSE];
     yield 'Using HTTP APIS' => [TRUE];
