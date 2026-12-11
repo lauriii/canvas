@@ -247,6 +247,7 @@ export default function Props() {
                           'x-allowed-bundle': undefined,
                           entityFieldExpressions: undefined,
                           example: defaultExample,
+                          additionalExamples: undefined,
                           allowMultiple: false,
                           items: undefined,
                           valueMode: undefined,
@@ -480,6 +481,8 @@ export default function Props() {
                   const checked = e.target.checked;
                   const updates: Partial<CodeComponentProp> = {
                     allowMultiple: checked,
+                    // The stored examples no longer match the prop's shape.
+                    additionalExamples: undefined,
                   };
 
                   if (checked) {

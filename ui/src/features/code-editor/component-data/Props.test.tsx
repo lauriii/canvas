@@ -274,6 +274,70 @@ describe('props in code editor', () => {
       ).toEqual('');
     });
 
+    it('keeps additional examples when editing the example value', async () => {
+      await addProp('Text', 'Alpha');
+      const propId = selectCodeComponentProperty('props')(store.getState())[0]
+        .id;
+      store.dispatch(
+        updateProp({
+          id: propId,
+          updates: { additionalExamples: ['Second', 'Third'] },
+        }),
+      );
+
+      await userEvent.type(
+        screen.getByRole('textbox', { name: 'Example value' }),
+        'First',
+      );
+
+      expect(
+        serializeProps(selectCodeComponentProperty('props')(store.getState()))
+          .alpha.examples,
+      ).toEqual(['First', 'Second', 'Third']);
+    });
+
+    it('changing type clears additional examples', async () => {
+      await addProp('Text', 'Alpha');
+      const propId = selectCodeComponentProperty('props')(store.getState())[0]
+        .id;
+      store.dispatch(
+        updateProp({
+          id: propId,
+          updates: { example: 'First', additionalExamples: ['Second'] },
+        }),
+      );
+
+      await userEvent.click(screen.getByRole('combobox', { name: 'Type' }));
+      await userEvent.click(screen.getByRole('option', { name: 'Integer' }));
+
+      expect(
+        selectCodeComponentProperty('props')(store.getState())[0]
+          .additionalExamples,
+      ).toBeUndefined();
+    });
+
+    it('allowing multiple values clears additional examples', async () => {
+      await addProp('Text', 'Alpha');
+      const propId = selectCodeComponentProperty('props')(store.getState())[0]
+        .id;
+      store.dispatch(
+        updateProp({
+          id: propId,
+          updates: { example: 'First', additionalExamples: ['Second'] },
+        }),
+      );
+
+      fireEvent.click(
+        screen.getByRole('checkbox', { name: 'Allow multiple values' }),
+      );
+
+      await waitFor(() => {
+        const prop = selectCodeComponentProperty('props')(store.getState())[0];
+        expect(prop.allowMultiple).toBe(true);
+        expect(prop.additionalExamples).toBeUndefined();
+      });
+    });
+
     it('clears required when changing type to content entity reference', async () => {
       await addProp('Text', 'Author');
       const propId = selectCodeComponentProperty('props')(store.getState())[0]
