@@ -84,9 +84,9 @@ final class Pattern extends ComponentTreeConfigEntityBase implements CanvasHttpA
    * Generates a valid ID from the given label.
    */
   private static function generateId(string $label): string {
-    $id = mb_strtolower($label);
+    $id = mb_strtolower(\Drupal::transliteration()->transliterate($label, 'en', '_'));
 
-    $id = preg_replace('@[^a-z0-9_.]+@', '', $id);
+    $id = preg_replace('@[^a-z0-9_]+@', '', $id);
     \assert(\is_string($id));
     // Furthermore remove any characters that are not alphanumerical from the
     // beginning and end of the transliterated string.
@@ -94,6 +94,11 @@ final class Pattern extends ComponentTreeConfigEntityBase implements CanvasHttpA
     \assert(\is_string($id));
     if (strlen($id) > 23) {
       $id = substr($id, 0, 23);
+    }
+    // A label without letters or digits in any script, such as "!!!", still
+    // needs an ID.
+    if ($id === '') {
+      $id = 'pattern';
     }
 
     $query = \Drupal::entityTypeManager()->getStorage('pattern')->getQuery()->accessCheck(FALSE);
