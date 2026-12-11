@@ -23,6 +23,10 @@ import FolderList, {
 } from '@/components/list/FolderList';
 import UncategorizedDropZone from '@/components/list/UncategorizedDropZone';
 import UnifiedMenu from '@/components/UnifiedMenu';
+import {
+  ThemeTokens,
+  useThemeTokens,
+} from '@/features/brandKit/BrandKitStyleGuideSection';
 import ColorFormPopover from '@/features/brandKit/components/ColorFormPopover';
 import ColorRow from '@/features/brandKit/components/ColorRow';
 import FolderNameInput from '@/features/brandKit/components/FolderNameInput';
@@ -37,6 +41,7 @@ import type { FolderInList } from '@/types/Component';
 
 const BrandKitColorsSection = () => {
   const [searchTerm, setSearchTerm] = useState('');
+  const themeColors = useThemeTokens('colors', searchTerm);
   const {
     colors,
     errorMessage,
@@ -135,7 +140,9 @@ const BrandKitColorsSection = () => {
   const isLoading = isLoadingColors || isLoadingFolders;
   const hasFolders = filteredFolderEntries.length > 0;
   const hasTopLevel = filteredTopLevel.length > 0;
-  const showCallout = !isLoading && !hasFolders && !hasTopLevel;
+  const noSiteColors = !isLoading && !hasFolders && !hasTopLevel;
+  // With theme colors listed below, an empty site list needs no callout.
+  const showCallout = noSiteColors && themeColors.length === 0;
 
   if (isLoading) {
     return (
@@ -207,6 +214,17 @@ const BrandKitColorsSection = () => {
         </DropdownMenu.Root>
       </Flex>
 
+      {themeColors.length > 0 && !(noSiteColors && searchTerm) && (
+        <Text size="1" weight="medium" color="gray">
+          Site colors
+        </Text>
+      )}
+      {themeColors.length > 0 && noSiteColors && !searchTerm && (
+        <Text size="1" color="gray">
+          None yet. Add your own with New.
+        </Text>
+      )}
+
       {isCreatingFolder && (
         <FolderNameInput
           type="color"
@@ -276,6 +294,8 @@ const BrandKitColorsSection = () => {
           <ColorRow key={color.id} color={color} />
         ))}
       </UncategorizedDropZone>
+
+      <ThemeTokens tokens={themeColors} title="Theme colors" />
 
       {/* Add color popover */}
       <ColorFormPopover
