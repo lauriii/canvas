@@ -93,7 +93,7 @@ use Drupal\views\EntityViewsData;
     ],
   )
 ]
-final class Page extends EditorialContentEntityBase implements EntityOwnerInterface, ComponentTreeEntityInterface {
+final class Page extends EditorialContentEntityBase implements EntityOwnerInterface, ComponentTreeEntityInterface, FolderItemInterface {
 
   use EntityOwnerTrait;
   public const string ENTITY_TYPE_ID = 'canvas_page';
@@ -170,6 +170,7 @@ final class Page extends EditorialContentEntityBase implements EntityOwnerInterf
         'type' => 'path',
       ])
       ->setDisplayConfigurable('form', TRUE)
+      ->addConstraint('AliasInFolderPath')
       ->setComputed(TRUE);
     // Canvas' own HTTP API saves pages without core's path widget.
     // @todo Add this to all path fields in https://git.drupalcode.org/project/canvas/-/work_items/3592373, or remove it when https://www.drupal.org/i/3638830 lands.
