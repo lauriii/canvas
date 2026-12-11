@@ -12,6 +12,7 @@ import LanguageSelect from '@/components/languageSelect/LanguageSelect';
 import PreviewControls from '@/components/PreviewControls';
 import UnpublishedChanges from '@/components/review/UnpublishedChanges';
 import ContentPreviewSelector from '@/components/templates/ContentPreviewSelector';
+import ModeSwitch from '@/components/topbar/ModeSwitch';
 import UndoRedo from '@/components/UndoRedo';
 import NotificationBell from '@/features/notifications/NotificationBell';
 import PreviewWidthSelector from '@/features/pagePreview/PreviewWidthSelector';
@@ -170,6 +171,7 @@ const Topbar = () => {
                 </>
               )}
               <div className={clsx(styles.verticalDivider)}></div>
+              <ModeSwitch />
               {!isHeadlessFrontends && <UndoRedo />}
               {isFrontendEmbedded && (
                 <FrontendSelect settings={headlessSettings} />
