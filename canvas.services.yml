@@ -74,6 +74,8 @@ services:
     arguments:
       $root: packages/astro-hydration
   Drupal\canvas\CanvasNotificationHandler: {}
+  Drupal\canvas\AvatarUrlBuilder: {}
+  Drupal\canvas\Presence\PresenceManager: {}
   Drupal\canvas\AssetRenderer: {}
   Drupal\canvas\Utility\HomePageHelper: {}
   Drupal\canvas\Utility\ColorResolver: {}
@@ -260,6 +262,7 @@ services:
   Drupal\canvas\Controller\ViewModeDisplayController: {}
   Drupal\canvas\Controller\ApiArtifactController: {}
   Drupal\canvas\Controller\ApiNotificationController: {}
+  Drupal\canvas\Controller\ApiPresenceController: {}
   Drupal\canvas\Controller\ApiPushController: {}
   Drupal\canvas\Controller\SiteDataController: {}
   Drupal\canvas\Controller\ApiInterfaceTranslationController: {}
