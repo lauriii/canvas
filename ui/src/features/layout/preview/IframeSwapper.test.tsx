@@ -10,6 +10,7 @@ import {
   previewEditCount,
 } from '@/features/layout/preview/previewEdits';
 import {
+  reloadPreview,
   selectPreviewHtml,
   setHtml,
 } from '@/features/pagePreview/previewSlice';
@@ -118,5 +119,79 @@ describe('IframeSwapper', () => {
     expect(activeFrame()).toBe(loadingFrame);
     expect(activeFrame().srcdoc).toContain('fresh');
     expect(activeFrame().dataset.testCanvasContentInitialized).toBe('true');
+  });
+
+  it('loads the same markup again when a reload is requested', async () => {
+    const store = makeStore();
+    store.dispatch(setHtml(page('initial'), previewEditCount()));
+    const { container } = render(
+      <Provider store={store}>
+        <Swapper />
+      </Provider>,
+    );
+    const activeFrame = () =>
+      container.querySelector<HTMLIFrameElement>(
+        'iframe[data-canvas-swap-active="true"]',
+      )!;
+    await waitFor(() => expect(setIsReloading).toHaveBeenLastCalledWith(false));
+    const inactiveFrame = container.querySelector<HTMLIFrameElement>(
+      'iframe[data-canvas-swap-active="false"]',
+    )!;
+    inactiveFrame.srcdoc = '';
+
+    // The same markup is not loaded again: its draft files are unchanged.
+    act(() => {
+      store.dispatch(setHtml(page('initial'), previewEditCount()));
+    });
+    expect(inactiveFrame.srcdoc).toBe('');
+
+    // A draft file it loads changed, e.g. in the code editor.
+    act(() => {
+      store.dispatch(reloadPreview());
+    });
+    expect(setIsReloading).toHaveBeenLastCalledWith(true);
+    expect(inactiveFrame.srcdoc).toContain('initial');
+    act(() => {
+      inactiveFrame.dispatchEvent(new Event('load'));
+    });
+    await waitFor(() => expect(activeFrame()).toBe(inactiveFrame));
+    expect(setIsReloading).toHaveBeenLastCalledWith(false);
+  });
+
+  it('keeps the shown document while a reload supersedes one loaded before', async () => {
+    const store = makeStore();
+    store.dispatch(setHtml(page('initial'), previewEditCount()));
+    const { container } = render(
+      <Provider store={store}>
+        <Swapper />
+      </Provider>,
+    );
+    const activeFrame = () =>
+      container.querySelector<HTMLIFrameElement>(
+        'iframe[data-canvas-swap-active="true"]',
+      )!;
+    await waitFor(() => expect(setIsReloading).toHaveBeenLastCalledWith(false));
+    const shownFrame = activeFrame();
+    const loadingFrame = container.querySelector<HTMLIFrameElement>(
+      'iframe[data-canvas-swap-active="false"]',
+    )!;
+
+    act(() => {
+      store.dispatch(reloadPreview());
+    });
+    // The reloaded document loads, and another reload is requested before
+    // the swap that load scheduled has happened. It loads the same markup
+    // into the same iframe, which must not be swapped in until it loads.
+    act(() => {
+      loadingFrame.dispatchEvent(new Event('load'));
+      store.dispatch(reloadPreview());
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(activeFrame()).toBe(shownFrame);
+
+    act(() => {
+      loadingFrame.dispatchEvent(new Event('load'));
+    });
+    await waitFor(() => expect(activeFrame()).toBe(loadingFrame));
   });
 });
