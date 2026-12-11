@@ -394,7 +394,7 @@ test.describe('Multivalue Prop Types', () => {
     const popover = firstRow.getByRole('dialog');
     await popover.getByRole('textbox').fill('Minibro');
     await expect(popover.locator('[data-prop-message="true"]')).toHaveText(
-      '❌ data/0 must match format "uri"',
+      'Enter a valid URL.',
     );
 
     // Popover should refuse to close while the value is invalid.
@@ -517,7 +517,7 @@ test.describe('Multivalue Prop Types', () => {
     textbox = popover.getByRole('spinbutton');
     await textbox.fill('42.5');
     await expect(popover.locator('[data-prop-message="true"]')).toHaveText(
-      '❌ data/0 must be integer',
+      'Enter a whole number.',
     );
 
     // Change it to a valid value, and it should again propagate.

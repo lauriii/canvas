@@ -218,7 +218,7 @@ describe('Multivalue Form Design – Link Field', () => {
     // The popover should report a validation error.
     cy.get('[role="dialog"][data-state="open"]')
       .find('[data-prop-message="true"]')
-      .should('contain.text', '❌ data/0 must match format "uri-reference"');
+      .should('contain.text', 'Enter a valid URL or path.');
 
     // The list item text should be unchanged (error should not propagate).
     // The display (and preview) only show the most recent valid value.
@@ -265,7 +265,7 @@ describe('Multivalue Form Design – Link Field', () => {
     // The popover should report a validation error.
     cy.get('[role="dialog"][data-state="open"]')
       .find('[data-prop-message="true"]')
-      .should('contain.text', '❌ data/0 must match format "uri-reference"');
+      .should('contain.text', 'Enter a valid URL or path.');
 
     keyOutOfPopover();
     verifyUrlRowText(
@@ -305,7 +305,7 @@ describe('Multivalue Form Design – Link Field', () => {
     // The popover should report a uri validation error.
     cy.get('[role="dialog"][data-state="open"]')
       .find('[data-prop-message="true"]')
-      .should('contain.text', '❌ data/0 must match format "uri"');
+      .should('contain.text', 'Enter a valid URL.');
 
     cy.closeMultivaluePopover(true);
 

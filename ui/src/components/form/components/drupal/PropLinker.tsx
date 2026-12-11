@@ -27,6 +27,8 @@ export interface LinkSuggestion {
 
 export interface PropLinkerProps {
   propName: string;
+  // The input's label, used in the link button's accessible name.
+  propLabel?: string;
   linked: boolean;
   suggestions: LinkSuggestion[];
 }
@@ -36,6 +38,8 @@ export interface PropLinkerProps {
  * suggestions for linking this field to other fields.
  * @param {string} propName
  *   The machine name of the prop being linked.
+ * @param {string} propLabel
+ *   (optional) The label of the prop being linked. Defaults to its name.
  * @param {boolean} linked
  *   Whether the field is currently linked.
  * @param {object} suggestions
@@ -46,7 +50,12 @@ export interface PropLinkerProps {
  *   - source: An object containing the dynamic expression that results in the
  *     prop resolving to the linked field's value.
  */
-const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
+const PropLinker = ({
+  propName,
+  propLabel,
+  linked,
+  suggestions,
+}: PropLinkerProps) => {
   const inputUIData = useInputUIData();
   const { model, selectedComponent: selectedComponentId } = inputUIData;
   const dispatch = useAppDispatch();
@@ -206,7 +215,7 @@ const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
           className={clsx(styles.linker, {
             [styles.linkerOpen]: linkerOpen,
           })}
-          aria-label={`Link ${propName} to an other field`}
+          aria-label={`Link ${propLabel || propName}`}
           data-canvas-link-suggestions={JSON.stringify(flatSuggestions)}
         >
           {linked && <Link1Icon className={styles.default} />}

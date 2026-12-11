@@ -1,3 +1,5 @@
+import { Text } from '@radix-ui/themes';
+
 import type React from 'react';
 import type { FieldError } from 'react-hook-form';
 
@@ -23,13 +25,14 @@ export const FieldErrorDisplay: React.FC<FieldErrorDisplayProps> = ({
   if (!displayError) return null;
 
   return (
-    <span
+    <Text
+      as="span"
+      color="red"
+      size="1"
       data-prop-message
       className={blockingError ? 'error-blocking' : 'error-display'}
     >
-      {blockingError
-        ? `${blockingError.type === 'error' ? '❌ ' : ''}${blockingError.message}`
-        : fieldState.error?.message}
-    </span>
+      {blockingError ? blockingError.message : fieldState.error?.message}
+    </Text>
   );
 };
