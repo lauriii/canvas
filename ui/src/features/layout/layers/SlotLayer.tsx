@@ -187,13 +187,11 @@ const SlotLayer: React.FC<SlotLayerProps> = ({
       position="relative"
       onClick={(e) => {
         e.stopPropagation();
-        // Template editor: any slot row is selectable, so its contextual panel
-        // offers to expose it (or shows usage once exposed). Slot ids contain a
-        // slash, so the selection is held in redux only
-        // (@see setNonRoutedSelection).
-        if (isTemplateContext) {
-          setNonRoutedSelection(slotId);
-        }
+        // Any slot row is selectable, so Library Insert places items in the
+        // slot. In the template editor, its contextual panel also offers to
+        // expose it (or shows usage once exposed). Slot ids contain a slash,
+        // so the selection is held in redux only (@see setNonRoutedSelection).
+        setNonRoutedSelection(slotId);
       }}
     >
       {isTemplateContext && parentNode ? (
