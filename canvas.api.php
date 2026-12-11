@@ -178,3 +178,48 @@ function hook_canvas_content_operation(EntityInterface $entity): array {
 /**
  * @} End of "addtogroup hooks".
  */
+
+/**
+ * @defgroup canvas_string_semantics Canvas string semantics for field types
+ * @{
+ * Declare which string properties of a field type contain prose.
+ *
+ * A component prop with the plain `type: string` JSON schema only matches
+ * entity field properties with a `StringSemantics` constraint whose semantic
+ * is `prose`. The default semantic is `structured`: such properties only match
+ * more precise prop shapes (for example `format: uri`), and only when they have
+ * the matching validation constraints.
+ *
+ * Any module can declare the semantics of a field type's string properties in
+ * the `canvas_string_semantics` key of its field type plugin definition. The
+ * value maps property names to `prose`, `markup` or `structured`. Canvas then
+ * adds the `StringSemantics` constraint to these properties on every base
+ * field and configurable field of that type. This key has no effect without
+ * Canvas, so it does not require a dependency on Canvas.
+ *
+ * A `StringSemantics` constraint that a field property definition already has
+ * wins over the declared semantic. This allows overriding the declared
+ * semantic for a specific field, using hook_entity_base_field_info_alter() or
+ * hook_entity_bundle_field_info_alter(). Field item classes whose
+ * ::getConstraints() method does not call the parent drop declared semantics.
+ *
+ * The #[FieldType] attribute does not accept extra keys, so set it in a
+ * hook_field_info_alter() implementation:
+ * @code
+ * #[Hook('field_info_alter')]
+ * public function fieldInfoAlter(array &$info): void {
+ *   if (isset($info['my_field_type'])) {
+ *     $info['my_field_type']['canvas_string_semantics'] = [
+ *       // Shown to humans verbatim: the title of a recipe.
+ *       'title' => 'prose',
+ *       // Not listed, so structured: the `cuisine_code` property.
+ *     ];
+ *   }
+ * }
+ * @endcode
+ *
+ * @see \Drupal\canvas\Plugin\Validation\Constraint\StringSemanticsConstraint::FIELD_TYPE_DEFINITION_KEY
+ * @see \Drupal\canvas\Hook\ShapeMatchingHooks::addDeclaredStringSemantics()
+ * @see docs/shape-matching.md#3.1.2.b
+ * @}
+ */

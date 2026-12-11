@@ -24,6 +24,15 @@ use Symfony\Component\Validator\Constraint as SymfonyConstraint;
  *   constraints
  * - therefore it must be defined as a validation constraint too.
  * There is precedent for in Drupal core: the `FullyValidatable` constraint.
+ *
+ * Field types can declare the semantics of their string properties without
+ * depending on Canvas, by setting the `canvas_string_semantics` key in their
+ * field type plugin definition. Canvas then adds this constraint to every field
+ * of that type.
+ *
+ * @see ::FIELD_TYPE_DEFINITION_KEY
+ * @see \Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType::toDataTypeShapeRequirements()
+ * @see docs/shape-matching.md, section 3.1.2.b
  */
 #[Constraint(
   id: 'StringSemantics',
@@ -56,6 +65,23 @@ final class StringSemanticsConstraint extends SymfonyConstraint {
    * constraints must be present.
    */
   const STRUCTURED = 'structured';
+
+  /**
+   * Field type plugin definition key to declare string property semantics.
+   *
+   * The value maps field property names to one of the PROSE, MARKUP or
+   * STRUCTURED constants. Properties that are not listed keep their semantic,
+   * which by default is STRUCTURED. Any module can set this key, typically in
+   * its hook_field_info_alter() implementation. It has no effect when Canvas is
+   * not installed, so it does not require a dependency on Canvas.
+   *
+   * A StringSemantics constraint that a field property definition already has
+   * wins over the declared semantic.
+   *
+   * @see \Drupal\canvas\Hook\ShapeMatchingHooks::addDeclaredStringSemantics()
+   * @see canvas.api.php
+   */
+  const FIELD_TYPE_DEFINITION_KEY = 'canvas_string_semantics';
 
   #[HasNamedArguments]
   public function __construct(

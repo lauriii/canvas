@@ -6,16 +6,19 @@ namespace Drupal\Tests\canvas\Kernel\ShapeMatcher;
 
 // cspell:ignore msword openxmlformats officedocument wordprocessingml
 
+use Drupal\address\Plugin\Field\FieldType\AddressItem;
 use Drupal\canvas\JsonSchemaInterpreter\JsonSchemaObjectRef;
 use Drupal\canvas\PropShape\PropShape;
 use Drupal\canvas\PropSource\EntityFieldPropSource;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\ShapeMatcher\EntityFieldPropSourceMatcher;
+use Drupal\canvas_test_string_semantics\Plugin\Field\FieldType\StringSemanticsTestItem;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Entity\EntityTypeBundleInfoInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Entity\TypedData\EntityDataDefinition;
+use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Field\FieldStorageDefinitionInterface;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
@@ -27,6 +30,7 @@ use Drupal\Tests\media\Traits\MediaTypeCreationTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RequiresMethod;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 #[RunTestsInSeparateProcesses]
@@ -1137,6 +1141,103 @@ class EntityFieldPropSourceMatcherTest extends PropSourceMatcherTestBase {
     );
 
     self::assertContains('ℹ︎␜entity:node:foo␝many_from_a_float_list␞␟value', $matches);
+  }
+
+  /**
+   * Tests string semantics declared in a field type plugin definition.
+   *
+   * A plain `type: string` prop only matches prose. A field type that Canvas
+   * does not override can declare which of its properties contain prose.
+   *
+   * @see \Drupal\canvas\Plugin\Validation\Constraint\StringSemanticsConstraint::FIELD_TYPE_DEFINITION_KEY
+   * @see \Drupal\canvas\Hook\ShapeMatchingHooks::addDeclaredStringSemantics()
+   * @see \Drupal\canvas_test_string_semantics\Hook\CanvasTestStringSemanticsHooks
+   */
+  public function testDeclaredStringSemantics(): void {
+    // Also adds the `string_semantics_base` base field to all node types.
+    $this->container->get(ModuleInstallerInterface::class)->install(['canvas_test_string_semantics']);
+    foreach (['field_semantics', 'field_structured_label'] as $field_name) {
+      FieldStorageConfig::create([
+        'entity_type' => 'node',
+        'field_name' => $field_name,
+        'type' => StringSemanticsTestItem::PLUGIN_ID,
+      ])->save();
+      FieldConfig::create([
+        'entity_type' => 'node',
+        'field_name' => $field_name,
+        'bundle' => 'foo',
+      ])->save();
+    }
+
+    // Only the `label` property is declared as prose, and only the base field
+    // and `field_semantics` keep that declared semantic. Not matched:
+    // - `code`: no declared semantic, so the default (structured) applies
+    // - `pinned`: the field type defines its semantic itself
+    // - `field_structured_label`'s `label`: that field sets its semantic itself
+    self::assertSame([
+      'ℹ︎␜entity:node:foo␝field_semantics␞␟label',
+      'ℹ︎␜entity:node:foo␝string_semantics_base␞␟label',
+    ], self::matchPlainStringProp(['field_semantics', 'field_structured_label', 'string_semantics_base']));
+  }
+
+  /**
+   * Tests the string semantics Canvas declares for the Address module.
+   *
+   * @see \Drupal\canvas\Hook\ShapeMatchingHooks::fieldInfoAlter()
+   */
+  #[RequiresMethod(AddressItem::class, 'propertyDefinitions')]
+  public function testAddressStringSemantics(): void {
+    $this->container->get(ModuleInstallerInterface::class)->install(['address']);
+    FieldStorageConfig::create([
+      'entity_type' => 'node',
+      'field_name' => 'field_address',
+      'type' => 'address',
+    ])->save();
+    FieldConfig::create([
+      'entity_type' => 'node',
+      'field_name' => 'field_address',
+      'bundle' => 'foo',
+    ])->save();
+
+    // Not matched: `country_code` and `langcode`.
+    self::assertSame([
+      'ℹ︎␜entity:node:foo␝field_address␞␟additional_name',
+      'ℹ︎␜entity:node:foo␝field_address␞␟address_line1',
+      'ℹ︎␜entity:node:foo␝field_address␞␟address_line2',
+      'ℹ︎␜entity:node:foo␝field_address␞␟address_line3',
+      'ℹ︎␜entity:node:foo␝field_address␞␟administrative_area',
+      'ℹ︎␜entity:node:foo␝field_address␞␟dependent_locality',
+      'ℹ︎␜entity:node:foo␝field_address␞␟family_name',
+      'ℹ︎␜entity:node:foo␝field_address␞␟given_name',
+      'ℹ︎␜entity:node:foo␝field_address␞␟locality',
+      'ℹ︎␜entity:node:foo␝field_address␞␟organization',
+      'ℹ︎␜entity:node:foo␝field_address␞␟postal_code',
+      'ℹ︎␜entity:node:foo␝field_address␞␟sorting_code',
+    ], self::matchPlainStringProp(['field_address']));
+  }
+
+  /**
+   * Matches an optional `type: string` prop against fields of "Foo" nodes.
+   *
+   * @param list<string> $field_names
+   *   The names of the fields whose matches to return.
+   *
+   * @return list<string>
+   *   The matched prop expressions, sorted.
+   */
+  private static function matchPlainStringProp(array $field_names): array {
+    $matcher = \Drupal::service(EntityFieldPropSourceMatcher::class);
+    \assert($matcher instanceof EntityFieldPropSourceMatcher);
+    $matches = \array_filter(
+      $matcher->match(FALSE, PropShape::normalize(['type' => 'string']), 'node', 'foo'),
+      fn (EntityFieldPropSource $s): bool => \in_array($s->expression->getFieldName(), $field_names, TRUE),
+    );
+    $expressions = \array_values(\array_map(
+      fn (EntityFieldPropSource $s): string => (string) $s->expression,
+      $matches,
+    ));
+    sort($expressions);
+    return $expressions;
   }
 
   /**

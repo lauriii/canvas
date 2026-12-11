@@ -54,6 +54,10 @@ use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Entity\Plugin\DataType\EntityAdapter;
+use Drupal\Core\Field\BaseFieldDefinition;
+use Drupal\Core\Field\FieldConfigInterface;
+use Drupal\Core\Field\FieldDefinitionInterface;
+use Drupal\Core\Field\FieldTypePluginManagerInterface;
 use Drupal\Core\Field\WidgetPluginManager;
 use Drupal\Core\File\MimeType\ExtensionMimeTypeGuesser;
 use Drupal\Core\Form\FormStateInterface;
@@ -281,6 +285,13 @@ final class Layers {
         Selector::classname(AccountInterface::class),
         Selector::classname(CacheableMetadata::class),
         Selector::inNamespace('Drupal\Core\Entity'),
+        // Adds the string semantics that field types declare to fields.
+        // @see \Drupal\canvas\Hook\ShapeMatchingHooks::addDeclaredStringSemantics()
+        Selector::classname(BaseFieldDefinition::class),
+        Selector::classname(FieldConfigInterface::class),
+        Selector::classname(FieldDefinitionInterface::class),
+        Selector::classname(FieldTypePluginManagerInterface::class),
+        Selector::classname(\Drupal::class),
         // Plus specific classes for core field types needing special care.
         Selector::classname(DateTimeItem::class),
         // Text format access determines matching text fields.
