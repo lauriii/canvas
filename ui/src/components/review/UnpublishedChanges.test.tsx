@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, waitFor } from '@testing-library/react';
 
 import UnpublishedChanges from '@/components/review/UnpublishedChanges';
+import { setInitialized } from '@/features/layout/layoutModelSlice';
+import { clearSelection, UndoRedoActionCreators } from '@/features/ui/uiSlice';
 
 import type { PendingChanges } from '@/services/pendingChangesApi';
 import type { UnpublishedChange } from '@/types/Review';
@@ -27,6 +29,7 @@ const mocks = vi.hoisted(() => {
     pendingChanges: {
       'canvas_page:1:en': pendingChange,
     },
+    params: {} as Record<string, string | undefined>,
     dispatch: vi.fn(),
     publishReviewProps: undefined as any,
     publishUnwrap: vi.fn(),
@@ -54,10 +57,7 @@ vi.mock('react-error-boundary', () => ({
 }));
 
 vi.mock('react-router', () => ({
-  useParams: () => ({
-    entityType: 'canvas_page',
-    entityId: '1',
-  }),
+  useParams: () => mocks.params,
   useLocation: () => ({
     pathname: mocks.locationPathname,
     search: mocks.locationSearch,
@@ -164,6 +164,7 @@ vi.mock('@/services/preview', () => ({
 describe('UnpublishedChanges', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.params = { entityType: 'canvas_page', entityId: '1' };
     mocks.publishReviewProps = undefined;
     mocks.locationPathname = '/editor';
     mocks.locationSearch = '';
@@ -273,5 +274,75 @@ describe('UnpublishedChanges', () => {
     expect(mocks.invalidatePageDataFormTags).toHaveBeenCalledWith([
       { type: 'PageDataForm', id: 'FORM' },
     ]);
+  });
+  it.each([
+    {
+      route: 'page',
+      params: { entityType: 'canvas_page', entityId: '1' },
+      change: { entity_type: 'canvas_page', entity_id: 1 },
+    },
+    {
+      route: 'pattern',
+      params: { patternId: 'card' },
+      change: { entity_type: 'pattern', entity_id: 'card' },
+    },
+    {
+      route: 'template',
+      params: {
+        entityType: 'node',
+        bundle: 'article',
+        viewMode: 'full',
+        previewEntityId: '3',
+      },
+      change: {
+        entity_type: 'content_template',
+        entity_id: 'node.article.full',
+      },
+    },
+  ])(
+    'reloads the open $route editor when its changes are discarded',
+    async ({ params, change }) => {
+      mocks.params = params;
+      mocks.discardChange.mockReturnValue({
+        unwrap: () => Promise.resolve({}),
+      });
+      render(<UnpublishedChanges />);
+
+      await act(async () => {
+        await mocks.publishReviewProps.onDiscardClick({
+          ...mocks.pendingChange,
+          ...change,
+          pointer: `${change.entity_type}:${change.entity_id}:en`,
+        });
+      });
+
+      expect(mocks.dispatch).toHaveBeenCalledWith(setInitialized(false));
+      expect(mocks.dispatch).toHaveBeenCalledWith(clearSelection());
+      expect(mocks.dispatch).toHaveBeenCalledWith(
+        UndoRedoActionCreators.clearHistory('layoutModel'),
+      );
+    },
+  );
+
+  it('keeps the open editor when changes to another entity are discarded', async () => {
+    mocks.params = { patternId: 'card' };
+    mocks.discardChange.mockReturnValue({
+      unwrap: () => Promise.resolve({}),
+    });
+    render(<UnpublishedChanges />);
+
+    await act(async () => {
+      await mocks.publishReviewProps.onDiscardClick({
+        ...mocks.pendingChange,
+        entity_type: 'pattern',
+        entity_id: 'hero',
+        pointer: 'pattern:hero:en',
+      });
+    });
+
+    expect(mocks.dispatch).not.toHaveBeenCalledWith(setInitialized(false));
+    expect(mocks.dispatch).not.toHaveBeenCalledWith(
+      UndoRedoActionCreators.clearHistory('layoutModel'),
+    );
   });
 });
