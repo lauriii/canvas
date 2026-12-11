@@ -2345,6 +2345,10 @@ paths:
                 summary: "Duplicate existing page"
                 value:
                   entity_id: "1"
+              "Start from a pattern":
+                summary: "A new page with a copy of a pattern's components"
+                value:
+                  pattern: hero_section
               "An empty page":
                 summary: A page with no components
                 value:
@@ -2389,7 +2393,7 @@ paths:
                   - $ref: '#/components/schemas/DuplicatedContentEntity'
                   - $ref: '#/components/schemas/ContentEntity'
         '404':
-          description: Entity not found
+          description: Entity or pattern not found
           content:
             application/json:
               schema:
@@ -6356,6 +6360,9 @@ components:
         entity_id:
           type: string
           description: The ID of the entity to duplicate (optional)
+        pattern:
+          type: string
+          description: The ID of a pattern whose components the new page starts with (optional). Ignored when entity_id is set.
         clientInstanceId:
           type: string
           description: Client instance ID for the layout preview

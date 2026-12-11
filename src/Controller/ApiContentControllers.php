@@ -8,6 +8,7 @@ use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\Page;
+use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Resource\CanvasResourceLink;
@@ -18,6 +19,7 @@ use Drupal\canvas\Utility\HomePageHelper;
 use Drupal\Component\Transliteration\TransliterationInterface;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Component\Utility\SortArray;
+use Drupal\Component\Uuid\UuidInterface;
 use Drupal\Core\Access\AccessResult;
 use Drupal\Core\Cache\CacheableJsonResponse;
 use Drupal\Core\Cache\CacheableMetadata;
@@ -77,6 +79,7 @@ final class ApiContentControllers extends ApiControllerBase {
     private readonly HomePageHelper $homePageHelper,
     private readonly ComponentTreeLoader $componentTreeLoader,
     private readonly ModuleHandlerInterface $moduleHandler,
+    private readonly UuidInterface $uuid,
   ) {}
 
   /**
@@ -246,6 +249,13 @@ final class ApiContentControllers extends ApiControllerBase {
       $requestBodyTitle = $body['title'] ?? static::defaultTitle($entity_type_definition);
       $requestStatus = $body['status'] ?? FALSE;
       $requestComponents = $body['components'] ?? [];
+      if (isset($body['pattern'])) {
+        $pattern = $this->entityTypeManager->getStorage(Pattern::ENTITY_TYPE_ID)->load($body['pattern']);
+        if (!$pattern instanceof Pattern || !$pattern->access('view')) {
+          return new JsonResponse(['error' => 'Cannot find pattern to start from.'], Response::HTTP_NOT_FOUND);
+        }
+        $requestComponents = $this->copyComponentTreeWithNewUuids($pattern->getComponentTree()->getValue());
+      }
       $requestPath = $body['path'] ?? NULL;
       $requestDescription = $body['description'] ?? NULL;
       $requestPageVariant = $body['pageVariant'] ?? NULL;
@@ -745,6 +755,30 @@ final class ApiContentControllers extends ApiControllerBase {
     arsort($ids);
     $ids = array_slice($ids, 0, self::MAX_SEARCH_RESULTS, TRUE);
     return $ids;
+  }
+
+  /**
+   * Copies a component tree, giving every component instance a new UUID.
+   *
+   * @param array<int, array<string, mixed>> $items
+   *   Component tree items, as stored.
+   *
+   * @return array<int, array<string, mixed>>
+   *   The same items, with new UUIDs and parent UUIDs that point to them.
+   */
+  private function copyComponentTreeWithNewUuids(array $items): array {
+    $new_uuids = [];
+    foreach ($items as $item) {
+      $new_uuids[$item['uuid']] = $this->uuid->generate();
+    }
+    foreach ($items as &$item) {
+      $item['uuid'] = $new_uuids[$item['uuid']];
+      if (isset($item['parent_uuid'])) {
+        $item['parent_uuid'] = $new_uuids[$item['parent_uuid']];
+      }
+    }
+    unset($item);
+    return $items;
   }
 
   /**
