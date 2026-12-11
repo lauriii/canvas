@@ -145,6 +145,21 @@ export const usePublishPendingChanges = ({
         );
       }
 
+      if (changedAssetLibraryIds.length) {
+        // Invalidate cache of all changed asset libraries for the same reason
+        // as code components above. The code editor auto-saves the whole
+        // global asset library, so a stale canonical copy would silently
+        // revert the published global CSS on the next auto-save.
+        dispatch(
+          assetLibraryApi.util.invalidateTags(
+            changedAssetLibraryIds.map((id) => ({
+              type: 'AssetLibraries',
+              id,
+            })),
+          ),
+        );
+      }
+
       // Publishing changes the auto-save starting point of a config entity, and
       // the next auto-save must send the new value, otherwise the server rejects
       // it with a 409. The code editor does not subscribe to the auto-save
