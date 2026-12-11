@@ -75,6 +75,8 @@ const Preview: React.FC = () => {
   const pollingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(
     null,
   );
+  // The save effect's inputs when it last scheduled a save.
+  const lastScheduledRef = useRef<unknown[] | null>(null);
 
   // --- API Mutations ---
   const [postPreview, { isLoading: isFetching }] = useQueuedPostPreviewMutation(
@@ -194,11 +196,29 @@ const Preview: React.FC = () => {
   // layout nor model, and updatePreview may already be true from an earlier
   // edit, so without it that change would never be saved.
   useEffect(() => {
+    const inputs = [
+      layout,
+      model,
+      entity_form_fields,
+      exposedSlots,
+      updatePreview,
+      editorFrameContext,
+    ];
+    // An undo or redo leaves updatePreview true, so clearing its flag below
+    // runs this effect again with nothing else changed. That run must not
+    // save the same layout a second time.
+    if (
+      !needsPreviewAfterUndoRedo &&
+      lastScheduledRef.current?.every((input, i) => input === inputs[i])
+    ) {
+      return;
+    }
     if (updatePreview || needsPreviewAfterUndoRedo) {
       // If we're triggering because of undo/redo flag, clear it immediately
       if (needsPreviewAfterUndoRedo) {
         dispatch(clearPreviewAfterUndoRedo());
       }
+      lastScheduledRef.current = inputs;
 
       const context =
         editorFrameContext === 'template'

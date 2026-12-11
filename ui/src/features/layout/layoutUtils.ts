@@ -306,6 +306,32 @@ export function findNodePathByUuid(
 }
 
 /**
+ * Drops selected items that a layout change removed, such as an undone insert.
+ *
+ * Items that were not in the previous layout either, such as a per-content
+ * exposed slot, are kept.
+ * @param items - The selected component or slot identifiers.
+ * @param previousLayout - The layout before the change.
+ * @param layout - The layout after the change.
+ * @returns The items still selectable, or `items` itself if none were removed.
+ */
+export function pruneRemovedSelection(
+  items: string[],
+  previousLayout: RegionNode[],
+  layout: RegionNode[],
+): string[] {
+  if (previousLayout === layout || items.length === 0) {
+    return items;
+  }
+  const kept = items.filter(
+    (id) =>
+      findNodePathByUuid(layout, id) !== null ||
+      findNodePathByUuid(previousLayout, id) === null,
+  );
+  return kept.length === items.length ? items : kept;
+}
+
+/**
  * Remove a node from a Region by its UUID.
  * @param nodes - The root RegionNodes.
  * @param uuid - The UUID of the node to remove.

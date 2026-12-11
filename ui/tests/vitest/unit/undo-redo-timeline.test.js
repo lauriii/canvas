@@ -12,7 +12,9 @@ import {
 } from '@/features/pageData/pageDataSlice';
 import {
   selectRedoItem,
+  selectSelection,
   selectUndoItem,
+  setSelection,
   initialState as uiInitialState,
   UndoRedoActionCreators,
 } from '@/features/ui/uiSlice';
@@ -740,5 +742,54 @@ describe('Undo/redo timeline works across slices', () => {
     expect(layoutState.present.layout[0].components).to.have.lengthOf(0);
     expect(store.getState().ui.undoStack).to.have.lengthOf(0);
     expect(store.getState().ui.redoStack).to.have.lengthOf(1);
+  });
+
+  it('Should clear the selection of a component that an undo removes', () => {
+    const store = makeStore({
+      layoutModel: {
+        present: { ...layout, isInitialized: true },
+        past: [],
+        future: [],
+      },
+      ui: uiInitialState,
+    });
+
+    store.dispatch(
+      insertNodes({
+        to: [0, 1],
+        layoutModel: {
+          layout: [
+            {
+              slots: [],
+              nodeType: 'component',
+              type: 'some.block',
+              uuid: 'abc1234',
+            },
+          ],
+          model: { abc1234: { title: 'New component' } },
+        },
+        useUUID: 'abc1234',
+      }),
+    );
+    // Inserting selects the new component.
+    store.dispatch(setSelection({ items: ['abc1234'] }));
+
+    store.dispatch(UndoRedoActionCreators.undo('layoutModel'));
+    expect(
+      selectLayoutHistory(store.getState()).present.layout[0].components,
+    ).to.have.lengthOf(1);
+    // The removed component is no longer selected.
+    expect(selectSelection(store.getState()).items).to.deep.equal([]);
+
+    // An item that was never in the layout, such as a per-content exposed
+    // slot, stays selected when an undo or redo changes the layout.
+    store.dispatch(setSelection({ items: ['host-uuid/exposed_slot'] }));
+    store.dispatch(UndoRedoActionCreators.redo('layoutModel'));
+    expect(
+      selectLayoutHistory(store.getState()).present.layout[0].components,
+    ).to.have.lengthOf(2);
+    expect(selectSelection(store.getState()).items).to.deep.equal([
+      'host-uuid/exposed_slot',
+    ]);
   });
 });
