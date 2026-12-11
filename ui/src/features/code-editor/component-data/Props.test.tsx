@@ -308,6 +308,22 @@ describe('props in code editor', () => {
       ).toBeInTheDocument();
     });
 
+    it('shows an error for a prop name that is already taken', async () => {
+      await addProp('Text', 'Headline text');
+      await addProp('Boolean', 'Headline  Text');
+      const [first, second] = screen.getAllByRole('textbox', {
+        name: 'Prop name',
+      });
+      expect(first).not.toHaveAttribute('aria-invalid', 'true');
+      expect(second).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'A prop with this name already exists.',
+      );
+
+      await userEvent.type(second, ' 2');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
     it('clears content entity reference target data when changing type', async () => {
       await addProp('Content entity reference', 'Author');
       const propId = selectCodeComponentProperty('props')(store.getState())[0]

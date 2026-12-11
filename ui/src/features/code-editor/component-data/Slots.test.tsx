@@ -97,6 +97,31 @@ describe('Slots', () => {
       });
     });
 
+    it('shows an error for a slot name that is taken or invalid', async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+      const [first, second] = screen.getAllByRole('textbox', {
+        name: 'Slot name',
+      });
+      await userEvent.type(first, 'Main content');
+      await userEvent.type(second, 'main Content');
+      expect(first).not.toHaveAttribute('aria-invalid', 'true');
+      expect(second).toHaveAttribute('aria-invalid', 'true');
+      expect(second).toHaveAccessibleDescription(
+        'A slot with this name already exists.',
+      );
+
+      await userEvent.clear(second);
+      await userEvent.type(second, '2nd column');
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Start the name with a letter.',
+      );
+
+      await userEvent.clear(second);
+      await userEvent.type(second, 'Sidebar');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
     it('reorders slots', async () => {
       await userEvent.click(screen.getByRole('button', { name: 'Add' }));
       await userEvent.click(screen.getByRole('button', { name: 'Add' }));
