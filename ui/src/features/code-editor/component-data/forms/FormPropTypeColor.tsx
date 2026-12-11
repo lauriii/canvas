@@ -15,7 +15,7 @@ import { ALL_FOLDERS_ID } from '@/utils/colorConstants';
 const FALLBACK_DEFAULT_COLOR = '#ffffff';
 
 const COLOR_PICKER_MODES = [
-  { value: 'kit-only', label: 'Brand Kit' },
+  { value: 'kit-only', label: 'Brand kit' },
   { value: 'kit-and-free', label: 'Freeform' },
 ] as const;
 
@@ -137,10 +137,10 @@ export default function FormPropTypeColor({
 
   return (
     <Box>
-      {/* Color Source and Color Folder side by side */}
+      {/* Color source and color folder side by side */}
       <Grid columns={showFolderSelector ? '2' : '1'} gap="2">
         <FormElement>
-          <Label htmlFor={`prop-color-mode-${id}`}>Color Source</Label>
+          <Label htmlFor={`prop-color-mode-${id}`}>Color source</Label>
           <Select.Root
             size="1"
             value={colorPickerMode}
@@ -163,7 +163,7 @@ export default function FormPropTypeColor({
 
         {showFolderSelector && (
           <FormElement>
-            <Label>Color Folder</Label>
+            <Label>Color folder</Label>
             <DropdownMenu.Root>
               <DropdownMenu.Trigger>
                 <button
@@ -223,11 +223,7 @@ export default function FormPropTypeColor({
         colorPickerMode === 'kit-and-free') && (
         <Box mt="2">
           <FormElement>
-            <Label htmlFor={id}>
-              {colorPickerMode === 'kit-only'
-                ? 'Default Brand Kit color'
-                : 'Default color'}
-            </Label>
+            <Label htmlFor={id}>Example value</Label>
             <CanvasColorPickerField
               mode={colorPickerMode}
               value={typeof example === 'string' ? example : ''}

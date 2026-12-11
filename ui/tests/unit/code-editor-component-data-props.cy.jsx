@@ -93,19 +93,19 @@ describe('Component data / props in code editor', () => {
     cy.findAllByLabelText('Prop name').last().type('Variant');
     cy.findAllByLabelText('Type').last().click();
     cy.findByText('List: text').click();
-    cy.findByText('Add value').click();
+    cy.findByText('Add option').click();
     cy.findAllByTestId(/canvas-prop-enum-value-[0-9a-f-]+-\d/)
       .last()
       .type('Alpha');
-    cy.findByText('Add value').click();
+    cy.findByText('Add option').click();
     cy.findAllByTestId(/canvas-prop-enum-value-[0-9a-f-]+-\d/)
       .last()
       .type('Bravo');
-    cy.findByText('Add value').click();
+    cy.findByText('Add option').click();
     cy.findAllByTestId(/canvas-prop-enum-value-[0-9a-f-]+-\d/)
       .last()
       .type('Charlie');
-    cy.findByLabelText('Default value').click();
+    cy.findByLabelText('Example value').click();
     cy.findByText('Bravo').click();
 
     // Add a boolean prop.
@@ -316,14 +316,14 @@ describe('Component data / props in code editor', () => {
     // Validate setup state
     cy.findByLabelText('Prop name').should('have.value', 'Title');
     cy.findByLabelText('Type').should('have.text', 'List: text');
-    cy.findByLabelText('Default value').should('have.text', 'Alpha');
+    cy.findByLabelText('Example value').should('have.text', 'Alpha');
 
     cy.log('Existing labels should not auto update when the value is changed');
     cy.findByLabelText('Value').type('Bravo');
     cy.findByLabelText('Label').should('have.value', 'Alpha');
 
     cy.log('New values should auto update the label when they are entered');
-    cy.findByText('Add value').click();
+    cy.findByText('Add option').click();
     cy.findAllByLabelText('Value').eq(1).type('Xray');
     cy.findAllByLabelText('Label').eq(1).should('have.value', 'Xray');
 
@@ -366,7 +366,7 @@ describe('Component data / props in code editor', () => {
     // Add an enum value for a List: text prop.
     cy.findByLabelText('Type').click();
     cy.findByText('List: text').click();
-    cy.findByText('Add value').click();
+    cy.findByText('Add option').click();
     cy.findByTestId(/canvas-prop-enum-value-[0-9a-f-]+-0/).type('Alpha');
     cy.wrap(store).then((store) => {
       expect(
@@ -384,7 +384,7 @@ describe('Component data / props in code editor', () => {
       ).to.deep.equal([]);
     });
     // Add an enum value.
-    cy.findByText('Add value').click();
+    cy.findByText('Add option').click();
     cy.findByTestId(/canvas-prop-enum-value-[0-9a-f-]+-0/).type('922');
     cy.wrap(store).then((store) => {
       expect(

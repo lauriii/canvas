@@ -296,7 +296,7 @@ export default function FormPropTypeImage({
   return (
     <Flex direction="column" gap="4" flexGrow="1">
       <Divider />
-      <Flex gap="4" width="100%">
+      <Flex gap="4" width="100%" wrap="wrap">
         <Box flexBasis="50%" flexShrink="0">
           <FormElement>
             <Label htmlFor={`prop-example-${id}`}>Example aspect ratio</Label>

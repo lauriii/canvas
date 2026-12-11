@@ -117,11 +117,23 @@ export default function FormPropTypeTextField({
           size="1"
           onChange={(e) => {
             const raw = e.target.value;
+            // Show the typed value right away. Waiting for the stored example
+            // resets the input to the previous value until the sync effect
+            // runs, so a fast second keystroke would replace the first one.
+            setDisplayValue(raw);
             if (isNumeric) {
-              setDisplayValue(raw);
+              // A number input reports an empty value while it holds a partial
+              // number, such as "1." or "-". Keep the last valid example and
+              // show no error until the user finishes typing.
+              if (e.target.validity.badInput) {
+                setInvalidError('');
+                setShowRequiredError(false);
+                return;
+              }
               const error = getNumericInputError(raw, type);
               if (error) {
                 setInvalidError(error);
+                setShowRequiredError(false);
                 return;
               }
               setInvalidError('');
@@ -142,14 +154,9 @@ export default function FormPropTypeTextField({
             ? { 'data-invalid-prop-value': true }
             : {})}
         />
-        {showRequiredError && (
+        {(!!invalidError || showRequiredError) && (
           <Text color="red" size="1">
-            {REQUIRED_EXAMPLE_ERROR_MESSAGE}
-          </Text>
-        )}
-        {!!invalidError && !showRequiredError && (
-          <Text color="red" size="1">
-            {invalidError}
+            {invalidError || REQUIRED_EXAMPLE_ERROR_MESSAGE}
           </Text>
         )}
       </FormElement>

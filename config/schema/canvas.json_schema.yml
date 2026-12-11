@@ -105,6 +105,11 @@ canvas.json_schema.prop_shape.string:
     enum:
       requiredKey: false
       type: sequence
+      # An empty enum is not valid JSON Schema, and would allow no value at all.
+      constraints:
+        Count:
+          min: 1
+          minMessage: 'Add at least one option.'
       sequence:
         type: string
         # Do not allow NULL.
@@ -197,6 +202,11 @@ canvas.json_schema.prop_shape.integer:
     enum:
       requiredKey: false
       type: sequence
+      # @see canvas.json_schema.prop_shape.string
+      constraints:
+        Count:
+          min: 1
+          minMessage: 'Add at least one option.'
       sequence:
         type: integer
         # Do not allow NULL.
