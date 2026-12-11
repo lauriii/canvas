@@ -4,6 +4,7 @@ import { useParams } from 'react-router';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { buildColorStyles } from '@/features/brandKit/colorCss';
 import { BRAND_KIT_ID } from '@/features/brandKit/constants';
+import { selectIsInitialized } from '@/features/layout/layoutModelSlice';
 import IframeSwapper from '@/features/layout/preview/IframeSwapper';
 import PreviewProgress from '@/features/layout/preview/PreviewProgress';
 import ViewportOverlay from '@/features/layout/previewOverlay/ViewportOverlay';
@@ -43,6 +44,9 @@ const Viewport: React.FC<ViewportProps> = (props) => {
   const editorFrameMode = useAppSelector(selectEditorFrameMode);
   const viewportWidth = useAppSelector(selectViewportWidth);
   const viewportMinHeight = useAppSelector(selectViewportMinHeight);
+  // Until the edited entity's layout loads, there is nothing to edit or drop
+  // into.
+  const isInitialized = useAppSelector(selectIsInitialized);
   const { viewMode } = useParams();
   const effectiveMinHeight =
     viewMode && viewMode !== 'full'
@@ -102,7 +106,7 @@ const Viewport: React.FC<ViewportProps> = (props) => {
         setInPlaceUpdates={setInPlaceUpdates}
         interactive={editorFrameMode === EditorFrameMode.INTERACTIVE}
       />
-      {editorFrameMode === EditorFrameMode.EDIT && (
+      {isInitialized && editorFrameMode === EditorFrameMode.EDIT && (
         <ViewportOverlay previewContainerRef={previewContainerRef} />
       )}
     </div>
