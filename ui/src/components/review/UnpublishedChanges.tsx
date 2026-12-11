@@ -11,6 +11,7 @@ import {
   setConflicts,
 } from '@/components/review/PublishReview.slice';
 import { usePublishPendingChanges } from '@/components/review/usePublishPendingChanges';
+import { getCurrentErrors } from '@/components/review/utils';
 import {
   resetCodeEditor,
   setForceRefresh,
@@ -110,6 +111,11 @@ const UnpublishedChanges = () => {
         }))
         .sort((a, b) => b.updated - a.updated),
     [changes],
+  );
+
+  const currentErrors = useMemo(
+    () => getCurrentErrors(errorResponse, changes),
+    [errorResponse, changes],
   );
 
   useEffect(() => {
@@ -271,7 +277,7 @@ const UnpublishedChanges = () => {
       isFetching={isFetching}
       changes={unpublishedChanges}
       conflictCount={conflictCount}
-      errors={errorResponse}
+      errors={currentErrors}
       onOpenChangeCallback={onOpenChangeHandler}
       onPublishClick={onPublishClick}
       onDiscardClick={onDiscardClick}

@@ -7,6 +7,10 @@ import { kebabCase } from 'lodash';
 
 import { FallbackColor } from '@/types/Review';
 
+import type {
+  ErrorResponse,
+  PendingChanges,
+} from '@/services/pendingChangesApi';
 import type { UnpublishedChange } from '@/types/Review';
 
 // @todo https://www.drupal.org/i/3501449 - this color randomizer should be replaced with a proper solution
@@ -134,4 +138,29 @@ export const getTimeAgo = (timestamp: number) => {
     new RegExp(Object.keys(unitMappings).join('|'), 'g'),
     (matched) => unitMappings[matched],
   );
+};
+
+/**
+ * Gets the publish errors that are still about the current changes.
+ *
+ * An error about a change that has since been changed again may no longer
+ * apply, so it is left out until the next publish.
+ */
+export const getCurrentErrors = (
+  response: ErrorResponse | undefined,
+  changes: PendingChanges | undefined,
+): ErrorResponse | undefined => {
+  if (!response?.errors || !changes) {
+    return response;
+  }
+  return {
+    ...response,
+    errors: response.errors.filter(
+      (error) =>
+        !error.meta?.data_hash ||
+        !error.meta.api_auto_save_key ||
+        changes[error.meta.api_auto_save_key]?.data_hash ===
+          error.meta.data_hash,
+    ),
+  };
 };
