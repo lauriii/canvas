@@ -147,12 +147,13 @@ A recipe that installs Canvas (or Canvas Personalization) without `import` gets 
 
 A post-update creates the same config on sites that an earlier recipe left without it.
 
+The global asset library and brand kit (`canvas.asset_library.global`, `canvas.brand_kit.global`) are editable, and a parent recipe may ship its own. So Canvas does not create them when a recipe is applied. It creates them on first use instead, after every recipe has run: when someone opens the Canvas UI, or when a user who may administer them requests either one from the config API (for example `canvas push` from the CLI). Until then, pages render without them. A recipe that ships its own versions still wins, because they already exist on first use.
+
 Nested recipes are applied before their parent imports config. So if a site template applies a recipe that installs Canvas, Canvas's copy of the config above already exists when the site template's own `config` directory is imported, and the site template's copy is skipped. This matters only for the image styles: Canvas builds image URLs from those style IDs, so a site template should not ship its own versions of them.
 
 Everything else must be imported:
 
 - Optional config, such as the `views.view.canvas_pages` view: `import: { canvas: [views.view.canvas_pages] }`.
-- The global asset library and brand kit (`canvas.asset_library.global`, `canvas.brand_kit.global`). These are editable, so Canvas does not create them on a recipe's behalf: a parent recipe may ship its own.
 - The config of `canvas_ai`, `canvas_headless` and `canvas_oauth`. Canvas code does not reference it by ID, and a site template may customize it.
 
 Config actions run before Canvas creates anything. A recipe that installs Canvas without `import` and also has config actions on Canvas config must import that config in the same recipe, for example `import: { canvas: [canvas.brand_kit.global] }`.

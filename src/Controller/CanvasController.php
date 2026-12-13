@@ -20,6 +20,7 @@ use Drupal\canvas\Extension\CanvasExtensionPluginManager;
 use Drupal\canvas\Extension\CanvasExtensionTypeEnum;
 use Drupal\canvas\GlobalImports;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
+use Drupal\canvas\RequiredConfig;
 use Drupal\canvas\Resource\CanvasResourceLink;
 use Drupal\canvas\Resource\CanvasResourceLinkCollection;
 use Drupal\Component\Utility\Html;
@@ -113,6 +114,9 @@ HTML;
   public function __invoke(?string $entity_type, ?EntityInterface $entity) : HtmlResponse {
     // @phpstan-ignore-next-line function.alreadyNarrowedType
     \assert($this->validateTransformAssetLibraries());
+    // A recipe may install Canvas without importing the global AssetLibrary and
+    // BrandKit. Create them now that every recipe has run.
+    RequiredConfig::ensureEditableGlobalsExist();
     $canvas_module_path = $this->moduleHandler->getModule('canvas')->getPath();
     $preview_path = $this->libraryDiscovery->getLibraryByName('canvas', 'canvas-ui')['codeEditorPreviewPath'] ?? NULL;
     $preview_url = $preview_path === NULL

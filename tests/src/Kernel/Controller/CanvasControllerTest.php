@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel\Controller;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\Entity\AssetLibrary;
+use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\Folder;
 use Drupal\canvas\Entity\JavaScriptComponent;
@@ -257,6 +259,28 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
       'entity_types',
       'http_response',
     ], $response->getCacheableMetadata()->getCacheTags());
+  }
+
+  /**
+   * Tests that booting the Canvas UI creates missing editable globals.
+   *
+   * @legacy-covers \Drupal\canvas\RequiredConfig::ensureEditableGlobalsExist
+   */
+  public function testControllerCreatesMissingEditableGlobals(): void {
+    $this->installEntitySchema(Page::ENTITY_TYPE_ID);
+    $this->setUpCurrentUser([], ['access content', Page::CREATE_PERMISSION, Page::EDIT_PERMISSION]);
+    // A recipe may install Canvas without importing them.
+    $this->config('canvas.asset_library.' . AssetLibrary::GLOBAL_ID)->delete();
+    $this->config('canvas.brand_kit.' . BrandKit::GLOBAL_ID)->delete();
+    $this->assertNull(AssetLibrary::load(AssetLibrary::GLOBAL_ID));
+
+    $this->request(Request::create(Url::fromRoute('canvas.boot.empty', [
+      'entity_type' => '',
+      'entity' => '',
+    ])->toString()));
+
+    $this->assertInstanceOf(AssetLibrary::class, AssetLibrary::load(AssetLibrary::GLOBAL_ID));
+    $this->assertInstanceOf(BrandKit::class, BrandKit::load(BrandKit::GLOBAL_ID));
   }
 
   public static function permissionsData(): array {

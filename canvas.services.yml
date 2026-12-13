@@ -199,6 +199,10 @@ services:
   Drupal\canvas\Routing\ContentTemplatePreviewEntityEnhancer:
     tags:
       - { name: route_enhancer }
+  Drupal\canvas\Routing\EditableGlobalsEnhancer:
+    tags:
+      # Runs before \Drupal\Core\Routing\Enhancer\ParamConversionEnhancer.
+      - { name: route_enhancer, priority: 5100 }
   Drupal\canvas\Routing\CanvasEntityByUuidConverter:
     tags:
       - { name: paramconverter }

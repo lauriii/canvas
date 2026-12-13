@@ -20,12 +20,15 @@ use Drupal\Core\Config\MemoryStorage;
  * if a parent recipe ships its own copy of them, a nested recipe that installs
  * Canvas creates Canvas's copy first, and the parent's copy is skipped.
  *
- * The global AssetLibrary and BrandKit are deliberately not listed: they are
- * editable, and a parent recipe may ship its own. Optional config (such as
- * `views.view.canvas_pages`) is not listed either: a recipe must import it.
+ * The global AssetLibrary and BrandKit are editable, and a parent recipe may
+ * ship its own. Creating them at the end of a nested recipe would override the
+ * parent's copy, so they are created later, on first use of Canvas: by then,
+ * every recipe has run. Optional config (such as `views.view.canvas_pages`) is
+ * not listed: a recipe must import it.
  *
  * @see \Drupal\canvas\EventSubscriber\RecipeSubscriber::ensureComponentsExist()
  * @see canvas_post_update_0034_create_missing_required_config()
+ * @see self::ensureEditableGlobalsExist()
  * @see docs/recipes.md
  */
 final class RequiredConfig {
@@ -56,6 +59,18 @@ final class RequiredConfig {
   ];
 
   /**
+   * The editable global config names that Canvas creates on first use.
+   *
+   * @var list<string>
+   */
+  private const array EDITABLE_GLOBAL_CONFIG_NAMES = [
+    // @see \Drupal\canvas\Entity\AssetLibrary::GLOBAL_ID
+    'canvas.asset_library.global',
+    // @see \Drupal\canvas\Entity\BrandKit::GLOBAL_ID
+    'canvas.brand_kit.global',
+  ];
+
+  /**
    * Creates the required config of installed modules, if it is missing.
    *
    * Existing config is never changed. Does nothing while config is syncing.
@@ -67,9 +82,44 @@ final class RequiredConfig {
       return;
     }
 
+    self::install($config_installer, self::CONFIG_NAMES);
+  }
+
+  /**
+   * Creates the global AssetLibrary and BrandKit, if they are missing.
+   *
+   * Called when Canvas is first used rather than when a recipe is applied, so
+   * a copy shipped by a parent recipe always wins. Existing config is never
+   * changed. Does nothing while config is syncing.
+   *
+   * @see \Drupal\canvas\Controller\CanvasController::__invoke()
+   * @see \Drupal\canvas\Routing\EditableGlobalsEnhancer
+   */
+  public static function ensureEditableGlobalsExist(): void {
+    $missing = \array_diff(self::EDITABLE_GLOBAL_CONFIG_NAMES, \array_keys(\Drupal::configFactory()->loadMultiple(self::EDITABLE_GLOBAL_CONFIG_NAMES)));
+    if ($missing === []) {
+      return;
+    }
+    $config_installer = \Drupal::service(ConfigInstallerInterface::class);
+    \assert($config_installer instanceof ConfigInstallerInterface);
+    if ($config_installer->isSyncing()) {
+      return;
+    }
+    self::install($config_installer, ['canvas' => \array_values($missing)]);
+  }
+
+  /**
+   * Creates the given config from the modules' install directories.
+   *
+   * @param \Drupal\Core\Config\ConfigInstallerInterface $config_installer
+   *   The config installer.
+   * @param array<string, list<string>> $config_names
+   *   The config names, keyed by the module that ships them.
+   */
+  private static function install(ConfigInstallerInterface $config_installer, array $config_names): void {
     $storage = new MemoryStorage();
     $module_handler = \Drupal::moduleHandler();
-    foreach (self::CONFIG_NAMES as $module => $names) {
+    foreach ($config_names as $module => $names) {
       if (!$module_handler->moduleExists($module)) {
         continue;
       }

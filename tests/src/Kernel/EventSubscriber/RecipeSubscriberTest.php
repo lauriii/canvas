@@ -12,6 +12,7 @@ use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
+use Drupal\canvas\RequiredConfig;
 use Drupal\canvas_personalization\Entity\Segment;
 use Drupal\Core\Config\StorageCacheInterface;
 use Drupal\Core\Entity\Entity\EntityViewDisplay;
@@ -19,6 +20,7 @@ use Drupal\Core\Entity\EntityRepositoryInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
 use Drupal\Core\File\FileUrlGeneratorInterface;
+use Drupal\Core\ParamConverter\ParamNotConvertedException;
 use Drupal\Core\Recipe\ConfigConfigurator;
 use Drupal\Core\Recipe\Recipe;
 use Drupal\Core\Recipe\RecipeRunner;
@@ -32,12 +34,15 @@ use Drupal\image\Entity\ImageStyle;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\media\Entity\Media;
 use Drupal\media\MediaInterface;
+use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
 use Drupal\Tests\canvas\Kernel\Traits\VfsPublicStreamUrlTrait;
 use Drupal\Tests\canvas\Traits\ContribStrictConfigSchemaTestTrait;
 use Drupal\Tests\canvas\Traits\CrawlerTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * @legacy-covers \Drupal\canvas\EventSubscriber\RecipeSubscriber
@@ -53,6 +58,7 @@ final class RecipeSubscriberTest extends KernelTestBase {
 
   use ContribStrictConfigSchemaTestTrait;
   use RecipeTestTrait;
+  use RequestTrait;
   use CrawlerTrait;
   use UserCreationTrait;
   use VfsPublicStreamUrlTrait;
@@ -141,6 +147,9 @@ final class RecipeSubscriberTest extends KernelTestBase {
     }
     // Optional config is not created: a recipe must import it.
     $this->assertFalse($config_storage->exists('views.view.canvas_pages'));
+    // The editable globals are not created by a recipe, but on first use.
+    $this->assertNull(AssetLibrary::load(AssetLibrary::GLOBAL_ID));
+    $this->assertNull(BrandKit::load(BrandKit::GLOBAL_ID));
 
     // A later recipe that imports the same config with `strict: true` finds it
     // identical to the active config, so it does not throw.
@@ -158,6 +167,38 @@ final class RecipeSubscriberTest extends KernelTestBase {
         ],
       ],
     ], self::FIXTURES_DIR . '/component_reason_sync', $config_storage);
+  }
+
+  /**
+   * Tests the global AssetLibrary and BrandKit are created on first API use.
+   *
+   * @legacy-covers \Drupal\canvas\RequiredConfig::ensureEditableGlobalsExist
+   * @legacy-covers \Drupal\canvas\Routing\EditableGlobalsEnhancer
+   */
+  public function testEditableGlobalsCreatedOnFirstApiUse(): void {
+    $recipe = Recipe::createFromDirectory(self::FIXTURES_DIR . '/component_reason_sync');
+    RecipeRunner::processRecipe($recipe);
+    $this->assertNull(AssetLibrary::load(AssetLibrary::GLOBAL_ID));
+    $this->assertNull(BrandKit::load(BrandKit::GLOBAL_ID));
+
+    // A user who may view but not administer the global gets a 404, and
+    // nothing is created.
+    $this->setUpCurrentUser(permissions: [Page::EDIT_PERMISSION]);
+    try {
+      $this->request(Request::create('/canvas/api/v0/config/asset_library/global'));
+      $this->fail('The missing global asset library was found.');
+    }
+    catch (ParamNotConvertedException) {
+    }
+    $this->assertNull(AssetLibrary::load(AssetLibrary::GLOBAL_ID));
+
+    // A user who may administer it gets Canvas's default copy.
+    $this->setUpCurrentUser(permissions: [Page::EDIT_PERMISSION, AssetLibrary::ADMIN_PERMISSION]);
+    $response = $this->request(Request::create('/canvas/api/v0/config/asset_library/global'));
+    $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
+    $this->assertSame('Global CSS', self::decodeResponse($response)['label']);
+    $this->assertInstanceOf(AssetLibrary::class, AssetLibrary::load(AssetLibrary::GLOBAL_ID));
+    $this->assertInstanceOf(BrandKit::class, BrandKit::load(BrandKit::GLOBAL_ID));
   }
 
   /**
@@ -195,6 +236,11 @@ final class RecipeSubscriberTest extends KernelTestBase {
     $brand_kit = BrandKit::load(BrandKit::GLOBAL_ID);
     $this->assertInstanceOf(BrandKit::class, $brand_kit);
     $this->assertSame('Brand kit shipped by the parent recipe', $brand_kit->label());
+
+    // Creating the globals on first use of Canvas keeps the parent's copies.
+    RequiredConfig::ensureEditableGlobalsExist();
+    $this->assertSame('.nested-recipe-override { color: purple; }', AssetLibrary::load(AssetLibrary::GLOBAL_ID)?->get('css')['original']);
+    $this->assertSame('Brand kit shipped by the parent recipe', BrandKit::load(BrandKit::GLOBAL_ID)?->label());
   }
 
   /**
