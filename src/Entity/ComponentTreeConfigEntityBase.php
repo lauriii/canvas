@@ -136,18 +136,36 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
     // modified, its translations may have been modified in tandem.
     $this->stagedOverrides = [];
     if ($property_name === 'component_tree') {
-      $value = self::componentTreeInstancesInputsMustBeArrays($value);
-      // Typed-data mutations can leave explicit NULL placement properties.
-      // Config represents these by omitting the optional keys.
-      foreach ($value as $sequence_key => $component_instance) {
-        foreach (['parent_uuid', 'slot'] as $placement_property) {
-          if (\array_key_exists($placement_property, $component_instance) && $component_instance[$placement_property] === NULL) {
-            unset($value[$sequence_key][$placement_property]);
-          }
+      $value = self::componentTreeSequenceForConfig($value);
+    }
+    return parent::set($property_name, $value);
+  }
+
+  /**
+   * Transforms a component tree sequence into its config representation.
+   *
+   * Inputs become arrays, and explicit NULL placement properties, which
+   * typed-data mutations can leave behind, are omitted: config represents them
+   * by omitting the optional keys.
+   *
+   * @param array $component_tree_sequence
+   *   A component tree sequence.
+   *
+   * @return array
+   *   The same sequence, with the same keys, in its config representation.
+   *
+   * @see ::componentTreeInstancesInputsMustBeArrays()
+   */
+  protected static function componentTreeSequenceForConfig(array $component_tree_sequence): array {
+    $value = self::componentTreeInstancesInputsMustBeArrays($component_tree_sequence);
+    foreach ($value as $sequence_key => $component_instance) {
+      foreach (['parent_uuid', 'slot'] as $placement_property) {
+        if (\array_key_exists($placement_property, $component_instance) && $component_instance[$placement_property] === NULL) {
+          unset($value[$sequence_key][$placement_property]);
         }
       }
     }
-    return parent::set($property_name, $value);
+    return $value;
   }
 
   /**
@@ -225,27 +243,41 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
         continue;
       }
 
-      $tree = $this->getComponentTree();
-      if ($tree->replacePropValue(
-        JsonSchemaType::COLOR_SCHEMA_REF,
-        ColorPropReferences::reference($color_id),
-        self::literalColorValue($color),
-      )) {
-        // TRICKY: ::getComponentTree() hands back a list, but an
-        // already-translated component tree is stored keyed by component
-        // instance UUID — those keys are what a config translation targets.
-        // Restore them here rather than letting ::setComponentTree() do it,
-        // which it only does while raising a deprecation.
-        $values = $tree->getValue();
-        if (\count($this->getTranslationLanguages(include_default: FALSE)) > 0) {
-          $values = self::asDeterministicallyAndTranslatableKeyedComponentTreeSequence($values);
-        }
-        $this->setComponentTree($values);
-        $changed = TRUE;
-      }
+      $changed = $this->inlineColor($color_id, self::literalColorValue($color)) || $changed;
     }
 
     return parent::onDependencyRemoval($dependencies) || $changed;
+  }
+
+  /**
+   * Replaces references to a Brand Kit Color with a literal color value.
+   *
+   * @param string $color_id
+   *   The ID of the Color being removed.
+   * @param string $literal
+   *   The literal color value to inline.
+   *
+   * @return bool
+   *   Whether a reference was replaced.
+   *
+   * @see ::onDependencyRemoval()
+   */
+  protected function inlineColor(string $color_id, string $literal): bool {
+    $tree = $this->getComponentTree();
+    if (!$tree->replacePropValue(JsonSchemaType::COLOR_SCHEMA_REF, ColorPropReferences::reference($color_id), $literal)) {
+      return FALSE;
+    }
+    // TRICKY: ::getComponentTree() hands back a list, but an already-translated
+    // component tree is stored keyed by component instance UUID — those keys
+    // are what a config translation targets. Restore them here rather than
+    // letting ::setComponentTree() do it, which it only does while raising a
+    // deprecation.
+    $values = $tree->getValue();
+    if (\count($this->getTranslationLanguages(include_default: FALSE)) > 0) {
+      $values = self::asDeterministicallyAndTranslatableKeyedComponentTreeSequence($values);
+    }
+    $this->setComponentTree($values);
+    return TRUE;
   }
 
   /**
@@ -314,7 +346,20 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
     // do not have deltas but sequence keys. Manipulate the config entity
     // property directly.
     // @see \Drupal\canvas\CanvasConfigUpdater::needsConfigEntityWithComponentTreeSequenceKeysUpdate()
-    $component_tree = $this->get('component_tree') ?? [];
+    $this->set('component_tree', self::componentTreeSequenceKeyedForStorage($this->get('component_tree') ?? []));
+  }
+
+  /**
+   * Keys a component tree sequence by component instance UUID, for storage.
+   *
+   * @param array $component_tree
+   *   A component tree sequence, keyed by delta, by UUID, or by
+   *   position-encoded keys.
+   *
+   * @return ComponentTreeItemKeyedSequence
+   *   The same component instances, keyed by UUID.
+   */
+  protected static function componentTreeSequenceKeyedForStorage(array $component_tree): array {
     // Config install and update paths bypass the sync import transformer, so
     // recover the intended order from the position-encoded keys here, before
     // they are re-keyed by UUID.
@@ -322,7 +367,7 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
     if (self::componentTreeSequenceIsPositionEncoded($component_tree)) {
       \uksort($component_tree, self::comparePositionEncodedSequenceKeys(...));
     }
-    $this->set('component_tree', self::asDeterministicallyAndTranslatableKeyedComponentTreeSequence(\array_values($component_tree)));
+    return self::asDeterministicallyAndTranslatableKeyedComponentTreeSequence(\array_values($component_tree));
   }
 
   /**
