@@ -69,6 +69,24 @@ npm run lint
 
 When you add a setting to a `config_object` in a config schema, add it to [`docs/settings.md`](docs/settings.md). A unit test fails when one is missing.
 
+# Core workarounds
+Canvas works around some Drupal core bugs and missing core APIs. Mark each workaround with a single-line `@todo` in one of two forms:
+
+- The core fix is in a released core version. Use the lowest core version that includes it, including a patch release for a backported fix (for example `>= 11.3.5`):
+  `@todo When Canvas requires Drupal core >= 11.4: remove this decorator, https://www.drupal.org/i/3400181`
+- The core fix is not released yet:
+  `@todo When Drupal core includes https://www.drupal.org/i/2862699: remove this workaround`
+
+Keep the action after the colon: remove, refactor to use `HookDependsOnModule`, simplify, convert to a `\LogicException`, and so on. When a core fix is released, change its `@todo`s from the second form to the first.
+
+Prefer a workaround that detects the core fix itself, so it fails as soon as core changes. For example, `ComponentSourceManager::generateComponents()` asserts that the core behavior it works around is still present.
+
+When raising the minimum core version (`core_version_requirement` in `canvas.info.yml` and `drupal/core` in `composer.json`), these searches list the workarounds to revisit:
+```shell
+grep -rn '@todo When Canvas requires Drupal core >=' src modules config canvas.install canvas.module
+grep -rn '@todo When Drupal core includes' src modules config canvas.install canvas.module
+```
+
 # Architectural Decision Records
 When architectural decisions are made, they should be recorded in _ADRs_. To create an ADR:
 
