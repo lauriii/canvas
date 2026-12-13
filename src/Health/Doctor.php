@@ -9,6 +9,8 @@ use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\AssetLibrary;
 use Drupal\canvas\Entity\Color;
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\ContentTemplate;
+use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Entity\StyleLibrary;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Fallback;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
@@ -29,6 +31,8 @@ use Drupal\Core\Entity\Sql\DefaultTableMapping;
 use Drupal\Core\Entity\Sql\SqlContentEntityStorage;
 use Drupal\Core\Site\Settings;
 use Drupal\Core\Theme\ComponentPluginManager;
+use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
 
 /**
@@ -610,14 +614,48 @@ final class Doctor {
       // which Drupal bumps on every save. A stored result stays reusable only
       // while this is unchanged.
       // @see ::process()
-      $signature = $this->cacheTagSignature(['config:' . $config_name]);
+      $tags = ['config:' . $config_name];
+      // Whether a content template's page variant slot fills match an exposed
+      // slot depends on the page variants too.
+      // @see ::unmatchedVariantSlotFillViolations()
+      if ($entity_type_id === ContentTemplate::ENTITY_TYPE_ID) {
+        $tags = [...$tags, ...$this->entityTypeManager->getDefinition(PageVariant::ENTITY_TYPE_ID)->getListCacheTags()];
+      }
+      $signature = $this->cacheTagSignature($tags);
       yield $this->process($key, HealthCheck::Config, $entity_type_id, $signature, $cache, function () use ($storage, $item, $config_name): array {
         // Reached only on a cache miss.
         $entity = $storage->load($item->entityId);
         \assert($entity instanceof ConfigEntityInterface);
-        return [self::buildFinding($config_name, $entity->getTypedData()->validate())];
+        $violations = $entity->getTypedData()->validate();
+        if ($entity instanceof ContentTemplate) {
+          $violations->addAll(self::unmatchedVariantSlotFillViolations($entity));
+        }
+        return [self::buildFinding($config_name, $violations)];
       });
     }
+  }
+
+  /**
+   * Reports a content template's page variant slot fills that never render.
+   *
+   * Validation keeps them, so that exposing the slot again, or selecting the
+   * page variant again, restores them. They still deserve a site builder's
+   * attention.
+   *
+   * @return \Symfony\Component\Validator\ConstraintViolationListInterface
+   *   One violation per unmatched fill.
+   *
+   * @see \Drupal\canvas\Entity\ContentTemplate::getUnmatchedVariantSlotFills()
+   */
+  private static function unmatchedVariantSlotFillViolations(ContentTemplate $template): ConstraintViolationListInterface {
+    $violations = new ConstraintViolationList();
+    foreach ($template->getUnmatchedVariantSlotFills() as $slot) {
+      $message = $template->getPageVariant() === NULL
+        ? \sprintf('The %s page variant slot fill does not render: the template does not select a page variant explicitly.', $slot)
+        : \sprintf('The %s page variant slot fill does not render: the %s page variant does not expose that slot.', $slot, $template->getPageVariant());
+      $violations->add(new ConstraintViolation($message, $message, [], $template, 'variant_slot_fills.' . $slot, $slot));
+    }
+    return $violations;
   }
 
   /**

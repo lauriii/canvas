@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel\Health;
 
 use Drupal\canvas\CanvasConfigUpdater;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
+use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Health\Doctor;
 use Drupal\canvas\Health\Environment;
@@ -22,6 +23,7 @@ use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\RevisionableStorageInterface;
 use Drupal\Core\Site\Settings;
 use Drupal\Core\Theme\ComponentPluginManager;
+use Drupal\node\Entity\NodeType;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\PageTrait;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
@@ -44,6 +46,8 @@ final class CanvasDoctorTest extends CanvasKernelTestBase {
    */
   protected static $modules = [
     ...self::PAGE_TEST_MODULES,
+    // Content templates render nodes.
+    'node',
   ];
 
   private Doctor $validator;
@@ -77,6 +81,46 @@ final class CanvasDoctorTest extends CanvasKernelTestBase {
     self::createInvalidPage('Broken page');
     $items = \iterator_to_array($this->validator->runDataChecks([HealthCheck::Content]), FALSE);
     self::assertNotEmpty(self::failingFindings($items));
+  }
+
+  /**
+   * A content template's page variant slot fill that never renders is reported.
+   *
+   * @see \Drupal\canvas\Entity\ContentTemplate::getUnmatchedVariantSlotFills()
+   */
+  public function testUnmatchedVariantSlotFill(): void {
+    $this->installConfig('node');
+    NodeType::create(['type' => 'article', 'name' => 'Article'])->save();
+    ContentTemplate::create([
+      'content_entity_type_id' => 'node',
+      'content_entity_type_bundle' => 'article',
+      'content_entity_type_view_mode' => 'full',
+      'component_tree' => [],
+      'variant_slot_fills' => [
+        'hero' => [
+          [
+            'uuid' => 'b8a1c2d3-e4f5-4a6b-8c7d-9e0f1a2b3c4d',
+            'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+            'component_version' => 'd34b93534777207a',
+            'inputs' => ['heading' => 'Hero'],
+          ],
+        ],
+      ],
+    ])->save();
+
+    $items = \iterator_to_array($this->validator->runDataChecks([HealthCheck::Config]), FALSE);
+    self::assertSame([
+      [
+        'label' => 'canvas.content_template.node.article.full',
+        'violations' => [
+          [
+            'message' => 'The hero page variant slot fill does not render: the template does not select a page variant explicitly.',
+            'property_path' => 'variant_slot_fills.hero',
+            'code' => NULL,
+          ],
+        ],
+      ],
+    ], self::failingFindings($items));
   }
 
   /**
