@@ -78,6 +78,8 @@ surface:
     type: color
     folders: [Brand]
     value: surface-token
+    # Added when the chosen color is dark, so text on it stays readable.
+    on_dark: dark
     property: --surface
 headline_size:
   # A number editors type, drag, or slide, within bounds for each unit.
@@ -92,6 +94,11 @@ headline_size:
 Canvas renders the `value` class, and sets `property` inline: a brand kit color
 as `var(--color-variable, fallback)`, a custom value as the number and unit. Your
 CSS reads the property: `.headline-custom { font-size: var(--headline); }`.
+
+A brand kit color is dark when white text contrasts more with it than black
+text does. For a dark color, Canvas also renders the `on_dark` classes. Use
+them to switch text and other colors on top of the surface, for example with a
+`dark` class your theme already styles.
 
 Each unit has its own bounds, because 1 to 10 rem is not 1 to 10 px. For a
 number without a unit, put `min`, `max`, and `step` next to `value`, and add
@@ -189,6 +196,31 @@ editors choose the part's group in the Style tab.
   {heading}
 </h1>
 ```
+
+### Show a part or a style only when it applies
+
+A part, or a style limit, can take `visible_if`: the Style tab shows it only
+while the component's props match. It uses the language of
+[conditional props](/sdc-components/conditional-props/), and refers to props of
+the same component. A hidden part or style keeps its value, and the component
+still receives it.
+
+```yaml
+# components/call-to-action/component.yml
+styleParts:
+  button:
+    label: Button
+    visible_if: { showButtons: true }
+    styles:
+      radius: { visible_if: { buttonStyle: [solid, outline] } }
+      shadow: { visible_if: { buttonStyle: solid } }
+```
+
+Content never depends on a style: a prop's `x-canvas-visible-if` refers to
+props only.
+
+In the Style tab, groups with a value start open, and the others collapse to
+their title.
 
 If a new version of a component moves a style from the component to one of its
 parts, or back, upgrading an instance moves its stored value too. Values that

@@ -368,11 +368,13 @@ describe('style library files', () => {
             '  tokens:',
             '    type: font',
             '    value: bg-(--fill)',
+            "    on_dark: ''",
             '    property: --Fill',
           ]),
         ).map((e) => e.message),
       ).toEqual([
         'Brand kit colors of style "gap": type must be color.',
+        'Brand kit colors of style "gap": on_dark must be a non-empty string.',
         'Brand kit colors of style "gap": property "--Fill" is not a valid custom property name. Use "--" followed by lowercase letters, numbers, and hyphens.',
       ]);
     });

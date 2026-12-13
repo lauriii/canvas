@@ -41,6 +41,11 @@ const LIMIT_LIST_SCHEMA = {
   items: { type: 'string', minLength: 1 },
 };
 
+// When the Style tab shows a part or a style, in the language of
+// `x-canvas-visible-if`. The site checks it against the component's props.
+// @see \Drupal\canvas\JsonSchemaInterpreter\PropVisibilityCondition
+const VISIBLE_IF_SCHEMA = { type: 'object', minProperties: 1 };
+
 /**
  * Named parts of a code component, each with a label and the styles it
  * accepts: a list of style IDs, or a map of style ID to a limit (or null).
@@ -58,6 +63,7 @@ export const STYLE_PARTS_SCHEMA = {
     required: ['label', 'styles'],
     properties: {
       label: { type: 'string', pattern: '\\S' },
+      visible_if: VISIBLE_IF_SCHEMA,
       styles: {
         oneOf: [
           { type: 'array', uniqueItems: true, items: STYLE_ID_SCHEMA },
@@ -75,6 +81,7 @@ export const STYLE_PARTS_SCHEMA = {
                     colors: LIMIT_LIST_SCHEMA,
                     options: LIMIT_LIST_SCHEMA,
                     custom: { type: 'boolean' },
+                    visible_if: VISIBLE_IF_SCHEMA,
                   },
                 },
               ],

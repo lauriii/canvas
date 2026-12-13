@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\Style;
 
 use Drupal\canvas\Entity\ComponentInterface;
+use Drupal\Component\Serialization\Json;
 
 /**
  * Which styles a component accepts, per element, with their limits.
@@ -32,7 +33,7 @@ use Drupal\canvas\Entity\ComponentInterface;
  * @see docs/adr/0033-style-parts.md
  *
  * @phpstan-import-type StyleLimits from \Drupal\canvas\Style\ComponentStyles
- * @phpstan-type StoredPart array{label: string, styles: list<string>, limits?: array<string, StyleLimits>}
+ * @phpstan-type StoredPart array{label: string, styles: list<string>, limits?: array<string, StyleLimits>, visible_if?: string}
  *
  * @internal
  */
@@ -65,12 +66,26 @@ final class StyleDeclaration {
       if (\is_string($key)) {
         $styles[] = $key;
         if (\is_array($value) && $value !== []) {
-          $limits[$key] = $value;
+          $limits[$key] = self::encodeCondition($value);
         }
       }
     }
     ksort($limits);
     return [\array_values(\array_unique($styles)), $limits];
+  }
+
+  /**
+   * Stores a `visible_if` condition as JSON, as config requires.
+   *
+   * @param array<string, mixed> $settings
+   *
+   * @return array<string, mixed>
+   */
+  private static function encodeCondition(array $settings): array {
+    if (\is_array($settings['visible_if'] ?? NULL)) {
+      $settings['visible_if'] = Json::encode($settings['visible_if']);
+    }
+    return $settings;
   }
 
   /**
@@ -93,6 +108,7 @@ final class StyleDeclaration {
         'label' => (string) ($definition['label'] ?? ''),
         'styles' => $part_styles,
         ...($part_limits !== [] ? ['limits' => $part_limits] : []),
+        ...(isset($definition['visible_if']) ? self::encodeCondition(['visible_if' => $definition['visible_if']]) : []),
       ];
     }
     return [

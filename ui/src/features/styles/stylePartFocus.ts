@@ -1,15 +1,26 @@
 import { useEffect } from 'react';
 
 /**
- * Selecting a named part from the preview, as drilling into a layer in Figma:
- * clicking a part of the selected component opens its group in the Style tab.
+ * Selecting a named part from the preview: clicking a part of the selected
+ * component opens its group in the Style tab.
  */
 
 type Listener = (uuid: string, part: string) => void;
 const listeners = new Set<Listener>();
+// The last choice, for a Style tab that mounts after it: choosing a part
+// from the Content tab switches tabs first.
+let pending: { uuid: string; part: string } | null = null;
 
 export function focusStylePart(uuid: string, part: string) {
+  pending = { uuid, part };
   listeners.forEach((listener) => listener(uuid, part));
+}
+
+/** The part last chosen for this instance, once. */
+export function takeFocusedStylePart(uuid: string): string | null {
+  const part = pending?.uuid === uuid ? pending.part : null;
+  pending = null;
+  return part;
 }
 
 /** Calls back when a part of this instance is chosen from the preview. */

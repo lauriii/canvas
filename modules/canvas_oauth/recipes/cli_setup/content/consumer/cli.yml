@@ -60,6 +60,8 @@ default:
       scope_id: canvas_page_region
     -
       scope_id: canvas_page_variant
+    -
+      scope_id: canvas_style_library
   access_token_expiration:
     -
       value: 300

@@ -7,6 +7,7 @@ namespace Drupal\canvas\Plugin\Canvas\ComponentSource;
 use Drupal\canvas\ComponentDoesNotMeetRequirementsException;
 use Drupal\canvas\ComponentMetadataRequirementsChecker;
 use Drupal\canvas\ComponentSource\ComponentCandidatesDiscoveryInterface;
+use Drupal\canvas\JsonSchemaInterpreter\PropVisibilityCondition;
 use Drupal\canvas\PropShape\PropShapeRepositoryInterface;
 use Drupal\canvas\Style\StyleDeclaration;
 use Drupal\Core\Theme\ComponentPluginManager;
@@ -76,6 +77,13 @@ final class SingleDirectoryComponentDiscovery extends JsonSchemaPropsComponentDi
       $component_plugin->metadata,
       $definition['props']['required'] ?? [],
     );
+    $messages = PropVisibilityCondition::validateStyles(
+      StyleDeclaration::fromAuthored($definition['thirdPartySettings']['canvas'] ?? []),
+      $component_plugin->metadata->schema['properties'] ?? [],
+    );
+    if ($messages !== []) {
+      throw new ComponentDoesNotMeetRequirementsException($messages);
+    }
   }
 
   /**

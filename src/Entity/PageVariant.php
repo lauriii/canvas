@@ -119,6 +119,9 @@ final class PageVariant extends ComponentTreeConfigEntityBase implements CanvasH
       \assert($item instanceof ComponentTreeItem);
       $values = \array_map(fn($property) => $property->getValue(), $item->getProperties(TRUE));
       unset($values['parent_item'], $values['component']);
+      if (empty($values['styles'])) {
+        unset($values['styles']);
+      }
       $values['inputs'] = $item->getInputs();
       $cacheability->addCacheableDependency($item->get('inputs_resolved'));
       $component_tree[] = $values;
