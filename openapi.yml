@@ -3287,6 +3287,35 @@ paths:
                   exposedSlots:
                     description: The exposed slots of the applicable content template (per-content mode), or of the edited content template or page variant itself. Absent otherwise. This is the client-side shape (`slotName`, `componentUuid`). Writes use the stored shape (`slot_name`, `component_uuid`), see the layout POST's `exposed_slots`.
                     $ref: '#/components/schemas/ClientExposedSlots'
+                  variantSlots:
+                    type: object
+                    # @see \Drupal\canvas\Controller\ApiLayoutController::buildVariantSlotRegions()
+                    description: Content template editor only. The exposed slots of the page variant that the full view mode template selects explicitly, keyed by the ID of the layout region that holds the template's fill for that slot (`variant-slot-` followed by the slot's machine name). Empty when the template follows the site default. The layout POST accepts these regions back.
+                    additionalProperties:
+                      type: object
+                      additionalProperties: false
+                      required:
+                        - slot
+                        - label
+                        - slotName
+                        - componentUuid
+                      properties:
+                        slot:
+                          type: string
+                          description: The variant's exposed slot machine name, which keys the template's `variant_slot_fills`.
+                        label:
+                          type: string
+                        slotName:
+                          type: string
+                          description: The slot of the variant's component instance.
+                        componentUuid:
+                          type: string
+                          description: The variant's component instance that contains the slot.
+                  unmatchedVariantSlotFills:
+                    type: array
+                    description: Content template editor only. The slot machine names of fills that no exposed slot of the selected page variant renders, because the variant does not expose that slot, or the template selects no variant explicitly. They are kept.
+                    items:
+                      type: string
                   slotOverrides:
                     type: object
                     # @see \Drupal\canvas\Controller\ApiLayoutController::computeSlotOverrides()
@@ -5806,8 +5835,11 @@ components:
           description: >
             Layout regions. Since the migration to page variants, this must
             contain only the single "content" region; the surrounding chrome is
-            a page variant edited separately. A layout carrying any other region
-            node is rejected with a 409.
+            a page variant edited separately. A full view mode content template
+            that selects a page variant explicitly may also carry one region per
+            exposed slot of that variant, as listed in the layout GET's
+            `variantSlots`: each holds the template's fill for that slot. A
+            layout carrying any other region node is rejected with a 409.
           items:
             type: object
             schema:

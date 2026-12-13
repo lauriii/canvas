@@ -71,6 +71,16 @@ final class ApiLayoutController {
   use ClientServerConversionTrait;
   use EntityFormTrait;
   public const string AUTO_SAVED_QUERY_KEY = 'autoSaved';
+
+  /**
+   * Prefixes the slot machine name in a page variant slot fill's region ID.
+   *
+   * Slot machine names never contain a hyphen, so these IDs cannot collide
+   * with the `content` region.
+   *
+   * @see ::buildVariantSlotRegions()
+   */
+  public const string VARIANT_SLOT_REGION_PREFIX = 'variant-slot-';
   private array $regions;
   private array $regionsClientSideIds;
 
@@ -149,7 +159,10 @@ final class ApiLayoutController {
     }
     else {
       $tree = $this->componentTreeLoader->load($entity);
-      $layout = [$this->buildRegion(CanvasPageVariant::MAIN_CONTENT_REGION, $tree, $model, self::resolveHostEntity($entity, $preview_entity))];
+      $layout = [
+        $this->buildRegion(CanvasPageVariant::MAIN_CONTENT_REGION, $tree, $model, self::resolveHostEntity($entity, $preview_entity)),
+        ...$this->buildVariantSlotRegions($entity, $model, $preview_entity),
+      ];
     }
     // Determine if entity is a draft based on the original entity,
     // not auto-save, because draft status is an intrinsic property
@@ -340,6 +353,25 @@ final class ApiLayoutController {
       // template's tree.
       \assert($preview_entity instanceof FieldableEntityInterface);
       $data['previewSlotOverrides'] = self::mapForClient(self::computeSlotOverrides($preview_entity, $entity, require_edit_access: FALSE));
+      // The exposed slots of the explicitly selected page variant, keyed by
+      // the ID of the layout region that holds the template's fill.
+      $variant_slots = [];
+      foreach ($this->getFillableVariantSlots($entity) as $slot => $definition) {
+        $variant_slots[self::VARIANT_SLOT_REGION_PREFIX . $slot] = [
+          'slot' => $slot,
+          'label' => $definition['label'],
+          'slotName' => $definition['slot_name'],
+          'componentUuid' => $definition['component_uuid'],
+        ];
+      }
+      $data['variantSlots'] = self::mapForClient($variant_slots);
+      // The fills kept for slots that the selected page variant does not
+      // expose, or kept without an explicitly selected variant. They render
+      // nothing.
+      $data['unmatchedVariantSlotFills'] = \array_values(\array_diff(
+        \array_map('strval', \array_keys($entity->getVariantSlotFills())),
+        \array_column($variant_slots, 'slot'),
+      ));
     }
     elseif ($entity instanceof PageVariant) {
       // Page variant editor: the variant's own exposed slots, including a
@@ -647,7 +679,18 @@ final class ApiLayoutController {
     // other region node comes from a client built against the old contract
     // (e.g. a stale editor tab open from before the deploy). Reject it loudly
     // rather than silently dropping those regions' edits.
-    $unexpected_regions = \array_diff_key($region_layouts, [CanvasPageVariant::MAIN_CONTENT_REGION => TRUE]);
+    // A content template also edits its fills for the exposed slots of its
+    // selected page variant, each in a region of its own.
+    $variant_slot_layouts = [];
+    foreach (\array_keys($this->getFillableVariantSlots($this->getAutoSavedVersionIfAvailable([$entity])[$entity->id()])) as $slot) {
+      if (\array_key_exists(self::VARIANT_SLOT_REGION_PREFIX . $slot, $region_layouts)) {
+        $variant_slot_layouts[$slot] = $region_layouts[self::VARIANT_SLOT_REGION_PREFIX . $slot];
+      }
+    }
+    $unexpected_regions = \array_diff_key($region_layouts, [CanvasPageVariant::MAIN_CONTENT_REGION => TRUE], \array_flip(\array_map(
+      static fn (string $slot): string => self::VARIANT_SLOT_REGION_PREFIX . $slot,
+      \array_map('strval', \array_keys($variant_slot_layouts)),
+    )));
     if ($unexpected_regions) {
       throw new RefusalException(Response::HTTP_CONFLICT, RefusalCode::RegionsNoLongerEditable);
     }
@@ -680,6 +723,9 @@ final class ApiLayoutController {
     // - the component tree in the entity (using `layout` and `model`)
     // - the fields in the entity, if any (using `entity_form_fields`)
     $styles_restored = $this->updateEntity($entity, $main_content_layout, $model, $entity_form_fields, $preview_entity);
+    if ($entity instanceof ContentTemplate) {
+      $styles_restored += $this->updateVariantSlotFills($entity, $variant_slot_layouts, $model, $preview_entity);
+    }
     // The template and page variant editors carry their working set of exposed
     // slots with the layout; persist them onto the (auto-saved) entity
     // alongside the tree.
@@ -838,11 +884,116 @@ final class ApiLayoutController {
       \assert(\is_array($data['model']));
       return $data;
     }
-    // Build the single content region.
+    // Build the single content region, plus a content template's fills for
+    // the exposed slots of its selected page variant.
     $tree = $this->componentTreeLoader->load($entity);
-    $data['layout'] = [$this->buildRegion(CanvasPageVariant::MAIN_CONTENT_REGION, $tree, $data['model'], $preview_entity)];
+    $data['layout'] = [
+      $this->buildRegion(CanvasPageVariant::MAIN_CONTENT_REGION, $tree, $data['model'], $preview_entity),
+      ...$this->buildVariantSlotRegions($entity, $data['model'], $preview_entity),
+    ];
     \assert(\is_array($data['model']));
     return $data;
+  }
+
+  /**
+   * Returns the page variant exposed slots that a content template fills.
+   *
+   * Only a full view mode template that explicitly selects a page variant
+   * fills its exposed slots. In the editor, a valid auto-saved draft of the
+   * variant applies, as in the preview.
+   *
+   * @param \Drupal\Core\Entity\FieldableEntityInterface|\Drupal\canvas\Entity\ComponentTreeConfigEntityBase $entity
+   *   The edited entity, or its auto-saved draft.
+   *
+   * @return array<string, array{component_uuid: string, slot_name: string, label: string}>
+   *   The variant's exposed slots, keyed by slot machine name. Empty for any
+   *   other entity.
+   *
+   * @see \Drupal\canvas\Entity\ContentTemplate::getVariantSlotFillsFor()
+   * @see \Drupal\canvas\PageVariantResolver::resolvePreviewVariant()
+   */
+  private function getFillableVariantSlots(FieldableEntityInterface|ComponentTreeConfigEntityBase $entity): array {
+    if (!$entity instanceof ContentTemplate || $entity->getMode() !== 'full' || $entity->getPageVariant() === NULL) {
+      return [];
+    }
+    $variant = PageVariant::load($entity->getPageVariant());
+    return $variant instanceof PageVariant
+      ? $this->pageVariantResolver->resolvePreviewVariant($variant)->getExposedSlots()
+      : [];
+  }
+
+  /**
+   * Builds one layout region per page variant exposed slot a template fills.
+   *
+   * @param \Drupal\Core\Entity\FieldableEntityInterface|\Drupal\canvas\Entity\ComponentTreeConfigEntityBase $entity
+   *   The edited entity, or its auto-saved draft.
+   * @param array $model
+   *   The client-side model, updated by reference.
+   * @param \Drupal\Core\Entity\FieldableEntityInterface|null $preview_entity
+   *   The entity the template is previewed with.
+   *
+   * @return array
+   *   The regions, each holding the template's fill for one slot. Empty when
+   *   the entity fills no page variant slots.
+   */
+  private function buildVariantSlotRegions(FieldableEntityInterface|ComponentTreeConfigEntityBase $entity, array &$model, ?FieldableEntityInterface $preview_entity): array {
+    $slots = $this->getFillableVariantSlots($entity);
+    if ($slots === []) {
+      return [];
+    }
+    \assert($entity instanceof ContentTemplate);
+    $fills = $entity->getVariantSlotFills();
+    $regions = [];
+    foreach ($slots as $slot => $definition) {
+      $fill = $fills[$slot] ?? NULL;
+      // Update component instances here: ::buildRegion() would write an
+      // updated tree back as the template's own tree.
+      if ($fill !== NULL && $this->componentSourceManager->updateComponentInstances($fill)) {
+        $entity->setVariantSlotFill($slot, $fill->getValue());
+        $this->autoSaveManager->saveEntity($entity);
+      }
+      $region_id = self::VARIANT_SLOT_REGION_PREFIX . $slot;
+      $regions[] = $this->buildRegion($region_id, $fill, $model, $preview_entity, client_id: $region_id, name: $definition['label']);
+    }
+    return $regions;
+  }
+
+  /**
+   * Updates a content template's page variant slot fills from the client.
+   *
+   * @param \Drupal\canvas\Entity\ContentTemplate $template
+   *   The content template, updated by reference.
+   * @param array<string, RegionClientStructureArray> $slot_layouts
+   *   The client-side regions, keyed by the variant's slot machine name.
+   * @param array<string, array{source: SingleComponentInputArray, resolved: array<string, mixed>}> $model
+   *   The client-side model.
+   * @param \Drupal\Core\Entity\FieldableEntityInterface|null $preview_entity
+   *   The entity the template is previewed with.
+   *
+   * @return array<string, array{styles: array<string, mixed>, reason: string}>
+   *   The styles restored, as for the template's own tree.
+   *
+   * @see ::updateEntity()
+   */
+  private function updateVariantSlotFills(ContentTemplate $template, array $slot_layouts, array $model, ?FieldableEntityInterface $preview_entity): array {
+    $restored = [];
+    foreach ($slot_layouts as $slot => $region) {
+      $slot = (string) $slot;
+      $previous_fill = $template->getVariantSlotFills()[$slot] ?? NULL;
+      $previous_styles = $previous_fill !== NULL ? ComponentStyles::selectionsByUuid($previous_fill) : [];
+      $template->setVariantSlotFill($slot, self::convertClientToServer($region['components'], $model, $preview_entity, FALSE));
+      $fill = $template->getVariantSlotFills()[$slot] ?? NULL;
+      if ($fill === NULL) {
+        continue;
+      }
+      $fill_restored = ComponentStyles::restoreUnchangeable($fill, $previous_styles, $this->currentUser, FALSE);
+      $fill_restored = $this->componentStyles->restoreUnavailableChoices($fill, $previous_styles, $fill_restored);
+      if ($fill_restored !== []) {
+        $template->setVariantSlotFill($slot, $fill->getValue());
+      }
+      $restored += $fill_restored;
+    }
+    return $restored;
   }
 
   /**
@@ -1023,6 +1174,9 @@ final class ApiLayoutController {
       if ($this->componentTreeLoader->findItemListContaining($entity, $componentInstanceUuid) !== NULL) {
         return $entity;
       }
+      if ($entity instanceof ContentTemplate && self::findVariantSlotFillContaining($entity, $componentInstanceUuid) !== NULL) {
+        return $entity;
+      }
     }
     throw new NotFoundHttpException('No such component in model: ' . $componentInstanceUuid);
   }
@@ -1059,6 +1213,14 @@ final class ApiLayoutController {
    */
   private function updateComponentInstance(ComponentTreeEntityInterface|FieldableEntityInterface $entity, string $componentInstanceUuid, string $version, array $client_model, ?FieldableEntityInterface $host_entity): void {
     $tree = $this->componentTreeLoader->findItemListContaining($entity, $componentInstanceUuid);
+    // A content template's page variant slot fills are trees of their own.
+    $fill_slot = $tree === NULL && $entity instanceof ContentTemplate
+      ? self::findVariantSlotFillContaining($entity, $componentInstanceUuid)
+      : NULL;
+    if ($fill_slot !== NULL) {
+      \assert($entity instanceof ContentTemplate);
+      $tree = $entity->getVariantSlotFills()[$fill_slot];
+    }
     if ($tree !== NULL && $item = $tree->getComponentTreeItemByUuid($componentInstanceUuid)) {
       // We might be not only updating the inputs, but also the component
       // instance version (if automatically updating is feasible).
@@ -1075,11 +1237,35 @@ final class ApiLayoutController {
           $host_entity
         )
       );
-      if ($entity instanceof ComponentTreeEntityInterface) {
+      if ($fill_slot !== NULL) {
+        \assert($entity instanceof ContentTemplate);
+        $entity->setVariantSlotFill($fill_slot, $tree->getValue());
+      }
+      elseif ($entity instanceof ComponentTreeEntityInterface) {
         // This might be dangling item list so we should update explicitly.
         $entity->setComponentTree($tree->getValue());
       }
     }
+  }
+
+  /**
+   * Finds the page variant slot fill that holds a component instance.
+   *
+   * @param \Drupal\canvas\Entity\ContentTemplate $template
+   *   A content template.
+   * @param string $componentInstanceUuid
+   *   The component instance UUID to locate.
+   *
+   * @return string|null
+   *   The slot machine name of the fill holding the instance, or NULL.
+   */
+  private static function findVariantSlotFillContaining(ContentTemplate $template, string $componentInstanceUuid): ?string {
+    foreach ($template->getVariantSlotFills() as $slot => $fill) {
+      if ($fill->getComponentTreeItemByUuid($componentInstanceUuid) !== NULL) {
+        return (string) $slot;
+      }
+    }
+    return NULL;
   }
 
   /**

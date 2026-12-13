@@ -7,10 +7,12 @@ namespace Drupal\Tests\canvas\Kernel;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\Controller\ApiLayoutController;
+use Drupal\canvas\Editor\RefusalCode;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\Exception\RefusalException;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant;
 use Drupal\canvas\PropSource\PropSource;
@@ -467,6 +469,116 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
         CanvasUriDefinitions::LINK_REL_EDIT => '/canvas/editor/page_variant/test_variant',
       ],
     ], $json['pageVariant']);
+  }
+
+  /**
+   * Tests the regions for the exposed slots of a template's page variant.
+   *
+   * @see \Drupal\canvas\Entity\ContentTemplate::getVariantSlotFillsFor()
+   */
+  public function testVariantSlotRegions(): void {
+    $template = $this->getTestEntity(ContentTemplate::ENTITY_TYPE_ID);
+    \assert($template instanceof ContentTemplate);
+    $this->setUpCurrentUser([], [self::getAdminPermission($template)]);
+    $host_uuid = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
+    $variant = PageVariant::create([
+      'id' => 'with_slots',
+      'label' => 'With slots',
+      'component_tree' => [
+        [
+          'uuid' => $host_uuid,
+          'component_id' => 'sdc.canvas_test_sdc.props-slots',
+          'component_version' => '0e79e884426a53ae',
+          'inputs' => ['heading' => 'Variant host'],
+        ],
+        [
+          'uuid' => 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e',
+          'component_id' => Marker::PAGE_CONTENT_COMPONENT_ID,
+          'component_version' => Component::load(Marker::PAGE_CONTENT_COMPONENT_ID)?->getActiveVersion(),
+          'parent_uuid' => $host_uuid,
+          'slot' => 'the_body',
+          'inputs' => [],
+        ],
+      ],
+      'exposed_slots' => [
+        'hero' => [
+          'component_uuid' => $host_uuid,
+          'slot_name' => 'the_footer',
+          'label' => 'Hero band',
+        ],
+      ],
+    ]);
+    $variant->save();
+    $fill_uuid = 'c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e7f';
+    $template->set('variant_slot_fills', [
+      'hero' => [
+        [
+          'uuid' => $fill_uuid,
+          'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+          'component_version' => 'd34b93534777207a',
+          'inputs' => [
+            'heading' => [
+              'sourceType' => PropSource::EntityField->value,
+              'expression' => 'ℹ︎␜entity:node:article␝title␞␟value',
+            ],
+          ],
+        ],
+      ],
+    ]);
+    $template->save();
+    $url = $this->getLayoutUrl($template)->toString();
+
+    // Without an explicitly selected variant, the template fills no slots, and
+    // its kept fill is reported.
+    $json = self::decodeResponse($this->request(Request::create($url)));
+    self::assertSame([CanvasPageVariant::MAIN_CONTENT_REGION], \array_column($json['layout'], 'id'));
+    self::assertSame([], $json['variantSlots']);
+    self::assertSame(['hero'], $json['unmatchedVariantSlotFills']);
+    self::assertArrayNotHasKey($fill_uuid, $json['model']);
+
+    // With the variant selected explicitly, each of its exposed slots is a
+    // region holding the template's fill, which binds the preview entity's
+    // fields. The preview renders the fill in the variant's slot.
+    $template->set('page_variant', 'with_slots')->save();
+    $json = self::decodeResponse($this->request(Request::create($url)));
+    self::assertSame([CanvasPageVariant::MAIN_CONTENT_REGION, 'variant-slot-hero'], \array_column($json['layout'], 'id'));
+    self::assertSame('Hero band', $json['layout'][1]['name']);
+    self::assertSame([$fill_uuid], \array_column($json['layout'][1]['components'], 'uuid'));
+    self::assertSame($this->previewEntity?->label(), $json['model'][$fill_uuid]['resolved']['heading']);
+    self::assertSame([
+      'variant-slot-hero' => [
+        'slot' => 'hero',
+        'label' => 'Hero band',
+        'slotName' => 'the_footer',
+        'componentUuid' => $host_uuid,
+      ],
+    ], $json['variantSlots']);
+    self::assertSame([], $json['unmatchedVariantSlotFills']);
+    self::assertMatchesRegularExpression(
+      \sprintf('/<!-- canvas-start-%s -->.*%s.*<!-- canvas-end-%s -->/s', $fill_uuid, \preg_quote((string) $this->previewEntity?->label(), '/'), $fill_uuid),
+      (string) $json['html'],
+    );
+
+    // The layout POST accepts the region back: emptying it drops the fill in
+    // the template's draft, so the slot renders its default content.
+    $body = \json_decode($this->filterLayoutForPost(\json_encode($json, JSON_THROW_ON_ERROR)), TRUE);
+    $body['layout'][1]['components'] = [];
+    $this->request(Request::create($url, method: 'POST', content: \json_encode($body, JSON_THROW_ON_ERROR)));
+    $draft = $this->container->get(AutoSaveManager::class)->getAutoSaveEntity($template)->entity;
+    self::assertInstanceOf(ContentTemplate::class, $draft);
+    self::assertSame([], $draft->getVariantSlotFills());
+    self::assertSame(['hero'], \array_keys(ContentTemplate::load($template->id())?->getVariantSlotFills() ?? []));
+
+    // A region for a slot that the variant does not expose is refused.
+    $body = $this->getClientAutoSaves([$draft]) + $body;
+    $body['layout'][1]['id'] = 'variant-slot-gone';
+    try {
+      $this->request(Request::create($url, method: 'POST', content: \json_encode($body, JSON_THROW_ON_ERROR)));
+      self::fail('Expected the layout carrying an unknown region to be rejected.');
+    }
+    catch (RefusalException $exception) {
+      self::assertSame(RefusalCode::RegionsNoLongerEditable, $exception->getRefusalCode());
+    }
   }
 
   /**
