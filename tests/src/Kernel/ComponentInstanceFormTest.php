@@ -20,12 +20,15 @@ use Drupal\canvas\PropExpressions\StructuredData\StructuredDataPropExpression;
 use Drupal\canvas\PropShape\PropShapeRepositoryInterface;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\SampleEntityGenerator;
+use Drupal\canvas_test_storable_prop_shape_alter\Hook\CanvasTestStorablePropShapeAlterHooks;
 use Drupal\Core\Block\BlockManagerInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
 use Drupal\Core\Field\FieldStorageDefinitionInterface;
+use Drupal\Core\Field\WidgetPluginManager;
 use Drupal\Core\Form\FormState;
+use Drupal\Core\State\StateInterface;
 use Drupal\Core\Url;
 use Drupal\Tests\canvas\Kernel\Traits\CiModulePathTrait;
 use Drupal\Tests\canvas\TestSite\CanvasTestSetup;
@@ -653,6 +656,50 @@ final class ComponentInstanceFormTest extends ApiLayoutControllerTestBase {
       $json['transforms']
     );
 
+  }
+
+  /**
+   * Tests the error for a prop whose field widget has no transforms.
+   *
+   * A contrib module can pick any field widget in
+   * hook_canvas_storable_prop_shape_alter(). Without `canvas.transforms`
+   * metadata, the Canvas UI cannot use it, so the error must name the prop,
+   * the component, the field widget and how to fix it.
+   *
+   * @see \Drupal\canvas_test_storable_prop_shape_alter\Hook\CanvasTestStorablePropShapeAlterHooks::fieldWidgetInfoAlter()
+   */
+  public function testFieldWidgetWithoutTransforms(): void {
+    // Populate `type: string, format: uri` props using the `uri` field widget.
+    $this->container->get(ModuleInstallerInterface::class)->install(['canvas_test_storable_prop_shape_alter']);
+    $node = $this->createNode(['type' => 'article', 'title' => 'Test node']);
+    $node->save();
+    $component_id = 'sdc.canvas_test_sdc.my-cta';
+    $form_canvas_props = $this->getFormCanvasPropsForComponent($component_id);
+    $component = Component::load($component_id);
+    \assert($component instanceof ComponentInterface);
+    self::assertSame('uri', $component->getSettings()['prop_field_definitions']['href']['field_widget']);
+
+    // Remove the `canvas.transforms` metadata from the `uri` field widget.
+    $this->container->get(StateInterface::class)->set(CanvasTestStorablePropShapeAlterHooks::STATE_KEY_OMIT_URI_WIDGET_TRANSFORMS, TRUE);
+    $widget_plugin_manager = $this->container->get('plugin.manager.field.widget');
+    \assert($widget_plugin_manager instanceof WidgetPluginManager);
+    $widget_plugin_manager->clearCachedDefinitions();
+
+    $expected_message = "The `href` prop of the `canvas_test_sdc:my-cta` component uses the `uri` field widget, but that field widget's plugin definition has no `canvas.transforms` metadata. Canvas needs it to turn the widget's form values into a prop value, so it cannot use this widget. Either add `canvas.transforms` to the field widget with hook_field_widget_info_alter(), or make hook_canvas_storable_prop_shape_alter() pick a field widget that has it. See https://git.drupalcode.org/project/canvas/-/blob/1.x/docs/redux-integrated-field-widgets.md#34-transforms.";
+    try {
+      $component->getComponentSource()->getClientSideInfo($component);
+      self::fail('The client-side info must not be generated.');
+    }
+    catch (\LogicException $e) {
+      self::assertSame($expected_message, $e->getMessage());
+    }
+    // The component list logs the exception and marks the component as broken.
+    // @see \Drupal\canvas\Entity\Component::normalizeForClientSide()
+    $component_list = self::decodeResponse($this->parentRequest(Request::create('/canvas/api/v0/config/component')));
+    self::assertTrue($component_list[$component_id]['broken']);
+    $this->expectException(\LogicException::class);
+    $this->expectExceptionMessage($expected_message);
+    $this->getCrawlerForFormRequest('/canvas/api/v0/form/component-instance/node/' . $node->id(), $component, $form_canvas_props);
   }
 
   private function getCrawlerForFormRequest(string $form_url, ComponentInterface $component_entity, ?array $form_canvas_props): Crawler {

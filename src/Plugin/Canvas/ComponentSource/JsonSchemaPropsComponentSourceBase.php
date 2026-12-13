@@ -252,6 +252,39 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     return $static_prop_source;
   }
 
+  /**
+   * Gets the `canvas.transforms` metadata of a prop's field widget.
+   *
+   * @param string $field_widget_plugin_id
+   *   The ID of the field widget plugin that populates the prop.
+   * @param string $prop_name
+   *   The prop name.
+   *
+   * @return array<string, array<string, mixed>>
+   *   The transforms, keyed by transform name.
+   *
+   * @throws \LogicException
+   *   When the field widget plugin definition has no `canvas.transforms`
+   *   metadata. Without it, the Canvas UI cannot turn the widget's form values
+   *   into a prop value.
+   *
+   * @see hook_canvas_storable_prop_shape_alter()
+   * @see docs/redux-integrated-field-widgets.md#34-transforms
+   */
+  private function getFieldWidgetTransforms(string $field_widget_plugin_id, string $prop_name): array {
+    $widget_definition = $this->fieldWidgetPluginManager->getDefinition($field_widget_plugin_id);
+    if (\array_key_exists('canvas', $widget_definition) && \array_key_exists('transforms', $widget_definition['canvas'])) {
+      return $widget_definition['canvas']['transforms'];
+    }
+    throw new \LogicException(\sprintf(
+      "The `%s` prop of the `%s` component uses the `%s` field widget, but that field widget's plugin definition has no `canvas.transforms` metadata. Canvas needs it to turn the widget's form values into a prop value, so it cannot use this widget. Either add `canvas.transforms` to the field widget with hook_field_widget_info_alter(), or make hook_canvas_storable_prop_shape_alter() pick a field widget that has it. See %s.",
+      $prop_name,
+      $this->getSourceSpecificComponentId(),
+      $field_widget_plugin_id,
+      'https://git.drupalcode.org/project/canvas/-/blob/1.x/docs/redux-integrated-field-widgets.md#34-transforms',
+    ));
+  }
+
   private function getDefaultRelativeUrlPropSource(string $component_id, string $prop_name): DefaultRelativeUrlPropSource {
     if (\array_key_exists($prop_name, $this->defaultRelativeUrlPropSources)) {
       return $this->defaultRelativeUrlPropSources[$prop_name];
@@ -1322,25 +1355,13 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
         }
       }
 
-      $widget_definition = $this->fieldWidgetPluginManager->getDefinition($widget->getPluginId());
-      if (\array_key_exists('canvas', $widget_definition) && \array_key_exists('transforms', $widget_definition['canvas'])) {
-        $transforms[$sdc_prop_name] = \array_map(
-          static fn (array $transform): array =>
-          [
-            ...$transform,
-            'multiple' => $default_static_source->getCardinality() !== 1,
-          ],
-          $widget_definition['canvas']['transforms']);
-      }
-      else {
-        throw new \LogicException(\sprintf(
-          "Drupal Canvas determined the `%s` field widget plugin must be used to populate the `%s` prop on the `%s` component. However, no `canvas.transforms` metadata is defined on the field widget plugin definition. This makes it impossible for this widget to work. Please define the missing metadata. See %s for guidance.",
-          $field_widget_plugin_id,
-          $this->getSourceSpecificComponentId(),
-          $sdc_prop_name,
-          'https://git.drupalcode.org/project/canvas/-/raw/0.x/canvas.api.php?ref_type=heads',
-        ));
-      }
+      $transforms[$sdc_prop_name] = \array_map(
+        static fn (array $transform): array =>
+        [
+          ...$transform,
+          'multiple' => $default_static_source->getCardinality() !== 1,
+        ],
+        $this->getFieldWidgetTransforms($widget->getPluginId(), $sdc_prop_name));
     }
     $form['#attached']['canvas-transforms'] = $transforms;
     if ($suggestions !== NULL) {
@@ -1507,18 +1528,8 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
         $field_data[$prop_name]['default_values']['resolved'] = $default_props_for_default_markup[$prop_name]->value;
       }
 
-      // Build transforms from widget metadata.
-      $field_widget_plugin_id = $prop_field_definitions[$prop_name]['field_widget'];
-      $widget_definition = $this->fieldWidgetPluginManager->getDefinition($field_widget_plugin_id);
-      if (!(\array_key_exists('canvas', $widget_definition) && \array_key_exists('transforms', $widget_definition['canvas']))) {
-        throw new \LogicException(\sprintf(
-          "Drupal Canvas determined the `%s` field widget plugin must be used to populate the `%s` prop on the `%s` component. However, no `canvas.transforms` metadata is defined on the field widget plugin definition. This makes it impossible for this widget to work. Please define the missing metadata. See %s for guidance.",
-          $field_widget_plugin_id,
-          $component->getComponentSource()->getSourceSpecificComponentId(),
-          $prop_name,
-          'https://git.drupalcode.org/project/canvas/-/raw/1.x/canvas.api.php?ref_type=heads',
-        ));
-      }
+      // Fail early when the prop's field widget cannot work in the Canvas UI.
+      $this->getFieldWidgetTransforms($prop_field_definitions[$prop_name]['field_widget'], $prop_name);
     }
 
     return [

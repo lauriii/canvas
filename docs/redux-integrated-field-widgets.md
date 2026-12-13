@@ -225,6 +225,9 @@ When a property is edited in the UI, the transforms are applied in sequence in o
 As transforms are specific to each widget, on the Drupal side we implement `hook_field_widget_info_alter()` and add additional metadata to each widget's plugin definition.
 See [`canvas_field_widget_info_alter`](../canvas.redux_integrated_field_widgets.inc) for an example.
 If your module provides a custom widget, you should implement this hook and add the transforms required in a similar fashion.
+The same applies when `hook_canvas_storable_prop_shape_alter()` picks an existing widget that has no transforms yet.
+A widget without `canvas.transforms` metadata cannot be used: a `\LogicException` names the prop, the component and the
+widget. The component instance form fails with it, and the component list logs it and marks the component as broken.
 
 Built-in transforms include:
 - `mainProperty` - which takes configuration of the `name` and an optional `multiple` boolean (see [3.4.2 Multi-value support](#342-multi-value-support))

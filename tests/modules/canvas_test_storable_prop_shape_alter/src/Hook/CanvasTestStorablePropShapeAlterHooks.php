@@ -13,6 +13,13 @@ class CanvasTestStorablePropShapeAlterHooks {
 
   public const STATE_KEY_AND_CACHE_TAG = 'canvas_storable_prop_shape_alter.prevent_dozens';
 
+  /**
+   * State key: when TRUE, the `uri` field widget gets no `canvas.transforms`.
+   *
+   * @see \Drupal\Tests\canvas\Kernel\ComponentInstanceFormTest::testFieldWidgetWithoutTransforms()
+   */
+  public const STATE_KEY_OMIT_URI_WIDGET_TRANSFORMS = 'canvas_storable_prop_shape_alter.omit_uri_widget_transforms';
+
   public function __construct(
     protected StateInterface $state,
   ) {}
@@ -59,7 +66,10 @@ class CanvasTestStorablePropShapeAlterHooks {
    * Implements hook_field_widget_info_alter().
    */
   #[Hook('field_widget_info_alter')]
-  public static function fieldWidgetInfoAlter(array &$info): void {
+  public function fieldWidgetInfoAlter(array &$info): void {
+    if ($this->state->get(self::STATE_KEY_OMIT_URI_WIDGET_TRANSFORMS, FALSE)) {
+      return;
+    }
     $info['uri']['canvas'] = ['transforms' => ['mainProperty' => []]];
   }
 

@@ -56,6 +56,10 @@ function hook_canvas_storable_prop_shape_alter(CandidateStorablePropShape $stora
   // for it.
   // ⚠️ Any field widget that is used must have `canvas.transforms` defined on
   // the field widget's plugin definition. See hook_field_widget_info_alter().
+  // Otherwise, a \LogicException names the prop, the component and the field
+  // widget: the component instance form fails with it, and the component list
+  // logs it and marks the component as broken.
+  // @see docs/redux-integrated-field-widgets.md#34-transforms
   if (
     $storable_prop_shape->fieldTypeProp === NULL
     && $storable_prop_shape->shape->schema == [
