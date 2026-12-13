@@ -374,7 +374,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
   }
 
   /**
-   * Tests placement against a reference_uuid that does not exist.
+   * Tests placement against a reference_uuid outside the target region.
    */
   public function testPlaceComponentsWithUnknownReferenceUuid(): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
@@ -389,6 +389,17 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
         YAML, placement: 'below', reference_uuid: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'),
     ]);
     $this->assertSame('Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component with UUID "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" not found in layout', self::normalizeErrorString($result));
+
+    // A region target must be the region that holds the reference component.
+    $result = $this->getComponentToolOutput([
+      self::buildOperation(<<<YAML
+        - sdc.canvas_test_sdc.heading:
+            props:
+              text: "Some text"
+              element: "h1"
+        YAML, target: 'header', placement: 'below', reference_uuid: '72384115-a8ee-44bc-9a13-de1c7a4d9b96'),
+    ]);
+    $this->assertSame('Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component with UUID "72384115-a8ee-44bc-9a13-de1c7a4d9b96" is in the "content" region, not in "header". Set the target to "content" to place components next to it.', self::normalizeErrorString($result));
   }
 
   /**

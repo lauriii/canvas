@@ -209,7 +209,8 @@ final class PlaceComponents extends FunctionCallBase implements ExecutableFuncti
    * @param array $operation
    *   The operation to validate.
    * @param string $current_layout
-   *   The current layout JSON string, used to resolve the target region.
+   *   The current layout JSON string, used to resolve the target region and
+   *   the region of the reference component.
    * @param array $components_by_uuid
    *   The current page's components, keyed by UUID.
    *
@@ -253,6 +254,19 @@ final class PlaceComponents extends FunctionCallBase implements ExecutableFuncti
       }
       elseif (!\is_string($reference_uuid) || !isset($components_by_uuid[$reference_uuid])) {
         $errors[] = \sprintf('Component with UUID "%s" not found in layout', $reference_uuid);
+      }
+      elseif ($has_target && strpos($target, '/') === FALSE) {
+        // A region target's nodePaths are looked up in that region only, so a
+        // reference in another region would leave the components without one.
+        $layout_data = Json::decode($current_layout);
+        foreach (\is_array($layout_data) ? $layout_data['regions'] ?? [] : [] as $region_name => $region_data) {
+          if (\is_array($region_data) && isset($this->pageBuilderHelper->getComponentsByUuid(['regions' => [$region_data]])[$reference_uuid])) {
+            if ($region_name !== $target) {
+              $errors[] = \sprintf('Component with UUID "%s" is in the "%s" region, not in "%s". Set the target to "%s" to place components next to it.', $reference_uuid, $region_name, $target, $region_name);
+            }
+            break;
+          }
+        }
       }
     }
 
