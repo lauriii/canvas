@@ -37,6 +37,14 @@ Variants are managed and edited entirely in the editor:
   slot asks for confirmation. The slot that holds the "Page content" marker
   cannot be exposed, and the editor refuses to move the marker, or a component
   that holds it, into an exposed slot.
+- The content template editor fills the exposed slots of the page variant that
+  the template selects explicitly. Each slot is a region of its own, labeled
+  with the slot's label, in the Layers panel and in the preview where the slot
+  renders. Components dropped there may link props to the template's fields. A
+  slot whose component does not mark its slots in the preview, such as a region
+  of a theme page template component, is listed in the Layers panel only. The
+  Layers panel lists kept fills that no exposed slot renders, and suggests
+  selecting a page template while the template follows the site default.
 
 ## Selecting
 
@@ -131,9 +139,13 @@ the slot's default content. A slot without a fill, or with an empty fill,
 keeps its default. A fill for a slot the variant does not expose renders
 nothing. A fill whose component instance UUIDs collide with the variant's tree
 is not merged: the slot keeps its default and an error is logged on the
-`canvas` channel. Only content templates that select the variant explicitly
-will fill its slots (ADR 0038). Content templates cannot store fills yet, so
-pages render each exposed slot's default content.
+`canvas` channel. The fills come from the route entity's full view mode content
+template (`variant_slot_fills`), and only when that template is enabled and
+selects the variant explicitly (ADR 0038). Its fields bind to the route's
+entity. Both renderers fill the slots: the `canvas` display variant receives
+the template as its `content_template` context, and the headless content API
+uses the template it resolved. A template that follows the site default fills
+nothing, so its pages render each exposed slot's default content.
 
 ### The route's entity
 

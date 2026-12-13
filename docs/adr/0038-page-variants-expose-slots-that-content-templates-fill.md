@@ -38,3 +38,9 @@ A `marker.variant_slot` component with one `default` slot would mark a fillable 
 - Rendering a filled variant loads the route entity's content template, which is cached configuration.
 
 This decision amends ADR 0019, whose variants gain exposed slots next to the "Page content" marker, and ADR 0022, whose statement that page variants do not use exposed slots no longer holds.
+
+## Amendments
+
+### 2026-12-09: How content templates store and edit fills
+
+A content template stores its fills in `variant_slot_fills`, separate from its own `component_tree` and keyed by the variant's exposed slot machine name. Reserved root slots inside `component_tree` were rejected: they would mix two render targets in one tree, and every consumer of the tree would have to skip them. Each fill is a component tree validated like the template's tree, so it may bind the template's fields, and config export position-encodes its keys like the tree's. A fill's component instance UUIDs must not occur in the template's tree, in another fill or in the selected variant's tree. Only a full view mode template fills a variant, because only its selection renders the page chrome. The config health check reports fills that no exposed slot renders. In the template editor, each exposed slot of the selected variant is a layout region of its own beside the content region, shown where the slot renders in the preview.

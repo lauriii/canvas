@@ -314,6 +314,19 @@ as the sole root of the field is an empty override: the slot renders nothing. Th
 that ships disabled in Canvas's install configuration. Existing sites get it from a post-update, so sites deploying with
 config sync must export config after running database updates, or the next import removes the marker again.
 
+A full view mode `ContentTemplate` that selects a page variant explicitly (`page_variant`) may also _fill_ that
+variant's exposed slots (`variant_slot_fills`, ADR 0038). Each fill is keyed by the variant's exposed slot machine name
+and is a component tree like `component_tree`: it may bind the template's entity fields, and its keys are
+position-encoded on export like `component_tree`'s. When the variant renders an entity of the template's bundle, each
+fill replaces that slot's default content (`\Drupal\canvas\Entity\ContentTemplate::getVariantSlotFillsFor()` and
+`\Drupal\canvas\Entity\PageVariant::getFilledComponentTree()`). A template that follows the site default fills nothing:
+it has no config dependency on that variant. A fill's component instance UUIDs must not occur in the template's tree,
+in another fill, or in the selected variant's tree (`VariantSlotFillsAreMergeable`). A fill for a slot the variant does
+not expose, or a fill kept after `onDependencyRemoval()` dropped the variant selection, renders nothing but is kept, so
+exposing or selecting again restores it. The `config` health check reports such fills. In the template editor, each
+exposed slot of the selected variant is a region of its own beside the content region (`variant-slot-<machine name>` in
+the layout API), shown where the slot renders in the preview.
+
 ⚠️ Still to be built:
 - A UI to create content templates, and manage existing templates: https://www.drupal.org/i/3518248
 
