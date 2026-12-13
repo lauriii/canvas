@@ -6,6 +6,7 @@ namespace Drupal\canvas\EventSubscriber;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Entity\ContentTemplate;
+use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageRegion;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\PageVariantResolver;
@@ -115,6 +116,12 @@ final class PageVariantSelectorSubscriber implements EventSubscriberInterface {
       }
     }
 
+    // The route entity's full view mode template selects the variant, and
+    // fills its exposed slots. A canvas_page has no content template.
+    if ($content_template === NULL && $route_entity !== NULL && !$route_entity instanceof Page) {
+      $content_template = ContentTemplate::loadForEntity($route_entity, 'full');
+    }
+
     $variant = $this->resolver->resolve(
       $route_entity,
       $content_template,
@@ -157,6 +164,12 @@ final class PageVariantSelectorSubscriber implements EventSubscriberInterface {
     // @see \Drupal\Core\Render\MainContent\HtmlRenderer::prepare()
     if ($route_entity !== NULL) {
       $event->setContexts([CanvasPageVariant::ROUTE_ENTITY_CONTEXT => EntityContext::fromEntity($route_entity)] + $event->getContexts());
+    }
+    // Pass the content template too, so that it can fill the variant's
+    // exposed slots. The display variant adds its cacheability.
+    // @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant::CONTENT_TEMPLATE_CONTEXT
+    if ($content_template !== NULL) {
+      $event->setContexts([CanvasPageVariant::CONTENT_TEMPLATE_CONTEXT => EntityContext::fromEntity($content_template)] + $event->getContexts());
     }
   }
 

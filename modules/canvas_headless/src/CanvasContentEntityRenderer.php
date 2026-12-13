@@ -118,8 +118,14 @@ final class CanvasContentEntityRenderer {
     // Host prop sources in the variant's tree evaluate against the entity, as
     // in the coupled display variant.
     // @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant::buildPageVariant()
+    $tree = $is_preview ? self::previewComponentTree($variant, $preview_language) : $variant->getComponentTree();
+    // The entity's content template fills the variant's exposed slots, if it
+    // explicitly selects this variant. Its cacheability is already included.
+    if ($template !== NULL) {
+      $tree = $variant->getFilledComponentTree($template->getVariantSlotFillsFor($variant, $entity), $tree);
+    }
     $build = CanvasPageVariant::renderComponentTree(
-      $is_preview ? self::previewComponentTree($variant, $preview_language) : $variant->getComponentTree(),
+      $tree,
       $variant,
       $is_preview,
       $messages_block_displayed,

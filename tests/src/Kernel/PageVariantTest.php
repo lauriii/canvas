@@ -1000,6 +1000,68 @@ final class PageVariantTest extends CanvasKernelTestBase {
     ]);
     self::assertSame([$default], $children_of_footer($variant->getFilledComponentTree(['footer' => $colliding])));
     self::assertCount(1, $logger->recordsByLevel[RfcLogLevel::ERROR] ?? []);
+
+    // (d) On a node's route, the node's content template fills the slot, with
+    // the node's fields, only when it selects the variant explicitly.
+    $this->installEntitySchema('user');
+    $this->installSchema('node', ['node_access']);
+    $node = Node::create(['type' => 'helpful', 'title' => 'Filled by the template']);
+    $node->save();
+    $template = ContentTemplate::create([
+      'content_entity_type_id' => 'node',
+      'content_entity_type_bundle' => 'helpful',
+      'content_entity_type_view_mode' => 'full',
+      'page_variant' => 'with_slots',
+      'status' => TRUE,
+      'component_tree' => [],
+      'variant_slot_fills' => [
+        'footer' => [
+          [
+            'uuid' => $filled_uuid,
+            'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+            'component_version' => 'd34b93534777207a',
+            'inputs' => [
+              'heading' => [
+                'sourceType' => PropSource::EntityField->value,
+                'expression' => 'ℹ︎␜entity:node:helpful␝title␞␟value',
+              ],
+            ],
+          ],
+        ],
+      ],
+    ]);
+    self::assertEntityIsValid($template);
+    $template->save();
+    $this->config('canvas.settings')->set(PageVariant::DEFAULT_SETTING, 'with_slots')->save();
+    // Field-bound props evaluate with the viewer's access.
+    $this->setUpCurrentUser([], ['access content']);
+    $render_node_page = function () use ($node): array {
+      $subscriber = $this->container->get(PageVariantSelectorSubscriber::class);
+      self::assertInstanceOf(PageVariantSelectorSubscriber::class, $subscriber);
+      $event = new PageDisplayVariantSelectionEvent('simple_page', new RouteMatch('entity.node.canonical', new Route('/node/{node}'), ['node' => $node], ['node' => $node->id()]));
+      $subscriber->onSelectPageDisplayVariant($event);
+      $variant_manager = $this->container->get('plugin.manager.display_variant');
+      self::assertInstanceOf(VariantManager::class, $variant_manager);
+      $plugin = $variant_manager->createInstance($event->getPluginId(), $event->getPluginConfiguration());
+      self::assertInstanceOf(CanvasPageVariant::class, $plugin);
+      $plugin->setContexts($event->getContexts());
+      $plugin->setMainContent(['#markup' => 'Node main content']);
+      $plugin->setTitle('Filled by the template');
+      $build = $plugin->build();
+      $html = (string) $this->container->get(RendererInterface::class)->renderInIsolation($build);
+      return [$html, CacheableMetadata::createFromRenderArray($build)];
+    };
+    [$html, $cacheability] = $render_node_page();
+    self::assertStringContainsString('Filled by the template', $html);
+    self::assertStringNotContainsString('Default footer', $html);
+    self::assertStringContainsString('Node main content', $html);
+    self::assertContains('config:canvas.content_template.node.helpful.full', $cacheability->getCacheTags());
+    // A template that follows the site default fills nothing, even when the
+    // default is the same variant: it does not depend on the variant.
+    $template->set('page_variant', NULL)->save();
+    [$html] = $render_node_page();
+    self::assertStringContainsString('Default footer', $html);
+    self::assertStringNotContainsString('Filled by the template</h1>', $html);
   }
 
   /**

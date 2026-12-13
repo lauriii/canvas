@@ -9,6 +9,7 @@ use Drupal\canvas\Entity\AssetLibrary;
 use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
+use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\PageRegion;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\PageVariantResolver;
@@ -71,6 +72,9 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * The route's entity, when the route has one, is passed in as the
  * ::ROUTE_ENTITY_CONTEXT context. Host prop sources in the page variant's tree
  * evaluate against it, so `host-entity-url` links to the page being viewed.
+ * Its content template, if any, is passed in as the ::CONTENT_TEMPLATE_CONTEXT
+ * context: a template that explicitly selects the variant fills the variant's
+ * exposed slots.
  *
  * @see \Drupal\Core\Display\ContextAwareVariantInterface
  */
@@ -134,6 +138,18 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
    * @see \Drupal\canvas\EventSubscriber\PageVariantSelectorSubscriber::onSelectPageDisplayVariant()
    */
   public const string ROUTE_ENTITY_CONTEXT = 'entity';
+
+  /**
+   * The name of the context that holds the route entity's content template.
+   *
+   * The full view mode content template of the route's entity, or the content
+   * template being previewed. Its fills replace the default content of the
+   * page variant's exposed slots.
+   *
+   * @see \Drupal\canvas\Entity\ContentTemplate::getVariantSlotFillsFor()
+   * @see \Drupal\canvas\EventSubscriber\PageVariantSelectorSubscriber::onSelectPageDisplayVariant()
+   */
+  public const string CONTENT_TEMPLATE_CONTEXT = 'content_template';
 
   /**
    * The render array representing the main page content.
@@ -208,6 +224,15 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
   }
 
   /**
+   * Returns the route entity's content template, passed in as context, if any.
+   */
+  private function getContentTemplate(): ?ContentTemplate {
+    $context = $this->contexts[self::CONTENT_TEMPLATE_CONTEXT] ?? NULL;
+    $template = $context?->hasContextValue() ? $context->getContextValue() : NULL;
+    return $template instanceof ContentTemplate ? $template : NULL;
+  }
+
+  /**
    * {@inheritdoc}
    */
   public function setMainContent(array $main_content) {
@@ -273,7 +298,10 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
       // @see self::getPreviewComponentTree()
       $cacheability->addCacheContexts(['languages:' . LanguageInterface::TYPE_INTERFACE]);
     }
-    $cacheability->applyTo($build);
+    // Keep what the build already depends on, such as the page variant and
+    // the content template that fills it.
+    $cacheability->addCacheableDependency(CacheableMetadata::createFromRenderArray($build))
+      ->applyTo($build);
 
     return $build;
   }
@@ -308,8 +336,16 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
       'main_content' => $this->mainContent,
     ];
 
+    $tree = $is_preview ? $this->getPreviewComponentTree($variant) : $variant->getComponentTree();
+    // The route entity's content template fills the variant's exposed slots,
+    // if it explicitly selects this variant. Its fills bind fields of the
+    // route's entity.
+    $template = $this->getContentTemplate();
+    if ($template !== NULL) {
+      $tree = $variant->getFilledComponentTree($template->getVariantSlotFillsFor($variant, $this->getRouteEntity()), $tree);
+    }
     $content = self::renderComponentTree(
-      $is_preview ? $this->getPreviewComponentTree($variant) : $variant->getComponentTree(),
+      $tree,
       $variant,
       $is_preview,
       $messages_block_displayed,
@@ -345,8 +381,11 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
       // @see ::resolveMainContentAnchor()
       '#post_render' => [[self::class, 'resolveMainContentAnchor']],
     ];
-    CacheableMetadata::createFromObject($variant)
-      ->applyTo($build);
+    $cacheability = CacheableMetadata::createFromObject($variant);
+    if ($template !== NULL) {
+      $cacheability->addCacheableDependency($template);
+    }
+    $cacheability->applyTo($build);
 
     return $build;
   }
