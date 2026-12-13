@@ -403,6 +403,52 @@ final class ContentTemplateTest extends CanvasKernelTestBase {
   }
 
   /**
+   * Tests merging a translation into the page variant slot fills.
+   *
+   * Previews render auto-saved drafts, which live outside the config override
+   * system, so they merge in the translation themselves.
+   *
+   * @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant::buildPageVariant()
+   */
+  public function testVariantSlotFillTranslation(): void {
+    $this->enableModules(['language', 'config_translation']);
+    $this->generateComponentConfig();
+    $fill_instance = [
+      'uuid' => self::UUID_SDC_UNSTRUCTURED_DATA,
+      'component_id' => 'sdc.canvas_test_sdc.my-cta',
+      'component_version' => '89881c04a0fde367',
+      'inputs' => [
+        'text' => 'Powered by Drupal Canvas',
+        'href' => [
+          'uri' => 'https://drupal.org/project/canvas',
+          'options' => [],
+        ],
+      ],
+    ];
+    $template = ContentTemplate::create([
+      'content_entity_type_id' => 'node',
+      'content_entity_type_bundle' => 'helpful',
+      'content_entity_type_view_mode' => 'full',
+      'component_tree' => [],
+      'variant_slot_fills' => ['hero' => [$fill_instance]],
+    ]);
+    self::assertEntityIsValid($template);
+    $template->save();
+    ConfigurableLanguage::createFromLangcode('nl')->save();
+    $nl_form_values = $template->toArray();
+    NestedArray::setValue($nl_form_values, ['variant_slot_fills', 'hero', self::UUID_SDC_UNSTRUCTURED_DATA, 'inputs', 'text'], [0 => ['value' => 'Aangedreven door Drupal Canvas']]);
+    $this->saveConfigEntityTranslation($template, 'nl', $nl_form_values);
+
+    $text = static fn (array $fills): mixed => $fills['hero']->getValue()[0]['inputs']['text'];
+    self::assertSame('Powered by Drupal Canvas', $text($template->getVariantSlotFills()));
+    self::assertSame('Powered by Drupal Canvas', $text($template->getVariantSlotFills(langcode: 'en')));
+    self::assertSame('Aangedreven door Drupal Canvas', $text($template->getVariantSlotFills(langcode: 'nl')));
+    // An auto-saved draft may hold a delta-keyed fill.
+    $template->set('variant_slot_fills', ['hero' => [$fill_instance]]);
+    self::assertSame('Aangedreven door Drupal Canvas', $text($template->getVariantSlotFills(langcode: 'nl')));
+  }
+
+  /**
    * Tests that a translated content template stays valid after a Fallback.
    *
    * When a component's source becomes unavailable its instances switch to the

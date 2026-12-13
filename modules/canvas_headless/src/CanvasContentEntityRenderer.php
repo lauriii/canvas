@@ -120,9 +120,10 @@ final class CanvasContentEntityRenderer {
     // @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant::buildPageVariant()
     $tree = $is_preview ? self::previewComponentTree($variant, $preview_language) : $variant->getComponentTree();
     // The entity's content template fills the variant's exposed slots, if it
-    // explicitly selects this variant. Its cacheability is already included.
+    // explicitly selects this variant. Its cacheability is already included. A
+    // preview merges in translations, as for the variant.
     if ($template !== NULL) {
-      $tree = $variant->getFilledComponentTree($template->getVariantSlotFillsFor($variant, $entity), $tree);
+      $tree = $variant->getFilledComponentTree($template->getVariantSlotFillsFor($variant, $entity, $is_preview ? $preview_language : NULL), $tree);
     }
     $build = CanvasPageVariant::renderComponentTree(
       $tree,

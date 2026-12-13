@@ -12,6 +12,7 @@ use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\SampleEntityGenerator;
 use Drupal\canvas\Utility\ColorPropReferences;
+use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Cache\RefinableCacheableDependencyInterface;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
@@ -407,6 +408,11 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
    *
    * @param \Drupal\Core\Entity\FieldableEntityInterface|null $parent
    *   The entity that each tree belongs to. Defaults to this template.
+   * @param string|null $langcode
+   *   A language whose translation override to merge in, as
+   *   ::getTranslatedComponentTree() does for the template's own tree. For
+   *   previews of auto-saved drafts, which live outside the config override
+   *   system. NULL returns the fills as they are.
    *
    * @return array<string, \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList>
    *   Component trees keyed by the variant's exposed slot machine name.
@@ -414,9 +420,21 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
    * @see ::getVariantSlotFillsFor()
    * @see ::getUnmatchedVariantSlotFills()
    */
-  public function getVariantSlotFills(?FieldableEntityInterface $parent = NULL): array {
+  public function getVariantSlotFills(?FieldableEntityInterface $parent = NULL, ?string $langcode = NULL): array {
+    $overrides = $langcode !== NULL && \array_key_exists($langcode, $this->getTranslationLanguages(include_default: FALSE))
+      ? $this->getTranslation($langcode)->getData()['variant_slot_fills'] ?? []
+      : [];
     $fills = [];
     foreach ($this->get('variant_slot_fills') ?? [] as $slot => $fill) {
+      if (isset($overrides[$slot])) {
+        // A translation override targets component instances by their UUID
+        // sequence key, so key the fill the same way before merging.
+        // @see ::getTranslatedComponentTree()
+        $fill = NestedArray::mergeDeepArray([
+          self::asDeterministicallyAndTranslatableKeyedComponentTreeSequence(\array_values($fill)),
+          $overrides[$slot],
+        ], TRUE);
+      }
       $list = $this->createDanglingComponentTreeItemList($parent ?? $this);
       $list->setValue(\array_values($fill));
       $fills[(string) $slot] = $list;
@@ -460,6 +478,8 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
    * @param \Drupal\Core\Entity\FieldableEntityInterface|null $entity
    *   The entity this template renders, which field-bound props in the fills
    *   evaluate against.
+   * @param string|null $preview_langcode
+   *   In a preview, the language whose translation override to merge in.
    *
    * @return array<string, \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList>
    *   Component trees keyed by the variant's exposed slot machine name. Empty
@@ -467,11 +487,11 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
    *
    * @see \Drupal\canvas\Entity\PageVariant::getFilledComponentTree()
    */
-  public function getVariantSlotFillsFor(PageVariant $variant, ?FieldableEntityInterface $entity = NULL): array {
+  public function getVariantSlotFillsFor(PageVariant $variant, ?FieldableEntityInterface $entity = NULL, ?string $preview_langcode = NULL): array {
     if (!$this->status() || $this->page_variant === NULL || $this->page_variant !== $variant->id()) {
       return [];
     }
-    return $this->getVariantSlotFills($entity);
+    return $this->getVariantSlotFills($entity, $preview_langcode);
   }
 
   /**

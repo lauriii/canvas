@@ -339,10 +339,11 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
     $tree = $is_preview ? $this->getPreviewComponentTree($variant) : $variant->getComponentTree();
     // The route entity's content template fills the variant's exposed slots,
     // if it explicitly selects this variant. Its fills bind fields of the
-    // route's entity.
+    // route's entity. A preview merges in translations, as for the variant.
     $template = $this->getContentTemplate();
     if ($template !== NULL) {
-      $tree = $variant->getFilledComponentTree($template->getVariantSlotFillsFor($variant, $this->getRouteEntity()), $tree);
+      $preview_langcode = $is_preview ? $this->languageManager->getCurrentLanguage()->getId() : NULL;
+      $tree = $variant->getFilledComponentTree($template->getVariantSlotFillsFor($variant, $this->getRouteEntity(), $preview_langcode), $tree);
     }
     $content = self::renderComponentTree(
       $tree,
