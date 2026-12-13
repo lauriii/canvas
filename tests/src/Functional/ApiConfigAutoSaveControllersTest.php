@@ -266,6 +266,19 @@ final class ApiConfigAutoSaveControllersTest extends HttpApiTestBase {
 
     $this->drupalLogin($this->httpApiUser);
 
+    if ($entity_type_id === AssetLibrary::ENTITY_TYPE_ID) {
+      // A user who may administer the global asset library gets Canvas's
+      // default one: it is created on first use.
+      // @see \Drupal\canvas\Routing\EditableGlobalsEnhancer
+      $this->drupalGet($auto_save_url);
+      $this->assertSession()->statusCodeEquals(200);
+      $created = $storage->loadUnchanged($entity_id);
+      self::assertInstanceOf(AssetLibrary::class, $created);
+      $created->delete();
+      // Other users still get a 404 while it does not exist.
+      $this->drupalLogin($this->limitedPermissionsUser);
+    }
+
     // GETting the auto-save state for a config entity when that entity does not yet exist: 404.
     $auto_save_data = $this->assertExpectedResponse('GET', $auto_save_url, $request_options, 404, NULL, NULL, 'UNCACHEABLE (request policy)', 'UNCACHEABLE (404)');
     $this->assertSame([], $auto_save_data);
@@ -276,6 +289,7 @@ final class ApiConfigAutoSaveControllersTest extends HttpApiTestBase {
     $this->drupalGet($css_auto_save_url);
     $this->assertSession()->statusCodeEquals(404);
 
+    $this->drupalLogin($this->httpApiUser);
     $request_options[RequestOptions::JSON] = $initial_entity;
     $this->assertExpectedResponse('POST', $post_url, $request_options, 201, NULL, NULL, NULL, NULL, [
       'Location' => [
