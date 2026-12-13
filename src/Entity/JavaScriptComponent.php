@@ -938,7 +938,7 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
         // Force empty slots to be an object; ComponentValidator casts non-
         // empty arrays to objects, but empty arrays trigger a false positive
         // validation error: "Array value found, but an object is required".
-        // @todo Remove this after https://www.drupal.org/project/drupal/issues/3524163 is fixed in core.
+        // @todo When Canvas requires Drupal core >= 11.2.9: remove this, https://www.drupal.org/i/3524163
         if ($slot === []) {
           $slot = new \stdClass();
         }

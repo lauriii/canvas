@@ -17,7 +17,7 @@ use Symfony\Component\Routing\Route;
 /**
  * Defines an access checker for entity creation allowing dynamic entity types.
  *
- * @todo Remove when https://www.drupal.org/project/drupal/issues/3516775 lands in Drupal core and Canvas requires a version that includes it.
+ * @todo When Drupal core includes https://www.drupal.org/i/3516775: remove this.
  */
 final class CanvasEntityCreateAccessCheck extends EntityCreateAccessCheck implements AccessInterface {
 

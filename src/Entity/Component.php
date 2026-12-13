@@ -366,7 +366,7 @@ final class Component extends VersionedConfigEntityBase implements ComponentInte
     // must keep bubbling up, exactly as the render-safe container itself lets
     // them through.
     // @see \Drupal\canvas\Element\RenderSafeComponentContainer::renderComponent()
-    // @todo Remove this catch when https://www.drupal.org/i/2367555 is fixed.
+    // @todo When Drupal core includes https://www.drupal.org/i/2367555: remove this catch.
     catch (EnforcedResponseException | FormAjaxException | BrokenPostRequestException $e) {
       throw $e;
     }
@@ -771,7 +771,7 @@ final class Component extends VersionedConfigEntityBase implements ComponentInte
     // Some SDC have additional keys in their slot definitions. Remove those
     // that aren't specified in the SDC metadata schema and in our config
     // schema.
-    // @todo Remove when core enforces this - https://www.drupal.org/i/3522623
+    // @todo When Drupal core includes https://www.drupal.org/i/3522623: remove this, because core then enforces it.
     /** @var array{title: string, description?: string, examples: string[]} */
     return \array_intersect_key($definition, array_flip([
       'title',

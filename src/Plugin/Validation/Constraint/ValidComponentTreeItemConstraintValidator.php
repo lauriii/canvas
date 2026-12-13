@@ -64,7 +64,7 @@ final class ValidComponentTreeItemConstraintValidator extends ConstraintValidato
       // TRICKY: ignore missing Component config entities; that's the
       // responsibility of another validator.
       // @see \Drupal\canvas\Plugin\Validation\Constraint\ComponentTreeStructureConstraintValidator::validateComponentInstance()
-      // @todo Refactor this away after https://www.drupal.org/project/drupal/issues/2820364 is fixed.
+      // @todo When Drupal core includes https://www.drupal.org/i/2820364: refactor this away.
       return;
     }
 
@@ -100,8 +100,7 @@ final class ValidComponentTreeItemConstraintValidator extends ConstraintValidato
       $this->context->getRoot()
     );
     if ($component_violations->count() > 0) {
-      // @todo Remove the foreach and use ::addAll once
-      // https://www.drupal.org/project/drupal/issues/3490588 has been resolved.
+      // @todo When Drupal core includes https://www.drupal.org/i/3490588: remove the foreach and use ::addAll.
       foreach ($component_violations as $violation) {
         $this->context->getViolations()->add($violation);
       }

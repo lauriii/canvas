@@ -33,7 +33,7 @@ use Drupal\Core\Config\ConfigManagerInterface;
  * @see \Drupal\canvas\Entity\Component::onDependencyRemoval()
  * @see \Drupal\Core\Config\ConfigImporter::importConfig()
  * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent::calculateDependencies()
- * @todo Remove the block once core routes config-import deletions through onDependencyRemoval() in https://www.drupal.org/project/drupal/issues/3610722, which triggers the fallback; https://www.drupal.org/project/drupal/issues/2414951 would instead detect and reject such imports in core, replacing this block rather than removing the need for it.
+ * @todo When Drupal core includes https://www.drupal.org/i/3610722: remove the block, because core then routes config-import deletions through onDependencyRemoval(), which triggers the fallback; https://www.drupal.org/project/drupal/issues/2414951 would instead detect and reject such imports in core, replacing this block rather than removing the need for it.
  */
 final class ComponentConfigImportValidator extends ConfigImportValidateEventSubscriberBase {
 

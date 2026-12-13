@@ -522,7 +522,7 @@ final class ComponentTreeItemList extends FieldItemList implements RenderableInt
             '#is_preview' => $isPreview,
           ];
         }
-        // @todo Remove when https://www.drupal.org/i/2367555 is fixed.
+        // @todo When Drupal core includes https://www.drupal.org/i/2367555: remove this catch.
         catch (EnforcedResponseException | FormAjaxException | BrokenPostRequestException $e) {
           // @see \Drupal\canvas\Element\RenderSafeComponentContainer::renderComponent()
           throw $e;
@@ -532,7 +532,7 @@ final class ComponentTreeItemList extends FieldItemList implements RenderableInt
           // RuntimeError. Unwrap the form control-flow exceptions rethrown
           // above, so that Ajax form submissions keep working in component
           // slots.
-          // @todo Remove when https://www.drupal.org/i/2367555 is fixed.
+          // @todo When Drupal core includes https://www.drupal.org/i/2367555: remove this catch.
           if ($e instanceof RuntimeError) {
             $previous = $e->getPrevious();
             if ($previous instanceof EnforcedResponseException || $previous instanceof FormAjaxException || $previous instanceof BrokenPostRequestException) {

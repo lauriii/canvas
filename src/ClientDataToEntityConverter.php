@@ -84,7 +84,7 @@ class ClientDataToEntityConverter {
       $item_list->setValue(self::convertClientToServer($layout['components'], $model, $entity, $validate));
     }
     catch (ConstraintViolationException $e) {
-      // @todo Remove iterator_to_array() after https://www.drupal.org/project/drupal/issues/3497677
+      // @todo When Canvas requires Drupal core >= 11.2: remove iterator_to_array(), https://www.drupal.org/i/3497677
       throw new ConstraintViolationException(new EntityConstraintViolationList($entity, iterator_to_array($e->getConstraintViolationList())));
     }
 
@@ -105,7 +105,7 @@ class ClientDataToEntityConverter {
     // @see ::convertClientToServer()
     if ($updated_entity_violations->count() && $validate) {
       $field_name = $item_list->getFieldDefinition()->getName();
-      // @todo Remove iterator_to_array() after https://www.drupal.org/project/drupal/issues/3497677
+      // @todo When Canvas requires Drupal core >= 11.2: remove iterator_to_array(), https://www.drupal.org/i/3497677
       throw (new ConstraintViolationException(new EntityConstraintViolationList($entity, iterator_to_array($updated_entity_violations))))->renamePropertyPaths([
         "$field_name.0.tree[" . ComponentTreeItemList::ROOT_UUID . "]" => 'layout.children',
         "$field_name.0.tree" => 'layout',
@@ -276,7 +276,7 @@ class ClientDataToEntityConverter {
     }
 
     // Handle quirks of managed file elements.
-    // @todo Remove this when https://www.drupal.org/project/drupal/issues/3498054 is fixed.
+    // @todo When Drupal core includes https://www.drupal.org/i/3498054: remove this.
     $file_fields = \array_keys(\array_filter(
       $entity->getFields(),
       static fn (FieldItemListInterface $fieldItemList): bool => \is_a($fieldItemList->getItemDefinition()->getClass(), FileItem::class, TRUE)

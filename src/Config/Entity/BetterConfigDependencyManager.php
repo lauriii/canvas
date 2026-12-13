@@ -8,7 +8,7 @@ use Drupal\Core\Config\Entity\ConfigDependencyManager;
 
 /**
  * @internal
- * @todo Add the getAllDependencies() method to core's ConfigDependencyManager in https://www.drupal.org/project/drupal/issues/2724835, then remove this trait.
+ * @todo When Drupal core includes https://www.drupal.org/i/2724835: remove this trait. That issue should add the getAllDependencies() method to core's ConfigDependencyManager.
  * @see \Drupal\Tests\canvas\Traits\BetterConfigDependencyManagerTrait
  */
 final class BetterConfigDependencyManager extends ConfigDependencyManager {

@@ -35,7 +35,7 @@ use Drupal\Core\Config\ConfigManagerInterface;
  * @see \Drupal\canvas\EntityHandlers\ColorAccessControlHandler::checkAccess()
  * @see \Drupal\canvas\Entity\ComponentTreeConfigEntityBase::onDependencyRemoval()
  * @see \Drupal\canvas\EventSubscriber\ComponentConfigImportValidator
- * @todo Remove the block once core routes config-import deletions through onDependencyRemoval() in https://www.drupal.org/project/drupal/issues/3610722, which triggers the inlining; https://www.drupal.org/project/drupal/issues/2414951 would instead detect and reject such imports in core, replacing this block rather than removing the need for it.
+ * @todo When Drupal core includes https://www.drupal.org/i/3610722: remove the block, because core then routes config-import deletions through onDependencyRemoval(), which triggers the inlining; https://www.drupal.org/project/drupal/issues/2414951 would instead detect and reject such imports in core, replacing this block rather than removing the need for it.
  */
 final class ColorConfigImportValidator extends ConfigImportValidateEventSubscriberBase {
 

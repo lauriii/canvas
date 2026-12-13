@@ -98,7 +98,7 @@ final class ApiConfigControllers extends ApiControllerBase {
 
     // Always sort by ID as a secondary sort to ensure deterministic ordering
     // across databases.
-    // @todo Uncomment the next line once https://www.drupal.org/project/drupal/issues/2862699#comment-16461888 is fixed in Drupal core.
+    // @todo When Drupal core includes https://www.drupal.org/i/2862699#comment-16461888: uncomment the next line.
     $id_key = $canvas_config_entity_type->getKey('id');
     \assert(\is_string($id_key));
     $query->sort($id_key);

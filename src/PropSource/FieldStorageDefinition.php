@@ -13,7 +13,7 @@ use Drupal\Core\TypedData\OptionsProviderInterface;
 /**
  * A variant of BaseFieldDefinition that is for pure field storage definitions.
  *
- * @todo Remove this after https://www.drupal.org/node/2280639 is fixed.
+ * @todo When Drupal core includes https://www.drupal.org/i/2280639: remove this.
  * @see \Drupal\canvas\PropSource\StaticPropSource::conjureFieldItem()
  * @see \Drupal\entity_test\FieldStorageDefinition
  *

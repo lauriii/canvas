@@ -322,7 +322,7 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
   /**
    * {@inheritdoc}
    *
-   * @todo Works around Typed Data static caching bugs in core's EntityBase, remove after https://www.drupal.org/project/drupal/issues/3571532 is fixed.
+   * @todo When Drupal core includes https://www.drupal.org/i/3571532: remove this workaround for Typed Data static caching bugs in core's EntityBase.
    */
   public function createDuplicate() {
     $duplicate = parent::createDuplicate();
@@ -489,7 +489,7 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
   /**
    * {@inheritdoc}
    *
-   * @todo Works around Typed Data static caching bugs in core's EntityBase, remove after https://www.drupal.org/project/drupal/issues/3571532 is fixed.
+   * @todo When Drupal core includes https://www.drupal.org/i/3571532: remove this workaround for Typed Data static caching bugs in core's EntityBase.
    */
   public function postSave(EntityStorageInterface $storage, $update = TRUE): void {
     // Assign NULL instead of unsetting the property, because
@@ -549,7 +549,7 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
    * @return \Drupal\Core\Language\LanguageInterface[]
    *   Language objects keyed by langcode.
    *
-   * @todo Remove when https://www.drupal.org/project/drupal/issues/3203918 is done.
+   * @todo When Drupal core includes https://www.drupal.org/i/3203918: remove this.
    * @todo Move to interface + trait, to allow any config entity type to be able to benefit from auto-saved-config-translation-changes in Canvas. For now, Canvas only allows translating config entities with component trees, so not yet relevant.
    *
    * @internal
@@ -597,7 +597,7 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
    *   - a new one, constructed from LanguageConfigOverride (which itself could
    *     be empty/new), ::isNew() will return TRUE
    *
-   * @todo Remove when https://www.drupal.org/project/drupal/issues/3203918 is done.
+   * @todo When Drupal core includes https://www.drupal.org/i/3203918: remove this.
    * @todo Move to interface + trait, to allow any config entity type to be able to benefit from auto-saved-config-translation-changes in Canvas. For now, Canvas only allows translating config entities with component trees, so not yet relevant.
    *
    * @internal

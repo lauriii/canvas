@@ -42,7 +42,7 @@ final readonly class ConfigTranslationHooks {
     // there is no way to create the LanguageConfigOverrides this constraint
     // validates, and the `edit-form` link templates below are only consumed by
     // config_translation.
-    // @todo Refactor to use `HookDependsOnModule` once Canvas depends on Drupal 11.5's https://www.drupal.org/node/3548805
+    // @todo When Canvas requires Drupal core >= 11.5: refactor to use `HookDependsOnModule`, https://www.drupal.org/node/3548805
     if (!$this->moduleHandler->moduleExists('config_translation')) {
       return;
     }
@@ -112,7 +112,7 @@ final readonly class ConfigTranslationHooks {
       $definitions['field.value.uri']['mapping']['value']['type'] = 'translatable_uri';
     }
 
-    // @todo Remove when Canvas requires a core version that includes https://www.drupal.org/project/drupal/issues/2381147
+    // @todo When Drupal core includes https://www.drupal.org/i/2381147: remove this.
     if (isset($definitions['field.value.text'])) {
       $definitions['field.value.text']['type'] = 'text_format';
       unset($definitions['field.value.text']['mapping']);

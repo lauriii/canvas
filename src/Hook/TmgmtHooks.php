@@ -64,7 +64,7 @@ final readonly class TmgmtHooks {
    * tmgmt_content is enabled, so each translatable prop in `inputs` appears as
    * a separate translatable string in the TMGMT review UI.
    *
-   * @todo Refactor to use `HookDependsOnModule` once Canvas depends on Drupal 11.5
+   * @todo When Canvas requires Drupal core >= 11.5: refactor to use `HookDependsOnModule`.
    * @see https://www.drupal.org/node/3548805
    */
   #[Hook('field_info_alter')]

@@ -10,7 +10,7 @@ use JsonSchema\Constraints\BaseConstraint;
 use JsonSchema\SchemaStorage;
 
 /**
- * @todo Remove this once Canvas relies on a Drupal core version that includes https://www.drupal.org/i/3352063.
+ * @todo When Drupal core includes https://www.drupal.org/i/3352063: remove this.
  * @internal
  */
 class ComponentPluginManager extends CoreComponentPluginManager implements CategorizingPluginManagerInterface {

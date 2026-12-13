@@ -1453,7 +1453,7 @@ final class EntityFieldPropSourceMatcher {
 
     $target = $property_definition->getTargetDefinition();
     \assert($target instanceof EntityDataDefinition);
-    // @todo Remove this once https://www.drupal.org/project/drupal/issues/2169813 is fixed.
+    // @todo When Drupal core includes https://www.drupal.org/i/2169813: remove this.
     $target = BetterEntityDataDefinition::createFromBuggyInCoreEntityDataDefinition($target);
 
     // When referencing an entity, enrich the EntityDataDefinition with

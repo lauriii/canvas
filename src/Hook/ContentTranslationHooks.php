@@ -43,7 +43,7 @@ final class ContentTranslationHooks {
    */
   #[Hook('entity_type_alter')]
   public function entityTypeAlter(array &$entity_types): void {
-    // @todo Refactor to use `HookDependsOnModule` once Canvas depends on Drupal 11.5's https://www.drupal.org/node/3548805
+    // @todo When Canvas requires Drupal core >= 11.5: refactor to use `HookDependsOnModule`, https://www.drupal.org/node/3548805
     if (!$this->moduleHandler->moduleExists('content_translation')) {
       return;
     }

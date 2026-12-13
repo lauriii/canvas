@@ -486,7 +486,7 @@ class ReduxIntegratedFieldWidgetsHooks implements TrustedCallbackInterface {
       }
 
       // Remove the help text container when in Drupal Canvas.
-      // @todo Remove after https://www.drupal.org/i/3505370 has landed.
+      // @todo When Canvas requires Drupal core >= 11.4: remove this, https://www.drupal.org/i/3505370
       unset($element['format']['help']);
     }
     return $element;

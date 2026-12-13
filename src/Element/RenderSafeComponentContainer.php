@@ -67,7 +67,7 @@ final class RenderSafeComponentContainer extends RenderElementBase implements Co
       try {
         return $this->renderer->render($element['#component']);
       }
-      // @todo Remove when https://www.drupal.org/i/2367555 is fixed.
+      // @todo When Drupal core includes https://www.drupal.org/i/2367555: remove this catch.
       catch (EnforcedResponseException | FormAjaxException | BrokenPostRequestException $e) {
         // BrokenPostRequestException is flow control too: core's guard for an
         // AJAX form request whose POST body was dropped.
@@ -79,7 +79,7 @@ final class RenderSafeComponentContainer extends RenderElementBase implements Co
         // RuntimeError. Unwrap the form control-flow exceptions rethrown
         // above, so that Ajax form submissions keep working in component
         // slots.
-        // @todo Remove when https://www.drupal.org/i/2367555 is fixed.
+        // @todo When Drupal core includes https://www.drupal.org/i/2367555: remove this catch.
         if ($e instanceof RuntimeError) {
           $previous = $e->getPrevious();
           if ($previous instanceof EnforcedResponseException || $previous instanceof FormAjaxException || $previous instanceof BrokenPostRequestException) {

@@ -25,7 +25,7 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  * This checker catches invalid overrides at save time by merging the override
  * onto the base config and validating the result via the typed config system.
  *
- * @todo Remove when https://www.drupal.org/project/drupal/issues/2270399 is fixed *and* makes ConfigSchemaChecker also validate config translation saves.
+ * @todo When Drupal core includes https://www.drupal.org/i/2270399: remove this, but only if that issue also makes ConfigSchemaChecker validate config translation saves.
  * @see \Drupal\Core\Config\Development\ConfigSchemaChecker
  * @see \Drupal\canvas\Plugin\Validation\Constraint\CanvasConfigEntityTranslationsAreValidConstraint
  *

@@ -670,8 +670,7 @@ class ComponentTreeItem extends FieldItemBase {
     $input_values = $this->getInputs();
     $component_violations = $source->validateComponentInput($input_values ?? [], $component_instance_uuid, $entity);
     if ($component_violations->count() > 0) {
-      // @todo Remove the foreach and use ::addAll once
-      // https://www.drupal.org/project/drupal/issues/3490588 has been resolved.
+      // @todo When Drupal core includes https://www.drupal.org/i/3490588: remove the foreach and use ::addAll.
       foreach ($component_violations as $violation) {
         $violations->add($violation);
       }

@@ -1,4 +1,4 @@
-# @todo Remove when https://drupal.org/i/3387100 lands.
+# @todo When Canvas requires Drupal core >= 11.4: remove this, https://www.drupal.org/i/3387100
 # Content translation provides schema for field.field.*.*.*.third_party.content_translation
 # but not for core.base_field_override.*.*.*.third_party.content_translation.
 core.base_field_override.*.*.*.third_party.content_translation:
@@ -12,7 +12,7 @@ core.base_field_override.*.*.*.third_party.content_translation:
         type: string
         label: 'Field column for which to synchronize translations'
 
-# @todo Remove when https://www.drupal.org/i/3595275 lands.
+# @todo When Drupal core includes https://www.drupal.org/i/3595275: remove this.
 # A translatable URI — the translatable variant of `type: uri`, just as
 # `type: label` is the translatable variant of `type: string`.
 # @see \Drupal\Core\TypedData\Plugin\DataType\Uri

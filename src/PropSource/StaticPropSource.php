@@ -121,7 +121,7 @@ final class StaticPropSource extends PropSourceBase {
     // host entity. Hence the use of Canvas's own
     // \Drupal\canvas\PropSource\FieldStorageDefinition.
     // @see \Drupal\Core\Field\TypedData\FieldItemDataDefinition::createFromDataType()
-    // @todo Refactor this after https://www.drupal.org/node/2280639 is fixed.
+    // @todo When Drupal core includes https://www.drupal.org/i/2280639: refactor this.
     $storage_definition = FieldStorageDefinition::create($field_type);
     // @see \Drupal\Core\Field\BaseFieldDefinition::getCardinality()
     if ($cardinality) {

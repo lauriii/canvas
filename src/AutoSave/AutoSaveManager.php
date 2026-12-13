@@ -402,7 +402,7 @@ class AutoSaveManager implements EventSubscriberInterface {
   }
 
   public static function getAutoSaveKey(EntityInterface $entity): string {
-    // @todo Make use of https://www.drupal.org/project/drupal/issues/3026957
+    // @todo When Drupal core includes https://www.drupal.org/i/3026957: make use of it.
     // @todo This will likely to also take into account the workspace ID.
     if ($entity instanceof TranslatableInterface) {
       return $entity->getEntityTypeId() . ':' . $entity->id() . ':' . $entity->language()->getId();

@@ -103,7 +103,7 @@ final class AssetResolver extends CoreAssetResolver {
   /**
    * The only difference: asset type is `drupalSettings` instead of `js`.
    *
-   * @todo Remove when core bug https://www.drupal.org/project/drupal/issues/3533354 is fixed.
+   * @todo When Drupal core includes https://www.drupal.org/i/3533354: remove this.
    */
   protected function getJsSettingsAssets(AttachedAssetsInterface $assets): array {
     $settings = [];

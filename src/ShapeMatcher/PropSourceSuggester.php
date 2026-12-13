@@ -71,7 +71,7 @@ final readonly class PropSourceSuggester {
    *   owner of the File
    * - et cetera
    *
-   * @todo Refactor after https://www.drupal.org/project/drupal/issues/3557353
+   * @todo When Drupal core includes https://www.drupal.org/i/3557353: refactor this.
    */
   private function isConsideredIrrelevant(EntityFieldBasedPropExpressionInterface $expression): bool {
     $entity_type_id = $expression->getHostEntityDataDefinition()->getEntityTypeId();

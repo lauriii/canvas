@@ -23,7 +23,7 @@ use Symfony\Component\Validator\ConstraintValidator;
  * This constraint catches invalid overrides by merging each override onto the
  * base config and validating the result via the typed config system.
  *
- * @todo Remove when https://www.drupal.org/project/drupal/issues/2270399 is fixed.
+ * @todo When Drupal core includes https://www.drupal.org/i/2270399: remove this.
  */
 final class CanvasConfigEntityTranslationsAreValidConstraintValidator extends ConstraintValidator implements ContainerInjectionInterface {
 

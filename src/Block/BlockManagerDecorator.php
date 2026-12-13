@@ -21,7 +21,7 @@ use Drupal\Core\Block\BlockManagerInterface;
  * This is skipped while a module is being installed, because the module's
  * database tables may not exist yet.
  *
- * @todo Refactor this after https://www.drupal.org/project/drupal/issues/3001284 lands.
+ * @todo When Drupal core includes https://www.drupal.org/i/3001284: refactor this.
  *
  * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\BlockComponent
  * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\BlockComponentDiscovery

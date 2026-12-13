@@ -61,7 +61,7 @@ class ModuleHooks {
     // fails.
     // @see \Drupal\canvas\JsonSchemaDefinitionsStreamwrapper
     // @see \Drupal\Core\Extension\ModuleInstaller::install()
-    // @todo Remove this after https://www.drupal.org/project/drupal/issues/3352063 lands.
+    // @todo When Drupal core includes https://www.drupal.org/i/3352063: remove this.
     $this->streamWrapperManager->register();
   }
 

@@ -63,7 +63,7 @@ class GlobalImports {
     }
 
     // Allow modules and themes to alter the import map.
-    // @todo Deprecate hook_canvas_importmap_alter() in favor of Drupal core's hook_importmap_alter() when https://www.drupal.org/i/3398525 lands.
+    // @todo When Drupal core includes https://www.drupal.org/i/3398525: deprecate hook_canvas_importmap_alter() in favor of Drupal core's hook_importmap_alter().
     // @see hook_canvas_importmap_alter()
     $this->moduleHandler->alter('canvas_importmap', $import_map);
     $this->themeManager->alter('canvas_importmap', $import_map);

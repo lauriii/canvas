@@ -202,7 +202,7 @@ final class ContentTemplateHooks {
    *
    * @see \Drupal\canvas\Block\BuildsContentBlockImmediatelyTrait
    *
-   * @todo Remove when core builds content blocks in its block plugins: https://www.drupal.org/project/drupal/issues/3638853
+   * @todo When Drupal core includes https://www.drupal.org/i/3638853: remove this.
    */
   #[Hook('block_alter')]
   public static function blockAlter(array &$definitions): void {

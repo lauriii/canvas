@@ -70,7 +70,7 @@ final readonly class LocaleHooks {
    *   The strings the code component uses.
    */
   private function sync(string $id, array $strings): void {
-    // @todo Refactor to use `HookDependsOnModule` once Canvas depends on Drupal 11.5's https://www.drupal.org/node/3548805
+    // @todo When Canvas requires Drupal core >= 11.5: refactor to use `HookDependsOnModule`, https://www.drupal.org/node/3548805
     if (!$this->container->has(StringStorageInterface::class)) {
       return;
     }

@@ -12,7 +12,7 @@ use Symfony\Component\Validator\Constraint as SymfonyConstraint;
 /**
  * Checks a string consists of specific parts found in the parent mapping.
  *
- * @todo Remove this when https://www.drupal.org/i/3324140 lands.
+ * @todo When Drupal core includes https://www.drupal.org/i/3324140: remove this.
  */
 #[Constraint(
   id: "StringParts",

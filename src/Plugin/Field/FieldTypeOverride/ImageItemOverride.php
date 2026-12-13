@@ -34,7 +34,7 @@ class ImageItemOverride extends ImageItem {
    * {@inheritdoc}
    */
   public static function defaultStorageSettings(): array {
-    // @todo Remove once https://drupal.org/i/3513317 is fixed.
+    // @todo When Canvas requires Drupal core >= 11.1.6: remove this, https://www.drupal.org/i/3513317
     return ['display_default' => TRUE] + parent::defaultStorageSettings();
   }
 

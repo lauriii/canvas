@@ -67,7 +67,7 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
   inputs_config_schema_generator: BlockComponentInstanceInputsConfigSchemaGenerator::class,
   // @see \Drupal\Core\Block\BlockManager::__construct()
   // @see \Drupal\canvas\Block\BlockManagerDecorator
-  // @todo Update after https://www.drupal.org/project/drupal/issues/3001284 lands
+  // @todo When Drupal core includes https://www.drupal.org/i/3001284: update this.
   discoveryCacheTags: [],
 )]
 final class BlockComponent extends ComponentSourceBase implements ContainerFactoryPluginInterface {
@@ -305,7 +305,7 @@ final class BlockComponent extends ComponentSourceBase implements ContainerFacto
    * {@inheritdoc}
    */
   public function getDefaultExplicitInput(bool $only_required = FALSE): array {
-    // @todo implement $only_required handling after https://www.drupal.org/i/3521221.
+    // @todo When Drupal core includes https://www.drupal.org/i/3521221: implement $only_required handling.
     // @todo handle requiredness per component version: https://www.drupal.org/project/canvas/issues/3558531
     // @todo Expose `label` input in https://www.drupal.org/project/canvas/issues/3572850
     // (Until this is implemented, block component instances are "unforgiving":

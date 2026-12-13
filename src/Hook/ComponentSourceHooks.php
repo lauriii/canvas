@@ -155,7 +155,7 @@ readonly final class ComponentSourceHooks {
    */
   #[Hook('config_schema_info_alter')]
   public static function configSchemaInfoAlter(array &$definitions): void {
-    // @todo Remove this when https://www.drupal.org/project/drupal/issues/3534717 lands.
+    // @todo When Drupal core includes https://www.drupal.org/i/3534717: remove this.
     $definitions['field.value.boolean']['mapping']['value']['type'] = 'boolean';
   }
 

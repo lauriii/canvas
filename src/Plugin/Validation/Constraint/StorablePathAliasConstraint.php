@@ -21,7 +21,7 @@ use Symfony\Component\Validator\Constraint as SymfonyConstraint;
  * @see \Drupal\path\Plugin\Field\FieldWidget\PathWidget::validateFormElement()
  * @see \Drupal\path\Plugin\Field\FieldType\PathItem::postSave()
  *
- * @todo Remove when https://www.drupal.org/i/3638830 lands.
+ * @todo When Drupal core includes https://www.drupal.org/i/3638830: remove this.
  */
 #[Constraint(
   id: 'StorablePathAlias',

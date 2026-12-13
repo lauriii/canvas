@@ -93,8 +93,9 @@ final class ComponentSourceManager extends DefaultPluginManager {
     if ($this->configInstaller->isSyncing()) {
       return $this;
     }
-    // @todo Fix upstream core bug in Recipes: it inconsistently claims to be
-    // syncing when installing modules, but not when installing configuration.
+    // @todo When Canvas requires Drupal core >= 11.4.8: use RecipeRunner::isApplying() instead of this call stack check, https://www.drupal.org/i/3613607
+    // Recipes inconsistently claim to be syncing when installing modules, but
+    // not when installing configuration.
     // Even though it is listed under `import`, and that should hence match the
     // behavior of the /admin/config/development/configuration/single/import UI.
     // @todo Use RecipeRunner::isApplying() instead of inspecting the call stack in https://git.drupalcode.org/project/canvas/-/work_items/3591985 — not a drop-in replacement: it is also TRUE during a recipe's content import, when RecipeSubscriber::ensureComponentsExist() must generate Components.

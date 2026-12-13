@@ -123,7 +123,7 @@ final class PropShape {
     ksort($prop_schema);
 
     // Normalization is not (yet) possible when `$ref`s are still present.
-    // @todo Once https://www.drupal.org/i/3352063 is fixed and Canvas requires it, convert this to a \LogicException instead, because it should not be possible to occur anymore.
+    // @todo When Drupal core includes https://www.drupal.org/i/3352063: convert this to a \LogicException, because it should not be possible to occur anymore.
     if (!\array_key_exists('type', $prop_schema) && \array_key_exists('$ref', $prop_schema)) {
       return $prop_schema;
     }
@@ -153,7 +153,7 @@ final class PropShape {
     // prop's declared `type` (and then dedupes) so Twig can defer rendering
     // to the render pipeline. The originally declared type is therefore
     // always the first element.
-    // @todo Simplify this logic when Canvas depends on Drupal 11.5 and later.
+    // @todo When Canvas requires Drupal core >= 11.5: simplify this logic.
     // @see https://www.drupal.org/node/3589343
     // @see \Drupal\sdc\Component\ComponentMetadata::parseSchemaInfo()
     //

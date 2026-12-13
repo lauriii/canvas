@@ -13,7 +13,7 @@ use Symfony\Component\Validator\Exception\UnexpectedTypeException;
 /**
  * Validates the StringParts constraint.
  *
- * @todo Remove this when https://www.drupal.org/i/3324140 lands.
+ * @todo When Drupal core includes https://www.drupal.org/i/3324140: remove this.
  */
 class StringPartsConstraintValidator extends ConstraintValidator {
 

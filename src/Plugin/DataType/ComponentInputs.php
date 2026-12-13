@@ -59,7 +59,7 @@ final class ComponentInputs extends TypedData implements ContentAwareDependentIn
    *
    * @var string
    *
-   * @todo Delete this property after https://www.drupal.org/project/drupal/issues/2232427
+   * @todo When Drupal core includes https://www.drupal.org/i/2232427: delete this property.
    */
   protected string $value;
 
@@ -141,7 +141,7 @@ final class ComponentInputs extends TypedData implements ContentAwareDependentIn
    * {@inheritdoc}
    */
   public function getValue() {
-    // @todo Uncomment next line and delete last line after https://www.drupal.org/project/drupal/issues/2232427
+    // @todo When Drupal core includes https://www.drupal.org/i/2232427: uncomment the next line and delete the last line.
     // return $this->inputs;
     // Fall back to NULL if not yet initialized, to allow validation.
     // @see \Drupal\canvas\Plugin\Validation\Constraint\ValidComponentTreeItemConstraintValidator
@@ -164,7 +164,7 @@ final class ComponentInputs extends TypedData implements ContentAwareDependentIn
     if (\is_string($value)) {
       // If there are no inputs, an empty array is a valid value.
       \assert(str_starts_with($value, '{') || $value === '[]');
-      // @todo Delete next line; update this code to ONLY do the JSON-to-PHP-object parsing after https://www.drupal.org/project/drupal/issues/2232427 lands — that will allow specifying the "json" serialization strategy rather than only PHP's serialize().
+      // @todo When Drupal core includes https://www.drupal.org/i/2232427: delete the next line and update this code to ONLY do the JSON-to-PHP-object parsing. That issue allows specifying the "json" serialization strategy rather than only PHP's serialize().
       $this->value = $value;
       $this->inputs = Json::decode($value);
     }

@@ -160,8 +160,7 @@ final class BlockComponentDiscovery implements ComponentCandidatesDiscoveryInter
         // least this.
         // @see `type: block_settings`
         // @see `type: block.settings.*`
-        // @todo Simplify when core simplifies `type: block_settings` in
-        //   https://www.drupal.org/i/3426278
+        // @todo When Drupal core includes https://www.drupal.org/i/3426278: simplify this, because core then simplifies `type: block_settings`.
         'id' => $source_specific_id,
         'label' => (string) $definition['admin_label'],
         // @todo Change this to FALSE once https://drupal.org/i/2544708 is

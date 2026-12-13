@@ -100,7 +100,7 @@ class CanvasServiceProvider extends ServiceProviderBase {
       [new Reference(Validator::class)]
     );
 
-    // @todo Remove this once Canvas relies on a Drupal core version that includes https://www.drupal.org/i/3352063.
+    // @todo When Drupal core includes https://www.drupal.org/i/3352063: remove this.
     $container->getDefinition('plugin.manager.sdc')
       ->setClass(ComponentPluginManager::class);
     // @todo Remove in clean-up follow-up; minimize non-essential changes.
@@ -127,7 +127,7 @@ class CanvasServiceProvider extends ServiceProviderBase {
 
     // Alter the config entity query factory to fix a bug with sorting by
     // multiple config entity properties.
-    // @todo Remove this once Canvas relies on a Drupal core version that includes https://www.drupal.org/i/2862699.
+    // @todo When Drupal core includes https://www.drupal.org/i/2862699: remove this decorator.
     $container->getDefinition('entity.query.config')
       ->setClass(ConfigEntityQueryFactory::class);
 

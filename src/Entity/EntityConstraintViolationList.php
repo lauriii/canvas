@@ -15,7 +15,7 @@ use Symfony\Component\Validator\ConstraintViolationList;
  * only supports FieldableEntityInterface, and we need to support
  * \Drupal\Core\Config\Entity\ConfigEntityInterface also.
  *
- * @todo Remove this once https://www.drupal.org/project/drupal/issues/2300677 ships in Drupal core.
+ * @todo When Drupal core includes https://www.drupal.org/i/2300677: remove this.
  */
 final class EntityConstraintViolationList extends ConstraintViolationList {
 

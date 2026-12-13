@@ -16,7 +16,7 @@ use Drupal\Core\Theme\Component\ComponentValidator;
  * would throw. The component still receives `''`, so it does not fall back to a
  * default value.
  *
- * @todo Remove this class once core treats optional `''` props as unset or allows skipping prop validation: https://www.drupal.org/project/drupal/issues/3639140
+ * @todo When Drupal core includes https://www.drupal.org/i/3639140: remove this class, because core then treats optional `''` props as unset or allows skipping prop validation.
  *
  * @see https://www.drupal.org/node/3592347
  * @see \Drupal\Core\Template\ComponentsTwigExtension::validateProps()

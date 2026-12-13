@@ -13,7 +13,7 @@ use Drupal\Core\Entity\Plugin\DataType\ConfigEntityAdapter;
  * Some Drupal Canvas constraint validators need a Component config entity.
  *
  * @see \Drupal\ckeditor5\Plugin\Validation\Constraint\TextEditorObjectDependentValidatorTrait
- * @todo Remove this trait after https://www.drupal.org/project/drupal/issues/3427106 lands.
+ * @todo When Drupal core includes https://www.drupal.org/i/3427106: remove this trait.
  *
  * @internal
  */
