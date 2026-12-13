@@ -49,14 +49,15 @@ const TemplateLayout = () => {
 
   // Selecting another page template for this template fetches the layout
   // again. Its regions then hold the fills for that page template's slots:
-  // load them.
+  // load them. Compare the full slot definitions, not only their names: two
+  // page templates can expose a slot with the same name on another component.
   useEffect(() => {
     if (
       isInitialized &&
       !isFetching &&
       fetchedLayout &&
-      JSON.stringify(Object.keys(variantSlots ?? {})) !==
-        JSON.stringify(Object.keys(storedVariantSlots ?? {}))
+      JSON.stringify(variantSlots ?? {}) !==
+        JSON.stringify(storedVariantSlots ?? {})
     ) {
       dispatch(setInitialized(false));
     }
