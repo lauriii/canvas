@@ -1526,6 +1526,43 @@ canvas.content_template.*.*.*:
           # Each key is a field machine name: lowercase letters, digits and underscores.
           pattern: '/^[a-z0-9]+([a-z0-9_]+)[a-z0-9]+$/'
           message: "%value is not a valid exposed slot name."
+    variant_slot_fills:
+      type: sequence
+      label: 'Page variant slot fills'
+      # Ordered by key. Each key is the machine name of an exposed slot of the selected page variant (`page_variant`).
+      # Each value is a component tree that replaces that slot's default content when the variant renders this
+      # template's entities. A fill whose key the variant does not expose, or a fill without an explicitly selected
+      # variant, renders nothing, but is kept: the variant may expose the slot again. The config health check reports
+      # it.
+      # @see \Drupal\canvas\Entity\ContentTemplate::getUnmatchedVariantSlotFills()
+      # @see \Drupal\canvas\Entity\PageVariant::getFilledComponentTree()
+      orderby: key
+      # Optional, so that templates saved before page variant slot fills existed stay valid.
+      requiredKey: false
+      sequence:
+        # A fill renders the template's entity, so it allows the same prop sources and components as `component_tree`.
+        # These constraints must match those of `component_tree` above.
+        type: canvas.component_tree
+        constraints:
+          ComponentTreeMeetRequirements:
+            inputs:
+              absence:
+                - adapter
+              presence: ~
+            tree:
+              absence:
+                - Drupal\Core\Block\TitleBlockPluginInterface
+                - Drupal\Core\Block\MessagesBlockPluginInterface
+                - marker.page_content
+              presence: ~
+      constraints:
+        SequenceKeysMatchRegex:
+          # Each key is a page variant slot machine name: lowercase letters, digits and underscores.
+          # @see `type: canvas.page_variant.*`
+          pattern: '/^[a-z0-9]+([a-z0-9_]+)[a-z0-9]+$/'
+          message: "%value is not a valid exposed slot name."
+        # Component instance UUIDs must be unique across the template's tree, its fills and the selected variant's tree.
+        VariantSlotFillsAreMergeable: ~
     page_variant:
       type: string
       label: 'Page variant'

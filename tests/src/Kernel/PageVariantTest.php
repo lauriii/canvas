@@ -489,6 +489,17 @@ final class PageVariantTest extends CanvasKernelTestBase {
       'content_entity_type_bundle' => 'helpful',
       'content_entity_type_view_mode' => 'full',
       'page_variant' => 'promo',
+      // A fill for a slot the variant does not expose (anymore).
+      'variant_slot_fills' => [
+        'hero' => [
+          [
+            'uuid' => '7c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f',
+            'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+            'component_version' => 'd34b93534777207a',
+            'inputs' => ['heading' => 'Hero'],
+          ],
+        ],
+      ],
     ])->save();
 
     // The saved template selects the variant and depends on it.
@@ -520,6 +531,9 @@ final class PageVariantTest extends CanvasKernelTestBase {
     self::assertInstanceOf(ContentTemplate::class, $reloaded);
     self::assertNull($reloaded->getPageVariant());
     self::assertNotContains('canvas.page_variant.promo', $reloaded->getDependencies()['config'] ?? []);
+    // Its fills are kept, as a detached exposed slot keeps its content.
+    self::assertSame(['hero'], \array_keys($reloaded->getVariantSlotFills()));
+    self::assertSame(['hero'], $reloaded->getUnmatchedVariantSlotFills());
 
     // The page's dangling selection was cleared too (it is an options list,
     // so a dangling value would fail validation on the page's next save).

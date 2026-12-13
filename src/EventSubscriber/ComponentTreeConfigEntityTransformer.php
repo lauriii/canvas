@@ -86,48 +86,66 @@ final readonly class ComponentTreeConfigEntityTransformer implements EventSubscr
       // @see \Drupal\canvas\Entity\ComponentTreeConfigEntityBase::$component_tree
       \assert(\is_array($raw) && \array_key_exists('component_tree', $raw));
       // A page variant's tree may be `null`: there is nothing to transform.
-      if (!\is_array($raw['component_tree'])) {
-        continue;
+      if (\is_array($raw['component_tree'])) {
+        $raw['component_tree'] = self::importTree($raw['component_tree']);
       }
-      // First, rely on the keys' position encoding to be able to recover the
-      // correct order if they have been manually reordered (e.g. when a site
-      // builder was resolving a merge conflict between exported config).
-      // In other words: simulate `orderby: key` for this `type: sequence`, but
-      // that cannot be specified in config schema, since to ensure
-      // translatability, the sequence keys must be stable.
-      // Sort only when the order is not a valid tree order: an untampered
-      // export lists the component instances in their active storage order,
-      // so keeping it lets an untouched export and import round trip without
-      // a change. A valid order that differs only in how the slots of a
-      // component instance follow each other renders the same.
-      // A sequence keyed by bare UUIDs carries no position information: it was
-      // exported before its config entity type's keys were position-encoded,
-      // or copied from active storage. Keep its order: sorting would order the
-      // component instances by UUID.
-      // @see self::computeExportSequenceKeys()
-      // @see \Drupal\Core\Config\StorableConfigBase::castValue()
-      if (ComponentTreeConfigEntityBase::componentTreeSequenceIsPositionEncoded($raw['component_tree'])
-        && !ComponentTreeConfigEntityBase::positionEncodedSequenceKeysAreInTreeOrder(\array_keys($raw['component_tree']))) {
-        \uksort($raw['component_tree'], ComponentTreeConfigEntityBase::comparePositionEncodedSequenceKeys(...));
+      // A content template's page variant slot fills are component trees too.
+      // @see \Drupal\canvas\Entity\ContentTemplate::$variant_slot_fills
+      if (\is_array($raw['variant_slot_fills'] ?? NULL)) {
+        $raw['variant_slot_fills'] = \array_map(self::importTree(...), $raw['variant_slot_fills']);
       }
-      // Second, strip the position encoding, because the position has been
-      // recovered. This leaves just UUIDs as keys, which is how translation
-      // configuration can reliably target component instances, even if they are
-      // moved around within the component tree.
-      $raw['component_tree'] = \array_combine(
-        \array_map(
-          // @phpcs:disable Drupal.Files.LineLength.TooLong
-          // For each key, extract the string after the last colon. Examples:
-          // - `0:4f785025-9bd9-4752-9dd6-068b957b03ee` → `4f785025-9bd9-4752-9dd6-068b957b03ee`
-          // - `0:the_body:0:the_body:0:b7e2cf39-d62f-4ee8-99b2-27a89f1ac196` → `b7e2cf39-d62f-4ee8-99b2-27a89f1ac196`
-          // @phpcs:enable
-          fn (int|string $sequence_key): string  => \array_reverse(explode(':', (string) $sequence_key))[0],
-          \array_keys($raw['component_tree']),
-        ),
-        \array_values($raw['component_tree']),
-      );
       $storage->write($name, $raw);
     }
+  }
+
+  /**
+   * Reverts tampering with one exported tree, then strips position encoding.
+   *
+   * @param array $tree
+   *   An exported component tree sequence.
+   *
+   * @return ComponentTreeItemKeyedSequence
+   *   The component tree sequence, keyed by component instance UUID.
+   */
+  private static function importTree(array $tree): array {
+    // First, rely on the keys' position encoding to be able to recover the
+    // correct order if they have been manually reordered (e.g. when a site
+    // builder was resolving a merge conflict between exported config).
+    // In other words: simulate `orderby: key` for this `type: sequence`, but
+    // that cannot be specified in config schema, since to ensure
+    // translatability, the sequence keys must be stable.
+    // Sort only when the order is not a valid tree order: an untampered
+    // export lists the component instances in their active storage order,
+    // so keeping it lets an untouched export and import round trip without
+    // a change. A valid order that differs only in how the slots of a
+    // component instance follow each other renders the same.
+    // A sequence keyed by bare UUIDs carries no position information: it was
+    // exported before its config entity type's keys were position-encoded,
+    // or copied from active storage. Keep its order: sorting would order the
+    // component instances by UUID.
+    // @see self::computeExportSequenceKeys()
+    // @see \Drupal\Core\Config\StorableConfigBase::castValue()
+    if (ComponentTreeConfigEntityBase::componentTreeSequenceIsPositionEncoded($tree)
+      && !ComponentTreeConfigEntityBase::positionEncodedSequenceKeysAreInTreeOrder(\array_keys($tree))) {
+      \uksort($tree, ComponentTreeConfigEntityBase::comparePositionEncodedSequenceKeys(...));
+    }
+    // Second, strip the position encoding, because the position has been
+    // recovered. This leaves just UUIDs as keys, which is how translation
+    // configuration can reliably target component instances, even if they are
+    // moved around within the component tree.
+    /** @var ComponentTreeItemKeyedSequence */
+    return \array_combine(
+      \array_map(
+        // @phpcs:disable Drupal.Files.LineLength.TooLong
+        // For each key, extract the string after the last colon. Examples:
+        // - `0:4f785025-9bd9-4752-9dd6-068b957b03ee` → `4f785025-9bd9-4752-9dd6-068b957b03ee`
+        // - `0:the_body:0:the_body:0:b7e2cf39-d62f-4ee8-99b2-27a89f1ac196` → `b7e2cf39-d62f-4ee8-99b2-27a89f1ac196`
+        // @phpcs:enable
+        fn (int|string $sequence_key): string  => \array_reverse(explode(':', (string) $sequence_key))[0],
+        \array_keys($tree),
+      ),
+      \array_values($tree),
+    );
   }
 
   /**
@@ -160,6 +178,11 @@ final readonly class ComponentTreeConfigEntityTransformer implements EventSubscr
       // A page variant's tree may be `null`: there is nothing to transform.
       if (!\is_array($raw['component_tree'])) {
         continue;
+      }
+      // A content template's page variant slot fills are component trees too.
+      // @see \Drupal\canvas\Entity\ContentTemplate::$variant_slot_fills
+      if (\is_array($raw['variant_slot_fills'] ?? NULL)) {
+        $raw['variant_slot_fills'] = \array_map(self::computeExportSequenceKeys(...), $raw['variant_slot_fills']);
       }
       // @phpcs:disable Drupal.Files.LineLength.TooLong
       // Examples of how the original keys (UUIDs of component instances) are

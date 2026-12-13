@@ -6940,6 +6940,9 @@ components:
         exposed_slots:
           $ref: '#/components/schemas/ExposedSlots'
           description: Exposed slot definitions. Defaults to none when omitted.
+        variant_slot_fills:
+          $ref: '#/components/schemas/VariantSlotFills'
+          description: Fills for the exposed slots of the selected page variant. Defaults to none when omitted.
     UpdateContentTemplate:
       title: ContentTemplate fields the client may PATCH on the server side.
       type: object
@@ -6957,6 +6960,21 @@ components:
         exposed_slots:
           $ref: '#/components/schemas/ExposedSlots'
           description: Replacement exposed slot definitions.
+        variant_slot_fills:
+          $ref: '#/components/schemas/VariantSlotFills'
+          description: Replacement fills for the exposed slots of the selected page variant.
+    VariantSlotFills:
+      title: Content template fills for the exposed slots of its page variant.
+      description: >
+        Keyed by the exposed slot machine name of the page variant that the
+        template selects explicitly (`pageVariant`). Each value is a component
+        tree that replaces the slot's default content when the variant renders
+        the template's entities, and may bind their fields. A fill for a slot
+        that the variant does not expose, or without an explicitly selected
+        variant, renders nothing but is kept.
+      type: object
+      additionalProperties:
+        $ref: '#/components/schemas/ComponentTree'
     Extension:
       title: Canvas Extension metadata
       description: Canvas Extension metadata
@@ -7260,6 +7278,7 @@ components:
         - pageVariant
         - component_tree
         - exposed_slots
+        - variant_slot_fills
       properties:
         entityType:
           type: string
@@ -7294,6 +7313,9 @@ components:
         exposed_slots:
           $ref: '#/components/schemas/ExposedSlots'
           description: The persisted exposed slot definitions.
+        variant_slot_fills:
+          $ref: '#/components/schemas/VariantSlotFills'
+          description: The persisted fills for the exposed slots of the selected page variant.
         stylesRestored:
           $ref: '#/components/schemas/StylesRestored'
           readOnly: true

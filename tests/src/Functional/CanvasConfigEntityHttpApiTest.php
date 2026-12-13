@@ -2839,6 +2839,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'pageVariant' => NULL,
       'component_tree' => [],
       'exposed_slots' => [],
+      'variant_slot_fills' => [],
     ];
 
     // The list response MUST contain unpublished ContentTemplates.
@@ -2920,6 +2921,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'pageVariant' => NULL,
       'component_tree' => [],
       'exposed_slots' => [],
+      'variant_slot_fills' => [],
     ];
     $this->assertSame($expected_full_llama_normalization, $body);
     // The same normalization should be present when GETting the `Location`.

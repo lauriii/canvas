@@ -6,6 +6,8 @@ namespace Drupal\Tests\canvas\Kernel\Config;
 
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
+use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas_test_validation\Plugin\Canvas\ComponentSource\InvalidSlots;
 use Drupal\Core\Entity\Entity\EntityViewMode;
@@ -652,6 +654,110 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
     $this->entity->set('page_variant', 'nope');
     $this->assertValidationErrors([
       'page_variant' => "The 'canvas.page_variant.nope' config does not exist.",
+    ]);
+  }
+
+  /**
+   * Tests the fills for the exposed slots of the selected page variant.
+   *
+   * @see \Drupal\canvas\Plugin\Validation\Constraint\VariantSlotFillsAreMergeableConstraintValidator
+   */
+  public function testVariantSlotFills(): void {
+    \assert($this->entity instanceof ContentTemplate);
+    $variant_host_uuid = 'c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f';
+    PageVariant::create([
+      'id' => 'with_slots',
+      'label' => 'With slots',
+      'component_tree' => [
+        [
+          'uuid' => $variant_host_uuid,
+          'component_id' => 'sdc.canvas_test_sdc.props-slots',
+          'component_version' => '0e79e884426a53ae',
+          'inputs' => ['heading' => 'Variant host'],
+        ],
+        [
+          'uuid' => 'd2e3f4a5-b6c7-4d8e-9f0a-1b2c3d4e5f60',
+          'component_id' => Marker::PAGE_CONTENT_COMPONENT_ID,
+          'component_version' => Component::load(Marker::PAGE_CONTENT_COMPONENT_ID)?->getActiveVersion(),
+          'parent_uuid' => $variant_host_uuid,
+          'slot' => 'the_body',
+          'inputs' => [],
+        ],
+      ],
+      'exposed_slots' => [
+        'hero' => [
+          'component_uuid' => $variant_host_uuid,
+          'slot_name' => 'the_footer',
+          'label' => 'Hero',
+        ],
+      ],
+    ])->save();
+    $this->entity->set('page_variant', 'with_slots');
+    $fill_instance = [
+      'uuid' => 'e3f4a5b6-c7d8-4e9f-8a1b-2c3d4e5f6071',
+      'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+      'component_version' => 'd34b93534777207a',
+      // Fills render the template's entity, so they may bind its fields.
+      'inputs' => [
+        'heading' => [
+          'sourceType' => PropSource::EntityField->value,
+          'expression' => 'ℹ︎␜entity:node:alpha␝title␞␟value',
+        ],
+      ],
+    ];
+
+    // A valid fill, and a fill for a slot the variant does not expose, which
+    // is kept.
+    $this->entity->set('variant_slot_fills', [
+      'hero' => [$fill_instance],
+      'not_exposed' => [['uuid' => 'f4a5b6c7-d8e9-4f0a-9b2c-3d4e5f607182'] + $fill_instance],
+    ]);
+    $this->assertValidationErrors([]);
+    // Fills add dependencies like the template's own tree.
+    $this->entity->save();
+    self::assertSame(['hero', 'not_exposed'], \array_keys($this->entity->getVariantSlotFills()));
+    self::assertSame(['not_exposed'], $this->entity->getUnmatchedVariantSlotFills());
+    self::assertContains('canvas.page_variant.with_slots', $this->entity->getDependencies()['config']);
+
+    // An unknown component.
+    $this->entity->set('variant_slot_fills', [
+      'hero' => [['component_id' => 'sdc.canvas_test_sdc.nope'] + $fill_instance],
+    ]);
+    $this->assertValidationErrors([
+      'variant_slot_fills.hero.0.component_id' => "The 'canvas.component.sdc.canvas_test_sdc.nope' config does not exist.",
+      'variant_slot_fills.hero.0.inputs.heading' => "'heading' is not a supported key.",
+    ]);
+
+    // A title block, which is allowed only in page regions.
+    $this->entity->set('variant_slot_fills', [
+      'hero' => [
+        [
+          'uuid' => $fill_instance['uuid'],
+          'component_id' => 'block.page_title_block',
+          'component_version' => Component::load('block.page_title_block')?->getActiveVersion(),
+          'inputs' => [
+            'label' => '',
+            'label_display' => '0',
+          ],
+        ],
+      ],
+    ]);
+    $this->assertValidationErrors([
+      'variant_slot_fills.hero' => "The 'Drupal\Core\Block\TitleBlockPluginInterface' component interface must be absent.",
+    ]);
+
+    // Component instance UUIDs that collide with the variant tree, with the
+    // template tree and with another fill.
+    $this->entity->set('variant_slot_fills', [
+      'hero' => [['uuid' => $variant_host_uuid] + $fill_instance],
+      'other' => [['uuid' => '435d1d20-a697-4d36-9892-9d61c825c99c'] + $fill_instance],
+      'third' => [['uuid' => '435d1d20-a697-4d36-9892-9d61c825c99c'] + $fill_instance],
+    ]);
+    $collision = 'The <em class="placeholder">%s</em> page variant slot fill contains component instances that already exist in the content template, in another fill or in the page variant.';
+    $this->assertValidationErrors([
+      'variant_slot_fills.hero' => \sprintf($collision, 'hero'),
+      'variant_slot_fills.other' => \sprintf($collision, 'other'),
+      'variant_slot_fills.third' => \sprintf($collision, 'third'),
     ]);
   }
 

@@ -7,9 +7,11 @@ namespace Drupal\canvas\Entity;
 use Drupal\canvas\ClientSideRepresentation;
 use Drupal\canvas\EntityHandlers\VisibleWhenDisabledCanvasConfigEntityAccessControlHandler;
 use Drupal\canvas\Exception\SubtreeInjectionException;
+use Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\SampleEntityGenerator;
+use Drupal\canvas\Utility\ColorPropReferences;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Cache\RefinableCacheableDependencyInterface;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
@@ -40,6 +42,7 @@ use Drupal\field\Entity\FieldConfig;
  * one module can do that!
  *
  * @phpstan-import-type ExposedSlotDefinitions from \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList
+ * @phpstan-import-type ComponentTreeItemArray from \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList
  */
 #[ConfigEntityType(
   id: self::ENTITY_TYPE_ID,
@@ -72,6 +75,7 @@ use Drupal\field\Entity\FieldConfig;
     'component_tree',
     'exposed_slots',
     'page_variant',
+    'variant_slot_fills',
   ],
 )]
 final class ContentTemplate extends ComponentTreeConfigEntityBase implements CanvasHttpApiEligibleConfigEntityInterface, EmptyTargetEntityProviderInterface, EntityViewDisplayInterface, AutoSavePublishAwareInterface {
@@ -119,6 +123,19 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
    * The machine name of the selected page variant, or NULL for the default.
    */
   protected ?string $page_variant = NULL;
+
+  /**
+   * Content for the exposed slots of the selected page variant.
+   *
+   * Keyed by the variant's exposed slot machine name. Each value is a component
+   * tree sequence, keyed by component instance UUID like `component_tree`.
+   *
+   * @var ?array<string, array<string, ComponentTreeItemArray>>
+   *
+   * @see ::getVariantSlotFillsFor()
+   * @see \Drupal\canvas\Entity\PageVariant::getFilledComponentTree()
+   */
+  protected ?array $variant_slot_fills = [];
 
   /**
    * Disabled by default.
@@ -195,8 +212,39 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
   /**
    * {@inheritdoc}
    */
+  public static function preCreate(EntityStorageInterface $storage, array &$values) {
+    if (\is_array($values['variant_slot_fills'] ?? NULL)) {
+      $values['variant_slot_fills'] = \array_map(self::componentTreeSequenceForConfig(...), $values['variant_slot_fills']);
+    }
+    parent::preCreate($storage, $values);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function set($property_name, $value) {
+    if ($property_name === 'variant_slot_fills' && \is_array($value)) {
+      $value = \array_map(self::componentTreeSequenceForConfig(...), $value);
+    }
+    return parent::set($property_name, $value);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function preSave(EntityStorageInterface $storage): void {
     $this->id = $this->id();
+    // Key each page variant slot fill by component instance UUID, like the
+    // template's own tree, so config translations can target its instances.
+    // An empty fill renders the slot's default content, so it is not stored.
+    $fills = [];
+    foreach ($this->get('variant_slot_fills') ?? [] as $slot => $fill) {
+      if ($fill !== [] || $this->isSyncing()) {
+        $fills[$slot] = self::componentTreeSequenceKeyedForStorage($fill);
+      }
+    }
+    \ksort($fills);
+    $this->set('variant_slot_fills', $fills);
     // Prune exposed slots whose target component is gone. Before
     // parent::preSave() calculates dependencies, or deleting a pruned slot's
     // field would delete the whole template.
@@ -325,6 +373,12 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
       }
     }
 
+    // Depend on what the page variant slot fills use, like the template's own
+    // tree.
+    foreach ($this->getVariantSlotFills() as $fill) {
+      $this->addDependencies($fill->calculateDependencies());
+    }
+
     // Depend on the selected page variant, if any. Deleting that variant
     // triggers ::onDependencyRemoval() to drop the selection rather than
     // cascade-deleting this template.
@@ -343,6 +397,103 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
    */
   public function getPageVariant(): ?string {
     return $this->page_variant;
+  }
+
+  /**
+   * Returns the content for the exposed slots of the selected page variant.
+   *
+   * Includes fills that the selected variant does not expose, and fills kept
+   * after the selection was dropped.
+   *
+   * @param \Drupal\Core\Entity\FieldableEntityInterface|null $parent
+   *   The entity that each tree belongs to. Defaults to this template.
+   *
+   * @return array<string, \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList>
+   *   Component trees keyed by the variant's exposed slot machine name.
+   *
+   * @see ::getVariantSlotFillsFor()
+   * @see ::getUnmatchedVariantSlotFills()
+   */
+  public function getVariantSlotFills(?FieldableEntityInterface $parent = NULL): array {
+    $fills = [];
+    foreach ($this->get('variant_slot_fills') ?? [] as $slot => $fill) {
+      $list = $this->createDanglingComponentTreeItemList($parent ?? $this);
+      $list->setValue(\array_values($fill));
+      $fills[(string) $slot] = $list;
+    }
+    return $fills;
+  }
+
+  /**
+   * Sets the content for one exposed slot of the selected page variant.
+   *
+   * @param string $slot
+   *   The variant's exposed slot machine name.
+   * @param array $values
+   *   The component tree values. An empty tree removes the fill, so the slot
+   *   renders its default content.
+   *
+   * @return $this
+   */
+  public function setVariantSlotFill(string $slot, array $values): static {
+    $fills = $this->get('variant_slot_fills') ?? [];
+    if ($values === []) {
+      unset($fills[$slot]);
+    }
+    else {
+      $fills[$slot] = self::asDeterministicallyAndTranslatableKeyedComponentTreeSequence(\array_values($values));
+    }
+    \ksort($fills);
+    return $this->set('variant_slot_fills', $fills);
+  }
+
+  /**
+   * Returns the fills that a page variant renders for this template's entities.
+   *
+   * Only an enabled template that explicitly selects the variant fills it. A
+   * template that follows the site default has no configuration dependency on
+   * the variant, so its fills would move to another variant when the default
+   * changes.
+   *
+   * @param \Drupal\canvas\Entity\PageVariant $variant
+   *   The page variant that renders the page.
+   * @param \Drupal\Core\Entity\FieldableEntityInterface|null $entity
+   *   The entity this template renders, which field-bound props in the fills
+   *   evaluate against.
+   *
+   * @return array<string, \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList>
+   *   Component trees keyed by the variant's exposed slot machine name. Empty
+   *   when this template does not fill the variant.
+   *
+   * @see \Drupal\canvas\Entity\PageVariant::getFilledComponentTree()
+   */
+  public function getVariantSlotFillsFor(PageVariant $variant, ?FieldableEntityInterface $entity = NULL): array {
+    if (!$this->status() || $this->page_variant === NULL || $this->page_variant !== $variant->id()) {
+      return [];
+    }
+    return $this->getVariantSlotFills($entity);
+  }
+
+  /**
+   * Lists the page variant slot fills that no exposed slot renders.
+   *
+   * Such fills are kept, so that exposing the slot again, or selecting the
+   * variant again, restores them. The config health check reports them.
+   *
+   * @return string[]
+   *   The slot machine names of fills that the selected page variant does not
+   *   expose. All of them when no variant is explicitly selected, or the
+   *   selected variant does not exist.
+   *
+   * @see \Drupal\canvas\Health\Doctor
+   */
+  public function getUnmatchedVariantSlotFills(): array {
+    $slots = \array_map('strval', \array_keys($this->get('variant_slot_fills') ?? []));
+    $variant = $this->page_variant !== NULL ? PageVariant::load($this->page_variant) : NULL;
+    if (!$variant instanceof PageVariant) {
+      return $slots;
+    }
+    return \array_values(\array_diff($slots, \array_keys($variant->getExposedSlots())));
   }
 
   /**
@@ -589,6 +740,25 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
     if ($changed) {
       $this->setComponentTree($tree->getValue());
     }
+    // Page variant slot fills use prop sources like the template's own tree.
+    foreach ($this->getVariantSlotFills() as $slot => $fill) {
+      $fill_changed = FALSE;
+      foreach ($dependencies as $type => $dependencies_of_type) {
+        foreach ($dependencies_of_type as $dependency) {
+          if ($dependency instanceof ConfigEntityInterface) {
+            $dependency = $dependency->getConfigDependencyName();
+          }
+          foreach ($fill as $item) {
+            \assert($item instanceof ComponentTreeItem);
+            $fill_changed = $item->updatePropSourcesOnDependencyRemoval($type, $dependency) || $fill_changed;
+          }
+        }
+      }
+      if ($fill_changed) {
+        $this->setVariantSlotFill($slot, $fill->getValue());
+        $changed = TRUE;
+      }
+    }
 
     // Detach exposed slots whose backing `component_tree` field config is being
     // removed: drop the definition, leaving the template valid. Entity content
@@ -635,6 +805,20 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
   /**
    * {@inheritdoc}
    */
+  protected function inlineColor(string $color_id, string $literal): bool {
+    $changed = parent::inlineColor($color_id, $literal);
+    foreach ($this->getVariantSlotFills() as $slot => $fill) {
+      if ($fill->replacePropValue(JsonSchemaType::COLOR_SCHEMA_REF, ColorPropReferences::reference($color_id), $literal)) {
+        $this->setVariantSlotFill($slot, $fill->getValue());
+        $changed = TRUE;
+      }
+    }
+    return $changed;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function autoSavePublish(): self {
     $this->setStatus(TRUE);
     return $this;
@@ -654,15 +838,9 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
       ->addCacheTags($storage->getEntityType()->getBundleListCacheTags($this->getTargetBundle()));
     $preview_entity = $this->getSuggestedPreviewEntity($preview_entity_cacheability);
 
-    // Normalize component tree for API consumers.
-    $component_tree = [];
-    foreach ($this->getComponentTree() as $item) {
-      \assert($item instanceof ComponentTreeItem);
-      $values = \array_map(fn($property) => $property->getValue(), $item->getProperties(TRUE));
-      unset($values['parent_item'], $values['component']);
-      $values['inputs'] = $item->getInputs();
-      $component_tree[] = $values;
-    }
+    // Normalize component trees for API consumers.
+    $component_tree = self::normalizeComponentTreeForClientSide($this->getComponentTree());
+    $variant_slot_fills = \array_map(self::normalizeComponentTreeForClientSide(...), $this->getVariantSlotFills());
 
     return ClientSideRepresentation::create(
       values: [
@@ -683,6 +861,8 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
         // Keyed by backing field machine name; the editor and CLI manage them
         // as opaque slot keys.
         'exposed_slots' => $this->getExposedSlots(),
+        // Keyed by the selected page variant's exposed slot machine name.
+        'variant_slot_fills' => $variant_slot_fills,
       ],
       preview: NULL,
     )
@@ -691,6 +871,27 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
       ->addCacheContexts($content_entity_type->getListCacheContexts())
       // @phpstan-ignore-next-line argument.type
       ->addCacheTags($content_entity_type->getBundleListCacheTags($this->content_entity_type_bundle));
+  }
+
+  /**
+   * Normalizes a component tree for API consumers.
+   *
+   * @param \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList $tree
+   *   A component tree.
+   *
+   * @return list<array<string, mixed>>
+   *   The component instances, with their inputs.
+   */
+  private static function normalizeComponentTreeForClientSide(ComponentTreeItemList $tree): array {
+    $normalized = [];
+    foreach ($tree as $item) {
+      \assert($item instanceof ComponentTreeItem);
+      $values = \array_map(fn($property) => $property->getValue(), $item->getProperties(TRUE));
+      unset($values['parent_item'], $values['component']);
+      $values['inputs'] = $item->getInputs();
+      $normalized[] = $values;
+    }
+    return $normalized;
   }
 
   public static function createFromClientSide(array $data): static {
@@ -702,6 +903,7 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
       'content_entity_type_view_mode' => $view_mode,
       'component_tree' => $data['component_tree'] ?? [],
       'exposed_slots' => $data['exposed_slots'] ?? [],
+      'variant_slot_fills' => $data['variant_slot_fills'] ?? [],
       'status' => $data['status'] ?? FALSE,
       // Optional, so that a template can be created with its page template
       // already selected; omitting it falls back to the site default variant.
@@ -725,6 +927,9 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
     }
     if (\array_key_exists('exposed_slots', $data)) {
       $this->set('exposed_slots', $data['exposed_slots']);
+    }
+    if (\array_key_exists('variant_slot_fills', $data)) {
+      $this->set('variant_slot_fills', $data['variant_slot_fills']);
     }
     if (\array_key_exists('status', $data)) {
       $this->set('status', (bool) $data['status']);
