@@ -8,10 +8,8 @@ use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Exception\SubtreeInjectionException;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemListInstantiatorTrait;
-use Drupal\Core\Config\ConfigManagerInterface;
-use Drupal\Core\DependencyInjection\ContainerInjectionInterface;
 use Drupal\Core\Entity\Plugin\DataType\EntityAdapter;
-use Symfony\Component\DependencyInjection\ContainerInterface;
+use Drupal\Core\TypedData\ComplexDataInterface;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
 
@@ -21,22 +19,9 @@ use Symfony\Component\Validator\ConstraintValidator;
  * Merges in the same order as rendering, so a collision with an earlier fill
  * is reported on the later fill.
  */
-final class VariantSlotFillsAreMergeableConstraintValidator extends ConstraintValidator implements ContainerInjectionInterface {
+final class VariantSlotFillsAreMergeableConstraintValidator extends ConstraintValidator {
 
   use ComponentTreeItemListInstantiatorTrait;
-
-  public function __construct(
-    private readonly ConfigManagerInterface $configManager,
-  ) {}
-
-  /**
-   * {@inheritdoc}
-   */
-  public static function create(ContainerInterface $container): self {
-    return new self(
-      $container->get(ConfigManagerInterface::class),
-    );
-  }
 
   /**
    * {@inheritdoc}
@@ -47,17 +32,29 @@ final class VariantSlotFillsAreMergeableConstraintValidator extends ConstraintVa
       return;
     }
     $root = $this->context->getRoot();
-    $template = $root instanceof EntityAdapter
-      ? $root->getEntity()
-      : $this->configManager->loadConfigEntityByName($root->getName());
-    if (!$template instanceof ContentTemplate) {
+    if ($root instanceof EntityAdapter) {
+      $template = $root->getEntity();
+      if (!$template instanceof ContentTemplate) {
+        return;
+      }
+      $tree = $template->getComponentTree()->getValue();
+      $page_variant = $template->getPageVariant();
+    }
+    elseif ($root instanceof ComplexDataInterface) {
+      // Typed config validation, for example of a template merged with its
+      // translation overrides. The data validated can differ from the stored
+      // template, so it is read from the validated data, not loaded.
+      $tree = $root->get('component_tree')->getValue() ?? [];
+      $page_variant = $root->get('page_variant')->getValue();
+    }
+    else {
       return;
     }
 
     // The template's tree renders in the same editor as its fills.
-    $seen = \array_fill_keys(\array_column($template->getComponentTree()->getValue(), 'uuid'), TRUE);
+    $seen = \array_fill_keys(\array_filter(\array_column($tree, 'uuid'), \is_string(...)), TRUE);
     // Only the slots that the selected variant exposes render a fill.
-    $variant = $template->getPageVariant() !== NULL ? PageVariant::load($template->getPageVariant()) : NULL;
+    $variant = \is_string($page_variant) ? PageVariant::load($page_variant) : NULL;
     $exposed_slots = $variant?->getExposedSlots() ?? [];
     $variant_tree = $variant?->getComponentTree();
 

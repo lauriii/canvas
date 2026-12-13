@@ -10,6 +10,7 @@ use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas_test_validation\Plugin\Canvas\ComponentSource\InvalidSlots;
+use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\Entity\Entity\EntityViewMode;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Field\FieldStorageDefinitionInterface;
@@ -719,6 +720,30 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
     self::assertSame(['not_exposed'], $this->entity->getUnmatchedVariantSlotFills());
     self::assertContains('canvas.page_variant.with_slots', $this->entity->getDependencies()['config']);
 
+    // Typed config validation of data that differs from the stored template,
+    // as for a template merged with its translation overrides, merges the
+    // validated data: a component instance moved from the tree into a fill is
+    // no collision, but one in both is.
+    // @see \Drupal\canvas\Plugin\Validation\Constraint\CanvasConfigEntityTranslationsAreValidConstraintValidator
+    $typed_config_violations = function (array $data): array {
+      $violations = $this->container->get(TypedConfigManagerInterface::class)
+        ->createFromNameAndData($this->entity->getConfigDependencyName(), $data)
+        ->validate();
+      $messages = [];
+      foreach ($violations as $violation) {
+        $messages[$violation->getPropertyPath()] = (string) $violation->getMessage();
+      }
+      return $messages;
+    };
+    $data = $this->entity->toArray();
+    $moved_key = \array_search('435d1d20-a697-4d36-9892-9d61c825c99c', \array_map(static fn (array $instance): string => $instance['uuid'], $data['component_tree']), TRUE);
+    self::assertNotFalse($moved_key);
+    $data['variant_slot_fills']['hero'][$moved_key] = $data['component_tree'][$moved_key];
+    $collision = 'The <em class="placeholder">%s</em> page variant slot fill contains component instances that already exist in the content template, in another fill or in the page variant.';
+    self::assertSame(['variant_slot_fills.hero' => \sprintf($collision, 'hero')], $typed_config_violations($data));
+    unset($data['component_tree'][$moved_key]);
+    self::assertSame([], $typed_config_violations($data));
+
     // An unknown component.
     $this->entity->set('variant_slot_fills', [
       'hero' => [['component_id' => 'sdc.canvas_test_sdc.nope'] + $fill_instance],
@@ -753,7 +778,6 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
       'other' => [['uuid' => '435d1d20-a697-4d36-9892-9d61c825c99c'] + $fill_instance],
       'third' => [['uuid' => '435d1d20-a697-4d36-9892-9d61c825c99c'] + $fill_instance],
     ]);
-    $collision = 'The <em class="placeholder">%s</em> page variant slot fill contains component instances that already exist in the content template, in another fill or in the page variant.';
     $this->assertValidationErrors([
       'variant_slot_fills.hero' => \sprintf($collision, 'hero'),
       'variant_slot_fills.other' => \sprintf($collision, 'other'),
