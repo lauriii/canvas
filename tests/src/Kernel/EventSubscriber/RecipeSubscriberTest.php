@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\EventSubscriber;
 
+use Drupal\canvas\Access\CanvasUiAccessCheck;
 use Drupal\canvas\Entity\AssetLibrary;
 use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\Component;
@@ -17,6 +18,7 @@ use Drupal\canvas_personalization\Entity\Segment;
 use Drupal\Core\Config\StorageCacheInterface;
 use Drupal\Core\Entity\Entity\EntityViewDisplay;
 use Drupal\Core\Entity\EntityRepositoryInterface;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
 use Drupal\Core\File\FileUrlGeneratorInterface;
@@ -39,6 +41,7 @@ use Drupal\Tests\canvas\Kernel\Traits\VfsPublicStreamUrlTrait;
 use Drupal\Tests\canvas\Traits\ContribStrictConfigSchemaTestTrait;
 use Drupal\Tests\canvas\Traits\CrawlerTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\user\Entity\Role;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\HttpFoundation\Request;
@@ -267,6 +270,42 @@ final class RecipeSubscriberTest extends KernelTestBase {
         ],
       ],
     ], self::FIXTURES_DIR . '/personalization_without_import', $this->container->get(StorageCacheInterface::class));
+  }
+
+  /**
+   * Tests the recipe that grants the Content editor role Canvas permissions.
+   *
+   * Asserts the exact list of added permissions, so that widening or narrowing
+   * it is a deliberate change to this test.
+   */
+  public function testContentEditorRecipe(): void {
+    // Record what core's recipe grants, to assert only what Canvas adds.
+    RecipeRunner::processRecipe(Recipe::createFromDirectory($this->root . '/core/recipes/content_editor_role'));
+    $core_permissions = Role::load('content_editor')?->getPermissions();
+    $this->assertIsArray($core_permissions);
+
+    RecipeRunner::processRecipe(Recipe::createFromDirectory(\dirname(__DIR__, 4) . '/recipes/content_editor'));
+    $role = Role::load('content_editor');
+    $this->assertInstanceOf(Role::class, $role);
+    $this->assertFalse($role->isAdmin());
+    $added_permissions = array_values(array_diff($role->getPermissions(), $core_permissions));
+    sort($added_permissions);
+    $this->assertSame([
+      'create canvas_page',
+      'create media',
+      'create url aliases',
+      'edit canvas_page',
+      'publish auto-saves',
+      'use component styles',
+      'view media',
+    ], $added_permissions);
+
+    // A user with only this role can open the Canvas UI, and create and edit
+    // Canvas pages.
+    $user = $this->setUpCurrentUser(['roles' => ['content_editor']]);
+    $this->assertTrue($this->container->get(CanvasUiAccessCheck::class)->access($user)->isAllowed());
+    $this->assertTrue($this->container->get(EntityTypeManagerInterface::class)->getAccessControlHandler(Page::ENTITY_TYPE_ID)->createAccess(NULL, $user));
+    $this->assertTrue(Page::create(['title' => 'Test page'])->access('update', $user));
   }
 
   public function testSiteTemplateMigratesPageRegions(): void {

@@ -1,0 +1,23 @@
+name: 'Canvas content editor'
+description: 'Grants the Content editor role the permissions to build and publish Canvas pages, without administering components, templates or code.'
+type: 'User role'
+recipes:
+  - core/recipes/content_editor_role
+install:
+  - canvas
+config:
+  # Keep an existing content_editor role and only add permissions to it.
+  strict: false
+  actions:
+    # @see \Drupal\Tests\canvas\Kernel\EventSubscriber\RecipeSubscriberTest::testContentEditorRecipe()
+    user.role.content_editor:
+      grantPermissions:
+        - 'create canvas_page'
+        - 'edit canvas_page'
+        - 'publish auto-saves'
+        - 'use component styles'
+        # To set the path of a Canvas page.
+        - 'create url aliases'
+        # To choose and upload images in the media library.
+        - 'view media'
+        - 'create media'
