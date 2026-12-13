@@ -263,8 +263,9 @@ test.describe('Canvas UI Permissions', () => {
     const menu = page.getByRole('menu', {
       name: 'Context menu for Narrow card',
     });
+    // "Copy" shares the condition that also gates "Create pattern".
     await expect(
-      menu.getByRole('menuitem', { name: 'Duplicate' }),
+      menu.getByRole('menuitem', { name: 'Copy ⌘ C', exact: true }),
     ).toBeVisible();
     await expect(menu.getByText('Create pattern')).toHaveCount(0);
     await page.locator('body').click(); // Dismiss the context menu
