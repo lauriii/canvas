@@ -2740,12 +2740,14 @@ paths:
                         components:
                           - nodeType: component
                             uuid: f0f03e3b-08e6-4f57-9f06-8f68d347d98f
-                            type: 'canvas:druplicon'
+                            type: sdc.canvas_test_sdc.druplicon@8fe3be948e0194e1
                             name: null
+                            slots: []
                           - nodeType: component
                             uuid: bce8d97e-8d44-4609-adc3-5e1015342b49
-                            type: 'sdc_test:my-cta'
+                            type: sdc.canvas_test_sdc.my-cta@e5ef92acda2ee2d1
                             name: 'Content Creator-provided optional label for this component instance'
+                            slots: []
                     model:
                       bce8d97e-8d44-4609-adc3-5e1015342b49:
                         resolved:
@@ -2792,9 +2794,7 @@ paths:
                     type: array
                     description: Layout regions
                     items:
-                      type: object
-                      schema:
-                        $ref: '#/components/schemas/LayoutSlot'
+                      $ref: '#/components/schemas/LayoutSlot'
                   model:
                     $ref: '#/components/schemas/Model'
                   capabilities:
@@ -2841,9 +2841,7 @@ paths:
                     type: array
                     description: Layout regions
                     items:
-                      type: object
-                      schema:
-                        $ref: '#/components/schemas/LayoutSlot'
+                      $ref: '#/components/schemas/LayoutSlot'
                   model:
                     $ref: '#/components/schemas/Model'
                   capabilities:
@@ -3136,12 +3134,14 @@ paths:
                         components:
                           - nodeType: component
                             uuid: f0f03e3b-08e6-4f57-9f06-8f68d347d98f
-                            type: 'canvas:druplicon'
+                            type: sdc.canvas_test_sdc.druplicon@8fe3be948e0194e1
                             name: null
+                            slots: []
                           - nodeType: component
                             uuid: bce8d97e-8d44-4609-adc3-5e1015342b49
-                            type: 'sdc_test:my-cta'
+                            type: sdc.canvas_test_sdc.my-cta@e5ef92acda2ee2d1
                             name: 'Content Creator-provided optional label for this component instance'
+                            slots: []
                     model:
                       bce8d97e-8d44-4609-adc3-5e1015342b49:
                         resolved:
@@ -3226,9 +3226,7 @@ paths:
                     type: array
                     description: Layout regions
                     items:
-                      type: object
-                      schema:
-                        $ref: '#/components/schemas/LayoutSlot'
+                      $ref: '#/components/schemas/LayoutSlot'
                   model:
                     $ref: '#/components/schemas/Model'
                   capabilities:
@@ -3460,9 +3458,7 @@ paths:
                     type: array
                     description: Layout regions
                     items:
-                      type: object
-                      schema:
-                        $ref: '#/components/schemas/LayoutSlot'
+                      $ref: '#/components/schemas/LayoutSlot'
                   model:
                     $ref: '#/components/schemas/Model'
                   capabilities:
@@ -5779,8 +5775,8 @@ components:
           description: The UUID of the component instance
         type:
           type: string
-          # @todo Replace the hardcoded list of allowed component types (ComponentSource plugins) with `[a-z_]+` when contrib/custom component sources are supported.
-          pattern: "^(sdc|js|block)+\\.[^:]+$"
+          # A Component config entity ID (`<source plugin ID>.<...>`), optionally followed by `@<version>`. The `source` config schema limits which plugins are allowed, so this only checks the shape: page variant trees also hold `marker` and `theme_page_template` components.
+          pattern: "^[a-z0-9_]+\\.[^:]+$"
         name:
           type: [string, "null"]
           # Either null, or specify a non-empty string.
