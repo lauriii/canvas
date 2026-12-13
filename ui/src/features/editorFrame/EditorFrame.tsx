@@ -39,6 +39,7 @@ import { useUndoRedo } from '@/hooks/useUndoRedo';
 import { getHalfwayScrollPosition } from '@/utils/function-utils';
 
 import { selectNodeCapability } from '../layout/layoutModelSlice';
+import { isSpaceKeyForTarget, trackInputModality } from './spaceKeyTarget';
 
 import type React from 'react';
 
@@ -69,6 +70,13 @@ const DRAG_AUTOSCROLL_RAMP_MS = 250;
 // Maximum auto-scroll speed, in pixels per animation frame (~480px/s at 60fps),
 // reached at the very edge; it tapers to zero at the strip's inner boundary.
 const DRAG_AUTOSCROLL_MAX_SPEED_PX = 8;
+
+// Defined once, so useHotkeys sees stable options and doesn't re-register its
+// listeners on every render.
+const isSpaceKeyForEventTarget = (event: KeyboardEvent) =>
+  isSpaceKeyForTarget(event.target);
+const isSpaceKeyForEditor = (event: KeyboardEvent) =>
+  !isSpaceKeyForTarget(event.target);
 
 const EditorFrame: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -130,15 +138,12 @@ const EditorFrame: React.FC = () => {
     keyup: true,
   });
 
+  // Space goes to a focused control only when the user reached it with the
+  // keyboard, so it still pans after a mouse click on a button.
+  useEffect(() => trackInputModality(), []);
   useHotkeys(
     'space',
     (event) => {
-      // Canvas AI's input is in the shadowDom and thus is not recognized as a form
-      // element or content editable which are normally ignored automatically by useHotKeys.
-      // We need to manually check the target to avoid interfering with typing spaces in there.
-      if ((event.target as HTMLElement)?.tagName === 'DEEP-CHAT') {
-        return;
-      }
       event.preventDefault();
       if (!event.repeat && !spaceKeyPressedRef.current) {
         setSpaceKeyPressed(true);
@@ -147,13 +152,18 @@ const EditorFrame: React.FC = () => {
     {
       keydown: true,
       keyup: false,
+      // Leave Space to a button, radio or menu item focused from the
+      // keyboard, or to the Canvas AI input, so keyboard users can press it.
+      ignoreEventWhen: isSpaceKeyForEventTarget,
       eventListenerOptions: { capture: true }, // ensure we capture the space key before other handlers (like selecting the current focused component)
     },
   );
   useHotkeys('space', () => setSpaceKeyPressed(false), {
     keydown: false,
     keyup: true,
-    preventDefault: true,
+    // Always end panning, but don't cancel the click that Space fires on
+    // keyup for a focused button.
+    preventDefault: isSpaceKeyForEditor,
   });
 
   // TODO This should have a better keyboard shortcut, but as the Interactive mode is still

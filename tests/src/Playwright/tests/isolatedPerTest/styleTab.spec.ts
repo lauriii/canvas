@@ -81,7 +81,18 @@ test.describe('Style tab', () => {
     await canvas.openCanvas(await canvas.createCanvas());
     await canvas.openLibraryPanel();
     await canvas.addComponent({ id: TEASER });
-    await canvas.clickPreviewComponent(TEASER);
+    // A mouse click selects the component and focuses its overlay. Holding
+    // Space then still pans the canvas.
+    const overlay = page.locator(
+      `#canvasPreviewOverlay [data-canvas-component-id="${TEASER}"]`,
+    );
+    await overlay.click();
+    await expect(overlay).toBeFocused();
+    const pane = page.locator('[data-canvas-editor-pane="true"]');
+    await page.keyboard.down('Space');
+    await expect(pane).toHaveClass(/spaceKeyPressed/);
+    await page.keyboard.up('Space');
+    await expect(pane).not.toHaveClass(/spaceKeyPressed/);
 
     await page.getByTestId('canvas-settings-tab-style').click();
     const tab = page.getByTestId('canvas-style-tab');
@@ -141,7 +152,12 @@ test.describe('Style tab', () => {
     await expect(small).toHaveAccessibleDescription(
       'For dense content, such as lists.',
     );
-    await small.click();
+    // Space presses an option reached with the keyboard, rather than
+    // panning the canvas.
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowLeft');
+    await expect(small).toBeFocused();
+    await page.keyboard.press('Space');
     await expect(titleSpacing).toHaveAttribute('data-style-set', 'true');
     await canvas.testInPreviewFrame(TITLE, async (title) => {
       await expect(title).toHaveClass(/\bp-2\b/);
@@ -159,6 +175,14 @@ test.describe('Style tab', () => {
     await canvas.testInPreviewFrame(TITLE, async (title) => {
       await expect(title).not.toHaveClass(/\bp-2\b/);
     });
+    // The clicked option keeps focus, but Space held pans the canvas rather
+    // than pressing the option again.
+    await expect(small).toBeFocused();
+    await page.keyboard.down('Space');
+    await expect(pane).toHaveClass(/spaceKeyPressed/);
+    await page.keyboard.up('Space');
+    await expect(pane).not.toHaveClass(/spaceKeyPressed/);
+    await expect(titleSpacing).toHaveAttribute('data-style-set', 'false');
     await canvas.testInPreviewFrame(ARTICLE, async (article) => {
       await expect(article).toHaveClass(/\bp-8\b/);
     });
