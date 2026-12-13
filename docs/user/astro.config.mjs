@@ -191,6 +191,7 @@ export default defineConfig({
             { label: 'Translations', slug: 'guides/translations' },
             { label: 'Exposed slots', slug: 'guides/exposed-slots' },
             { label: 'Styling components', slug: 'guides/styles' },
+            { label: 'Editor permissions', slug: 'guides/editor-permissions' },
           ],
         },
         {

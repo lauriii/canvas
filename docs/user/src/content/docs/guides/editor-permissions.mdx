@@ -1,0 +1,44 @@
+---
+title: Editor permissions
+---
+
+Canvas ships a recipe that lets the **Content editor** role build and publish
+Canvas pages without administering the site. It applies core's Content editor
+role recipe, which creates the role if it does not exist yet, and then adds
+permissions to the role.
+
+Apply it with Drush, from your Drupal web root:
+
+```bash
+drush recipe modules/contrib/canvas/recipes/content_editor
+```
+
+The recipe only adds permissions. It does not remove permissions the role
+already has.
+
+## Permissions the recipe grants
+
+| Permission | What it allows |
+| --- | --- |
+| **Create Canvas Page** | Create Canvas pages |
+| **Edit Canvas Page** | Edit Canvas pages |
+| **Publish Drupal Canvas Content** | Publish changes made in Canvas |
+| **Use component styles** | Change styles on the Style tab |
+| **Create and edit URL aliases** | Set the path of a page |
+| **View media** | Choose media in the media library |
+| **Create media** | Upload media in the media library |
+
+Core's recipe also grants **Use the administration pages** and
+**View own unpublished content**.
+
+## Permissions the recipe does not grant
+
+- **Delete Canvas Page**
+- **Use custom style values**: editors choose from the design system's options
+  only.
+- Any **Administer** permission of Canvas, such as for components, code
+  components, patterns, page templates, content templates, the brand kit, or
+  style libraries.
+
+Grant these to the role yourself if your editors need them. For example, users
+without **Administer patterns** can insert patterns but cannot create them.

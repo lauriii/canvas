@@ -14,6 +14,8 @@ The easiest way to try Drupal Canvas (Canvas for short) is to install [Drupal CM
 
 See the [CONTRIBUTING.md](CONTRIBUTING.md) steps to install.
 
+To let core's Content editor role build and publish Canvas pages, apply the `recipes/content_editor` recipe. See [Editor permissions](docs/user/src/content/docs/guides/editor-permissions.mdx).
+
 ## Configuration
 
 See the [CONTRIBUTING.md](CONTRIBUTING.md) steps for configuration.
