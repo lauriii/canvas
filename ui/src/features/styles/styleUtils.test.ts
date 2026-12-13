@@ -13,6 +13,7 @@ import {
   degradedEntries,
   describeSkipped,
   editTarget,
+  firstStoredValue,
   groupByCategory,
   machineNameFor,
   matchesFilter,
@@ -250,6 +251,13 @@ describe('degradedEntries', () => {
     expect(
       degradedAt({ lg: 'large' }, definitions.spacing, undefined),
     ).toBeUndefined();
+    // The notice still names the stored value.
+    expect(firstStoredValue({ lg: 'large' })).toEqual(['base', 'large']);
+    expect(firstStoredValue({ base: 'large', lg: 'huge' })).toEqual([
+      'base',
+      'large',
+    ]);
+    expect(firstStoredValue(undefined)).toEqual(['base', '']);
     expect(
       degradedEntries(
         { spacing: { base: 'large', md: 'large' } },

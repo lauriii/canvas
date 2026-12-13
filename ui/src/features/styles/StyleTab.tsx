@@ -27,6 +27,7 @@ import { useStyleElements } from '@/features/styles/stylePreview';
 import {
   degradedAt,
   editTarget,
+  firstStoredValue,
   groupByCategory,
   isCustomValue,
   PART_SEPARATOR,
@@ -497,10 +498,11 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
         // the notice is about, and its actions fix, that value only. A style
         // that is gone or not accepted is about every value.
         const oneValue = Boolean(definition) && reason !== 'not_accepted';
-        const [at, optionId] = (oneValue &&
-          definition &&
-          degradedAt(selection[styleId], definition, limits[styleId])) ||
-          styleBreakpointValues(selection[styleId])[0] || [STYLE_BASE, ''];
+        const [at, optionId] =
+          (oneValue &&
+            definition &&
+            degradedAt(selection[styleId], definition, limits[styleId])) ||
+          firstStoredValue(selection[styleId]);
         const styleLabel = definition?.label ?? hiddenStyles[bareId] ?? bareId;
         const range = sizeRange(selection[styleId], at, breakpointLabel);
         const sizes = oneValue && range !== 'all sizes' ? ` (${range})` : '';

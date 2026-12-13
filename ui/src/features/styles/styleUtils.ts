@@ -235,6 +235,23 @@ export function degradedAt(
 }
 
 /**
+ * The first stored value of a style, as `[breakpoint, option ID]`. A value
+ * stored only for breakpoints that don't exist is reported at `base`, so a
+ * notice still names it.
+ */
+export function firstStoredValue(
+  stored: StyleValue | undefined,
+): [string, string] {
+  const [first] = styleBreakpointValues(stored);
+  if (first) return first;
+  const unknown =
+    stored && typeof stored === 'object'
+      ? Object.values(stored).find((id) => typeof id === 'string')
+      : undefined;
+  return [STYLE_BASE, unknown ?? ''];
+}
+
+/**
  * Why one stored option ID does not render as stored, or undefined.
  *
  * @see \Drupal\canvas\Style\ComponentStyles::degradedValue()
