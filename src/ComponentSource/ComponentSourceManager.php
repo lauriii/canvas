@@ -102,8 +102,11 @@ final class ComponentSourceManager extends DefaultPluginManager {
     // @see \Drupal\canvas\EventSubscriber\RecipeSubscriber::ensureComponentsExist()
     // @see \Drupal\Core\Recipe\RecipeRunner::isApplying()
     if (\in_array('installRecipeConfig', array_column(debug_backtrace(), 'function'), TRUE)) {
-      // Assert the bug is still present. This will start failing as soon as the
-      // upstream bug is fixed.
+      // Assert that the recipe does not claim to be syncing. This fails if core
+      // changes isSyncing() during recipe config import. The core fix in
+      // https://www.drupal.org/i/3613607 added RecipeRunner::isApplying() and
+      // did not change isSyncing(), so this still passes on core versions with
+      // that fix.
       // @phpstan-ignore-next-line function.alreadyNarrowedType
       \assert(!$this->configInstaller->isSyncing());
       return $this;

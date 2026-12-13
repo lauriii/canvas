@@ -79,7 +79,7 @@ Canvas works around some Drupal core bugs and missing core APIs. Mark each worka
 
 Keep the action after the colon: remove, refactor to use `HookDependsOnModule`, simplify, convert to a `\LogicException`, and so on. When a core fix is released, change its `@todo`s from the second form to the first.
 
-Prefer a workaround that detects the core fix itself, so it fails as soon as core changes. For example, `ComponentSourceManager::generateComponents()` asserts that the core behavior it works around is still present.
+Prefer a workaround that asserts the core behavior it works around, so it fails when that behavior changes. Such an assert only detects a core fix that changes that behavior, so the workaround still needs its `@todo`. For example, `ComponentSourceManager::generateComponents()` asserts that a recipe does not claim to be syncing while it imports configuration. The core fix for that, https://www.drupal.org/i/3613607, added `RecipeRunner::isApplying()` and did not change `isSyncing()`, so the assert still passes on core versions with the fix.
 
 When raising the minimum core version (`core_version_requirement` in `canvas.info.yml` and `drupal/core` in `composer.json`), these searches list the workarounds to revisit:
 ```shell
