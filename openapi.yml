@@ -3233,7 +3233,7 @@ paths:
                     $ref: '#/components/schemas/LayoutCapabilities'
                   entity_form_fields:
                     type: object
-                    description: Entity field values that the user has edit access to.
+                    description: Entity field values that the user has edit access to. Empty for config entities (page variants and patterns).
                   translations:
                     type: object
                     description: Translation metadata for the entity.
@@ -3254,7 +3254,7 @@ paths:
                     type: boolean
                     # @see \Drupal\Core\Entity\EntityPublishedInterface
                     # @see https://www.drupal.org/node/3505118#comment-15982801
-                    description: Whether the edited content entity is marked as published.
+                    description: Whether the edited content entity is marked as published. For page variants and patterns, whether the config entity is enabled.
                   resolvedPageVariant:
                     type: [string, "null"]
                     # @see \Drupal\canvas\PageVariantResolver

@@ -280,9 +280,10 @@ final class ApiLayoutController {
         $data['hasUnsavedStatusChange'] = $entity->isPublished() !== $original_entity->isPublished();
       }
     }
-    elseif ($entity instanceof PageVariant) {
+    elseif ($entity instanceof PageVariant || $entity instanceof Pattern) {
       // The client shows the same published/changed status badge for page
-      // variants as for content entities.
+      // variants as for content entities. Patterns also load through the
+      // generic layout route, whose response requires these keys.
       $data['isPublished'] = $entity->status();
       // Config entities have no entity form; keep the response shape uniform.
       $data['entity_form_fields'] = new \stdClass();
