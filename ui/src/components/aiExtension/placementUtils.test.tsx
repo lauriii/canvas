@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  initialState,
+  insertNodes,
+  layoutModelReducer,
+  NodeType,
+} from '@/features/layout/layoutModelSlice';
+
+import placementParity from '../../../../modules/canvas_ai/tests/fixtures/placement-parity.json';
+import {
   decodeEntities,
   isMediaId,
   isMediaIdList,
@@ -8,6 +16,11 @@ import {
   removeMediaFields,
 } from './placementUtils';
 
+import type {
+  ComponentNode,
+  LayoutModelSliceState,
+  RegionNode,
+} from '@/features/layout/layoutModelSlice';
 import type { CanvasComponent } from '@/types/Component';
 
 const mediaProp = {
@@ -112,4 +125,137 @@ describe('progressToHtml', () => {
     expect(html).not.toContain('aiCompletedIcon');
     expect(html).not.toContain('aiLoader');
   });
+});
+
+// A component in the fixture's current_layout, as buildCurrentLayout() sends
+// it.
+interface LayoutComponent {
+  name: string;
+  uuid: string;
+  slots?: Record<string, { components: LayoutComponent[] }>;
+}
+
+// A component in a placement operation, keyed by its component ID.
+type OperationComponent = Record<
+  string,
+  { uuid: string; slots?: Record<string, OperationComponent[]> }
+>;
+
+// A list of components: a component without filled slots is its UUID, one
+// with filled slots maps its UUID to them.
+type Tree = Array<string | Record<string, Record<string, Tree>>>;
+
+interface ParityCase {
+  layout: {
+    regions: Record<string, { components: LayoutComponent[] }>;
+  };
+  operations: Array<{ components: OperationComponent[] }>;
+  expected: {
+    placements: Array<{ uuid: string; nodePath: number[] }>;
+    predictedTree: Record<string, Tree>;
+  };
+}
+
+const parity = placementParity as unknown as {
+  slots: Record<string, string[]>;
+  cases: Record<string, ParityCase>;
+};
+
+const toComponentNode = (component: LayoutComponent): ComponentNode => ({
+  nodeType: NodeType.Component,
+  uuid: component.uuid,
+  type: `${component.name}@0`,
+  slots: Object.entries(component.slots ?? {}).map(([id, slot]) => ({
+    nodeType: NodeType.Slot,
+    id,
+    name: id.split('/').pop() as string,
+    components: slot.components.map(toComponentNode),
+  })),
+});
+
+const toRegionNodes = (layout: ParityCase['layout']): RegionNode[] =>
+  Object.entries(layout.regions).map(([id, region]) => ({
+    nodeType: NodeType.Region,
+    id,
+    name: id,
+    components: region.components.map(toComponentNode),
+  }));
+
+const collectComponentIds = (
+  components: OperationComponent[],
+  ids: Record<string, string> = {},
+): Record<string, string> => {
+  components.forEach((component) =>
+    Object.entries(component).forEach(([id, { uuid, slots }]) => {
+      ids[uuid] = id;
+      Object.values(slots ?? {}).forEach((children) =>
+        collectComponentIds(children, ids),
+      );
+    }),
+  );
+  return ids;
+};
+
+const toTree = (components: ComponentNode[]): Tree =>
+  components.map((component) => {
+    const filledSlots = Object.fromEntries(
+      component.slots
+        .filter((slot) => slot.components.length > 0)
+        .map((slot) => [slot.name, toTree(slot.components)]),
+    );
+    return Object.keys(filledSlots).length > 0
+      ? { [component.uuid]: filledSlots }
+      : component.uuid;
+  });
+
+// \Drupal\canvas_ai\CanvasAiPageBuilderHelper::generateComponentPlacementData()
+// predicts the nodePath of each placed component, and the UI inserts each one
+// at that nodePath in the returned order. The PHP test asserts the same cases'
+// nodePaths and predicted layout, so a drift between the two fails one of
+// them instead of placing components in the wrong slot.
+// @see \Drupal\Tests\canvas_ai\Kernel\CanvasAiPageBuilderHelperTest::testGenerateComponentPlacementDataMatchesUi()
+describe('placement parity with the PHP prediction', () => {
+  it.each(Object.entries(parity.cases))(
+    '%s',
+    (_name, { layout, operations, expected }) => {
+      const componentIds = collectComponentIds(
+        operations.flatMap(({ components }) => components),
+      );
+      let state: LayoutModelSliceState = {
+        ...initialState,
+        layout: toRegionNodes(layout),
+      };
+      // Insert each component the way _addNewComponentToLayout() does: with
+      // an empty slot per slot definition.
+      expected.placements.forEach(({ uuid, nodePath }) => {
+        const node: ComponentNode = {
+          nodeType: NodeType.Component,
+          uuid,
+          type: `${componentIds[uuid]}@0`,
+          slots: (parity.slots[componentIds[uuid]] ?? []).map((name) => ({
+            nodeType: NodeType.Slot,
+            id: `${uuid}/${name}`,
+            name,
+            components: [],
+          })),
+        };
+        state = layoutModelReducer(
+          state,
+          insertNodes({
+            to: nodePath,
+            layoutModel: {
+              layout: [node],
+              model: { [uuid]: { resolved: {} } },
+            },
+            useUUID: uuid,
+          }),
+        );
+      });
+      expect(
+        Object.fromEntries(
+          state.layout.map((region) => [region.id, toTree(region.components)]),
+        ),
+      ).toEqual(expected.predictedTree);
+    },
+  );
 });

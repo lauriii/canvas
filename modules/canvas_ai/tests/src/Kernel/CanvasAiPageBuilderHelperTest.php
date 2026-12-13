@@ -12,7 +12,9 @@ use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\SingleDirectoryComponent;
 use Drupal\canvas\Style\ComponentStyles;
 use Drupal\canvas_ai\CanvasAiPageBuilderHelper;
+use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\canvas_personalization\Plugin\Canvas\ComponentSource\Personalization;
+use Drupal\Component\Serialization\Json;
 use Drupal\Component\Serialization\Yaml;
 use Drupal\Core\Block\BlockManagerInterface;
 use Drupal\Core\Cache\CacheableMetadata;
@@ -260,6 +262,78 @@ YAML;
     ];
 
     $this->assertEquals($expected, $result);
+  }
+
+  /**
+   * Provides the placement cases shared with the UI's reducer test.
+   *
+   * @see ui/src/components/aiExtension/placementUtils.test.tsx
+   */
+  public static function placementParityProvider(): iterable {
+    $fixture = json_decode((string) file_get_contents(\dirname(__DIR__, 2) . '/fixtures/placement-parity.json'), TRUE, flags: JSON_THROW_ON_ERROR);
+    foreach ($fixture['cases'] as $name => $case) {
+      yield $name => [$case, $fixture['slots']];
+    }
+  }
+
+  /**
+   * Tests the nodePaths and layout that placement data predicts.
+   *
+   * The UI inserts each placed component at its nodePath, in the returned
+   * order. The UI's reducer test applies the same cases and expects the same
+   * layout, so the two cannot drift apart.
+   *
+   * @param array $case
+   *   The case: 'layout', 'operations' and 'expected'.
+   * @param array<string, list<string>> $slots
+   *   The slot names of each component with slots, in definition order.
+   */
+  #[DataProvider('placementParityProvider')]
+  public function testGenerateComponentPlacementDataMatchesUi(array $case, array $slots): void {
+    // The UI creates a new component's slots in definition order, so the slot
+    // indexes in the predicted nodePaths must follow that order too.
+    $this->container->get(ComponentSourceManager::class)->generateComponents();
+    foreach ($slots as $component_id => $slot_names) {
+      foreach ($slot_names as $index => $slot_name) {
+        $this->assertSame($index, $this->canvasAiPageBuilderHelper->getSlotIndexFromSlotName($slot_name, $component_id));
+      }
+    }
+
+    $this->container->get(CanvasAiTempStore::class)->setCurrentLayout(Json::encode($case['layout']));
+    $result = $this->canvasAiPageBuilderHelper->generateComponentPlacementData(['operations' => $case['operations']]);
+
+    $placements = \array_map(
+      static fn (array $component): array => ['uuid' => $component['uuid'], 'nodePath' => $component['nodePath']],
+      $result->operations['operations'][0]['components'],
+    );
+    $this->assertSame($case['expected']['placements'], $placements);
+    $this->assertEquals($case['expected']['predictedTree'], \array_map(self::normalizePredictedTree(...), $result->predictedLayout));
+  }
+
+  /**
+   * Converts a list of the predicted layout to the fixture's tree shape.
+   *
+   * @param array $children
+   *   Components keyed by UUID, each holding its slots keyed by slot name.
+   *
+   * @return list<string|array>
+   *   A list in which a component without filled slots is its UUID, and one
+   *   with filled slots maps its UUID to its filled slots.
+   */
+  private static function normalizePredictedTree(array $children): array {
+    $list = [];
+    foreach ($children as $uuid => $slots) {
+      $filled_slots = [];
+      foreach ($slots as $slot_name => $slot) {
+        // A new component's slot wraps its children with the slot's index.
+        $slot_children = \array_key_exists('slot_index', $slot) ? $slot['components'] : $slot;
+        if ($slot_children !== []) {
+          $filled_slots[$slot_name] = self::normalizePredictedTree($slot_children);
+        }
+      }
+      $list[] = $filled_slots === [] ? $uuid : [$uuid => $filled_slots];
+    }
+    return $list;
   }
 
   /**

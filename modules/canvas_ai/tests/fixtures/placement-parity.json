@@ -1,0 +1,299 @@
+{
+  "description": "Placement cases shared by the PHP prediction and the UI reducer. Each case is one place_components call: 'layout' is the current_layout the UI sent, 'operations' the parsed operations. 'expected.placements' lists each new component's UUID and nodePath, in the order generateComponentPlacementData() returns them and the UI inserts them. 'expected.predictedTree' is the page after placement: each region is a list of components, a component without filled slots is its UUID, and one with filled slots maps its UUID to its slots, each a list of components. 'slots' lists the slots of each component with slots, in definition order.",
+  "slots": {
+    "sdc.canvas_test_sdc.props-slots": ["the_body", "the_footer", "the_colophon"]
+  },
+  "cases": {
+    "inside empty regions": {
+      "layout": {
+        "regions": {
+          "header": {
+            "nodePathPrefix": [0],
+            "components": [
+              { "name": "sdc.canvas_test_sdc.druplicon", "uuid": "a0000000-0000-4000-8000-000000000001" }
+            ]
+          },
+          "content": { "nodePathPrefix": [1], "components": [] },
+          "footer": { "nodePathPrefix": [2], "components": [] }
+        }
+      },
+      "operations": [
+        {
+          "target": "content",
+          "placement": "inside",
+          "components": [
+            { "sdc.canvas_test_sdc.druplicon": { "uuid": "b0000000-0000-4000-8000-000000000001" } },
+            { "sdc.canvas_test_sdc.druplicon": { "uuid": "b0000000-0000-4000-8000-000000000002" } }
+          ]
+        },
+        {
+          "target": "footer",
+          "placement": "inside",
+          "components": [
+            { "sdc.canvas_test_sdc.druplicon": { "uuid": "b0000000-0000-4000-8000-000000000003" } }
+          ]
+        }
+      ],
+      "expected": {
+        "placements": [
+          { "uuid": "b0000000-0000-4000-8000-000000000001", "nodePath": [1, 0] },
+          { "uuid": "b0000000-0000-4000-8000-000000000002", "nodePath": [1, 1] },
+          { "uuid": "b0000000-0000-4000-8000-000000000003", "nodePath": [2, 0] }
+        ],
+        "predictedTree": {
+          "header": ["a0000000-0000-4000-8000-000000000001"],
+          "content": ["b0000000-0000-4000-8000-000000000001", "b0000000-0000-4000-8000-000000000002"],
+          "footer": ["b0000000-0000-4000-8000-000000000003"]
+        }
+      }
+    },
+    "above and below in a region": {
+      "layout": {
+        "regions": {
+          "header": { "nodePathPrefix": [0], "components": [] },
+          "content": {
+            "nodePathPrefix": [1],
+            "components": [
+              { "name": "sdc.canvas_test_sdc.druplicon", "uuid": "a0000000-0000-4000-8000-000000000001" },
+              { "name": "sdc.canvas_test_sdc.druplicon", "uuid": "a0000000-0000-4000-8000-000000000002" }
+            ]
+          }
+        }
+      },
+      "operations": [
+        {
+          "target": "content",
+          "placement": "above",
+          "reference_uuid": "a0000000-0000-4000-8000-000000000001",
+          "components": [
+            { "sdc.canvas_test_sdc.druplicon": { "uuid": "b0000000-0000-4000-8000-000000000001" } }
+          ]
+        },
+        {
+          "target": "content",
+          "placement": "below",
+          "reference_uuid": "a0000000-0000-4000-8000-000000000001",
+          "components": [
+            { "sdc.canvas_test_sdc.druplicon": { "uuid": "b0000000-0000-4000-8000-000000000002" } }
+          ]
+        },
+        {
+          "target": "content",
+          "placement": "below",
+          "reference_uuid": "a0000000-0000-4000-8000-000000000002",
+          "components": [
+            { "sdc.canvas_test_sdc.druplicon": { "uuid": "b0000000-0000-4000-8000-000000000003" } }
+          ]
+        }
+      ],
+      "expected": {
+        "placements": [
+          { "uuid": "b0000000-0000-4000-8000-000000000001", "nodePath": [1, 0] },
+          { "uuid": "b0000000-0000-4000-8000-000000000002", "nodePath": [1, 2] },
+          { "uuid": "b0000000-0000-4000-8000-000000000003", "nodePath": [1, 4] }
+        ],
+        "predictedTree": {
+          "header": [],
+          "content": [
+            "b0000000-0000-4000-8000-000000000001",
+            "a0000000-0000-4000-8000-000000000001",
+            "b0000000-0000-4000-8000-000000000002",
+            "a0000000-0000-4000-8000-000000000002",
+            "b0000000-0000-4000-8000-000000000003"
+          ]
+        }
+      }
+    },
+    "inside empty slots of a placed component": {
+      "layout": {
+        "regions": {
+          "content": {
+            "nodePathPrefix": [0],
+            "components": [
+              {
+                "name": "sdc.canvas_test_sdc.props-slots",
+                "uuid": "a0000000-0000-4000-8000-000000000001",
+                "slots": {
+                  "a0000000-0000-4000-8000-000000000001/the_body": {
+                    "components": [
+                      { "name": "sdc.canvas_test_sdc.druplicon", "uuid": "a0000000-0000-4000-8000-000000000002" }
+                    ]
+                  },
+                  "a0000000-0000-4000-8000-000000000001/the_footer": { "components": [] },
+                  "a0000000-0000-4000-8000-000000000001/the_colophon": { "components": [] }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "operations": [
+        {
+          "target": "a0000000-0000-4000-8000-000000000001/the_colophon",
+          "placement": "inside",
+          "components": [
+            { "sdc.canvas_test_sdc.druplicon": { "uuid": "b0000000-0000-4000-8000-000000000001" } }
+          ]
+        },
+        {
+          "target": "a0000000-0000-4000-8000-000000000001/the_footer",
+          "placement": "inside",
+          "components": [
+            { "sdc.canvas_test_sdc.druplicon": { "uuid": "b0000000-0000-4000-8000-000000000002" } }
+          ]
+        }
+      ],
+      "expected": {
+        "placements": [
+          { "uuid": "b0000000-0000-4000-8000-000000000001", "nodePath": [0, 0, 2, 0] },
+          { "uuid": "b0000000-0000-4000-8000-000000000002", "nodePath": [0, 0, 1, 0] }
+        ],
+        "predictedTree": {
+          "content": [
+            {
+              "a0000000-0000-4000-8000-000000000001": {
+                "the_body": ["a0000000-0000-4000-8000-000000000002"],
+                "the_footer": ["b0000000-0000-4000-8000-000000000002"],
+                "the_colophon": ["b0000000-0000-4000-8000-000000000001"]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "above and below in a slot": {
+      "layout": {
+        "regions": {
+          "content": {
+            "nodePathPrefix": [0],
+            "components": [
+              {
+                "name": "sdc.canvas_test_sdc.props-slots",
+                "uuid": "a0000000-0000-4000-8000-000000000001",
+                "slots": {
+                  "a0000000-0000-4000-8000-000000000001/the_body": {
+                    "components": [
+                      { "name": "sdc.canvas_test_sdc.druplicon", "uuid": "a0000000-0000-4000-8000-000000000002" },
+                      { "name": "sdc.canvas_test_sdc.druplicon", "uuid": "a0000000-0000-4000-8000-000000000003" }
+                    ]
+                  },
+                  "a0000000-0000-4000-8000-000000000001/the_footer": { "components": [] },
+                  "a0000000-0000-4000-8000-000000000001/the_colophon": { "components": [] }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "operations": [
+        {
+          "target": "a0000000-0000-4000-8000-000000000001/the_body",
+          "placement": "above",
+          "reference_uuid": "a0000000-0000-4000-8000-000000000003",
+          "components": [
+            { "sdc.canvas_test_sdc.druplicon": { "uuid": "b0000000-0000-4000-8000-000000000001" } }
+          ]
+        },
+        {
+          "target": "a0000000-0000-4000-8000-000000000001/the_body",
+          "placement": "below",
+          "reference_uuid": "a0000000-0000-4000-8000-000000000003",
+          "components": [
+            { "sdc.canvas_test_sdc.druplicon": { "uuid": "b0000000-0000-4000-8000-000000000002" } }
+          ]
+        }
+      ],
+      "expected": {
+        "placements": [
+          { "uuid": "b0000000-0000-4000-8000-000000000001", "nodePath": [0, 0, 0, 1] },
+          { "uuid": "b0000000-0000-4000-8000-000000000002", "nodePath": [0, 0, 0, 3] }
+        ],
+        "predictedTree": {
+          "content": [
+            {
+              "a0000000-0000-4000-8000-000000000001": {
+                "the_body": [
+                  "a0000000-0000-4000-8000-000000000002",
+                  "b0000000-0000-4000-8000-000000000001",
+                  "a0000000-0000-4000-8000-000000000003",
+                  "b0000000-0000-4000-8000-000000000002"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "nested slots in new components": {
+      "layout": {
+        "regions": {
+          "content": {
+            "nodePathPrefix": [0],
+            "components": [
+              { "name": "sdc.canvas_test_sdc.druplicon", "uuid": "a0000000-0000-4000-8000-000000000001" }
+            ]
+          }
+        }
+      },
+      "operations": [
+        {
+          "target": "content",
+          "placement": "below",
+          "reference_uuid": "a0000000-0000-4000-8000-000000000001",
+          "components": [
+            {
+              "sdc.canvas_test_sdc.props-slots": {
+                "uuid": "b0000000-0000-4000-8000-000000000001",
+                "slots": {
+                  "the_colophon": [
+                    { "sdc.canvas_test_sdc.druplicon": { "uuid": "b0000000-0000-4000-8000-000000000002" } }
+                  ],
+                  "the_body": [
+                    {
+                      "sdc.canvas_test_sdc.props-slots": {
+                        "uuid": "b0000000-0000-4000-8000-000000000003",
+                        "slots": {
+                          "the_footer": [
+                            { "sdc.canvas_test_sdc.druplicon": { "uuid": "b0000000-0000-4000-8000-000000000004" } }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            { "sdc.canvas_test_sdc.druplicon": { "uuid": "b0000000-0000-4000-8000-000000000005" } }
+          ]
+        }
+      ],
+      "expected": {
+        "placements": [
+          { "uuid": "b0000000-0000-4000-8000-000000000001", "nodePath": [0, 1] },
+          { "uuid": "b0000000-0000-4000-8000-000000000002", "nodePath": [0, 1, 2, 0] },
+          { "uuid": "b0000000-0000-4000-8000-000000000003", "nodePath": [0, 1, 0, 0] },
+          { "uuid": "b0000000-0000-4000-8000-000000000004", "nodePath": [0, 1, 0, 0, 1, 0] },
+          { "uuid": "b0000000-0000-4000-8000-000000000005", "nodePath": [0, 2] }
+        ],
+        "predictedTree": {
+          "content": [
+            "a0000000-0000-4000-8000-000000000001",
+            {
+              "b0000000-0000-4000-8000-000000000001": {
+                "the_body": [
+                  {
+                    "b0000000-0000-4000-8000-000000000003": {
+                      "the_footer": ["b0000000-0000-4000-8000-000000000004"]
+                    }
+                  }
+                ],
+                "the_colophon": ["b0000000-0000-4000-8000-000000000002"]
+              }
+            },
+            "b0000000-0000-4000-8000-000000000005"
+          ]
+        }
+      }
+    }
+  }
+}
