@@ -10,6 +10,7 @@ use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\Color;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
+use Drupal\canvas\RequiredConfig;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\File\FileUrlGeneratorInterface;
@@ -248,6 +249,20 @@ final class AssetLibraryAttachmentTest extends FunctionalTestBase {
     $brand_kit = BrandKit::load(BrandKit::GLOBAL_ID);
     \assert($brand_kit instanceof BrandKit);
     $brand_kit->save();
+    $assert_cached_response('MISS');
+    $assert_cached_response('HIT');
+
+    // A recipe may install Canvas without importing the globals. Creating them
+    // on first use invalidates responses cached while they were missing.
+    $library->delete();
+    $brand_kit->delete();
+    foreach (['MISS', 'HIT'] as $expected_page_cache) {
+      $this->drupalGet('/user/login');
+      $this->assertSession()->responseHeaderEquals('X-Drupal-Cache', $expected_page_cache);
+      $this->assertSession()->responseHeaderContains('X-Drupal-Cache-Tags', 'config:asset_library_list');
+      $this->assertSession()->responseHeaderContains('X-Drupal-Cache-Tags', 'config:brand_kit_list');
+    }
+    RequiredConfig::ensureEditableGlobalsExist();
     $assert_cached_response('MISS');
     $assert_cached_response('HIT');
   }

@@ -190,16 +190,24 @@ readonly final class ComponentSourceHooks {
     // @see \Drupal\canvas\Entity\AssetLibrary::postSave()
     $cacheability = CacheableMetadata::createFromRenderArray($page);
     $asset_library = AssetLibrary::load(AssetLibrary::GLOBAL_ID);
-    // The `global `asset library is guaranteed to exist, but protect even
-    // against the most obscure edge cases. (Also: tests do simulate that!)
+    // The `global` asset library and brand kit may not exist yet: a recipe may
+    // install Canvas without importing them, and Canvas creates them only on
+    // first use. Creating them invalidates the list cache tag.
+    // @see \Drupal\canvas\RequiredConfig::ensureEditableGlobalsExist()
     if ($asset_library) {
       $page['#attached']['library'][] = $asset_library->getAssetLibrary($is_preview);
       $cacheability->addCacheableDependency($asset_library);
+    }
+    else {
+      $cacheability->addCacheTags(['config:' . AssetLibrary::ENTITY_TYPE_ID . '_list']);
     }
     $brand_kit = BrandKit::load(BrandKit::GLOBAL_ID);
     if ($brand_kit) {
       $page['#attached']['library'][] = $brand_kit->getAssetLibrary($is_preview);
       $cacheability->addCacheableDependency($brand_kit);
+    }
+    else {
+      $cacheability->addCacheTags(['config:' . BrandKit::ENTITY_TYPE_ID . '_list']);
     }
     $cacheability->applyTo($page);
   }
