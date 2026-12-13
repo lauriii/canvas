@@ -7,7 +7,7 @@
  * Other hook implementations live in include files.
  */
 
-// @todo Re-evaluate this when A) tagging a stable release, B) https://www.drupal.org/project/drupal/issues/3398033 is fixed in Drupal core.
+// @todo When Drupal core includes https://www.drupal.org/i/3398033: re-evaluate this, and again when tagging a stable release.
 ini_set('assert.active', 1);
 
 use Drupal\canvas\Entity\Component;

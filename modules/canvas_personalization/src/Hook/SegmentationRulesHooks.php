@@ -46,7 +46,7 @@ final class SegmentationRulesHooks {
   public static function configSchemaInfoAlter(array &$definitions): void {
     // This allows conditions to be used for now, but the schema should actually
     // be FullyValidatable.
-    // @todo Fix this in core in https://www.drupal.org/i/3525391
+    // @todo When Canvas requires Drupal core >= 11.4: remove the parts of this override that core then covers, https://www.drupal.org/i/3525391
     if (isset($definitions[self::CONDITION_PLUGIN])) {
       $definitions[self::CONDITION_PLUGIN]['constraints']['FullyValidatable'] = NULL;
       $definitions[self::CONDITION_PLUGIN]['mapping']['context_mapping']['requiredKey'] = FALSE;
@@ -61,7 +61,7 @@ final class SegmentationRulesHooks {
        * ExtensionExists:
        *   type: theme
        */
-      // @todo Fix this in core in https://www.drupal.org/i/3527385
+      // @todo When Drupal core includes https://www.drupal.org/i/3527385: remove this override
       $definitions[self::CONDITION_CURRENT_THEME]['constraints']['FullyValidatable'] = NULL;
       $definitions[self::CONDITION_CURRENT_THEME]['mapping']['theme']['constraints']['NotBlank'] = [];
       $definitions[self::CONDITION_CURRENT_THEME]['mapping']['theme']['constraints']['ExtensionName'] = [];
@@ -72,7 +72,7 @@ final class SegmentationRulesHooks {
        * ConfigExists:
        *  prefix: user.role.
        */
-      // @todo Fix this in core in https://www.drupal.org/i/3527382
+      // @todo When Drupal core includes https://www.drupal.org/i/3527382: remove this override
       $definitions[self::CONDITION_USER_ROLE]['constraints']['FullyValidatable'] = NULL;
       $definitions[self::CONDITION_USER_ROLE]['mapping']['roles']['sequence']['constraints']['ConfigExists'] = ['prefix' => 'user.role.'];
     }

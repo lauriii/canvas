@@ -11,7 +11,7 @@ use Drupal\Core\Entity\TypedData\EntityDataDefinitionInterface;
 use Drupal\Core\TypedData\ComplexDataDefinitionBase;
 
 /**
- * @todo Fix upstream in https://www.drupal.org/node/2169813. Even though EntityDataDefinitionInterface::setBundles() supports >1 bundle, core's concrete implementation supports only 1. Subclassing was impossible because ::create() imposes $bundles to be a string.
+ * @todo When Drupal core includes https://www.drupal.org/i/2169813: remove this class. Even though EntityDataDefinitionInterface::setBundles() supports >1 bundle, core's concrete implementation supports only 1. Subclassing was impossible because ::create() imposes $bundles to be a string.
  */
 class BetterEntityDataDefinition extends ComplexDataDefinitionBase implements EntityDataDefinitionInterface {
 

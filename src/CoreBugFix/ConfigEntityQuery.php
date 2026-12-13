@@ -9,7 +9,7 @@ use Drupal\Core\Config\Entity\Query\Query;
 /**
  * @internal
  *
- * @todo Fix upstream in core in https://www.drupal.org/project/drupal/issues/2862699
+ * @todo When Drupal core includes https://www.drupal.org/i/2862699: remove this class
  */
 final class ConfigEntityQuery extends Query {
 
