@@ -559,15 +559,45 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
       (string) $json['html'],
     );
 
+    // A PATCH of a component instance in a fill updates that fill in the
+    // template's draft.
+    $title_expression = 'ℹ︎␜entity:node:article␝title␞␟value';
+    $revision_log_expression = 'ℹ︎␜entity:node:article␝revision_log␞␟value';
+    $fill_model = $json['model'][$fill_uuid];
+    $fill_model['source']['heading']['expression'] = $revision_log_expression;
+    $fill_model['resolved']['heading'] = NULL;
+    $this->request(Request::create($url, method: 'PATCH', content: \json_encode([
+      'model' => $fill_model,
+      'componentType' => 'sdc.canvas_test_sdc.props-no-slots@d34b93534777207a',
+      'componentInstanceUuid' => $fill_uuid,
+      'clientInstanceId' => $this->randomString(100),
+    ] + $this->getClientAutoSaves([$template]), JSON_THROW_ON_ERROR)));
+    $fill_heading_expression = function () use ($template): ?string {
+      $draft = $this->container->get(AutoSaveManager::class)->getAutoSaveEntity($template)->entity;
+      self::assertInstanceOf(ContentTemplate::class, $draft);
+      $fill = $draft->getVariantSlotFills()['hero'] ?? NULL;
+      return $fill?->getValue()[0]['inputs']['heading']['expression'];
+    };
+    self::assertSame($revision_log_expression, $fill_heading_expression());
+
     // The layout POST accepts the region back: emptying it drops the fill in
     // the template's draft, so the slot renders its default content.
     $body = \json_decode($this->filterLayoutForPost(\json_encode($json, JSON_THROW_ON_ERROR)), TRUE);
+    $fill_components = $body['layout'][1]['components'];
     $body['layout'][1]['components'] = [];
+    $body = $this->getClientAutoSaves([$template]) + $body;
     $this->request(Request::create($url, method: 'POST', content: \json_encode($body, JSON_THROW_ON_ERROR)));
+    self::assertNull($fill_heading_expression());
+    self::assertSame(['hero'], \array_keys(ContentTemplate::load($template->id())?->getVariantSlotFills() ?? []));
+
+    // Putting a component instance in the region fills the slot again, with
+    // the instance as the POST models it.
+    $body['layout'][1]['components'] = $fill_components;
+    $body = $this->getClientAutoSaves([$template]) + $body;
+    $this->request(Request::create($url, method: 'POST', content: \json_encode($body, JSON_THROW_ON_ERROR)));
+    self::assertSame($title_expression, $fill_heading_expression());
     $draft = $this->container->get(AutoSaveManager::class)->getAutoSaveEntity($template)->entity;
     self::assertInstanceOf(ContentTemplate::class, $draft);
-    self::assertSame([], $draft->getVariantSlotFills());
-    self::assertSame(['hero'], \array_keys(ContentTemplate::load($template->id())?->getVariantSlotFills() ?? []));
 
     // A region for a slot that the variant does not expose is refused.
     $body = $this->getClientAutoSaves([$draft]) + $body;

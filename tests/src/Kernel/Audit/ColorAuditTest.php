@@ -425,6 +425,7 @@ class ColorAuditTest extends CanvasKernelTestBase {
    *
    * @legacy-covers ::getConfigColorUsagesWithDetail
    * @legacy-covers ::getAutoSavesUsingAuditTarget
+   * @see \Drupal\Tests\canvas\Kernel\Config\ColorTest::testDeletingColorInlinesItsValueInComponentTrees()
    */
   public function testConfigEntityUsageContentTemplate(): void {
     $this->installEntitySchema('node');
@@ -472,6 +473,15 @@ class ColorAuditTest extends CanvasKernelTestBase {
     $content_template->setComponentTree([]);
     $this->container->get(AutoSaveManager::class)->saveEntity($content_template);
     self::assertTrue($audit->hasUsages($this->color, RevisionAuditEnum::AutoSave));
+
+    // Deleting the color inlines its value in the fill too, so the template
+    // survives.
+    // @see \Drupal\canvas\Entity\ContentTemplate::onDependencyRemoval()
+    $this->color->delete();
+    $reloaded = ContentTemplate::load('node.page.canvas_test');
+    self::assertInstanceOf(ContentTemplate::class, $reloaded);
+    self::assertSame('#0000ff', $reloaded->getVariantSlotFills()['hero']->getComponentTreeItemByUuid($fill_instance['uuid'])?->getInputs()['background_color'] ?? NULL);
+    self::assertNotContains($this->color->getConfigDependencyName(), $reloaded->getDependencies()['config'] ?? []);
   }
 
   /**
