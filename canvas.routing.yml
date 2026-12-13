@@ -891,6 +891,7 @@ canvas.api.styles.usage:
   defaults:
     _controller: 'Drupal\canvas\Controller\ApiStyleUsageController'
   requirements:
+    _canvas_authentication_required: TRUE
     _permission: 'administer brand kit'
     _canvas_ui_access: 'TRUE'
   methods: [GET]

@@ -727,164 +727,6 @@ paths:
       responses:
         '204':
           description: Deleted individual Brand Kit
-  /canvas/api/v0/styles:
-    description: Experimental. Lists available component styles from the core Style API.
-    get:
-      summary: Lists available component styles.
-      parameters:
-        - name: preview
-          in: query
-          required: false
-          description: When 1, applies the draft brand kit, as the editor does.
-          schema:
-            type: string
-            enum: ['0', '1']
-        - name: unbranded
-          in: query
-          required: false
-          description: When 1, lists definitions before the brand kit applies, for the brand kit's own UI, the code editor and the CLI.
-          schema:
-            type: string
-            enum: ['0', '1']
-      responses:
-        '200':
-          description: Available styles, in class join order (weight, then ID).
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [active, styles, hiddenStyles, breakpoints, permissions]
-                additionalProperties: false
-                properties:
-                  active:
-                    type: boolean
-                    description: Whether styles are active (core has the Style API and the experimental setting is on).
-                  hiddenStyles:
-                    type: object
-                    description: Styles the brand kit does not offer on this site, keyed by style ID, with their labels.
-                    additionalProperties:
-                      type: string
-                  styles:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/StyleDefinition'
-                  breakpoints:
-                    type: array
-                    description: Breakpoints a responsive style's value can differ at, smallest first. Values cascade up from `base`.
-                    items:
-                      type: object
-                      required: [id, label, minWidth]
-                      additionalProperties: false
-                      properties:
-                        id:
-                          type: string
-                        label:
-                          type: string
-                        minWidth:
-                          type: integer
-                  permissions:
-                    type: object
-                    required: [use, administer, custom]
-                    additionalProperties: false
-                    properties:
-                      use:
-                        type: boolean
-                      administer:
-                        type: boolean
-                      custom:
-                        type: boolean
-                        description: Whether the user may enter custom values.
-  /canvas/api/v0/styles/usage:
-    description: Experimental. Counts component instances per style option, for the brand kit.
-    get:
-      summary: Counts component instances per style option.
-      responses:
-        '200':
-          description: Instance counts, keyed by style ID, then option ID. Current revisions of content only; translations are counted once.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [usage]
-                additionalProperties: false
-                properties:
-                  usage:
-                    type: object
-                    additionalProperties:
-                      type: object
-                      additionalProperties:
-                        type: integer
-  /canvas/api/v0/config/style_library:
-    description: Experimental. Endpoint for managing site style libraries.
-    get:
-      summary: Retrieves all style libraries.
-      responses:
-        '200':
-          description: All style libraries
-          content:
-            application/json:
-              schema:
-                type: object
-                minProperties: 0
-                additionalProperties:
-                  $ref: '#/components/schemas/StyleLibrary'
-    post:
-      summary: Creates a style library. It is published on save.
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/StyleLibrary'
-      responses:
-        '201':
-          description: Created entity successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StyleLibrary'
-        '422':
-          description: Validation errors exist
-          $ref: '#/components/responses/ClientErrorResponse'
-  '/canvas/api/v0/config/style_library/{configEntityId}':
-    description: Experimental. Endpoint for managing a specific style library.
-    get:
-      summary: Retrieves a style library.
-      parameters:
-        - $ref: '#/components/parameters/configEntityId'
-      responses:
-        '200':
-          description: Individual style library
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StyleLibrary'
-    patch:
-      summary: Updates a style library. It is published on save.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/StyleLibraryUpdate'
-      parameters:
-        - $ref: '#/components/parameters/configEntityId'
-      responses:
-        '200':
-          description: Individual style library
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StyleLibrary'
-        '422':
-          description: Validation errors exist
-          $ref: '#/components/responses/ClientErrorResponse'
-    delete:
-      summary: Deletes a style library.
-      parameters:
-        - $ref: '#/components/parameters/configEntityId'
-      responses:
-        '204':
-          description: Deleted individual style library
   /canvas/api/v0/config/color:
     description: Endpoint for managing colors.
     get:
@@ -2005,6 +1847,77 @@ paths:
       responses:
         '204':
           description: Deleted individual Personalization Segment
+  /canvas/api/v0/config/style_library:
+    description: Experimental. Endpoint for managing site style libraries.
+    get:
+      summary: Retrieves all style libraries.
+      responses:
+        '200':
+          description: All style libraries
+          content:
+            application/json:
+              schema:
+                type: object
+                minProperties: 0
+                additionalProperties:
+                  $ref: '#/components/schemas/StyleLibrary'
+    post:
+      summary: Creates a style library. It is published on save.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StyleLibrary'
+      responses:
+        '201':
+          description: Created entity successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StyleLibrary'
+        '422':
+          description: Validation errors exist
+          $ref: '#/components/responses/ClientErrorResponse'
+  '/canvas/api/v0/config/style_library/{configEntityId}':
+    description: Experimental. Endpoint for managing a specific style library.
+    get:
+      summary: Retrieves a style library.
+      parameters:
+        - $ref: '#/components/parameters/configEntityId'
+      responses:
+        '200':
+          description: Individual style library
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StyleLibrary'
+    patch:
+      summary: Updates a style library. It is published on save.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StyleLibraryUpdate'
+      parameters:
+        - $ref: '#/components/parameters/configEntityId'
+      responses:
+        '200':
+          description: Individual style library
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StyleLibrary'
+        '422':
+          description: Validation errors exist
+          $ref: '#/components/responses/ClientErrorResponse'
+    delete:
+      summary: Deletes a style library.
+      parameters:
+        - $ref: '#/components/parameters/configEntityId'
+      responses:
+        '204':
+          description: Deleted individual style library
   '/canvas/api/v0/content/auto-save/canvas_page/{entityId}':
     description: Endpoint for managing content entities in auto-save storage.
     patch:
@@ -3923,6 +3836,93 @@ paths:
                     examples:
                       - Missing data
                       - Missing clientInstanceId
+  /canvas/api/v0/styles:
+    description: Experimental. Lists available component styles from the core Style API.
+    get:
+      summary: Lists available component styles.
+      parameters:
+        - name: preview
+          in: query
+          required: false
+          description: When 1, applies the draft brand kit, as the editor does.
+          schema:
+            type: string
+            enum: ['0', '1']
+        - name: unbranded
+          in: query
+          required: false
+          description: When 1, lists definitions before the brand kit applies, for the brand kit's own UI, the code editor and the CLI.
+          schema:
+            type: string
+            enum: ['0', '1']
+      responses:
+        '200':
+          description: Available styles, in class join order (weight, then ID).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [active, styles, hiddenStyles, breakpoints, permissions]
+                additionalProperties: false
+                properties:
+                  active:
+                    type: boolean
+                    description: Whether styles are active (core has the Style API and the experimental setting is on).
+                  hiddenStyles:
+                    type: object
+                    description: Styles the brand kit does not offer on this site, keyed by style ID, with their labels.
+                    additionalProperties:
+                      type: string
+                  styles:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StyleDefinition'
+                  breakpoints:
+                    type: array
+                    description: Breakpoints a responsive style's value can differ at, smallest first. Values cascade up from `base`.
+                    items:
+                      type: object
+                      required: [id, label, minWidth]
+                      additionalProperties: false
+                      properties:
+                        id:
+                          type: string
+                        label:
+                          type: string
+                        minWidth:
+                          type: integer
+                  permissions:
+                    type: object
+                    required: [use, administer, custom]
+                    additionalProperties: false
+                    properties:
+                      use:
+                        type: boolean
+                      administer:
+                        type: boolean
+                      custom:
+                        type: boolean
+                        description: Whether the user may enter custom values.
+  /canvas/api/v0/styles/usage:
+    description: Experimental. Counts component instances per style option, for the brand kit.
+    get:
+      summary: Counts component instances per style option.
+      responses:
+        '200':
+          description: Instance counts, keyed by style ID, then option ID. Current revisions of content only; translations are counted once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [usage]
+                additionalProperties: false
+                properties:
+                  usage:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      additionalProperties:
+                        type: integer
   /canvas/api/v0/ui/content-entity-reference:
     get:
       summary: Lists fieldable content entity types and their bundles the current user can view.
