@@ -597,6 +597,13 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
           );
         }
 
+        // A value set only for screen sizes that don't exist renders nowhere
+        // (`unavailable`), but the screen size is what is gone, not the
+        // option.
+        const onlyUnknownSizes =
+          Boolean(definition) &&
+          optionId !== '' &&
+          styleBreakpointValues(selection[styleId]).length === 0;
         const message = {
           not_accepted: 'No longer supported by this component.',
           not_offered: 'Not offered on this site.',
@@ -605,7 +612,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
           invalid: 'This custom value is outside what the style allows.',
           breakpoint: 'Set for a screen size this style no longer varies by.',
           fallback: '',
-        }[reason];
+        }[onlyUnknownSizes ? 'breakpoint' : reason];
         const canReplace =
           definition &&
           (reason === 'unavailable' ||

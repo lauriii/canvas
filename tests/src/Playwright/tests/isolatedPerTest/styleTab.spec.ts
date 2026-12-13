@@ -44,6 +44,27 @@ async function denyStyles(route: Route): Promise<void> {
   }
   await route.fulfill({ response, json });
 }
+
+/**
+ * Stores Surface only for `lg`, a screen size that doesn't exist, in a layout
+ * API GET response. The editor never stores such a value.
+ */
+async function surfaceAtUnknownSize(route: Route): Promise<void> {
+  if (route.request().method() !== 'GET') {
+    await route.continue();
+    return;
+  }
+  const response = await route.fetch();
+  const json = await response.json();
+  const visit = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    const styles = (node as { styles?: Record<string, unknown> }).styles;
+    if (styles?.surface) styles.surface = { lg: 'light' };
+    Object.values(node).forEach(visit);
+  };
+  visit(json?.layout);
+  await route.fulfill({ response, json });
+}
 const ARTICLE = 'article.teaser';
 const TITLE = 'article.teaser h2.teaser__title';
 
@@ -389,6 +410,18 @@ test.describe('Style tab', () => {
     await canvas.testInPreviewFrame('.styled-section', async (section) => {
       await expect(section).toHaveClass(/\bsurface-dark\b/);
       await expect(section).not.toHaveClass(/md:/);
+    });
+
+    await test.step('A value set only for a screen size that does not exist names that value', async () => {
+      await page.route('**/canvas/api/v0/layout/**', surfaceAtUnknownSize);
+      await page.reload();
+      await canvas.clickPreviewComponent(SECTION);
+      await page.getByTestId('canvas-settings-tab-style').click();
+      // Light is still an option: the screen size is what is gone.
+      await expect(notice).toContainText(
+        'Surface: Light. Set for a screen size this style no longer varies by.',
+      );
+      await page.unroute('**/canvas/api/v0/layout/**', surfaceAtUnknownSize);
     });
 
     await test.step('The brand kit marks a style whose options read an undefined custom property', async () => {
