@@ -163,8 +163,7 @@ final class BlockComponentDiscovery implements ComponentCandidatesDiscoveryInter
         // @todo When Drupal core includes https://www.drupal.org/i/3426278: simplify this, because core then simplifies `type: block_settings`.
         'id' => $source_specific_id,
         'label' => (string) $definition['admin_label'],
-        // @todo Change this to FALSE once https://drupal.org/i/2544708 is
-        //   fixed.
+        // @todo When Drupal core includes https://www.drupal.org/i/2544708: change this to FALSE.
         'label_display' => '0',
         'provider' => $definition['provider'],
       ] + $block->defaultConfiguration(),

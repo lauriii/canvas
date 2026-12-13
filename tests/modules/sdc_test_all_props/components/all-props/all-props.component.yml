@@ -185,7 +185,7 @@ props:
       title: 'String, format=uri, relative or absolute images only — using $ref'
       description: 'This is the description of String, format=uri, relative or absolute images only — using $ref'
       $ref: json-schema-definitions://canvas.module/image-uri
-      # @todo Remove in https://www.drupal.org/project/drupal/issues/3352063 — should not be necessary, but removing this causes \Drupal\Core\Theme\Component\ComponentMetadata::parseSchemaInfo() to generate `type = ['', 'object'] 🐛
+      # @todo When Drupal core includes https://www.drupal.org/i/3352063: remove this. It should not be necessary, but removing this causes \Drupal\Core\Theme\Component\ComponentMetadata::parseSchemaInfo() to generate `type = ['', 'object'] 🐛
       type: string
       # ⚠️ The reference above is equivalent to:
       # type: string
@@ -203,7 +203,7 @@ props:
       title: 'String, format=uri, public:// stream wrapper only — using $ref'
       description: 'This is the description of String, format=uri, public:// stream wrapper only — using $ref'
       $ref: json-schema-definitions://canvas.module/stream-wrapper-uri
-      # @todo Remove in https://www.drupal.org/project/drupal/issues/3352063 — should not be necessary, but removing this causes \Drupal\Core\Theme\Component\ComponentMetadata::parseSchemaInfo() to generate `type = ['', 'object'] 🐛
+      # @todo When Drupal core includes https://www.drupal.org/i/3352063: remove this. It should not be necessary, but removing this causes \Drupal\Core\Theme\Component\ComponentMetadata::parseSchemaInfo() to generate `type = ['', 'object'] 🐛
       type: string
     test_string_format_uri_reference:
       title: 'String, format=uri-reference'
@@ -296,7 +296,7 @@ props:
       title: 'Object, $ref=json-schema-definitions://canvas.module/image'
       description: 'This is the description of Object, $ref=json-schema-definitions://canvas.module/image'
       $ref: json-schema-definitions://canvas.module/image
-      # @todo Remove in https://www.drupal.org/project/drupal/issues/3352063 — should not be necessary, but removing this causes \Drupal\Core\Theme\Component\ComponentMetadata::parseSchemaInfo() to generate `type = ['', 'object'] 🐛
+      # @todo When Drupal core includes https://www.drupal.org/i/3352063: remove this. It should not be necessary, but removing this causes \Drupal\Core\Theme\Component\ComponentMetadata::parseSchemaInfo() to generate `type = ['', 'object'] 🐛
       type: object
       examples:
         - src: /sites/default/files/600x400.png
@@ -321,7 +321,7 @@ props:
             alt: 'Still a good cat'
             width: 601
             height: 402
-          # @todo This is an array with 3 items, even though `maxItems: 2` is specified. SDC should detect this, core bug: https://www.drupal.org/project/drupal/issues/3493086. SDC considers this valid, but then fails during rendering!
+          # @todo When Drupal core includes https://www.drupal.org/i/3493086: update this commented-out third item. It makes this an array with 3 items, even though `maxItems: 2` is specified. SDC considers this valid, but then fails during rendering!
           #- src: gracie.jpg
           #  alt: 'The BEST cat!'
           #  width: 601
@@ -352,7 +352,7 @@ props:
       title: 'Object, $ref=json-schema-definitions://sdc_test_all_props.module/date-range'
       description: 'This is the description of Object, $ref=json-schema-definitions://sdc_test_all_props.module/date-range'
       $ref: json-schema-definitions://canvas.module/date-range
-      # @todo Remove in https://www.drupal.org/project/drupal/issues/3352063 — should not be necessary, but removing this causes \Drupal\Core\Theme\Component\ComponentMetadata::parseSchemaInfo() to generate `type = ['', 'object'] 🐛
+      # @todo When Drupal core includes https://www.drupal.org/i/3352063: remove this. It should not be necessary, but removing this causes \Drupal\Core\Theme\Component\ComponentMetadata::parseSchemaInfo() to generate `type = ['', 'object'] 🐛
       type: object
 
     #

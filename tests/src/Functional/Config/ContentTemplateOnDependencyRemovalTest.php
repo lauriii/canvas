@@ -46,7 +46,7 @@ final class ContentTemplateOnDependencyRemovalTest extends FunctionalTestBase {
    * {@inheritdoc}
    */
   protected static $configSchemaCheckerExclusions = [
-    // @todo Core bug: this is missing config schema: `type: field.storage_settings.single_internal_property_test` does not exist! This is being fixed in https://www.drupal.org/project/drupal/issues/3324140.
+    // @todo When Drupal core includes https://www.drupal.org/i/3324140: remove this. Core bug: this is missing config schema: `type: field.storage_settings.single_internal_property_test` does not exist!
     'field.storage.node.field_slogan',
   ];
 

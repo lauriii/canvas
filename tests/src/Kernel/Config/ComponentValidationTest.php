@@ -353,7 +353,7 @@ class ComponentValidationTest extends BetterConfigEntityValidationTestBase {
               // But intentionally omitted `use_site_slogan`, which SHOULD
               // trigger a validation error.
               // 'use_site_slogan' => FALSE,.
-              // @todo Upstream core bug in `type: block_settings`: `label_display` should be a boolean but has `type: label` — change to FALSE once https://www.drupal.org/i/2544708 is fixed
+              // @todo When Drupal core includes https://www.drupal.org/i/2544708: change this to FALSE. Upstream core bug in `type: block_settings`: `label_display` should be a boolean but has `type: label`.
               'label_display' => '0',
             ] + $defaults,
           ],
@@ -696,8 +696,7 @@ class ComponentValidationTest extends BetterConfigEntityValidationTestBase {
             'default_settings' => [
               'id' => 'canvas_test_block_input_unvalidatable',
               'label' => 'Test',
-              // @todo Change this to FALSE once https://drupal.org/i/2544708
-              //   is fixed.
+              // @todo When Drupal core includes https://www.drupal.org/i/2544708: change this to FALSE.
               'label_display' => '0',
               'provider' => 'canvas_test_block',
               'name' => 'Canvas',

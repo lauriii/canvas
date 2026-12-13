@@ -1298,7 +1298,7 @@ class PropExpressionTest extends UnitTestCase {
       // https://media3.giphy.com/media/T8Dhl1KPyzRqU/giphy.gif
       // @endcode
       // @see https://www.drupal.org/project/media_remote_image
-      // @todo Update this to use the relevant computed property instead of "non_existent_computed_property" after Canvas depends on a Drupal core version that includes https://www.drupal.org/project/drupal/issues/3567249
+      // @todo When Drupal core includes https://www.drupal.org/i/3567249: update this to use the relevant computed property instead of "non_existent_computed_property".
       [
         'ℹ︎entity_reference␟entity␜[␜entity:media:baby_photos␝field_media_image_1␞␟entity␜␜entity:file␝uri␞␟value][␜entity:media:remote_image␝field_media_test␞␟non_existent_computed_property][␜entity:media:vacation_photos␝field_media_image_2␞␟entity␜␜entity:file␝uri␞␟value]',
         new ReferenceFieldTypePropExpression(

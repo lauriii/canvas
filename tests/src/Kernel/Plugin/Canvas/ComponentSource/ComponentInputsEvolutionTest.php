@@ -285,7 +285,7 @@ final class ComponentInputsEvolutionTest extends CanvasKernelTestBase {
   }
 
   /**
-   * @todo Refactor after https://www.drupal.org/project/drupal/issues/3521221 is in.
+   * @todo When Drupal core includes https://www.drupal.org/i/3521221: refactor this.
    */
   private static function blockUpdatePathSampleForCoreIssue3521221(array $block_plugin_settings): array {
     if (\is_int($block_plugin_settings['foo']) || \array_key_exists('change', $block_plugin_settings)) {
@@ -524,7 +524,7 @@ final class ComponentInputsEvolutionTest extends CanvasKernelTestBase {
 
     // Prove future viability of automatic update paths for components in
     // content-defined component trees.
-    // @todo Add missing Drupal core infrastructure to allow updating plugin configuration in https://www.drupal.org/project/drupal/issues/3521221.
+    // @todo When Drupal core includes https://www.drupal.org/i/3521221: use its infrastructure for updating plugin configuration here.
     $page_component_instances_to_update = $page->getComponentTree()->componentTreeItemsIterator(
       static fn (ComponentTreeItem $item) => $item->getComponentId() === 'block.canvas_test_block_input_schema_change_poc'
     );
@@ -573,7 +573,7 @@ final class ComponentInputsEvolutionTest extends CanvasKernelTestBase {
 
     // Prove future viability of automatic update paths for components in
     // config-defined component trees.
-    // @todo Add missing Drupal core infrastructure to allow updating plugin configuration in https://www.drupal.org/project/drupal/issues/3521221.
+    // @todo When Drupal core includes https://www.drupal.org/i/3521221: use its infrastructure for updating plugin configuration here.
     // @todo Abstract away the content- vs config-defined component tree differences in https://www.drupal.org/project/canvas/issues/3524751
     $pattern_component_instances_to_update = \array_map(
       fn (ComponentTreeItem $item): string => $item->getUuid(),

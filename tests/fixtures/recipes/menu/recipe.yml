@@ -7,7 +7,7 @@ install:
 config:
   # Loose config imports because the code components in `canvas_test_code_components` contain UUIDs, which are used to
   # generate corresponding assets on disk with predictable names.
-  # @todo Change to `strict: true` after core bug https://www.drupal.org/project/drupal/issues/3532271 is fixed.
+  # @todo When Drupal core includes https://www.drupal.org/i/3532271: change to `strict: true`.
   strict: false
   import:
     system:

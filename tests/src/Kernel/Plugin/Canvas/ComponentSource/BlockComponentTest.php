@@ -643,7 +643,7 @@ HTML,
       'label' => 'Test block form',
       // This confusingly isn't a boolean, because that what its config schema dictates.
       // @see `type: block_settings`
-      // @todo Remove after https://drupal.org/i/2544708 is fixed.
+      // @todo When Drupal core includes https://www.drupal.org/i/2544708: remove this.
       // @see \Drupal\canvas_test_block_form\Plugin\Block\CanvasTestBlockForm::blockSubmit
       'label_display' => '0',
       'multiplier' => 0,
@@ -662,7 +662,7 @@ HTML,
       'label' => 'Test block form',
       // This confusingly isn't a boolean, because that what its config schema dictates.
       // @see `type: block_settings`
-      // @todo Remove after https://drupal.org/i/2544708 is fixed.
+      // @todo When Drupal core includes https://www.drupal.org/i/2544708: remove this.
       'label_display' => '0',
       // @see \Drupal\canvas_test_block_form\Plugin\Block\CanvasTestBlockForm::blockSubmit
       'multiplier' => 3,

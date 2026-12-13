@@ -22,8 +22,7 @@ test.describe('Menu Component', () => {
     await drupal.applyRecipe(
       `modules/contrib/canvas/tests/fixtures/recipes/menu`,
     );
-    // @todo remove the cache clear once https://www.drupal.org/project/drupal/issues/3534825
-    // is fixed.
+    // @todo When Drupal core includes https://www.drupal.org/i/3534825: remove the cache clear.
     await drupal.clearCache();
     await drupal.logout();
   });

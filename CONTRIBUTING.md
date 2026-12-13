@@ -83,8 +83,8 @@ Prefer a workaround that detects the core fix itself, so it fails as soon as cor
 
 When raising the minimum core version (`core_version_requirement` in `canvas.info.yml` and `drupal/core` in `composer.json`), these searches list the workarounds to revisit:
 ```shell
-grep -rn '@todo When Canvas requires Drupal core >=' src modules config canvas.install canvas.module
-grep -rn '@todo When Drupal core includes' src modules config canvas.install canvas.module
+grep -rn '@todo When Canvas requires Drupal core >=' src modules config tests canvas.install canvas.module
+grep -rn '@todo When Drupal core includes' src modules config tests canvas.install canvas.module
 ```
 
 # Architectural Decision Records

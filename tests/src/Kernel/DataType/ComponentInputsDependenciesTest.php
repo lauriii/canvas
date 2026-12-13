@@ -99,7 +99,7 @@ class ComponentInputsDependenciesTest extends CanvasKernelTestBase {
       'label' => 'Body',
     ])->save();
     $this->createImageField('field_hero', 'node', 'alpha', storage_settings: [
-      // @todo Remove once https://drupal.org/i/3513317 is fixed.
+      // @todo When Canvas requires Drupal core >= 11.1.6: remove this, https://www.drupal.org/i/3513317
       // We cannot rely on the override because canvas module is not
       // yet installed so need to manually specify it here for testing sake.
       // @see \Drupal\canvas\Plugin\Field\FieldTypeOverride\ImageItemOverride::defaultStorageSettings

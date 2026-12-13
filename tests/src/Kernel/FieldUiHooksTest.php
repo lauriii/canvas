@@ -59,7 +59,7 @@ final class FieldUiHooksTest extends CanvasKernelTestBase {
     $this->installConfig(['node']);
     // Create user 1, which has special admin privileges that could interfere
     // with access tests.
-    // @todo Remove in https://www.drupal.org/node/540008.
+    // @todo When Canvas requires Drupal core >= 10.3: remove this, https://www.drupal.org/node/540008
     $this->createUser();
     $this->entityTypeManager = $this->container->get(EntityTypeManagerInterface::class);
   }

@@ -171,7 +171,7 @@ abstract class BetterConfigEntityValidationTestBase extends ConfigEntityValidati
    *   config entity properties, values must be arrays as expected by
    *   ::assertValidationErrors().
    *
-   * @todo Remove when https://drupal.org/i/3526908 is fixed
+   * @todo When Canvas requires Drupal core >= 11.3.3: remove this, https://www.drupal.org/i/3526908
    */
   public function testRequiredPropertyValuesMissing(?array $additional_expected_validation_errors_when_missing = NULL): void {
     \assert($this->entity->getEntityType() instanceof ConfigEntityTypeInterface);

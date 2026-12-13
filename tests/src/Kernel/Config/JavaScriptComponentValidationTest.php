@@ -1233,7 +1233,7 @@ class JavaScriptComponentValidationTest extends BetterConfigEntityValidationTest
         [
           // ⚠️ SDC does not complain about this!
           // @see \Drupal\Core\Theme\Component\ComponentValidator
-          // @todo Update once https://www.drupal.org/project/drupal/issues/3493086 is fixed.
+          // @todo When Drupal core includes https://www.drupal.org/i/3493086: update this.
         ],
       ],
       'Valid: props, no slots set' => [

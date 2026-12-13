@@ -79,7 +79,7 @@ class PropExpressionKernelTest extends CanvasKernelTestBase {
     // Set here, not as a property, so this works on Drupal 11 and 12. Drupal 12
     // gives the parent property a type, and Drupal 11 doesn't.
     static::$configSchemaCheckerExclusions = [
-      // @todo Core bug: this is missing config schema: `type: field.storage_settings.file_uri` does not exist! This is being fixed in https://www.drupal.org/project/drupal/issues/3324140.
+      // @todo When Drupal core includes https://www.drupal.org/i/3324140: remove this. Core bug: this is missing config schema: `type: field.storage_settings.file_uri` does not exist!
       'field.storage.node.bar',
     ];
     parent::setUp();

@@ -82,7 +82,7 @@ class CanvasPageListTest extends FunctionalTestBase {
   /**
    * Tests viewing different revisions of a page.
    *
-   * @todo Convert to a kernel test when Drupal 11.4+ is required.
+   * @todo When Canvas requires Drupal core >= 11.4: convert to a kernel test.
    */
   public function testRevisionRoute(): void {
     $account = $this->createUser([
