@@ -6,8 +6,6 @@ recipes:
 install:
   - canvas
 config:
-  # Keep an existing content_editor role and only add permissions to it.
-  strict: false
   actions:
     # @see \Drupal\Tests\canvas\Kernel\EventSubscriber\RecipeSubscriberTest::testContentEditorRecipe()
     user.role.content_editor:
