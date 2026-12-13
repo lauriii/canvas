@@ -35,7 +35,9 @@ import {
   selectExposedSlots,
   selectIsPerContentMode,
   selectLayout,
+  selectRegionSlotAnchor,
   selectSlotOverrides,
+  selectUnmatchedVariantSlotFills,
   setInitialLayoutModel,
   setPreviewSlotOverrides,
   updateExposedSlotLabel,
@@ -642,6 +644,59 @@ const exposedSlotComponents = (state) =>
   selectLayout(state).find((region) => region.id === 'hero').components;
 
 describe('per-content mode helpers', () => {
+  it('anchors exposed slot and page template slot regions at their slot', () => {
+    // Per-content editing: each region is an exposed slot of the template.
+    const store = makeStore({});
+    store.dispatch(
+      setInitialLayoutModel({
+        ...buildPerContentModel(),
+        updatePreview: false,
+      }),
+    );
+    expect(selectRegionSlotAnchor(store.getState(), 'hero')).toEqual(
+      buildPerContentModel().exposedSlots.hero,
+    );
+    expect(selectRegionSlotAnchor(store.getState(), 'content')).toBeUndefined();
+
+    // Template editor: the template's own exposed slots are not regions, but
+    // the slots of its page template that it fills are.
+    const variantSlot = {
+      slot: 'hero',
+      label: 'Hero band',
+      slotName: 'the_footer',
+      componentUuid: 'variant-host-1',
+    };
+    store.dispatch(
+      setInitialLayoutModel({
+        layout: [
+          {
+            name: 'Content',
+            id: 'content',
+            nodeType: 'region',
+            components: [],
+          },
+          {
+            name: 'Hero band',
+            id: 'variant-slot-hero',
+            nodeType: 'region',
+            components: [],
+          },
+        ],
+        model: {},
+        exposedSlots: buildPerContentModel().exposedSlots,
+        variantSlots: { 'variant-slot-hero': variantSlot },
+        unmatchedVariantSlotFills: ['gone'],
+        updatePreview: false,
+      }),
+    );
+    expect(selectRegionSlotAnchor(store.getState(), 'hero')).toBeUndefined();
+    expect(
+      selectRegionSlotAnchor(store.getState(), 'variant-slot-hero'),
+    ).toEqual(variantSlot);
+    expect(selectRegionSlotAnchor(store.getState(), 'content')).toBeUndefined();
+    expect(selectUnmatchedVariantSlotFills(store.getState())).toEqual(['gone']);
+  });
+
   it('detects inherited slot regions', () => {
     const { exposedSlots, slotOverrides, slotDefaults } =
       buildPerContentModel();

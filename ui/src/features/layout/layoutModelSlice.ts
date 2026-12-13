@@ -114,6 +114,18 @@ export interface ExposedSlotDefinition {
 }
 
 /**
+ * An exposed slot of the page variant that a content template fills.
+ *
+ * Keyed by the ID of the layout region that holds the template's fill.
+ *
+ * @see \Drupal\canvas\Controller\ApiLayoutController::buildVariantSlotRegions()
+ */
+export interface VariantSlotDefinition extends ExposedSlotDefinition {
+  /** The variant's exposed slot machine name. */
+  slot: string;
+}
+
+/**
  * An exposed slot's template default content, supplied by the server as data.
  *
  * The client copies it (fresh UUIDs) when the slot is overridden. NULL when the
@@ -223,6 +235,12 @@ export interface LayoutModelSliceState extends RootLayoutModel {
   // mode.
   previewSlotOverrides?: Record<string, SlotOverrideState>;
   slotDefaults?: Record<string, SlotDefaultContent | null>;
+  // Content template editor: the exposed slots of the explicitly selected page
+  // variant, keyed by the ID of the region holding the template's fill, and
+  // the kept fills that no exposed slot renders. Non-undoable metadata, set
+  // via setInitialLayoutModel.
+  variantSlots?: Record<string, VariantSlotDefinition>;
+  unmatchedVariantSlotFills?: string[];
   contentTemplate?: PerContentTemplateInfo;
   // Per-content editing: the URL of the entity's own edit form.
   editFormUrl?: string | null;
@@ -979,6 +997,8 @@ export const layoutModelSlice = createSlice({
           slotOverrides,
           previewSlotOverrides,
           slotDefaults,
+          variantSlots,
+          unmatchedVariantSlotFills,
           contentTemplate,
           editFormUrl,
           templateFieldProps,
@@ -994,6 +1014,8 @@ export const layoutModelSlice = createSlice({
         state.slotOverrides = slotOverrides;
         state.previewSlotOverrides = previewSlotOverrides;
         state.slotDefaults = slotDefaults;
+        state.variantSlots = variantSlots;
+        state.unmatchedVariantSlotFills = unmatchedVariantSlotFills;
         state.contentTemplate = contentTemplate;
         state.editFormUrl = editFormUrl;
         state.templateFieldProps = templateFieldProps;
@@ -1508,6 +1530,26 @@ export const selectTemplateFieldProps = (state: StateWithHistoryWrapper) =>
   state.layoutModel.present.templateFieldProps;
 export const selectIsPerContentMode = (state: StateWithHistoryWrapper) =>
   Boolean(state.layoutModel.present.perContentMode);
+export const selectVariantSlots = (state: StateWithHistoryWrapper) =>
+  state.layoutModel.present.variantSlots;
+export const selectUnmatchedVariantSlotFills = (
+  state: StateWithHistoryWrapper,
+) => state.layoutModel.present.unmatchedVariantSlotFills;
+/**
+ * The slot that anchors a region in the preview, if any.
+ *
+ * In per-content editing, each region is an exposed slot of the content
+ * template. In the content template editor, each region besides the content
+ * region holds the template's fill for an exposed slot of its page variant.
+ * Either way, the region sits in the preview where that slot renders.
+ */
+export const selectRegionSlotAnchor = (
+  state: StateWithHistoryWrapper,
+  regionId: string,
+): ExposedSlotDefinition | undefined =>
+  state.layoutModel.present.perContentMode
+    ? state.layoutModel.present.exposedSlots?.[regionId]
+    : state.layoutModel.present.variantSlots?.[regionId];
 
 /**
  * Whether the server allows removing, duplicating or copying an instance.

@@ -8,6 +8,7 @@ import {
   selectIsPerContentMode,
   selectLayout,
   selectTemplateFieldProps,
+  selectVariantSlots,
 } from '@/features/layout/layoutModelSlice';
 import { usePreviewGeometry } from '@/features/layout/preview/PreviewGeometryContext';
 import RegionOverlay from '@/features/layout/previewOverlay/RegionOverlay';
@@ -44,6 +45,7 @@ const ViewportOverlay: React.FC<ViewportOverlayProps> = (props) => {
   const layout = useAppSelector(selectLayout);
   const editedItem = useEditedItemLabel();
   const perContentMode = useAppSelector(selectIsPerContentMode);
+  const variantSlots = useAppSelector(selectVariantSlots);
   const templateFieldProps = useAppSelector(selectTemplateFieldProps);
   const { templateFieldRects } = usePreviewGeometry();
   const [rect, setRect] = useState<Rect | null>(null);
@@ -145,11 +147,20 @@ const ViewportOverlay: React.FC<ViewportOverlayProps> = (props) => {
           <RegionOverlay key={region.id} region={region} />
         ))
       ) : (
-        <RegionOverlay
-          region={contentRegion}
-          label={editedItem.label}
-          icon={<editedItem.Icon width={10} height={10} />}
-        />
+        <>
+          <RegionOverlay
+            region={contentRegion}
+            label={editedItem.label}
+            icon={<editedItem.Icon width={10} height={10} />}
+          />
+          {/* Content template editor: the template's fills for the slots of
+              its page template, each where that slot renders. */}
+          {layout
+            .filter((region) => variantSlots?.[region.id])
+            .map((region) => (
+              <RegionOverlay key={region.id} region={region} />
+            ))}
+        </>
       )}
     </div>,
     portalRoot,

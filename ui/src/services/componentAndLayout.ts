@@ -32,6 +32,7 @@ import type {
   SlotDefaultContent,
   SlotOverrideState,
   TemplateFieldProps,
+  VariantSlotDefinition,
 } from '@/features/layout/layoutModelSlice';
 import type { StylesRestored } from '@/features/styles/stylesRestored';
 import type {
@@ -67,6 +68,13 @@ export type LayoutApiResponse = RootLayoutModel & {
   // preview entity, whose own content the preview shows in that slot.
   previewSlotOverrides?: Record<string, SlotOverrideState>;
   slotDefaults?: Record<string, SlotDefaultContent | null>;
+  // Content template editor: the exposed slots of the page variant that the
+  // template selects explicitly, keyed by the ID of the layout region holding
+  // the template's fill for that slot.
+  variantSlots?: Record<string, VariantSlotDefinition>;
+  // Content template editor: the slot machine names of kept fills that no
+  // exposed slot of the selected page variant renders.
+  unmatchedVariantSlotFills?: string[];
   contentTemplate?: PerContentTemplateInfo;
   editFormUrl?: string | null;
   // Per-content editing: the template's props that print an entity field,
@@ -113,6 +121,9 @@ export type TemplateViewMode = {
   // content of the bundle.
   suggestedPreviewEntityId?: number | string | null;
   pageVariant?: string | null;
+  // Fills for the exposed slots of the selected page variant, keyed by the
+  // variant's slot machine name.
+  variant_slot_fills?: Record<string, unknown[]>;
 };
 
 export type TemplateInBundle = {

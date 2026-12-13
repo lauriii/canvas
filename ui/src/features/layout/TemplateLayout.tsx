@@ -8,6 +8,7 @@ import { useGetTemplateLayoutQuery } from '@/services/componentAndLayout';
 
 import {
   selectIsInitialized,
+  selectVariantSlots,
   setInitialized,
   setInitialLayoutModel,
 } from './layoutModelSlice';
@@ -17,6 +18,7 @@ const TemplateLayout = () => {
   const { entityType, bundle, viewMode, previewEntityId } = useParams();
 
   const isInitialized = useAppSelector(selectIsInitialized);
+  const storedVariantSlots = useAppSelector(selectVariantSlots);
   const {
     data: fetchedLayout,
     error,
@@ -41,7 +43,31 @@ const TemplateLayout = () => {
     capabilities,
     exposedSlots,
     previewSlotOverrides,
+    variantSlots,
+    unmatchedVariantSlotFills,
   } = fetchedLayout || {};
+
+  // Selecting another page template for this template fetches the layout
+  // again. Its regions then hold the fills for that page template's slots:
+  // load them.
+  useEffect(() => {
+    if (
+      isInitialized &&
+      !isFetching &&
+      fetchedLayout &&
+      JSON.stringify(Object.keys(variantSlots ?? {})) !==
+        JSON.stringify(Object.keys(storedVariantSlots ?? {}))
+    ) {
+      dispatch(setInitialized(false));
+    }
+  }, [
+    isInitialized,
+    isFetching,
+    fetchedLayout,
+    variantSlots,
+    storedVariantSlots,
+    dispatch,
+  ]);
 
   useEffect(() => {
     dispatch(setInitialized(false));
@@ -73,6 +99,9 @@ const TemplateLayout = () => {
           // slotOverrides so this stays out of per-content mode.
           exposedSlots,
           previewSlotOverrides,
+          // The page template's slots this template fills, each a region.
+          variantSlots,
+          unmatchedVariantSlotFills,
           // We don't need to update the preview here - it is done in the layout
           // api's onQueryStarted method - @see componentAndLayout.ts
           updatePreview: false,
@@ -86,6 +115,8 @@ const TemplateLayout = () => {
     capabilities,
     exposedSlots,
     previewSlotOverrides,
+    variantSlots,
+    unmatchedVariantSlotFills,
     isInitialized,
     error,
     showBoundary,

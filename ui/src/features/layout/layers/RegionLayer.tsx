@@ -22,6 +22,7 @@ import {
 import SlotOverrideMenuItems from '@/features/layout/preview/SlotOverrideMenuItems';
 import { buildContentEditActions } from '@/features/navigator/templatedContent';
 import {
+  DEFAULT_REGION,
   EditorFrameContext,
   selectEditorFrameContext,
   selectIsComponentHovered,
@@ -131,7 +132,9 @@ const RegionLayer: React.FC<{
   // shown for a templated bundle with exposed slots.
   const hasExposedSlots = Object.keys(exposedSlots ?? {}).length > 0;
   const isContentRegion =
-    editorFrameContext === EditorFrameContext.TEMPLATE && !isPerContentMode;
+    editorFrameContext === EditorFrameContext.TEMPLATE &&
+    !isPerContentMode &&
+    region.id === DEFAULT_REGION;
   const { data: previewEntities } = useGetPreviewContentEntitiesQuery(
     { entityTypeId: entityType ?? '', bundle: bundle ?? '' },
     { skip: !isContentRegion || !hasExposedSlots || !entityType || !bundle },

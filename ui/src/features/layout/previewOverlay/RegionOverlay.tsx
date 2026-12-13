@@ -12,7 +12,7 @@ import {
 } from '@/features/layout/exposedSlots';
 import {
   selectExposedSlots,
-  selectIsPerContentMode,
+  selectRegionSlotAnchor,
   selectRegionStructure,
   selectSlotDefaults,
   selectSlotOverrides,
@@ -62,12 +62,14 @@ const RegionOverlay: React.FC<RegionOverlayProps> = ({
   );
 
   // Per-content editing: an exposed slot is a top-level region, anchored by the
-  // template's slot marker.
-  const perContentMode = useAppSelector(selectIsPerContentMode);
+  // template's slot marker. Content template editor: a page template slot
+  // that the template fills is too.
   const exposedSlots = useAppSelector(selectExposedSlots);
   const slotOverrides = useAppSelector(selectSlotOverrides);
   const slotDefaults = useAppSelector(selectSlotDefaults);
-  const slotDefinition = perContentMode ? exposedSlots?.[region.id] : undefined;
+  const slotDefinition = useAppSelector((state) =>
+    selectRegionSlotAnchor(state, region.id),
+  );
   const isSlotRegion = !!slotDefinition;
   const slotSelectionId = slotDefinition
     ? exposedSlotGeometryId(slotDefinition)

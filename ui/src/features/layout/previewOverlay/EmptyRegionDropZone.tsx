@@ -8,9 +8,8 @@ import { Text } from '@radix-ui/themes';
 
 import { useAppSelector } from '@/app/hooks';
 import {
-  selectExposedSlots,
-  selectIsPerContentMode,
   selectLayout,
+  selectRegionSlotAnchor,
   selectRegionStructure,
 } from '@/features/layout/layoutModelSlice';
 import { selectEditorFrameContext } from '@/features/ui/uiSlice';
@@ -31,11 +30,12 @@ const EmptyRegionDropZone: React.FC<EmptyRegionDropZoneProps> = (props) => {
   const [activeOrigin, setActiveOrigin] = useState('');
   const isTemplateRoute =
     useAppSelector(selectEditorFrameContext) === 'template';
-  // Per-content editing: an exposed slot's drop zone is captioned with the
-  // slot's label, not the page caption.
-  const perContentMode = useAppSelector(selectIsPerContentMode);
-  const exposedSlots = useAppSelector(selectExposedSlots);
-  const isSlotRegion = perContentMode && !!exposedSlots?.[region.id];
+  // A region anchored by a slot (an exposed slot in per-content editing, or a
+  // page template slot in the template editor) has a drop zone captioned with
+  // the slot's label, not the page caption.
+  const isSlotRegion = !!useAppSelector((state) =>
+    selectRegionSlotAnchor(state, region.id),
+  );
 
   const regionIndex = layout.findIndex((r) => r.id === region.id);
   const regionPath = [regionIndex, 0];
@@ -78,9 +78,8 @@ const EmptyRegionDropZone: React.FC<EmptyRegionDropZoneProps> = (props) => {
   }, [active]);
 
   return (
-    // Per-content editing: an exposed slot sits in the template's markup at
-    // slot size, so it uses the compact empty slot drop zone, not the
-    // full-page one.
+    // A slot region sits in the preview's markup at slot size, so it uses the
+    // compact empty slot drop zone, not the full-page one.
     <div
       className={
         isSlotRegion ? styles.emptySlotContainer : styles.emptyPageContainer

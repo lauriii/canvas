@@ -4,10 +4,7 @@ import { useDraggable } from '@dnd-kit/core';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { exposedSlotGeometryId } from '@/features/layout/exposedSlots';
-import {
-  selectExposedSlots,
-  selectIsPerContentMode,
-} from '@/features/layout/layoutModelSlice';
+import { selectRegionSlotAnchor } from '@/features/layout/layoutModelSlice';
 import ComponentContextMenu from '@/features/layout/preview/ComponentContextMenu';
 import { ComponentNameTag } from '@/features/layout/preview/NameTag';
 import { usePreviewDom } from '@/features/layout/preview/PreviewDomContext';
@@ -62,14 +59,14 @@ const ComponentOverlay: React.FC<ComponentOverlayProps> = (props) => {
   const componentsMap = usePreviewDom()?.componentsMap;
   const { geometryMap } = usePreviewGeometry();
   const componentGeometry = geometryMap.component[component.uuid];
-  // Per-content editing: an exposed slot region's geometry is keyed like a
-  // slot, so its components resolve their offsets against that.
-  const perContentMode = useAppSelector(selectIsPerContentMode);
-  const exposedSlots = useAppSelector(selectExposedSlots);
-  const parentExposedSlot =
-    perContentMode && parentRegion?.id
-      ? exposedSlots?.[parentRegion.id]
-      : undefined;
+  // A region anchored by a slot (an exposed slot in per-content editing, or a
+  // page template slot in the template editor) has geometry keyed like a slot,
+  // so its components resolve their offsets against that.
+  const parentExposedSlot = useAppSelector((state) =>
+    parentRegion?.id
+      ? selectRegionSlotAnchor(state, parentRegion.id)
+      : undefined,
+  );
   const parentGeometry = parentExposedSlot
     ? geometryMap.slot[exposedSlotGeometryId(parentExposedSlot)]
     : parentRegion?.id
