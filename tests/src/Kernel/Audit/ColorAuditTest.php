@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel\Audit;
 
 use Drupal\canvas\Audit\ColorAudit;
 use Drupal\canvas\Audit\RevisionAuditEnum;
+use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\Color;
 use Drupal\canvas\Entity\Component;
@@ -419,7 +420,11 @@ class ColorAuditTest extends CanvasKernelTestBase {
   /**
    * Tests getConfigColorUsagesWithDetail() finds a ContentTemplate referencing the color.
    *
+   * Uses in the template's page variant slot fills count, both in the saved
+   * template and in an auto-saved draft of it.
+   *
    * @legacy-covers ::getConfigColorUsagesWithDetail
+   * @legacy-covers ::getAutoSavesUsingAuditTarget
    */
   public function testConfigEntityUsageContentTemplate(): void {
     $this->installEntitySchema('node');
@@ -434,22 +439,24 @@ class ColorAuditTest extends CanvasKernelTestBase {
     ])->save();
     NodeType::create(['type' => 'page', 'name' => 'Page'])->save();
 
+    $color_instance = fn (): array => [
+      'uuid' => $this->container->get('uuid')->generate(),
+      'component_id' => $component->id(),
+      'component_version' => $component->getActiveVersion(),
+      'inputs' => [
+        'heading' => 'Color Test Heading',
+        'background_color' => $this->colorPattern,
+      ],
+    ];
+    $tree_instance = $color_instance();
+    $fill_instance = $color_instance();
     $content_template = ContentTemplate::create([
       'id' => 'node.page.canvas_test',
       'content_entity_type_id' => 'node',
       'content_entity_type_bundle' => 'page',
       'content_entity_type_view_mode' => 'canvas_test',
-      'component_tree' => [
-        [
-          'uuid' => $this->container->get('uuid')->generate(),
-          'component_id' => $component->id(),
-          'component_version' => $component->getActiveVersion(),
-          'inputs' => [
-            'heading' => 'Color Test Heading',
-            'background_color' => $this->colorPattern,
-          ],
-        ],
-      ],
+      'component_tree' => [$tree_instance],
+      'variant_slot_fills' => ['hero' => [$fill_instance]],
     ]);
     $content_template->save();
 
@@ -458,6 +465,13 @@ class ColorAuditTest extends CanvasKernelTestBase {
     $first_config_usage = \reset($config_usages);
     self::assertNotFalse($first_config_usage);
     self::assertSame('node.page.canvas_test', $first_config_usage['entity']->id());
+    self::assertSame([$tree_instance['uuid'], $fill_instance['uuid']], \array_column($first_config_usage['usages'], 'component_uuid'));
+
+    // A draft that uses the color only in a fill still uses it.
+    self::assertFalse($audit->hasUsages($this->color, RevisionAuditEnum::AutoSave));
+    $content_template->setComponentTree([]);
+    $this->container->get(AutoSaveManager::class)->saveEntity($content_template);
+    self::assertTrue($audit->hasUsages($this->color, RevisionAuditEnum::AutoSave));
   }
 
   /**

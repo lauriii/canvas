@@ -6,6 +6,7 @@ namespace Drupal\canvas\Audit;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
+use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\Component\Assertion\Inspector;
@@ -164,7 +165,7 @@ abstract class ConfigAuditBase {
     $dependencies = \array_map(fn(ConfigEntityDependency $dependency): ?EntityInterface => $this->entityTypeManager->getStorage($config_entity_type_id)->load(str_replace($config_prefix, '', $dependency->getConfigDependencyName())), $dependents);
     \assert(Inspector::assertAllObjects($dependencies, ConfigEntityInterface::class));
     if ($version_ids !== []) {
-      $dependencies = \array_filter($dependencies, fn (ConfigEntityInterface $dependency): bool => $dependency instanceof ComponentTreeEntityInterface && $this->componentTreeUsesAuditTarget($dependency->getComponentTree(), $target, $version_ids));
+      $dependencies = \array_filter($dependencies, fn (ConfigEntityInterface $dependency): bool => $dependency instanceof ComponentTreeEntityInterface && $this->anyComponentTreeUsesAuditTarget($dependency, $target, $version_ids));
     }
     return $dependencies;
   }
@@ -231,7 +232,7 @@ abstract class ConfigAuditBase {
         }
         continue;
       }
-      if ($this->componentTreeUsesAuditTarget($entity->getComponentTree(), $target, $version_ids)) {
+      if ($this->anyComponentTreeUsesAuditTarget($entity, $target, $version_ids)) {
         $entity_type_id = $autoSave['entity_type'];
         $entity_id = $autoSave['entity_id'];
         $simulated_revision_id = 'auto-save-' . $autoSave['data_hash'];
@@ -239,6 +240,37 @@ abstract class ConfigAuditBase {
       }
     }
     return $dependencies;
+  }
+
+  /**
+   * Returns every component tree a config entity stores.
+   *
+   * A content template stores fills for the exposed slots of its page variant
+   * next to its own tree. Those render too, so they count as usages.
+   *
+   * @return \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList[]
+   *   The entity's own tree, then any page variant slot fills.
+   *
+   * @see \Drupal\canvas\Entity\ContentTemplate::getVariantSlotFills()
+   */
+  protected static function getComponentTrees(ComponentTreeEntityInterface $entity): array {
+    $trees = [$entity->getComponentTree()];
+    if ($entity instanceof ContentTemplate) {
+      \array_push($trees, ...\array_values($entity->getVariantSlotFills()));
+    }
+    return $trees;
+  }
+
+  /**
+   * Checks whether any component tree of a config entity uses the target.
+   */
+  private function anyComponentTreeUsesAuditTarget(ComponentTreeEntityInterface $entity, ConfigEntityInterface $target, array $version_ids): bool {
+    foreach (self::getComponentTrees($entity) as $tree) {
+      if ($this->componentTreeUsesAuditTarget($tree, $target, $version_ids)) {
+        return TRUE;
+      }
+    }
+    return FALSE;
   }
 
   /**

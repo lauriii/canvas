@@ -102,7 +102,8 @@ final class ColorAudit extends ConfigAuditBase {
    * Returns config entity color usages with component-level detail.
    *
    * Similar to getContentColorUsagesWithDetail(), but for config entities
-   * (ContentTemplate, PageRegion, Pattern).
+   * (ContentTemplate, PageRegion, Pattern). A content template's page variant
+   * slot fills are searched as well as its own tree.
    *
    * @param \Drupal\canvas\Entity\Color $color
    *   The color entity to check.
@@ -119,7 +120,10 @@ final class ColorAudit extends ConfigAuditBase {
     foreach ($this->getComponentTreeConfigEntityTypeIds() as $entity_type_id) {
       foreach ($this->getConfigEntityDependenciesUsingAuditTarget($color, $entity_type_id) as $entity) {
         \assert($entity instanceof ComponentTreeEntityInterface);
-        $usages = self::findColorUsagesInComponentTree($entity->getComponentTree(), $reference);
+        $usages = \array_merge(...\array_map(
+          static fn (ComponentTreeItemList $tree): array => self::findColorUsagesInComponentTree($tree, $reference),
+          self::getComponentTrees($entity),
+        ));
         if (!empty($usages)) {
           $result[] = [
             'entity' => $entity,

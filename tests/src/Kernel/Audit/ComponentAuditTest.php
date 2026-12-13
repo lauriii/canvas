@@ -103,7 +103,7 @@ class ComponentAuditTest extends ComponentAuditTestBase {
     return $page_region;
   }
 
-  protected function createTestContentTemplate(array $tree): ContentTemplate {
+  protected function createTestContentTemplate(array $tree, bool $in_variant_slot_fill = FALSE): ContentTemplate {
     $entity_type_id = 'node';
     $bundle = 'foo';
     $view_mode = 'reverse';
@@ -122,7 +122,8 @@ class ComponentAuditTest extends ComponentAuditTestBase {
       'content_entity_type_id' => $entity_type_id,
       'content_entity_type_bundle' => $bundle,
       'content_entity_type_view_mode' => $view_mode,
-      'component_tree' => $tree,
+      'component_tree' => $in_variant_slot_fill ? [] : $tree,
+      'variant_slot_fills' => $in_variant_slot_fill ? ['hero' => $tree] : [],
     ]);
     $content_template->save();
     return $content_template;
@@ -134,7 +135,7 @@ class ComponentAuditTest extends ComponentAuditTestBase {
    * @legacy-covers ::getConfigEntityDependenciesUsingAuditTarget
    */
   #[DataProvider('configProvider')]
-  public function testGetConfigEntityDependenciesUsingAuditTarget(string $config_entity_type_id): void {
+  public function testGetConfigEntityDependenciesUsingAuditTarget(string $config_entity_type_id, bool $in_variant_slot_fill = FALSE): void {
     $audit = $this->container->get(ComponentAudit::class);
     $component = Component::load('sdc.canvas_test_sdc.my-cta');
     \assert($component instanceof ComponentInterface);
@@ -145,7 +146,7 @@ class ComponentAuditTest extends ComponentAuditTestBase {
     $entity = match ($config_entity_type_id) {
       PageRegion::ENTITY_TYPE_ID => $this->createTestPageRegion($this->tree),
       Pattern::ENTITY_TYPE_ID => $this->createTestPattern($this->tree),
-      ContentTemplate::ENTITY_TYPE_ID => $this->createTestContentTemplate($this->tree),
+      ContentTemplate::ENTITY_TYPE_ID => $this->createTestContentTemplate($this->tree, $in_variant_slot_fill),
       default => throw new \InvalidArgumentException()
     };
 
@@ -177,6 +178,7 @@ class ComponentAuditTest extends ComponentAuditTestBase {
     yield PageRegion::ENTITY_TYPE_ID => [PageRegion::ENTITY_TYPE_ID];
     yield Pattern::ENTITY_TYPE_ID => [Pattern::ENTITY_TYPE_ID];
     yield ContentTemplate::ENTITY_TYPE_ID => [ContentTemplate::ENTITY_TYPE_ID];
+    yield 'content_template, in a page variant slot fill' => [ContentTemplate::ENTITY_TYPE_ID, TRUE];
   }
 
 }
