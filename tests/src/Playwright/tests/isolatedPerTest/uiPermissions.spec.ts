@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 
 import { isolatedPerTest as test } from '../../fixtures/test.js';
+import { addStyle, installStylePolyfill } from '../../utils/styles.js';
 
 /**
  * This test suite checks that the Drupal Canvas UI shows/hides UI interface based on the permissions of users
@@ -204,5 +205,73 @@ test.describe('Canvas UI Permissions', () => {
     await expect(
       page.getByText('You do not have permission to access the code editor.'),
     ).toBeVisible();
+  });
+
+  test("Canvas's content editor recipe lets an editor build and publish a page", async ({
+    page,
+    drupal,
+    canvas,
+  }) => {
+    const NARROW_CARD = 'sdc.canvas_test_styles.narrow-card';
+    await drupal.loginAsAdmin();
+    await drupal.installModules(['canvas_test_styles']);
+    await installStylePolyfill(page);
+    await drupal.applyRecipe('modules/contrib/canvas/recipes/content_editor');
+    const user = {
+      email: 'content_editor@example.com',
+      username: 'content_editor',
+      password: 'superstrongpassword1337',
+      roles: ['content_editor'],
+    };
+    await drupal.createUser(user);
+    await drupal.logout();
+
+    await drupal.login(user);
+    await canvas.openCanvas(await canvas.createCanvas());
+    await canvas.openLibraryPanel();
+    // The role administers no code components.
+    await expect(
+      page.getByTestId('canvas-page-list-new-button'),
+    ).not.toBeAttached();
+    await canvas.addComponent({ id: NARROW_CARD });
+
+    // Edit a prop.
+    await page.getByLabel('Heading', { exact: true }).fill('Editor card');
+    await canvas.testInPreviewFrame('.narrow-card', async (card) => {
+      await expect(card).toContainText('Editor card');
+    });
+
+    // Set a style option. Without "use custom style values", Spacing offers
+    // its options only.
+    await canvas.clickPreviewComponent(NARROW_CARD);
+    await page.getByTestId('canvas-settings-tab-style').click();
+    await addStyle(page, 'Spacing', 'spacing');
+    await page
+      .getByTestId('canvas-style-spacing')
+      .getByRole('radio', { name: 'Large' })
+      .click();
+    await canvas.testInPreviewFrame('.narrow-card', async (card) => {
+      await expect(card).toHaveClass(/\bp-8\b/);
+    });
+
+    // The role administers no patterns.
+    await canvas.openLayersPanel();
+    await page
+      .getByTestId('canvas-primary-panel')
+      .getByText('Narrow card')
+      .click({ button: 'right' });
+    const menu = page.getByRole('menu', {
+      name: 'Context menu for Narrow card',
+    });
+    await expect(
+      menu.getByRole('menuitem', { name: 'Duplicate' }),
+    ).toBeVisible();
+    await expect(menu.getByText('Create pattern')).toHaveCount(0);
+    await page.locator('body').click(); // Dismiss the context menu
+    await expect(menu).not.toBeAttached();
+
+    await page.getByTestId('canvas-publish-review').click();
+    await page.getByTestId('canvas-publish-review-select-all').click();
+    await expect(page.getByText('Publish 1 selected')).toBeAttached();
   });
 });
