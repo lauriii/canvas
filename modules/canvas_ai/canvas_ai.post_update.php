@@ -537,3 +537,29 @@ function canvas_ai_post_update_0020_history_token_budget(): void {
     $config->set('history_token_budget', 0)->save(TRUE);
   }
 }
+
+/**
+ * Re-import the component agent's system prompt.
+ *
+ * The prompt no longer holds the open code component. It changes from turn to
+ * turn and sat before the rest of the prompt, so providers could not cache the
+ * prompt once the user opened another component. The prompt now reads it from
+ * the context block of the latest user message, which also lists its required
+ * props.
+ *
+ * @see \Drupal\canvas_ai\Controller\CanvasBuilder::getAgentExtraContext()
+ * @see \Drupal\canvas_ai\CanvasAiPageBuilderHelper::generateComponentAgentDynamicPromptSection()
+ */
+function canvas_ai_post_update_0021_stable_component_agent_prompt(): void {
+  $module_path = \Drupal::service(ModuleExtensionList::class)->getPath('canvas_ai');
+  $source = new FileStorage($module_path . '/config/install');
+  $data = $source->read('ai_agents.ai_agent.canvas_component_agent');
+  $config = \Drupal::configFactory()->getEditable('ai_agents.ai_agent.canvas_component_agent');
+  if (!$data || $config->isNew() || $config->get('system_prompt') === $data['system_prompt']) {
+    return;
+  }
+  // Set only the system prompt so the per-site uuid, _core hash, and any other
+  // fields stay intact.
+  $config->set('system_prompt', $data['system_prompt'])->save();
+  \Drupal::logger('canvas_ai')->warning('The Drupal Canvas Component Agent system prompt has been updated. If you had customized it directly, those changes have been overwritten. The recommended way to extend or alter agent behavior is through the Context Control Center or custom event subscribers.');
+}

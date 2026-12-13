@@ -151,6 +151,21 @@ final class CanvasAiAgentsUpdateTest extends CanvasKernelTestBase {
     self::assertStringContainsString('available_components', $agent->get('default_information_tools'));
     self::assertSame(7, $agent->get('max_loops'));
     self::assertSame($uuid, $agent->get('uuid'));
+
+    // Another re-imports the component agent's system prompt only, which no
+    // longer names the open code component.
+    $agent = $this->config('ai_agents.ai_agent.canvas_component_agent');
+    $uuid = $agent->get('uuid');
+    $agent->set('system_prompt', 'outdated prompt [canvas_ai:selected_component]')
+      ->set('max_loops', 7)
+      ->save();
+    canvas_ai_post_update_0021_stable_component_agent_prompt();
+    $agent = $this->config('ai_agents.ai_agent.canvas_component_agent');
+    self::assertStringContainsString('the <context> block of the latest user message', $agent->get('system_prompt'));
+    self::assertStringNotContainsString('[canvas_ai:selected_component]', $agent->get('system_prompt'));
+    self::assertStringContainsString('[canvas_ai:component_agent_dynamic_state]', $agent->get('system_prompt'));
+    self::assertSame(7, $agent->get('max_loops'));
+    self::assertSame($uuid, $agent->get('uuid'));
   }
 
 }

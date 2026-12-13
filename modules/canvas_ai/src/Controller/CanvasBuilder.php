@@ -1018,8 +1018,9 @@ final class CanvasBuilder extends ControllerBase {
    * Provides extra context about the canvas UI to the active agent.
    *
    * Like generateVerboseContextForOrchestrator(), except it omits that method's
-   * instructions forcing the model to generate a title and description, and
-   * outside a canvas_page it adds that components cannot be placed or edited.
+   * instructions forcing the model to generate a title and description, it
+   * names the required props of the open code component, and outside a
+   * canvas_page it adds that components cannot be placed or edited.
    *
    * @param array $prompt
    *   The decoded prompt.
@@ -1032,7 +1033,7 @@ final class CanvasBuilder extends ControllerBase {
    */
   private static function getAgentExtraContext(array $prompt): string {
     if (!empty($prompt['selected_component'])) {
-      return 'User is now in the code component editor, viewing a code component with id ' . $prompt['selected_component'] . '.' . self::NOT_PLACEABLE;
+      return CanvasAiPageBuilderHelper::describeOpenCodeComponent($prompt['selected_component'], Json::encode($prompt['selected_component_required_props'])) . self::NOT_PLACEABLE;
     }
 
     $entity_type = $prompt['entity_type'] ?? '';
@@ -1161,9 +1162,10 @@ final class CanvasBuilder extends ControllerBase {
    */
   private function buildTokenContexts(array $prompt): array {
     $selected_component = $prompt['selected_component'] ?? NULL;
+    // The open code component and its required props reach the component
+    // agent in the context block of the user message, so they are not passed.
+    // @see ::getAgentExtraContext()
     $component_agent_dynamic_state = $this->canvasAiPageBuilderHelper->generateComponentAgentDynamicPromptSection([
-      'selected_component' => $selected_component,
-      'selected_component_required_props' => Json::encode($prompt['selected_component_required_props']),
       'json_api_module_status' => $this->moduleHandler()->moduleExists('jsonapi') ? 'enabled' : 'disabled',
       'menu_fetch_source' => $this->getMenuFetchSource(),
     ]);

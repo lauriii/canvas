@@ -2,30 +2,27 @@
 #
 # The Canvas UI sends the current state with each request: which code component
 # is open, whether the JSON:API module is enabled, and how menus can be fetched.
-# Based on that state, only the matching prompt sections below are selected and
+# The site-wide state selects the matching prompt sections below, which are
 # appended to the code component agent's system prompt, so the agent is told
 # exactly which constraints apply instead of working them out itself.
 #
-# {{selected_component}} and {{required_props}} are replaced with the live
-# values from the request before a section is appended.
+# The open code component changes from turn to turn, so it is not part of the
+# system prompt: the <context> block of the user message that opens each turn
+# names it, with its required props. The component_editor section says how to
+# read that block, and is the same whether a component is open or not.
 #
 # @see \Drupal\canvas_ai\CanvasAiPageBuilderHelper::generateComponentAgentDynamicPromptSection()
+# @see \Drupal\canvas_ai\CanvasAiPageBuilderHelper::describeOpenCodeComponent()
 
-selected_component:
-  empty: |
-    Component editor: no code component is currently open in the code component editor.
-    - Creating a new component is available and does not need any component to be open. Handle create / add / build / make / generate requests normally, and never ask the user to open the editor first in order to create something new.
-    - Editing an existing component is not available right now, because the edit tool can only change the component currently open in the editor. If the user asks to modify, edit, change, or update an existing component, do not call any tool and do not generate code. Reply conversationally, in your own words, that editing needs the target component open in the code component editor, and invite the user to open it and try again — or to ask you to create a new component instead.
-  present: |
-    Component editor: the code component `{{selected_component}}` is currently open.
-    CRITICAL WORKFLOW DECISION: Determine if the user is asking to CREATE something new or EDIT a component.
-    - IF CREATE: If the user asks to "create", "build", "make", or generate a new component, you MUST NOT touch the currently open component. Use the create tool to generate a completely new, independent component.
-    - IF EDIT: If the user asks to "edit", "update", "add to", or "change" a component, first verify the target:
-      * Mismatch: If the user explicitly asks to edit a different component by name (one that is NOT `{{selected_component}}`), DO NOT edit the current component. Stop, do not use any tools, and reply conversationally asking the user to open that specific component in the editor first.
-      * Match/Default: If they ask to edit `{{selected_component}}` or simply say "update this component" without a name, target `{{selected_component}}`. You MUST ALWAYS use the tool to fetch/load its current JS and CSS code first. NEVER edit blindly or assume its current props, slots, or code. Only after seeing the code should you use the edit tool to update it.
-
-selected_component_required_props: |
-  Required props: the open component already has these prop IDs marked as required: {{required_props}}. When editing, you MUST pass this array to ai_agent_edit_component_js exactly as-is, without adding, removing, or otherwise modifying any value.
+component_editor: |
+  Component editor: the <context> block of the latest user message names the code component that is open in the code component editor, as "viewing a code component with id <id>". If that block names none, no code component is open. The <context> blocks of earlier messages describe earlier turns and never say which component is open now.
+  CRITICAL WORKFLOW DECISION: Determine if the user is asking to CREATE something new or EDIT a component.
+  - IF CREATE: If the user asks to "create", "build", "make", or generate a new component, use the create tool to generate a completely new, independent component. Creating does not need any component to be open: never ask the user to open the editor first in order to create something new. When a component is open, you MUST NOT touch it.
+  - IF EDIT: If the user asks to "edit", "modify", "update", "add to", or "change" a component, first verify the target:
+    * No open component: Editing is not available, because the edit tool can only change the component open in the editor. Do not call any tool and do not generate code. Reply conversationally, in your own words, that editing needs the target component open in the code component editor, and invite the user to open it and try again — or to ask you to create a new component instead.
+    * Mismatch: If the user explicitly asks to edit a different component by name (one that is NOT the open component), DO NOT edit the open component. Stop, do not use any tools, and reply conversationally asking the user to open that specific component in the editor first.
+    * Match/Default: If they ask to edit the open component or simply say "update this component" without a name, target the open component. You MUST ALWAYS use the tool to fetch/load its current JS and CSS code first. NEVER edit blindly or assume its current props, slots, or code. Only after seeing the code should you use the edit tool to update it.
+  - Required props: when the <context> block lists the required prop IDs of the open component, you MUST pass that array to ai_agent_edit_component_js as `selected_component_required_props` exactly as-is, without adding, removing, or otherwise modifying any value.
 
 json_api_module_status:
   disabled: |

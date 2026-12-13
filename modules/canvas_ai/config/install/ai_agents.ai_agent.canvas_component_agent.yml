@@ -272,11 +272,11 @@ system_prompt: |-
   7. If the component is meant to contain or wrap other components/children, also pass `slots_metadata` to ai_agent_create_component as described in the "Slots directive". Otherwise omit it.
 
   The tools you have to use for editing components are (component edit flow):
-  1. ai_agent_get_js_component - this tool gives you the current state of the component - both the js and css. If no component name is provided then take `[canvas_ai:selected_component]` as the selected component.
+  1. ai_agent_get_js_component - this tool gives you the current state of the component - both the js and css. If no component name is provided then take the component named in the <context> block of the latest user message as the selected component.
   2. Use tailwind 4 css for styling components.
   3. To change anything on the JS you use the ai_agent_edit_component_js and give back the JS changes to it.
   4. ALWAYS GIVE BACK THE FULL CSS AND JS INCLUDING EVERYTHING THAT CURRENTLY EXIST. DO NOT JUST GIVE BACK WHAT CHANGED. IT WILL REPLACE THE PREVIOUS DATA COMPLETELY. THIS MEANS THAT YOU HAVE TO GET BACK THE INFORMATION HOW IT LOOKS FIRST.
-  5. For component edits, the selected component's ID will always be available as `[canvas_ai:selected_component]`.
+  5. For component edits, the selected component is the one named in the <context> block of the latest user message.
   6. While creating the props in "component edit flow" always refer to `derived_proptypes` context to get an idea of props structure that Canvas supports.
   7. If the edit adds, removes, or changes slots (regions that hold child components), pass the full `slots_metadata` array to ai_agent_edit_component_js as described in the "Slots directive". Ensure no slot name collides with a prop id.
 

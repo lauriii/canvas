@@ -575,13 +575,12 @@ XML;
     $prompt_parts = Yaml::decode($prompt_parts);
 
     // Single-string section.
-    $this->assertArrayHasKey('selected_component_required_props', $prompt_parts);
-    $this->assertIsString($prompt_parts['selected_component_required_props']);
-    $this->assertNotEmpty(trim($prompt_parts['selected_component_required_props']));
+    $this->assertArrayHasKey('component_editor', $prompt_parts);
+    $this->assertIsString($prompt_parts['component_editor']);
+    $this->assertNotEmpty(trim($prompt_parts['component_editor']));
 
     // Grouped sections keyed by state value.
     $expected_sections = [
-      'selected_component' => ['empty', 'present'],
       'json_api_module_status' => ['disabled', 'enabled'],
       'menu_fetch_source' => [
         'linkset_not_configured',
@@ -598,6 +597,36 @@ XML;
         $this->assertNotEmpty(trim($prompt_parts[$section][$key]), "'$section.$key' prompt is empty.");
       }
     }
+  }
+
+  /**
+   * Tests the component agent's prompt section leaves out the open component.
+   *
+   * The section goes into the system prompt, so it is the same whichever code
+   * component is open. Only the legacy orchestrator passes the open component,
+   * because its agents get no <context> block in their user message.
+   *
+   * @see \Drupal\canvas_ai\Controller\CanvasBuilder::getAgentExtraContext()
+   */
+  public function testGenerateComponentAgentDynamicPromptSection(): void {
+    $state = [
+      'json_api_module_status' => 'enabled',
+      'menu_fetch_source' => 'linkset',
+    ];
+    $section = $this->canvasAiPageBuilderHelper->generateComponentAgentDynamicPromptSection($state);
+    $this->assertStringStartsWith('Component editor: the <context> block of the latest user message names', $section);
+    $this->assertStringContainsString('Content fetching: available', $section);
+    $this->assertStringContainsString('Menu fetching: available via the linkset endpoint', $section);
+    $this->assertStringNotContainsString('red_button', $section);
+    $this->assertStringNotContainsString('{{', $section);
+
+    // The legacy orchestrator's agents read the open component from a context
+    // block at the end of the section.
+    $legacy_section = $this->canvasAiPageBuilderHelper->generateComponentAgentDynamicPromptSection($state + [
+      'selected_component' => 'red_button',
+      'selected_component_required_props' => '["buttonText"]',
+    ]);
+    $this->assertSame($section . "\n\nThe latest user message has no <context> block. This is the one that applies:\n<context>\nUser is now in the code component editor, viewing a code component with id red_button. Its required prop IDs are [\"buttonText\"].\n</context>", $legacy_section);
   }
 
   /**

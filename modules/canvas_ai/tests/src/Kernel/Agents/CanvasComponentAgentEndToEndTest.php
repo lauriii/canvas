@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas_ai\Kernel\Agents;
 
+use Drupal\ai\Event\PreGenerateResponseEvent;
+use Drupal\ai\OperationType\Chat\ChatInput;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas_ai\CanvasAiPermissions;
 use Drupal\canvas_ai\CanvasAiTempStore;
@@ -15,6 +17,7 @@ use Drupal\Tests\user\Traits\UserCreationTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Tests canvas_component_agent turns driven through the AI controller.
@@ -293,6 +296,78 @@ final class CanvasComponentAgentEndToEndTest extends CanvasKernelTestBase {
       "I am loading the Red Button component to make its text uppercase.\n\nI am updating the Red Button component to render its text in uppercase.",
       $hops[1]['progress'],
     );
+  }
+
+  /**
+   * The system prompt is the same whether a code component is open or not.
+   *
+   * The open component and its required props reach the agent in the context
+   * block of the user message that opens the turn, not in the system prompt, so
+   * a provider can cache the whole system prompt across turns.
+   *
+   * @see \Drupal\canvas_ai\CanvasAiPageBuilderHelper::generateComponentAgentDynamicPromptSection()
+   */
+  public function testSystemPromptIsTheSameForCreateAndEditTurns(): void {
+    $inputs = [];
+    $this->container->get(EventDispatcherInterface::class)->addListener(
+      PreGenerateResponseEvent::EVENT_NAME,
+      static function (PreGenerateResponseEvent $event) use (&$inputs): void {
+        $inputs[] = $event->getInput();
+      },
+    );
+
+    // A create turn, with no component open.
+    // fixtures: tests/resources/ai_test/requests/chat/component-agent-create-button-hop-{1,2}.yml.
+    $hops = $this->driveTurn([
+      'messages' => [
+        ['role' => 'user', 'text' => 'Hi what can you do'],
+        ['role' => 'assistant', 'text' => 'I can help to create code components.'],
+        ['role' => 'user', 'text' => 'Create a red button code component'],
+      ],
+      'request_id' => 'create-turn',
+    ]);
+    self::assertSame('I created the Red Button component for you.', \end($hops)['message']);
+
+    // An edit turn, with the component open.
+    // fixtures: tests/resources/ai_test/requests/chat/component-agent-edit-button-hop-{1,2,3}.yml.
+    self::createRedButtonComponent();
+    $hops = $this->driveTurn([
+      'messages' => [['role' => 'user', 'text' => 'Change button text to uppercase']],
+      'selected_component' => 'red_button',
+      'selected_component_required_props' => [],
+      'request_id' => 'edit-turn',
+    ]);
+    self::assertSame('Updated the button so its text now renders in uppercase.', \end($hops)['message']);
+
+    // A component with required props lists them in the context block. No
+    // fixture matches this request, so the echoai provider answers with text
+    // and the turn ends; only the request matters here.
+    $this->hop([
+      'messages' => [['role' => 'user', 'text' => 'Change button text to uppercase']],
+      'selected_component' => 'red_button',
+      'selected_component_required_props' => ['buttonText'],
+      'request_id' => 'required-props-turn',
+    ]);
+    $last_input = \end($inputs);
+    self::assertInstanceOf(ChatInput::class, $last_input);
+    $messages = $last_input->getMessages();
+    self::assertStringContainsString(
+      "<context>\nUser is now in the code component editor, viewing a code component with id red_button. Its required prop IDs are [\"buttonText\"].",
+      \end($messages)->getText(),
+    );
+
+    // Two create hops, three edit hops and the hop listing required props.
+    self::assertCount(6, $inputs);
+    $system_prompts = [];
+    foreach ($inputs as $input) {
+      self::assertInstanceOf(ChatInput::class, $input);
+      $system_prompt = (string) $input->getSystemPrompt();
+      self::assertStringContainsString('Component editor: the <context> block of the latest user message names', $system_prompt);
+      self::assertStringNotContainsString('red_button', $system_prompt);
+      self::assertStringNotContainsString('buttonText', $system_prompt);
+      $system_prompts[] = $system_prompt;
+    }
+    self::assertCount(1, \array_unique($system_prompts));
   }
 
   /**

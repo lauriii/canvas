@@ -1680,40 +1680,39 @@ class CanvasAiPageBuilderHelper {
   /**
    * Builds the state-specific prompt section for the component agent.
    *
-   * Selects the prompt parts that match the current system state and returns
-   * them joined together, so the agent receives only the constraints that
-   * apply instead of evaluating the state itself.
+   * Selects the prompt parts that match the site's state and returns them
+   * joined together, so the agent receives only the constraints that apply
+   * instead of evaluating the state itself. The section is the same whichever
+   * code component is open, so the system prompt can be cached across turns:
+   * the open component reaches the agent in the <context> block of the user
+   * message that opens the turn.
+   *
+   * An agent called by the legacy orchestrator gets the orchestrator's prompt
+   * as its user message, which has no <context> block. For that caller only,
+   * pass 'selected_component': the section then ends with a <context> block
+   * that names the open component.
    *
    * @param array $context
-   *   The current state, holding 'selected_component',
-   *   'selected_component_required_props', 'json_api_module_status' and
-   *   'menu_fetch_source'.
+   *   The current state, holding 'json_api_module_status' and
+   *   'menu_fetch_source', and for the legacy orchestrator also
+   *   'selected_component' and 'selected_component_required_props'.
    *
    * @return string
    *   The assembled prompt section.
    *
    * @see canvas_component_agent/dynamic_prompt_parts.yml
+   * @see \Drupal\canvas_ai\Controller\CanvasBuilder::getAgentExtraContext()
    */
   public function generateComponentAgentDynamicPromptSection(array $context): string {
     $prompt_parts = \file_get_contents(__DIR__ . '/DynamicPrompts/canvas_component_agent/dynamic_prompt_parts.yml');
     $prompt_parts = Yaml::decode((string) $prompt_parts);
 
     $selected_component = $context['selected_component'] ?? '';
-    $required_props = $context['selected_component_required_props'] ?? '';
     $json_api_module_status = $context['json_api_module_status'] ?? '';
     $menu_fetch_source = $context['menu_fetch_source'] ?? '';
 
-    $sections = [];
-
-    // Component editor state: which flow (create/edit) is available.
-    $sections[] = empty($selected_component)
-      ? $prompt_parts['selected_component']['empty']
-      : str_replace('{{selected_component}}', $selected_component, $prompt_parts['selected_component']['present']);
-
-    // Required props of the open component, when any are set.
-    if (!empty($selected_component) && !empty($required_props) && $required_props !== '[]') {
-      $sections[] = str_replace('{{required_props}}', $required_props, $prompt_parts['selected_component_required_props']);
-    }
+    // How to tell from the <context> block which flow (create/edit) applies.
+    $sections = [$prompt_parts['component_editor']];
 
     // Content fetching constraints for the current JSON:API status.
     if (isset($prompt_parts['json_api_module_status'][$json_api_module_status])) {
@@ -1725,7 +1724,32 @@ class CanvasAiPageBuilderHelper {
       $sections[] = $prompt_parts['menu_fetch_source'][$menu_fetch_source];
     }
 
+    if (!empty($selected_component)) {
+      $sections[] = "The latest user message has no <context> block. This is the one that applies:\n<context>\n" . self::describeOpenCodeComponent($selected_component, $context['selected_component_required_props'] ?? '') . "\n</context>";
+    }
+
     return implode("\n\n", \array_map('trim', $sections));
+  }
+
+  /**
+   * Describes the code component open in the editor, for a <context> block.
+   *
+   * @param string $selected_component
+   *   The machine name of the open code component.
+   * @param string|null $required_props
+   *   The JSON-encoded list of its required prop IDs.
+   *
+   * @return string
+   *   The description, naming the required props only when there are any.
+   *
+   * @see canvas_component_agent/dynamic_prompt_parts.yml
+   */
+  public static function describeOpenCodeComponent(string $selected_component, ?string $required_props): string {
+    $description = 'User is now in the code component editor, viewing a code component with id ' . $selected_component . '.';
+    if (!empty($required_props) && $required_props !== '[]') {
+      $description .= ' Its required prop IDs are ' . $required_props . '.';
+    }
+    return $description;
   }
 
   /**
