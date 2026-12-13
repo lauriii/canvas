@@ -7,6 +7,7 @@ namespace Drupal\Tests\canvas\Kernel\EventSubscriber;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
+use Drupal\Component\Render\MarkupInterface;
 use Drupal\Core\Config\ConfigImporterException;
 use Drupal\Core\Config\StorageCacheInterface;
 use Drupal\Core\Config\StorageInterface;
@@ -201,8 +202,10 @@ final class PageVariantConfigImportValidatorTest extends CanvasKernelTestBase {
       self::fail('The config import should have been blocked.');
     }
     catch (ConfigImporterException) {
-      $errors = \implode("\n", \array_map(strval(...), $importer->getErrors()));
-      self::assertStringContainsString($fragment, $errors);
+      $errors = $importer->getErrors();
+      self::assertStringContainsString($fragment, \implode("\n", \array_map(strval(...), $errors)));
+      // The config sync form escapes a string error, so it must stay markup.
+      self::assertContainsOnlyInstancesOf(MarkupInterface::class, \array_filter($errors, static fn ($error): bool => \str_contains((string) $error, $fragment)));
     }
   }
 

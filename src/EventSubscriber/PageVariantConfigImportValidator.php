@@ -68,7 +68,9 @@ final class PageVariantConfigImportValidator extends ConfigImportValidateEventSu
       $tree = $data['component_tree'] ?? [];
       $count = PageVariantHasContentMarkerConstraintValidator::countPageContentMarkers(\is_array($tree) ? $tree : []);
       if ($count !== 1) {
-        $config_importer->logError((string) $this->t('Unable to import %name: a page variant must contain exactly one "Page content" placement, but found @count. Fix the page variant in the Canvas editor, then export the configuration again.', [
+        // Pass markup, as core does: the config sync form escapes a string.
+        // @phpstan-ignore-next-line argument.type
+        $config_importer->logError($this->t('Unable to import %name: a page variant must contain exactly one "Page content" placement, but found @count. Fix the page variant in the Canvas editor, then export the configuration again.', [
           '%name' => $name,
           '@count' => $count,
         ]));
@@ -90,13 +92,17 @@ final class PageVariantConfigImportValidator extends ConfigImportValidateEventSu
     }
     $variant = $source_storage->read($variant_name);
     if (!\is_array($variant)) {
-      $config_importer->logError((string) $this->t('Unable to import: the site default page variant %id is not part of the imported configuration, so pages would lose their page variant. Export %name with the configuration, or set another default page variant in the Canvas editor.', [
+      // Pass markup, as core does: the config sync form escapes a string.
+      // @phpstan-ignore-next-line argument.type
+      $config_importer->logError($this->t('Unable to import: the site default page variant %id is not part of the imported configuration, so pages would lose their page variant. Export %name with the configuration, or set another default page variant in the Canvas editor.', [
         '%id' => $default,
         '%name' => $variant_name,
       ]));
     }
     elseif (($variant['status'] ?? TRUE) === FALSE) {
-      $config_importer->logError((string) $this->t('Unable to import: the site default page variant %id is disabled in the imported configuration. Enable it, or set another default page variant in the Canvas editor, then export the configuration again.', [
+      // Pass markup, as core does: the config sync form escapes a string.
+      // @phpstan-ignore-next-line argument.type
+      $config_importer->logError($this->t('Unable to import: the site default page variant %id is disabled in the imported configuration. Enable it, or set another default page variant in the Canvas editor, then export the configuration again.', [
         '%id' => $default,
       ]));
     }

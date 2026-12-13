@@ -11,6 +11,7 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
+use Drupal\Component\Render\MarkupInterface;
 use Drupal\Core\Config\ConfigImporter;
 use Drupal\Core\Config\ConfigImporterException;
 use Drupal\Core\Config\StorageCacheInterface;
@@ -363,8 +364,10 @@ final class ComponentConfigImportValidatorTest extends CanvasKernelTestBase {
       self::fail('The config import should have been blocked.');
     }
     catch (ConfigImporterException) {
-      $errors = \implode("\n", \array_map(strval(...), $importer->getErrors()));
-      self::assertStringContainsString(self::BLOCK_MESSAGE_FRAGMENT, $errors);
+      $errors = $importer->getErrors();
+      self::assertStringContainsString(self::BLOCK_MESSAGE_FRAGMENT, \implode("\n", \array_map(strval(...), $errors)));
+      // The config sync form escapes a string error, so it must stay markup.
+      self::assertContainsOnlyInstancesOf(MarkupInterface::class, \array_filter($errors, static fn ($error): bool => \str_contains((string) $error, self::BLOCK_MESSAGE_FRAGMENT)));
     }
   }
 

@@ -64,7 +64,9 @@ final class SymmetricalTranslationsConfigImportValidator extends ConfigImportVal
       ->validate();
     foreach ($violations as $violation) {
       if (\str_starts_with((string) $violation->getPropertyPath(), self::PROPERTY_PATH_PREFIX)) {
-        $config_importer->logError((string) $this->t('Unable to import @config_name (@property_path: @message): Canvas Pages support only symmetrical translations — component input values are translatable, the component tree is shared across languages.', [
+        // Pass markup, as core does: the config sync form escapes a string.
+        // @phpstan-ignore-next-line argument.type
+        $config_importer->logError($this->t('Unable to import @config_name (@property_path: @message): Canvas Pages support only symmetrical translations — component input values are translatable, the component tree is shared across languages.', [
           '@config_name' => self::CONFIG_NAME,
           '@property_path' => $violation->getPropertyPath(),
           '@message' => (string) $violation->getMessage(),

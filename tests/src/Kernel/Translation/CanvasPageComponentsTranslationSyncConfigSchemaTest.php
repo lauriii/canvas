@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel\Translation;
 
 use Drupal\canvas\ContentTranslation\ComponentTreeFieldSymmetricalTranslationSynchronizer;
 use Drupal\canvas\Entity\Page;
+use Drupal\Component\Render\MarkupInterface;
 use Drupal\Core\Config\ConfigImporterException;
 use Drupal\Core\Config\StorageCacheInterface;
 use Drupal\Core\Config\StorageInterface;
@@ -104,6 +105,8 @@ final class CanvasPageComponentsTranslationSyncConfigSchemaTest extends CanvasKe
       $this->fail('The config import must be rejected.');
     }
     catch (ConfigImporterException) {
+      // The config sync form escapes a string error, so it must stay markup.
+      self::assertContainsOnlyInstancesOf(MarkupInterface::class, $config_importer->getErrors());
       $errors = \array_map(strval(...), $config_importer->getErrors());
       self::assertCount(1, $errors);
       self::assertStringContainsString('third_party_settings.content_translation.translation_sync.tree', $errors[0]);

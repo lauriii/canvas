@@ -10,6 +10,7 @@ use Drupal\canvas\Entity\Color;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\Pattern;
+use Drupal\Component\Render\MarkupInterface;
 use Drupal\Core\Config\ConfigImporter;
 use Drupal\Core\Config\ConfigImporterException;
 use Drupal\Core\Config\StorageCacheInterface;
@@ -215,8 +216,10 @@ final class ColorConfigImportValidatorTest extends CanvasKernelTestBase {
       self::fail('The config import should have been blocked.');
     }
     catch (ConfigImporterException) {
-      $errors = \implode("\n", \array_map(strval(...), $importer->getErrors()));
-      self::assertStringContainsString(self::BLOCK_MESSAGE_FRAGMENT, $errors);
+      $errors = $importer->getErrors();
+      self::assertStringContainsString(self::BLOCK_MESSAGE_FRAGMENT, \implode("\n", \array_map(strval(...), $errors)));
+      // The config sync form escapes a string error, so it must stay markup.
+      self::assertContainsOnlyInstancesOf(MarkupInterface::class, \array_filter($errors, static fn ($error): bool => \str_contains((string) $error, self::BLOCK_MESSAGE_FRAGMENT)));
     }
   }
 

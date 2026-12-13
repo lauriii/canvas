@@ -99,7 +99,9 @@ final class ComponentConfigImportValidator extends ConfigImportValidateEventSubs
       if (!$this->componentAudit->hasUsages($component, RevisionAuditEnum::All) && !$this->componentAudit->hasUsages($component, RevisionAuditEnum::AutoSave)) {
         continue;
       }
-      $config_importer->logError((string) $this->t('Unable to import: the configuration change would delete the in-use Canvas component %label (%id), or configuration it depends on. Deleting it via configuration import bypasses Canvas safeguards and would break existing content. Remove the component instances first, or delete the component through the UI so its fallback can be applied.', [
+      // Pass markup, as core does: the config sync form escapes a string.
+      // @phpstan-ignore-next-line argument.type
+      $config_importer->logError($this->t('Unable to import: the configuration change would delete the in-use Canvas component %label (%id), or configuration it depends on. Deleting it via configuration import bypasses Canvas safeguards and would break existing content. Remove the component instances first, or delete the component through the UI so its fallback can be applied.', [
         '%label' => (string) $component->label(),
         '%id' => $component->id(),
       ]));

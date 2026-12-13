@@ -70,7 +70,9 @@ final class ColorConfigImportValidator extends ConfigImportValidateEventSubscrib
       if (!$this->colorAudit->hasContentUsages($color, RevisionAuditEnum::All) && $this->colorAudit->getAutoSavesUsingAuditTarget($color) === []) {
         continue;
       }
-      $config_importer->logError((string) $this->t('Unable to import: the configuration change would delete the in-use Brand Kit color %label (%id). Deleting it via configuration import bypasses Canvas safeguards and would leave dangling color references in existing content. Remove those usages first, or delete the color through the UI so its value can be inlined.', [
+      // Pass markup, as core does: the config sync form escapes a string.
+      // @phpstan-ignore-next-line argument.type
+      $config_importer->logError($this->t('Unable to import: the configuration change would delete the in-use Brand Kit color %label (%id). Deleting it via configuration import bypasses Canvas safeguards and would leave dangling color references in existing content. Remove those usages first, or delete the color through the UI so its value can be inlined.', [
         '%label' => (string) $color->label(),
         '%id' => (string) $color->id(),
       ]));
