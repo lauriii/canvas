@@ -1454,9 +1454,13 @@ final class PageVariantTest extends CanvasKernelTestBase {
       CanvasPageVariant::PREVIEW_KEY => TRUE,
       CanvasPageVariant::VARIANT_ID_KEY => 'draft_selection',
     ], $event->getPluginConfiguration());
-    // The variant receives the route's entity as context.
-    self::assertSame([CanvasPageVariant::ROUTE_ENTITY_CONTEXT], \array_keys($event->getContexts()));
+    // The variant receives the route's entity as context, and the previewed
+    // template's draft, which may fill its exposed slots.
+    self::assertSame([CanvasPageVariant::CONTENT_TEMPLATE_CONTEXT, CanvasPageVariant::ROUTE_ENTITY_CONTEXT], \array_keys($event->getContexts()));
     self::assertSame($node, $event->getContexts()[CanvasPageVariant::ROUTE_ENTITY_CONTEXT]->getContextValue());
+    $template_context = $event->getContexts()[CanvasPageVariant::CONTENT_TEMPLATE_CONTEXT]->getContextValue();
+    self::assertInstanceOf(ContentTemplate::class, $template_context);
+    self::assertSame('draft_selection', $template_context->getPageVariant());
 
     // A non-full content-template preview does not receive page chrome, even
     // when both a full template and the site default resolve to variants.
