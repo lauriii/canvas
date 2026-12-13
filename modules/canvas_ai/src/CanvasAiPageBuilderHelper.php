@@ -187,9 +187,10 @@ class CanvasAiPageBuilderHelper {
    *   The operations structure, keyed by 'operations'.
    *
    * @return \Drupal\canvas_ai\CanvasAiPlacementResult
-   *   The operations (with assigned UUIDs) for the UI, plus the component
-   *   structure with those UUIDs and the predicted post-placement layout for
-   *   the model to reference in follow-up placements.
+   *   The operations (with assigned UUIDs) for the UI, with the components in
+   *   the order the UI inserts them, plus the component structure with those
+   *   UUIDs and the predicted post-placement layout for the model to reference
+   *   in follow-up placements.
    */
   public function generateComponentPlacementData(array $operations_data): CanvasAiPlacementResult {
     return $this->computePlacement($operations_data, TRUE);
@@ -233,6 +234,26 @@ class CanvasAiPageBuilderHelper {
       $target = strpos($operation['target'], '/') === FALSE ? $operation['target'] : NULL;
       $this->appendComponentsRecursive($operation['components'], $predicted_layout, $target, $result['operations'][0]['components'], $include_uuid);
     }
+    // The UI inserts the components one at a time, each at its nodePath in the
+    // predicted layout. In document order, everything above a component in its
+    // parent is in place when it is inserted, so it lands at that nodePath even
+    // when a later operation places components above an earlier one's. A
+    // component whose nodePath was not found keeps its place after all others,
+    // so the UI still inserts every component that has one before it fails.
+    usort($result['operations'][0]['components'], static function (array $a, array $b): int {
+      if ($a['nodePath'] === [] || $b['nodePath'] === []) {
+        return ($a['nodePath'] === []) <=> ($b['nodePath'] === []);
+      }
+      foreach ($a['nodePath'] as $depth => $index) {
+        if (!isset($b['nodePath'][$depth])) {
+          return 1;
+        }
+        if ($index !== $b['nodePath'][$depth]) {
+          return $index <=> $b['nodePath'][$depth];
+        }
+      }
+      return \count($a['nodePath']) <=> \count($b['nodePath']);
+    });
 
     return new CanvasAiPlacementResult($result, $data_to_process, $predicted_layout);
   }

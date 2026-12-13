@@ -1,5 +1,5 @@
 {
-  "description": "Placement cases shared by the PHP prediction and the UI reducer. Each case is one place_components call: 'layout' is the current_layout the UI sent, 'operations' the parsed operations. 'expected.placements' lists each new component's UUID and nodePath, in the order generateComponentPlacementData() returns them and the UI inserts them. 'expected.predictedTree' is the page after placement: each region is a list of components, a component without filled slots is its UUID, and one with filled slots maps its UUID to its slots, each a list of components. 'slots' lists the slots of each component with slots, in definition order.",
+  "description": "Placement cases shared by the PHP prediction and the UI reducer. Each case is one place_components call: 'layout' is the current_layout the UI sent, 'operations' the parsed operations. 'expected.placements' lists each new component's UUID and nodePath, in the order generateComponentPlacementData() returns them and the UI inserts them: document order. 'expected.predictedTree' is the page after placement: each region is a list of components, a component without filled slots is its UUID, and one with filled slots maps its UUID to its slots, each a list of components. 'slots' lists the slots of each component with slots, in definition order.",
   "slots": {
     "sdc.canvas_test_sdc.props-slots": ["the_body", "the_footer", "the_colophon"]
   },
@@ -145,8 +145,8 @@
       ],
       "expected": {
         "placements": [
-          { "uuid": "b0000000-0000-4000-8000-000000000001", "nodePath": [0, 0, 2, 0] },
-          { "uuid": "b0000000-0000-4000-8000-000000000002", "nodePath": [0, 0, 1, 0] }
+          { "uuid": "b0000000-0000-4000-8000-000000000002", "nodePath": [0, 0, 1, 0] },
+          { "uuid": "b0000000-0000-4000-8000-000000000001", "nodePath": [0, 0, 2, 0] }
         ],
         "predictedTree": {
           "content": [
@@ -224,6 +224,51 @@
         }
       }
     },
+    "above a later component, then below an earlier one": {
+      "layout": {
+        "regions": {
+          "content": {
+            "nodePathPrefix": [0],
+            "components": [
+              { "name": "sdc.canvas_test_sdc.druplicon", "uuid": "a0000000-0000-4000-8000-000000000001" },
+              { "name": "sdc.canvas_test_sdc.druplicon", "uuid": "a0000000-0000-4000-8000-000000000002" }
+            ]
+          }
+        }
+      },
+      "operations": [
+        {
+          "target": "content",
+          "placement": "above",
+          "reference_uuid": "a0000000-0000-4000-8000-000000000002",
+          "components": [
+            { "sdc.canvas_test_sdc.druplicon": { "uuid": "b0000000-0000-4000-8000-000000000001" } }
+          ]
+        },
+        {
+          "target": "content",
+          "placement": "below",
+          "reference_uuid": "a0000000-0000-4000-8000-000000000001",
+          "components": [
+            { "sdc.canvas_test_sdc.druplicon": { "uuid": "b0000000-0000-4000-8000-000000000002" } }
+          ]
+        }
+      ],
+      "expected": {
+        "placements": [
+          { "uuid": "b0000000-0000-4000-8000-000000000002", "nodePath": [0, 1] },
+          { "uuid": "b0000000-0000-4000-8000-000000000001", "nodePath": [0, 2] }
+        ],
+        "predictedTree": {
+          "content": [
+            "a0000000-0000-4000-8000-000000000001",
+            "b0000000-0000-4000-8000-000000000002",
+            "b0000000-0000-4000-8000-000000000001",
+            "a0000000-0000-4000-8000-000000000002"
+          ]
+        }
+      }
+    },
     "nested slots in new components": {
       "layout": {
         "regions": {
@@ -270,9 +315,9 @@
       "expected": {
         "placements": [
           { "uuid": "b0000000-0000-4000-8000-000000000001", "nodePath": [0, 1] },
-          { "uuid": "b0000000-0000-4000-8000-000000000002", "nodePath": [0, 1, 2, 0] },
           { "uuid": "b0000000-0000-4000-8000-000000000003", "nodePath": [0, 1, 0, 0] },
           { "uuid": "b0000000-0000-4000-8000-000000000004", "nodePath": [0, 1, 0, 0, 1, 0] },
+          { "uuid": "b0000000-0000-4000-8000-000000000002", "nodePath": [0, 1, 2, 0] },
           { "uuid": "b0000000-0000-4000-8000-000000000005", "nodePath": [0, 2] }
         ],
         "predictedTree": {

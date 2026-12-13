@@ -1094,6 +1094,14 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
               'components' => [
                 [
                   'id' => 'sdc.canvas_test_sdc.heading',
+                  'nodePath' => [0, 0],
+                  'fieldValues' => [
+                    'text' => 'Some text',
+                    'element' => 'h1',
+                  ],
+                ],
+                [
+                  'id' => 'sdc.canvas_test_sdc.heading',
                   'nodePath' => [1, 0],
                   'fieldValues' => [
                     'text' => 'Above existing component',
@@ -1128,14 +1136,6 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
                   'fieldValues' => [
                     'text' => 'Below existing component',
                     'element' => 'h2',
-                  ],
-                ],
-                [
-                  'id' => 'sdc.canvas_test_sdc.heading',
-                  'nodePath' => [0, 0],
-                  'fieldValues' => [
-                    'text' => 'Some text',
-                    'element' => 'h1',
                   ],
                 ],
               ],

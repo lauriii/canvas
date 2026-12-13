@@ -311,6 +311,52 @@ YAML;
   }
 
   /**
+   * Tests that a component without a found nodePath is returned last.
+   *
+   * The UI stops at the first component it cannot insert, so every component
+   * with a nodePath must come before it.
+   */
+  public function testGenerateComponentPlacementDataReturnsUnfoundNodePathLast(): void {
+    $this->container->get(CanvasAiTempStore::class)->setCurrentLayout(Json::encode([
+      'regions' => [
+        'header' => [
+          'nodePathPrefix' => [0],
+          'components' => [['name' => 'sdc.canvas_test_sdc.druplicon', 'uuid' => 'a0000000-0000-4000-8000-000000000001']],
+        ],
+        'content' => [
+          'nodePathPrefix' => [1],
+          'components' => [['name' => 'sdc.canvas_test_sdc.druplicon', 'uuid' => 'a0000000-0000-4000-8000-000000000002']],
+        ],
+      ],
+    ]));
+    // The first operation targets the content region but references a header
+    // component, so its nodePath is looked up in the wrong region.
+    $operations = [
+      [
+        'target' => 'content',
+        'placement' => 'below',
+        'reference_uuid' => 'a0000000-0000-4000-8000-000000000001',
+        'components' => [['sdc.canvas_test_sdc.druplicon' => ['uuid' => 'b0000000-0000-4000-8000-000000000001']]],
+      ],
+      [
+        'target' => 'content',
+        'placement' => 'below',
+        'reference_uuid' => 'a0000000-0000-4000-8000-000000000002',
+        'components' => [['sdc.canvas_test_sdc.druplicon' => ['uuid' => 'b0000000-0000-4000-8000-000000000002']]],
+      ],
+    ];
+    $result = $this->canvasAiPageBuilderHelper->generateComponentPlacementData(['operations' => $operations]);
+
+    $this->assertSame([
+      ['b0000000-0000-4000-8000-000000000002', [1, 1]],
+      ['b0000000-0000-4000-8000-000000000001', []],
+    ], \array_map(
+      static fn (array $component): array => [$component['uuid'], $component['nodePath']],
+      $result->operations['operations'][0]['components'],
+    ));
+  }
+
+  /**
    * Converts a list of the predicted layout to the fixture's tree shape.
    *
    * @param array $children
