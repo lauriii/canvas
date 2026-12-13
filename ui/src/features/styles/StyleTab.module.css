@@ -165,10 +165,6 @@
   color: var(--gray-10);
 }
 
-.marker {
-  margin-inline-start: var(--space-1);
-}
-
 /* Sections are separated by hairlines, with a quiet title. */
 .section {
   display: flex;
@@ -222,16 +218,6 @@
   box-shadow:
     inset 0 0 0 1.5px var(--color-panel-solid, white),
     inset 0 0 0 4px var(--gray-9);
-}
-
-.linkButton {
-  flex: none;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent-11);
-  font-size: var(--font-size-1);
-  cursor: pointer;
 }
 
 .tabBadge {
