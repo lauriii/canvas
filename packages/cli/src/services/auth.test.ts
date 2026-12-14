@@ -95,16 +95,16 @@ describe('discoverAuth', () => {
     });
   });
 
-  it('uses X-Consumer-ID header as clientId when no override given', async () => {
-    useDiscoveryHandlers();
+  it('returns endpoints when the site omits X-Consumer-ID', async () => {
+    useDiscoveryHandlers({
+      protectedResource: () =>
+        HttpResponse.json({ authorization_servers: [AUTH_SERVER] }),
+    });
     const result = await discoverAuth(SITE);
-    expect(result.clientId).toBe('discovered-client-id');
-  });
-
-  it('uses clientIdOverride instead of X-Consumer-ID when provided', async () => {
-    useDiscoveryHandlers();
-    const result = await discoverAuth(SITE, 'my-override-client');
-    expect(result.clientId).toBe('my-override-client');
+    expect(result.clientId).toBeUndefined();
+    expect(result.authorizationEndpoint).toBe(
+      `${AUTH_SERVER}/oauth2/authorize`,
+    );
   });
 
   it('returns undefined scopesSupported when field is absent from response', async () => {
@@ -147,21 +147,11 @@ describe('discoverAuth', () => {
         HttpResponse.json({}, { status: 404 }),
       ),
     );
-    const result = await discoverAuth(SITE, 'fallback-client');
+    const result = await discoverAuth(SITE);
     expect(result).toEqual({
       authorizationEndpoint: `${SITE}/oauth/authorize`,
       tokenEndpoint: `${SITE}/oauth/token`,
-      clientId: 'fallback-client',
     });
-  });
-
-  it('throws on 404 fallback when no clientIdOverride provided', async () => {
-    server.use(
-      http.get(`${SITE}/.well-known/oauth-protected-resource`, () =>
-        HttpResponse.json({}, { status: 404 }),
-      ),
-    );
-    await expect(discoverAuth(SITE)).rejects.toThrow('Use --client-id');
   });
 
   it('throws with site URL when no network response', async () => {

@@ -1,9 +1,9 @@
 import { Command } from 'commander';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as p from '@clack/prompts';
 import { removeTokenEntry, setTokenEntry } from '@drupal-canvas/auth';
 
-import { getConfig, getDefaultScope, promptForConfig } from '../config.js';
+import { getConfig, promptForConfig } from '../config.js';
 import {
   deriveCodeChallenge,
   discoverAuth,
@@ -54,12 +54,13 @@ function makeProgram(): Command {
 }
 
 function setupHappyPath(overrides?: {
+  clientId?: string;
   scopesSupported?: string[] | undefined;
   expiresIn?: number;
 }) {
   vi.mocked(getConfig).mockReturnValue({
     siteUrl: SITE_URL,
-    clientId: '',
+    clientId: overrides?.clientId ?? '',
     clientSecret: '',
     scope: '',
     includePages: false,
@@ -97,9 +98,14 @@ function setupHappyPath(overrides?: {
 }
 
 beforeEach(() => {
+  vi.stubEnv('CANVAS_SCOPE', undefined);
   vi.spyOn(process, 'exit').mockImplementation((code) => {
     throw new Error(`process.exit(${String(code)})`);
   });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe('logoutCommand', () => {
@@ -254,27 +260,55 @@ describe('loginCommand', () => {
     );
   });
 
-  it('requests the frontend management scope when discovery does not advertise it', async () => {
-    setupHappyPath({ scopesSupported: undefined });
+  it('uses configured overrides ahead of discovery', async () => {
+    setupHappyPath({
+      clientId: 'configured-client',
+      scopesSupported: ['canvas:js_component'],
+    });
+    vi.stubEnv('CANVAS_SCOPE', 'canvas:brand_kit');
     await makeProgram().parseAsync([
       'node',
       'canvas',
       'login',
       '--site-url',
       SITE_URL,
+    ]);
+
+    const message = vi.mocked(p.log.info).mock.calls[0][0] as string;
+    const url = new URL(message.match(/https?:\/\/\S+/)?.[0] ?? '');
+    expect(url.searchParams.get('client_id')).toBe('configured-client');
+    expect(url.searchParams.get('scope')).toBe('canvas:brand_kit');
+  });
+
+  it('uses command-line overrides ahead of environment settings and discovery', async () => {
+    setupHappyPath({
+      clientId: 'configured-client',
+      scopesSupported: ['canvas:js_component'],
+    });
+    vi.stubEnv('CANVAS_SCOPE', 'canvas:brand_kit');
+    await makeProgram().parseAsync([
+      'node',
+      'canvas',
+      'login',
+      '--site-url',
+      SITE_URL,
+      '--client-id',
+      'explicit-client',
       '--scope',
       'canvas:headless:frontends',
     ]);
     const message = vi.mocked(p.log.info).mock.calls[0][0] as string;
     const url = new URL(message.match(/https?:\/\/\S+/)?.[0] ?? '');
+    expect(url.searchParams.get('client_id')).toBe('explicit-client');
     expect(url.searchParams.get('scope')).toBe('canvas:headless:frontends');
   });
 
-  it('falls back to getDefaultScope when scopesSupported is absent', async () => {
-    setupHappyPath({ scopesSupported: undefined });
-    vi.mocked(getDefaultScope).mockReturnValue(
-      'canvas:js_component canvas:asset_library',
-    );
+  it('uses the recipe client ID and consumer scopes when discovery provides neither', async () => {
+    setupHappyPath();
+    vi.mocked(discoverAuth).mockResolvedValue({
+      authorizationEndpoint: `${SITE_URL}/oauth/authorize`,
+      tokenEndpoint: `${SITE_URL}/oauth/token`,
+    });
 
     const program = makeProgram();
     await program.parseAsync([
@@ -285,11 +319,16 @@ describe('loginCommand', () => {
       SITE_URL,
     ]);
 
-    expect(getDefaultScope).toHaveBeenCalledWith(false);
     const logInfoCall = vi.mocked(p.log.info).mock.calls[0][0] as string;
     const authUrl = new URL(logInfoCall.match(/https?:\/\/\S+/)?.[0] ?? '');
-    expect(authUrl.searchParams.get('scope')).toBe(
-      'canvas:js_component canvas:asset_library',
+    expect(authUrl.searchParams.get('client_id')).toBe('cli-login');
+    expect(authUrl.searchParams.get('scope')).toBe('');
+    expect(exchangeCode).toHaveBeenCalledWith(
+      expect.objectContaining({ clientId: 'cli-login' }),
+    );
+    expect(setTokenEntry).toHaveBeenCalledWith(
+      SITE_URL,
+      expect.objectContaining({ clientId: 'cli-login' }),
     );
   });
 });

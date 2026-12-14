@@ -90,14 +90,17 @@ The recipe creates the `cli-login` consumer with token refresh and sets the scop
 By default, access tokens expire after 5 minutes and refresh tokens after 8 hours.
 To change either lifetime, go to `/admin/config/services/consumer` and edit the `cli-login` consumer.
 
-Pass the client ID when you log in.
+Pass your site URL with `--site-url`.
 
 ```bash
-npx canvas login --site-url https://example.com --client-id cli-login
+npx canvas login --site-url https://example.com
 ```
 
-Use `--scope` with a space-separated list of scopes to choose what the CLI requests.
-Pass `--scope ""` to use the consumer's default Authorization Code scopes.
+You can also set the `CANVAS_SITE_URL` environment variable and run `npx canvas login` without
+the `--site-url` flag.
+
+When no scopes are configured locally or advertised by discovery, the CLI uses the consumer's
+default Authorization Code scopes.
 
 #### Manual setup for interactive login
 

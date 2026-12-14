@@ -7,7 +7,7 @@ export const DEFAULT_CALLBACK_PORT = 4444;
 export interface DiscoveredAuth {
   authorizationEndpoint: string;
   tokenEndpoint: string;
-  clientId: string;
+  clientId?: string;
   /**
    * Scopes advertised by the resource server via scopes_supported in
    * /.well-known/oauth-protected-resource. Present (possibly empty) when the
@@ -27,14 +27,11 @@ export interface DiscoveredAuth {
  * 3. If /.well-known/oauth-protected-resource returns 404, falls back to
  *    Simple OAuth's conventional endpoints on the site itself.
  */
-export async function discoverAuth(
-  siteUrl: string,
-  clientIdOverride?: string,
-): Promise<DiscoveredAuth> {
+export async function discoverAuth(siteUrl: string): Promise<DiscoveredAuth> {
   const normalizedSiteUrl = siteUrl.replace(/\/+$/, '');
 
   let authServerBaseUrl: string;
-  let clientId: string;
+  let clientId: string | undefined;
   let scopesSupported: string[] | undefined;
 
   try {
@@ -65,14 +62,7 @@ export async function discoverAuth(
 
     authServerBaseUrl = body.authorization_servers[0];
     scopesSupported = body.scopes_supported;
-    clientId =
-      clientIdOverride ??
-      (response.headers['x-consumer-id'] as string | undefined) ??
-      (() => {
-        throw new Error(
-          'Client ID could not be discovered from X-Consumer-ID header. Use --client-id to provide it.',
-        );
-      })();
+    clientId = response.headers['x-consumer-id'] as string | undefined;
   } catch (error) {
     if (axios.isAxiosError(error)) {
       if (error.response?.status === 404) {
@@ -80,13 +70,6 @@ export async function discoverAuth(
         return {
           authorizationEndpoint: `${normalizedSiteUrl}/oauth/authorize`,
           tokenEndpoint: `${normalizedSiteUrl}/oauth/token`,
-          clientId:
-            clientIdOverride ??
-            (() => {
-              throw new Error(
-                'Client ID could not be discovered automatically. Use --client-id to provide it.',
-              );
-            })(),
         };
       }
       if (error.response === undefined) {
