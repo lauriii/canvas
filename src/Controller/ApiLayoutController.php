@@ -249,9 +249,12 @@ final class ApiLayoutController {
       'available' => $available_translations,
       'links' => $links,
     ];
-    if ($entity instanceof ContentEntityInterface && $entity instanceof EntityPublishedInterface) {
-      $data['isPublished'] = $entity->isPublished();
+    if ($entity instanceof ContentEntityInterface) {
+      // A content entity without a published status is always visible.
+      $data['isPublished'] = !$entity instanceof EntityPublishedInterface || $entity->isPublished();
       $data['entity_form_fields'] = $this->getFilteredEntityData($entity);
+    }
+    if ($entity instanceof ContentEntityInterface && $entity instanceof EntityPublishedInterface) {
       // Which page variant renders this entity, so the editor can offer to
       // jump to editing it. NULL when core block layout renders the page.
       $page_variant = $this->pageVariantResolver->resolve($entity);

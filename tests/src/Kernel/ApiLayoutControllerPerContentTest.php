@@ -872,7 +872,10 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
 
     $envelope = $this->container->get(ApiLayoutController::class)->get(Request::create('/'), $entity);
     self::assertSame([self::SLOT_FIELD], \array_keys($envelope->additionalData['exposedSlots']));
-    self::assertArrayNotHasKey('isPublished', $envelope->additionalData);
+    // The response schema requires both keys; an entity without a published
+    // status is always visible.
+    self::assertTrue($envelope->additionalData['isPublished']);
+    self::assertIsArray($envelope->additionalData['entity_form_fields']);
   }
 
   /**

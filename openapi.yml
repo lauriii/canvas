@@ -3254,7 +3254,7 @@ paths:
                     type: boolean
                     # @see \Drupal\Core\Entity\EntityPublishedInterface
                     # @see https://www.drupal.org/node/3505118#comment-15982801
-                    description: Whether the edited content entity is marked as published. For page variants and patterns, whether the config entity is enabled.
+                    description: Whether the edited content entity is marked as published. Always true for a content entity without a published status. For page variants and patterns, whether the config entity is enabled.
                   resolvedPageVariant:
                     type: [string, "null"]
                     # @see \Drupal\canvas\PageVariantResolver
