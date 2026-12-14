@@ -26,7 +26,12 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[Group('canvas')]
 final class ModuleInstallationTest extends KernelTestBase {
 
-  protected static $modules = ['system', 'user', 'entity_test'];
+  /**
+   * {@inheritdoc}
+   *
+   * JSON:API is installed to prove that Canvas has no requirement about it.
+   */
+  protected static $modules = ['system', 'user', 'entity_test', 'serialization', 'file', 'jsonapi'];
 
   /**
    * {@inheritdoc}
