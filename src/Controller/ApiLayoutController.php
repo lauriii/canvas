@@ -285,8 +285,8 @@ final class ApiLayoutController {
     }
     elseif ($entity instanceof PageVariant || $entity instanceof Pattern) {
       // The client shows the same published/changed status badge for page
-      // variants as for content entities. Patterns also load through the
-      // generic layout route, whose response requires these keys.
+      // variants as for content entities. The generic layout route also
+      // accepts patterns, and its response schema requires these keys.
       $data['isPublished'] = $entity->status();
       // Config entities have no entity form; keep the response shape uniform.
       $data['entity_form_fields'] = new \stdClass();

@@ -2947,13 +2947,17 @@ paths:
                       style:
                         use: true
                         custom: false
+                    entity_form_fields: {}
                     isNew: false
+                    isPublished: true
               schema:
                 type: object
                 required:
                   - layout
                   - model
+                  - entity_form_fields
                   - isNew
+                  - isPublished
                   - html
                   - capabilities
                 properties:
@@ -2969,9 +2973,15 @@ paths:
                     $ref: '#/components/schemas/Model'
                   capabilities:
                     $ref: '#/components/schemas/LayoutCapabilities'
+                  entity_form_fields:
+                    type: object
+                    description: Always empty. Patterns have no entity form; their name is edited through the config entity API.
                   isNew:
                     type: boolean
                     description: Whether the edited Pattern is considered new.
+                  isPublished:
+                    type: boolean
+                    description: Whether the Pattern config entity is enabled.
         '401':
           description: Unauthorized (unauthenticated) response.
           $ref: '#/components/responses/UnauthorizedErrorResponse'

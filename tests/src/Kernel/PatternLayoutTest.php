@@ -117,14 +117,15 @@ final class PatternLayoutTest extends ApiLayoutControllerTestBase {
     self::assertSame(self::COMPONENT_UUID, $data['layout'][0]['components'][0]['uuid']);
 
     // Patterns carry no entity form fields (the name is edited separately, via
-    // the config API, not the layout flow), but the generic layout route's
-    // response shape requires the key, as for page variants.
+    // the config API, not the layout flow), but the response schemas of both
+    // layout routes require the key, as for page variants.
     self::assertSame([], $data['entity_form_fields']);
     self::assertTrue($data['isPublished']);
     // An existing pattern is not considered new.
     self::assertFalse($data['isNew']);
     self::assertNotEmpty($data['html']);
-    // The generic layout route serves the same response.
+    // The generic layout route accepts patterns and serves the same response.
+    // The pattern editor (/canvas/pattern/{id}) uses only the route above.
     $generic_url = Url::fromRoute('canvas.api.layout.get', ['entity_type' => Pattern::ENTITY_TYPE_ID, 'entity' => self::PATTERN_ID])->toString();
     $generic_data = self::decodeResponse($this->request(Request::create($generic_url)));
     self::assertSame(\array_diff_key($data, ['html' => TRUE]), \array_diff_key($generic_data, ['html' => TRUE]));
