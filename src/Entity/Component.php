@@ -578,9 +578,9 @@ final class Component extends VersionedConfigEntityBase implements ComponentInte
     // For themes, no uninstall validators exist in core,
     // so we need to avoid new instances and rely on fallbacks
     // by disabling the component entities instead of removing them.
-    // @todo Write an uninstall validator instead when Drupal Core's issue
-    //   https://www.drupal.org/i/3550019 is fixed and remove the check for
-    //   theme dependencies.
+    // Core will not add theme uninstall validators: the issue for them,
+    // https://www.drupal.org/i/3550019, was closed as outdated after core
+    // added a theme uninstall confirmation page that lists affected config.
     if (empty($dependencies['config'] ?? []) && empty($dependencies['theme'] ?? []) && empty($dependencies['content'] ?? [])) {
       return parent::onDependencyRemoval($dependencies);
     }
