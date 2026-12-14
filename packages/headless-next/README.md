@@ -137,6 +137,16 @@ import { CanvasRuntime } from '@drupal-canvas/headless-next/CanvasRuntime';
 <CanvasRuntime>{children}</CanvasRuntime>;
 ```
 
+`CanvasRuntime` resolves its configuration when it renders: it requires
+`CANVAS_SITE_URL` and asks Drupal for the JSON:API prefix, falling back to the
+configured prefix if Drupal is unreachable. In the root layout it also renders
+for routes Next.js renders at build time, such as `/_not-found`, so the build
+then requires `CANVAS_SITE_URL` and writes that configuration into those pages.
+Rendering it around `CanvasComponentTree` in the Canvas routes instead limits
+this to those routes. A Canvas route prerendered at build time still fetches
+from Drupal during the build; a catch-all route whose `generateStaticParams()`
+returns `[]` renders each page on its first request instead.
+
 **5. Session banner** — a server component gathers the session state
 (`getDraftData()`, `getDraftEditorOrigin()`, `isDraftSessionExpired()`) and
 renders `<DraftSession>` from `@drupal-canvas/headless-next/client` with a
@@ -200,6 +210,16 @@ path resolved through Drupal routing. Both are draft-session-aware. Render
 `@drupal-canvas/headless-next` in `generateMetadata()`. Handle `PageRedirect`
 before page rendering with `permanentRedirect()` for permanent redirects and
 `redirect()` for other redirects.
+
+Public requests leave caching to the route. `export const revalidate = 300` sets
+the interval after which the next request triggers background regeneration
+(Incremental Static Regeneration); it does not by itself make a route cached.
+For on-demand ISR on a catch-all route that keeps Draft Mode, pair it with a
+`generateStaticParams()` that returns `[]`: each public page is rendered on its
+first request, then served from the cache.
+`export const dynamic = 'force-dynamic'` renders every request. A route without
+a dynamic segment that sets neither is prerendered once at build time. Draft
+Mode requests always render per request, uncached.
 
 The client's JSON:API prefix is resolved from the site's public site-data
 endpoint (fetched once per server instance), so sites serving JSON:API from a

@@ -23,7 +23,7 @@ describe('createApiPrefixResolver', () => {
     await expect(resolve()).resolves.toBe('api');
     expect(fetchImpl).toHaveBeenCalledWith(
       'https://drupal.example/canvas/api/v0/site-data',
-      { headers: { Accept: 'application/json' }, cache: 'no-store' },
+      { headers: { Accept: 'application/json' } },
     );
   });
 

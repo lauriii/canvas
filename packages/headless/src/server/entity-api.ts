@@ -24,7 +24,8 @@ import type { EntityResult } from '../entity';
  * editor may see (e.g. unpublished entities) renders; without one — or once
  * the session token has expired — the request is anonymous and resolves only
  * what anonymous visitors may see. Returns null for anything the current
- * access level cannot see (403/404).
+ * access level cannot see (403/404). Authenticated requests are never
+ * stored; anonymous requests leave caching to the runtime.
  * The request-local excludeAutoSave option excludes Canvas auto-saves while
  * retaining the editor's access permissions.
  */
@@ -72,10 +73,10 @@ export async function fetchEntity(options: {
   if (liveDraft && excludeAutoSave === true) {
     url.searchParams.set('excludeAutoSave', 'true');
   }
-  const response = await fetchImpl(url, {
-    headers,
-    cache: 'no-store',
-  });
+  const response = await fetchImpl(
+    url,
+    liveDraft ? { headers, cache: 'no-store' } : { headers },
+  );
 
   if (!response.ok) {
     return null;

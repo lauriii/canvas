@@ -33,7 +33,6 @@ export function createApiPrefixResolver(
       try {
         const response = await fetchImpl(url, {
           headers: { Accept: 'application/json' },
-          cache: 'no-store',
         });
         if (!response.ok) {
           console.warn(

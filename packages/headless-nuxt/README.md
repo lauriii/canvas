@@ -80,6 +80,22 @@ runtime config. Nuxt loads `.env` during dev/build; supply production
 environment values separately. Restart after environment changes, or
 rebuild/redeploy if the Nitro preset or host embeds them.
 
+## Draft responses and caching
+
+A Nitro response hook and error handler registered by the module mark draft
+responses private, thrown errors included.
+
+Responses the adapter processes are sent with `Cache-Control: private, no-store`
+when the request carries a draft cookie (`canvas_headless_draft_mode` or
+`canvas_headless_draft_data`) or the response sets one: draft pages and their
+data, redirects, errors, and draft activation and exit. The cookies' values do
+not matter, so expired and invalid sessions are included. Other responses keep
+their headers.
+
+The header only reaches caches that forward the request. A shared cache in front
+of the app must still pass requests with cookies to the app; otherwise it can
+answer an editor's request from a stored public copy.
+
 ## Data access
 
 Data access happens in Nitro server routes, where the draft session cookies

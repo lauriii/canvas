@@ -292,7 +292,18 @@ export function createDraftServer(options: DraftServerOptions): DraftServer {
     return parseDraftData(await adapter.getCookie(DRAFT_DATA_COOKIE_NAME));
   };
 
-  const getPreviewContext = async (path: string) => {
+  /**
+   * Preview context applies only with a live draft session (see fetchPage()),
+   * so public and expired requests never read the request URL. Public renders
+   * then stay free of request-time framework APIs and can be cached.
+   */
+  const getPreviewContext = async (
+    draftData: DraftData | null,
+    path: string,
+  ): Promise<PreviewContext | undefined> => {
+    if (!draftData || isDraftSessionExpired(draftData)) {
+      return undefined;
+    }
     const requestUrl = await adapter.getRequestUrl?.();
     return parsePreviewRequest(path, parsePreviewRequest(requestUrl ?? '/'));
   };
@@ -524,7 +535,8 @@ export function createDraftServer(options: DraftServerOptions): DraftServer {
       return fetchPage(path, {
         baseUrl: getConfig().baseUrl,
         draftData,
-        previewContext: previewContext ?? (await getPreviewContext(path)),
+        previewContext:
+          previewContext ?? (await getPreviewContext(draftData, path)),
         fetchImpl,
       });
     },
@@ -551,7 +563,7 @@ export function createDraftServer(options: DraftServerOptions): DraftServer {
         baseUrl: getConfig().baseUrl,
         draftData,
         componentPreviewId: componentId,
-        previewContext: await getPreviewContext(previewUri ?? '/'),
+        previewContext: await getPreviewContext(draftData, previewUri ?? '/'),
         fetchImpl,
       });
     },
@@ -568,7 +580,7 @@ export function createDraftServer(options: DraftServerOptions): DraftServer {
         baseUrl: getConfig().baseUrl,
         draftData,
         patternPreviewId: patternId,
-        previewContext: await getPreviewContext(previewUri ?? '/'),
+        previewContext: await getPreviewContext(draftData, previewUri ?? '/'),
         fetchImpl,
       });
     },
