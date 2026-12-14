@@ -32,6 +32,7 @@ use Drupal\Tests\canvas\Traits\BlockComponentTreeSchemaUpdateTestTrait;
 use Drupal\Tests\canvas\Traits\ConstraintViolationsTestTrait;
 use Drupal\Tests\canvas\Traits\CrawlerTrait;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
+use Drupal\Tests\canvas\Traits\SchemaErrorsMessageTrait;
 use Drupal\Tests\canvas\Traits\SingleDirectoryComponentTreeTestTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -49,6 +50,7 @@ final class ComponentInputsEvolutionTest extends CanvasKernelTestBase {
   use BlockComponentTreeSchemaUpdateTestTrait;
   use SingleDirectoryComponentTreeTestTrait;
   use GenerateComponentConfigTrait;
+  use SchemaErrorsMessageTrait;
   use CiModulePathTrait;
   use CrawlerTrait;
   use ComponentTreeItemListInstantiatorTrait;
@@ -391,7 +393,7 @@ final class ComponentInputsEvolutionTest extends CanvasKernelTestBase {
     // @see \Drupal\canvas_test_block_simulate_input_schema_change\Hook\SimulatedInputSchemaChangeHooks::blockAlter()
     \Drupal::state()->set('canvas_test_block.allow_hook_block_alter', FALSE);
     $this->expectException(SchemaIncompleteException::class);
-    $this->expectExceptionMessage("Schema errors for canvas.component.block.canvas_test_block_input_schema_change_poc with the following errors: 0 [active_version] The version {$active_version} does not match the hash of the settings for this version, expected {$expected_version}., 1 [versioned_properties.active.settings.default_settings] &#039;change&#039; is a required key because source_local_id is canvas_test_block_input_schema_change_poc (see config schema type block.settings.canvas_test_block_input_schema_change_poc)., 2 [versioned_properties.active.settings.default_settings.foo] The value you selected is not a valid choice.");
+    $this->expectExceptionMessage(self::getExpectedSchemaErrorsMessage("Schema errors for canvas.component.block.canvas_test_block_input_schema_change_poc with the following errors: 0 [active_version] The version {$active_version} does not match the hash of the settings for this version, expected {$expected_version}., 1 [versioned_properties.active.settings.default_settings] 'change' is a required key because source_local_id is canvas_test_block_input_schema_change_poc (see config schema type block.settings.canvas_test_block_input_schema_change_poc)., 2 [versioned_properties.active.settings.default_settings.foo] The value you selected is not a valid choice."));
     $this->container->get(ModuleInstallerInterface::class)->install(['canvas_test_block_simulate_input_schema_change']);
   }
 

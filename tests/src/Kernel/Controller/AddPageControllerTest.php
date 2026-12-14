@@ -55,7 +55,11 @@ final class AddPageControllerTest extends CanvasKernelTestBase {
     $url = Url::fromRoute('entity.canvas_page.add_page');
 
     $this->expectException(CacheableAccessDeniedHttpException::class);
-    $this->expectExceptionMessage("'csrf_token' URL query argument is invalid");
+    // Drupal 11.5.0 renamed `csrf_token` to `token` in this message.
+    // @todo Remove the condition when Canvas requires Drupal 11.5, so no longer supports Drupal 11.4: the message then always has `token`.
+    // @see https://www.drupal.org/i/3638184
+    $query_argument = version_compare(\Drupal::VERSION, '11.5', '>=') ? 'token' : 'csrf_token';
+    $this->expectExceptionMessage("'$query_argument' URL query argument is invalid.");
 
     $this->request(Request::create($url->toString()));
   }

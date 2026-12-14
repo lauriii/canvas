@@ -37,8 +37,8 @@ variables:
   # Target a specific release, not 11.x.x-dev, to avoid breaking on evolving
   # test expectations unnecessarily.
   DRUPAL_CORE: 11.4.13
-  DRUPAL_CORE_NEXT_MINOR: 11.5.0-beta1
-  DRUPAL_CORE_NEXT_MAJOR: 12.0.0-rc1
+  DRUPAL_CORE_NEXT_MINOR: 11.5.0
+  DRUPAL_CORE_NEXT_MAJOR: 12.0.0
 
   DRUPAL_TEST_WEBSERVER_USER: www-data
 

@@ -37,6 +37,10 @@
       composer global config --no-plugins allow-plugins.mglaman/composer-drupal-lenient true
       composer global require mglaman/composer-drupal-lenient
       composer config --json extra.drupal-lenient.allow-all true
+      # Keep drupal/core at $DRUPAL_CORE. Without this requirement, Composer
+      # upgrades drupal/core to the newest release in the jobs that set
+      # DRUPAL_LENIENT.
+      composer require "drupal/core:$DRUPAL_CORE" --no-update
     fi
   # Only 11.4: avoid Twig 3.30.
   - |

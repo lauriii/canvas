@@ -6,16 +6,47 @@ namespace Drupal\Tests\canvas\Kernel\Config;
 
 use Drupal\Component\Render\FormattableMarkup;
 use Drupal\Component\Utility\NestedArray;
+use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\Entity\ConfigEntityTypeInterface;
+use Drupal\Core\Config\FileStorage;
 use Drupal\Core\Config\Schema\SchemaCheckTrait;
 use Drupal\Core\Config\Schema\SchemaIncompleteException;
 use Drupal\Core\Entity\EntityWithPluginCollectionInterface;
+use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\KernelTests\Core\Config\ConfigEntityValidationTestBase;
 use PHPUnit\Framework\ExpectationFailedException;
 
 abstract class BetterConfigEntityValidationTestBase extends ConfigEntityValidationTestBase {
 
   use SchemaCheckTrait;
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp(): void {
+    parent::setUp();
+
+    // Since Drupal 11.5.0 and 12.0.0, the parent class installs the Language
+    // module, but not its configuration. Without `language.types`, installing
+    // any other module throws a `TypeError` in
+    // LanguageHooks::modulesInstalled(). This installs only `language.types`,
+    // not all of the Language module's configuration: that would add
+    // languages, and would have to come after System's configuration, as in
+    // core's own tests.
+    // @todo Remove this ::setUp() override, and the 3 imports it needs, when https://www.drupal.org/i/3646854 is fixed in every core version that Canvas supports: core's `ConfigEntityValidationTestBase` then installs `language.types` itself.
+    // @see https://www.drupal.org/i/3631699
+    // @see https://www.drupal.org/i/3557273
+    // @see \Drupal\KernelTests\Core\Config\ConfigEntityValidationTestBase
+    // @see \Drupal\language\Hook\LanguageHooks::modulesInstalled()
+    if ($this->container->get(ModuleHandlerInterface::class)->moduleExists('language')) {
+      $language_types = (new FileStorage($this->root . '/core/modules/language/config/install'))->read('language.types');
+      \assert(\is_array($language_types));
+      $this->container->get(ConfigFactoryInterface::class)
+        ->getEditable('language.types')
+        ->setData($language_types)
+        ->save();
+    }
+  }
 
   /**
    * Asserts the validation errors of one case of a test that loops over cases.
