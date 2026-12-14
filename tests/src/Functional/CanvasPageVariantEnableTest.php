@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Functional;
 
 use Drupal\block\Entity\Block;
+use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\PageRegion;
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\PageVariantMigration;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\Component\Uuid\Uuid;
+use Drupal\Core\Extension\ThemeInstallerInterface;
 use Drupal\Core\Url;
 use Drupal\Tests\BrowserTestBase;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
@@ -205,6 +209,78 @@ class CanvasPageVariantEnableTest extends BrowserTestBase {
     self::assertInstanceOf(PageVariant::class, $reenabled);
     self::assertTrue($reenabled->status());
     self::assertSame('theme_olivero', \Drupal::config('canvas.settings')->get(PageVariant::DEFAULT_SETTING));
+  }
+
+  /**
+   * Tests theme settings saves when a site default page variant is selected.
+   *
+   * A site template (for example Haven) can ship and select a page variant
+   * without any legacy page regions.
+   */
+  public function testThemeSettingsWithSiteDefaultPageVariant(): void {
+    $this->drupalLogin($this->rootUser);
+    $this->generateComponentConfig();
+    \Drupal::service(ThemeInstallerInterface::class)->install(['stark']);
+    // Render administration pages with the non-default theme: with Olivero
+    // active, its settings form alter breaks other themes' settings forms.
+    $this->config('system.theme')->set('admin', 'stark')->save();
+    $default_variant = fn (): mixed => \Drupal::config('canvas.settings')->get(PageVariant::DEFAULT_SETTING);
+
+    foreach ([
+      // A variant generated for the default theme: the identifier the disable
+      // handler used to match.
+      'theme_olivero' => fn () => PageVariantMigration::createFromPageRegions('olivero', []),
+      // A variant with an identifier that is not derived from a theme.
+      'site_template' => fn () => PageVariant::create([
+        'id' => 'site_template',
+        'label' => 'Site template',
+        'component_tree' => [
+          [
+            'uuid' => '1d2cdd7c-4dcf-4bd4-9c2b-1b7b2d93c2a1',
+            'component_id' => Marker::PAGE_CONTENT_COMPONENT_ID,
+            'component_version' => Component::load(Marker::PAGE_CONTENT_COMPONENT_ID)?->getActiveVersion(),
+            'inputs' => [],
+          ],
+        ],
+      ]),
+    ] as $variant_id => $create_variant) {
+      $variant = $create_variant();
+      self::assertInstanceOf(PageVariant::class, $variant);
+      $variant->save();
+      $variant_ids = \array_keys(PageVariant::loadMultiple());
+      $this->config('canvas.settings')->set(PageVariant::DEFAULT_SETTING, $variant_id)->save();
+
+      // Saving the default theme's settings without toggling the checkbox
+      // keeps the site default and creates no legacy regions or variants.
+      $this->drupalGet('/admin/appearance/settings/olivero');
+      $this->assertSession()->checkboxChecked('use_canvas');
+      $this->submitForm(['mobile_menu_all_widths' => TRUE], 'Save configuration');
+      self::assertTrue((bool) \Drupal::config('olivero.settings')->get('mobile_menu_all_widths'));
+      self::assertSame($variant_id, $default_variant());
+      self::assertEmpty(PageRegion::loadMultiple());
+      self::assertSame($variant_ids, \array_keys(PageVariant::loadMultiple()));
+      self::assertNull(\Drupal::config('olivero.settings')->get('use_canvas'));
+      $this->assertSession()->checkboxChecked('use_canvas');
+
+      // The site default does not enable Canvas for a non-default theme, and
+      // saving that theme's settings leaves the site default untouched.
+      $this->drupalGet('/admin/appearance/settings/stark');
+      $this->assertSession()->checkboxNotChecked('use_canvas');
+      $this->submitForm([], 'Save configuration');
+      self::assertSame($variant_id, $default_variant());
+      self::assertEmpty(PageRegion::loadMultiple());
+
+      // Explicitly disabling Canvas for the default theme clears the site
+      // default, whatever its identifier, without creating legacy regions.
+      $this->drupalGet('/admin/appearance/settings/olivero');
+      $this->submitForm(['use_canvas' => FALSE], 'Save configuration');
+      self::assertNull($default_variant());
+      self::assertEmpty(PageRegion::loadMultiple());
+      self::assertInstanceOf(PageVariant::class, \Drupal::entityTypeManager()->getStorage(PageVariant::ENTITY_TYPE_ID)->loadUnchanged($variant_id));
+      $this->assertSession()->checkboxNotChecked('use_canvas');
+      $this->drupalGet(Url::fromRoute('<front>'));
+      $this->assertSession()->responseContains('block-olivero-site-branding');
+    }
   }
 
 }
