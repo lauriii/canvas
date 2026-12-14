@@ -1,0 +1,641 @@
+{
+  "cases": [
+    {
+      "name": "nothing customized stacks in tree order",
+      "children": {
+        "a": null,
+        "b": null
+      },
+      "breakpoints": [
+        {
+          "id": "desktop",
+          "label": "Desktop",
+          "min_width": 1024,
+          "columns": 24
+        },
+        {
+          "id": "tablet",
+          "label": "Tablet",
+          "min_width": 768,
+          "columns": 12
+        },
+        {
+          "id": "mobile",
+          "label": "Mobile",
+          "min_width": 0,
+          "columns": 8
+        }
+      ],
+      "expected": {
+        "a": {
+          "desktop": {
+            "column": 1,
+            "row": 1,
+            "column_span": 24,
+            "row_span": 1
+          },
+          "tablet": {
+            "column": 1,
+            "row": 1,
+            "column_span": 12,
+            "row_span": 1
+          },
+          "mobile": {
+            "column": 1,
+            "row": 1,
+            "column_span": 8,
+            "row_span": 1
+          }
+        },
+        "b": {
+          "desktop": {
+            "column": 1,
+            "row": 2,
+            "column_span": 24,
+            "row_span": 1
+          },
+          "tablet": {
+            "column": 1,
+            "row": 2,
+            "column_span": 12,
+            "row_span": 1
+          },
+          "mobile": {
+            "column": 1,
+            "row": 2,
+            "column_span": 8,
+            "row_span": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "desktop only: tablet stacks in reading order, mobile copies nothing and stacks",
+      "children": {
+        "heading": {
+          "desktop": {
+            "column": 13,
+            "row": 1,
+            "column_span": 12,
+            "row_span": 2
+          }
+        },
+        "image": {
+          "desktop": {
+            "column": 1,
+            "row": 1,
+            "column_span": 12,
+            "row_span": 6,
+            "z": 2
+          }
+        }
+      },
+      "breakpoints": [
+        {
+          "id": "desktop",
+          "label": "Desktop",
+          "min_width": 1024,
+          "columns": 24
+        },
+        {
+          "id": "tablet",
+          "label": "Tablet",
+          "min_width": 768,
+          "columns": 12
+        },
+        {
+          "id": "mobile",
+          "label": "Mobile",
+          "min_width": 0,
+          "columns": 8
+        }
+      ],
+      "expected": {
+        "heading": {
+          "desktop": {
+            "column": 13,
+            "row": 1,
+            "column_span": 12,
+            "row_span": 2
+          },
+          "tablet": {
+            "column": 1,
+            "row": 7,
+            "column_span": 12,
+            "row_span": 2
+          },
+          "mobile": {
+            "column": 1,
+            "row": 7,
+            "column_span": 8,
+            "row_span": 2
+          }
+        },
+        "image": {
+          "desktop": {
+            "column": 1,
+            "row": 1,
+            "column_span": 12,
+            "row_span": 6,
+            "z": 2
+          },
+          "tablet": {
+            "column": 1,
+            "row": 1,
+            "column_span": 12,
+            "row_span": 6
+          },
+          "mobile": {
+            "column": 1,
+            "row": 1,
+            "column_span": 8,
+            "row_span": 6
+          }
+        }
+      }
+    },
+    {
+      "name": "same column count copies the source including z",
+      "breakpoints": [
+        {
+          "id": "desktop",
+          "label": "Desktop",
+          "min_width": 1024,
+          "columns": 24
+        },
+        {
+          "id": "tablet",
+          "label": "Tablet",
+          "min_width": 768,
+          "columns": 24
+        },
+        {
+          "id": "mobile",
+          "label": "Mobile",
+          "min_width": 0,
+          "columns": 8
+        }
+      ],
+      "children": {
+        "a": {
+          "desktop": {
+            "column": 3,
+            "row": 2,
+            "column_span": 10,
+            "row_span": 4,
+            "z": 1
+          }
+        },
+        "b": {
+          "desktop": {
+            "column": 1,
+            "row": 1,
+            "column_span": 24,
+            "row_span": 1
+          }
+        }
+      },
+      "expected": {
+        "a": {
+          "desktop": {
+            "column": 3,
+            "row": 2,
+            "column_span": 10,
+            "row_span": 4,
+            "z": 1
+          },
+          "tablet": {
+            "column": 3,
+            "row": 2,
+            "column_span": 10,
+            "row_span": 4,
+            "z": 1
+          },
+          "mobile": {
+            "column": 1,
+            "row": 2,
+            "column_span": 8,
+            "row_span": 4
+          }
+        },
+        "b": {
+          "desktop": {
+            "column": 1,
+            "row": 1,
+            "column_span": 24,
+            "row_span": 1
+          },
+          "tablet": {
+            "column": 1,
+            "row": 1,
+            "column_span": 24,
+            "row_span": 1
+          },
+          "mobile": {
+            "column": 1,
+            "row": 1,
+            "column_span": 8,
+            "row_span": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "customized mobile appends a child without a mobile placement",
+      "children": {
+        "a": {
+          "desktop": {
+            "column": 1,
+            "row": 1,
+            "column_span": 12,
+            "row_span": 3
+          },
+          "mobile": {
+            "column": 2,
+            "row": 1,
+            "column_span": 6,
+            "row_span": 3
+          }
+        },
+        "b": {
+          "desktop": {
+            "column": 13,
+            "row": 1,
+            "column_span": 12,
+            "row_span": 5
+          }
+        },
+        "c": null
+      },
+      "breakpoints": [
+        {
+          "id": "desktop",
+          "label": "Desktop",
+          "min_width": 1024,
+          "columns": 24
+        },
+        {
+          "id": "tablet",
+          "label": "Tablet",
+          "min_width": 768,
+          "columns": 12
+        },
+        {
+          "id": "mobile",
+          "label": "Mobile",
+          "min_width": 0,
+          "columns": 8
+        }
+      ],
+      "expected": {
+        "a": {
+          "desktop": {
+            "column": 1,
+            "row": 1,
+            "column_span": 12,
+            "row_span": 3
+          },
+          "tablet": {
+            "column": 1,
+            "row": 1,
+            "column_span": 12,
+            "row_span": 3
+          },
+          "mobile": {
+            "column": 2,
+            "row": 1,
+            "column_span": 6,
+            "row_span": 3
+          }
+        },
+        "b": {
+          "desktop": {
+            "column": 13,
+            "row": 1,
+            "column_span": 12,
+            "row_span": 5
+          },
+          "tablet": {
+            "column": 1,
+            "row": 4,
+            "column_span": 12,
+            "row_span": 5
+          },
+          "mobile": {
+            "column": 1,
+            "row": 4,
+            "column_span": 8,
+            "row_span": 5
+          }
+        },
+        "c": {
+          "desktop": {
+            "column": 1,
+            "row": 6,
+            "column_span": 24,
+            "row_span": 1
+          },
+          "tablet": {
+            "column": 1,
+            "row": 9,
+            "column_span": 12,
+            "row_span": 1
+          },
+          "mobile": {
+            "column": 1,
+            "row": 9,
+            "column_span": 8,
+            "row_span": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "only mobile customized: wider breakpoints derive from the narrower source",
+      "children": {
+        "a": {
+          "mobile": {
+            "column": 1,
+            "row": 3,
+            "column_span": 8,
+            "row_span": 2
+          }
+        },
+        "b": {
+          "mobile": {
+            "column": 1,
+            "row": 1,
+            "column_span": 4,
+            "row_span": 2
+          }
+        }
+      },
+      "breakpoints": [
+        {
+          "id": "desktop",
+          "label": "Desktop",
+          "min_width": 1024,
+          "columns": 24
+        },
+        {
+          "id": "tablet",
+          "label": "Tablet",
+          "min_width": 768,
+          "columns": 12
+        },
+        {
+          "id": "mobile",
+          "label": "Mobile",
+          "min_width": 0,
+          "columns": 8
+        }
+      ],
+      "expected": {
+        "a": {
+          "desktop": {
+            "column": 1,
+            "row": 3,
+            "column_span": 24,
+            "row_span": 2
+          },
+          "tablet": {
+            "column": 1,
+            "row": 3,
+            "column_span": 12,
+            "row_span": 2
+          },
+          "mobile": {
+            "column": 1,
+            "row": 3,
+            "column_span": 8,
+            "row_span": 2
+          }
+        },
+        "b": {
+          "desktop": {
+            "column": 1,
+            "row": 1,
+            "column_span": 24,
+            "row_span": 2
+          },
+          "tablet": {
+            "column": 1,
+            "row": 1,
+            "column_span": 12,
+            "row_span": 2
+          },
+          "mobile": {
+            "column": 1,
+            "row": 1,
+            "column_span": 4,
+            "row_span": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "removed breakpoint keys are ignored and out of range values clamp",
+      "children": {
+        "a": {
+          "wide": {
+            "column": 1,
+            "row": 1,
+            "column_span": 40,
+            "row_span": 1
+          },
+          "desktop": {
+            "column": 30,
+            "row": 1,
+            "column_span": 10,
+            "row_span": 2
+          }
+        },
+        "b": {
+          "desktop": {
+            "column": 20,
+            "row": 3,
+            "column_span": 10,
+            "row_span": 1
+          }
+        }
+      },
+      "breakpoints": [
+        {
+          "id": "desktop",
+          "label": "Desktop",
+          "min_width": 1024,
+          "columns": 24
+        },
+        {
+          "id": "tablet",
+          "label": "Tablet",
+          "min_width": 768,
+          "columns": 12
+        },
+        {
+          "id": "mobile",
+          "label": "Mobile",
+          "min_width": 0,
+          "columns": 8
+        }
+      ],
+      "expected": {
+        "a": {
+          "desktop": {
+            "column": 24,
+            "row": 1,
+            "column_span": 1,
+            "row_span": 2
+          },
+          "tablet": {
+            "column": 1,
+            "row": 1,
+            "column_span": 12,
+            "row_span": 2
+          },
+          "mobile": {
+            "column": 1,
+            "row": 1,
+            "column_span": 8,
+            "row_span": 2
+          }
+        },
+        "b": {
+          "desktop": {
+            "column": 20,
+            "row": 3,
+            "column_span": 5,
+            "row_span": 1
+          },
+          "tablet": {
+            "column": 1,
+            "row": 3,
+            "column_span": 12,
+            "row_span": 1
+          },
+          "mobile": {
+            "column": 1,
+            "row": 3,
+            "column_span": 8,
+            "row_span": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "a backdrop keeps covering what stacks over it, inset by a cell",
+      "children": {
+        "image": {
+          "desktop": {
+            "column": 1,
+            "row": 1,
+            "column_span": 24,
+            "row_span": 10
+          }
+        },
+        "heading": {
+          "desktop": {
+            "column": 3,
+            "row": 3,
+            "column_span": 10,
+            "row_span": 3,
+            "z": 2
+          }
+        },
+        "button": {
+          "desktop": {
+            "column": 3,
+            "row": 8,
+            "column_span": 4,
+            "row_span": 1,
+            "z": 2
+          }
+        }
+      },
+      "breakpoints": [
+        {
+          "id": "desktop",
+          "label": "Desktop",
+          "min_width": 1024,
+          "columns": 24
+        },
+        {
+          "id": "tablet",
+          "label": "Tablet",
+          "min_width": 768,
+          "columns": 12
+        },
+        {
+          "id": "mobile",
+          "label": "Mobile",
+          "min_width": 0,
+          "columns": 8
+        }
+      ],
+      "expected": {
+        "image": {
+          "desktop": {
+            "column": 1,
+            "row": 1,
+            "column_span": 24,
+            "row_span": 10
+          },
+          "tablet": {
+            "column": 1,
+            "row": 1,
+            "column_span": 12,
+            "row_span": 6
+          },
+          "mobile": {
+            "column": 1,
+            "row": 1,
+            "column_span": 8,
+            "row_span": 6
+          }
+        },
+        "heading": {
+          "desktop": {
+            "column": 3,
+            "row": 3,
+            "column_span": 10,
+            "row_span": 3,
+            "z": 2
+          },
+          "tablet": {
+            "column": 2,
+            "row": 2,
+            "column_span": 10,
+            "row_span": 3
+          },
+          "mobile": {
+            "column": 2,
+            "row": 2,
+            "column_span": 6,
+            "row_span": 3
+          }
+        },
+        "button": {
+          "desktop": {
+            "column": 3,
+            "row": 8,
+            "column_span": 4,
+            "row_span": 1,
+            "z": 2
+          },
+          "tablet": {
+            "column": 2,
+            "row": 5,
+            "column_span": 10,
+            "row_span": 1
+          },
+          "mobile": {
+            "column": 2,
+            "row": 5,
+            "column_span": 6,
+            "row_span": 1
+          }
+        }
+      }
+    }
+  ]
+}

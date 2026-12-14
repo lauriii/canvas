@@ -29,6 +29,13 @@ export function cleanupMouseTracking() {
 }
 
 /**
+ * The pointer position while dragging, in viewport coordinates.
+ *
+ * Unlike a drag event's delta, this does not change when the editor scrolls.
+ */
+export const getCurrentPointer = () => currentMousePosition;
+
+/**
  * Set up tracking of the current mouse position
  */
 export function initMouseTracking() {

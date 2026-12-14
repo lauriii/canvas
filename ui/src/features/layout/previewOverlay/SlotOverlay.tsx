@@ -5,6 +5,8 @@ import { BoxIcon, BoxModelIcon } from '@radix-ui/react-icons';
 import { Tooltip } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { isGridType } from '@/features/grid/gridLayout';
+import GridOverlay from '@/features/grid/GridOverlay';
 import { findExposedSlotEntry } from '@/features/layout/exposedSlots';
 import {
   selectExposedSlots,
@@ -67,6 +69,7 @@ const SlotOverlay: React.FC<SlotOverlayProps> = ({
 }) => {
   const { geometryMap } = usePreviewGeometry();
   const slotId = slot.id;
+  const isGrid = isGridType(parentComponent.type);
   const slotGeometry = geometryMap.slot[slotId];
   const parentGeometry = geometryMap.component[parentComponent.uuid];
   const offsetLeft =
@@ -284,6 +287,7 @@ const SlotOverlay: React.FC<SlotOverlayProps> = ({
       })}
       data-canvas-type="slot"
       data-canvas-drop-container={slotId}
+      data-canvas-grid={isGrid ? parentComponent.uuid : undefined}
       data-canvas-stack-direction={slotGeometry.stackDirection}
       data-canvas-exposed={exposed ? true : undefined}
       style={style}
@@ -333,7 +337,9 @@ const SlotOverlay: React.FC<SlotOverlayProps> = ({
               )}
             </div>
           )
-        : (targetSlot === slotId || isHovered) && (
+        : // A grid shows its own badge instead.
+          !isGrid &&
+          (targetSlot === slotId || isHovered) && (
             <div
               className={clsx(styles.canvasNameTag, styles.canvasNameTagSlot)}
             >
@@ -344,7 +350,7 @@ const SlotOverlay: React.FC<SlotOverlayProps> = ({
               />
             </div>
           )}
-      {!slot.components.length && !disableDrop && (
+      {!slot.components.length && !disableDrop && !isGrid && (
         <EmptySlotDropZone
           slot={slot}
           slotName={slotName}
@@ -360,8 +366,13 @@ const SlotOverlay: React.FC<SlotOverlayProps> = ({
           component={childComponent}
           index={index}
           disableDrop={disableDrop}
+          inGrid={isGrid}
         />
       ))}
+
+      {isGrid && !disableDrop && (
+        <GridOverlay slot={slot} grid={parentComponent} />
+      )}
 
       {/* @todo - these SlotDropZones might become useful in future for handling more complex nested "container" components */}
       {/*{!disableDrop && (*/}

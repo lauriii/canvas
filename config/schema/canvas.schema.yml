@@ -562,6 +562,75 @@ canvas.component_tree_node:
       label: 'Label of the component instance'
       # TRICKY: this does not specify any validation constraints because because the containing
       # `canvas.component_tree`'s `ComponentTreeStructureConstraintValidator` also validates it.
+    # Only on direct children of a grid: the grid area per breakpoint ID. Omitted when empty.
+    # @see \Drupal\canvas\Grid\GridPlacement
+    placement:
+      requiredKey: false
+      type: sequence
+      label: 'Grid placement per breakpoint'
+      orderby: key
+      sequence:
+        type: canvas.grid_area
+
+# One grid area: 1-based CSS grid lines and spans, plus an optional stacking order.
+# TRICKY: no constraints here: `ComponentTreeStructureConstraintValidator` validates placement in content and config.
+canvas.grid_area:
+  type: mapping
+  label: 'Grid area'
+  mapping:
+    column:
+      type: integer
+      label: 'Column'
+    row:
+      type: integer
+      label: 'Row'
+    column_span:
+      type: integer
+      label: 'Column span'
+    row_span:
+      type: integer
+      label: 'Row span'
+    z:
+      type: integer
+      label: 'Stacking order'
+      requiredKey: false
+
+# The site-wide breakpoints, ordered from widest to narrowest. Grids store a layout per breakpoint ID.
+# @see \Drupal\canvas\Grid\GridPlacement
+canvas.breakpoints:
+  type: config_object
+  label: 'Drupal Canvas breakpoints'
+  constraints:
+    FullyValidatable: ~
+  mapping:
+    breakpoints:
+      type: sequence
+      label: 'Breakpoints'
+      constraints:
+        NotBlank: []
+      sequence:
+        type: mapping
+        label: 'Breakpoint'
+        mapping:
+          id:
+            type: machine_name
+            label: 'ID'
+          label:
+            type: required_label
+            label: 'Label'
+          min_width:
+            type: integer
+            label: 'Minimum width in pixels'
+            constraints:
+              Range:
+                min: 0
+          columns:
+            type: integer
+            label: 'Columns'
+            constraints:
+              Range:
+                min: 1
+                max: 48
 
 # Based on core/assets/schemas/v1/metadata-full.schema.json#$defs.slotDefinition
 canvas.slot_definition:
@@ -857,6 +926,12 @@ canvas.component_source_local_id.marker:
 canvas.component_source_settings.marker:
   type: canvas.component_source_settings.*
   label: 'Marker component settings'
+  constraints:
+    FullyValidatable: ~
+
+canvas.component_source_settings.layout:
+  type: canvas.component_source_settings.*
+  label: 'Layout component settings'
   constraints:
     FullyValidatable: ~
 

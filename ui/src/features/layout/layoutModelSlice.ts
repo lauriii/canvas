@@ -3,6 +3,11 @@ import { v4 as uuidv4, validate as uuidValidate } from 'uuid';
 import { createSelector, createSlice } from '@reduxjs/toolkit';
 
 import {
+  applyGridUpdate,
+  clearStrayPlacements,
+  resetGridBreakpoint,
+} from '@/features/grid/gridLayout';
+import {
   DEFAULT_REGION,
   selectEditorFrameContext,
 } from '@/features/ui/uiSlice';
@@ -27,6 +32,8 @@ import {
 import type { PayloadAction } from '@reduxjs/toolkit';
 import type { StateWithHistory } from 'redux-undo';
 import type { AppThunk } from '@/app/store';
+import type { GridSettings, GridUpdate } from '@/features/grid/gridLayout';
+import type { Placement } from '@/features/grid/gridPlacement';
 import type { EditorFrameContext } from '@/features/ui/uiSlice';
 import type {
   CanvasComponent,
@@ -56,6 +63,9 @@ export interface ComponentNode {
   uuid: UUID;
   type: string;
   slots: SlotNode[];
+  // Only on direct children of a grid: the grid area per breakpoint id.
+  // @see \Drupal\canvas\Grid\GridPlacement
+  placement?: Placement;
 }
 
 export interface SlotNode {
@@ -160,6 +170,8 @@ export interface StateWithHistoryWrapper {
 type MoveNodePayload = {
   uuid: string | undefined;
   to: number[] | undefined;
+  // Places the moved component on the grid it lands in, in the same step.
+  grid?: GridUpdate;
 };
 
 type ShiftNodePayload = {
@@ -179,6 +191,8 @@ type InsertMultipleNodesPayload = {
    * so that you can then do something with the newly inserted node using that UUID.
    */
   useUUID?: string;
+  // Places the inserted component on the grid it lands in, in the same step.
+  grid?: GridUpdate;
 };
 
 type AddNewNodePayload = {
@@ -190,6 +204,8 @@ type AddNewNodePayload = {
    * so that you can then do something with the newly inserted node using that UUID.
    */
   predefinedUUID?: string;
+  // Places the new component on the grid it lands in, in the same step.
+  grid?: GridUpdate;
 };
 
 type AddNewPatternPayload = {
@@ -555,7 +571,7 @@ export const layoutModelSlice = createSlice({
     ),
     moveNode: create.reducer(
       (state, action: PayloadAction<MoveNodePayload>) => {
-        const { uuid, to } = action.payload;
+        const { uuid, to, grid } = action.payload;
         if (!uuid || !Array.isArray(to)) {
           console.error(
             `Cannot move ${uuid} to position ${to}. Check both uuid and to are defined/valid.`,
@@ -568,6 +584,10 @@ export const layoutModelSlice = createSlice({
         ensureOverriddenForPath(state, [...to]);
         // Create a mutable copy of the path array since action payloads are frozen.
         state.layout = moveNodeToPath(state.layout, uuid, [...to]);
+        if (grid) {
+          applyGridUpdate(state.layout, grid);
+        }
+        clearStrayPlacements(state.layout);
         // Per-content editing: a move can empty the source exposed slot.
         syncOverriddenSlotEmptiness(state);
         // Flag a preview update.
@@ -576,7 +596,7 @@ export const layoutModelSlice = createSlice({
     ),
     insertNodes: create.reducer(
       (state, action: PayloadAction<InsertMultipleNodesPayload>) => {
-        const { layoutModel, to, useUUID } = action.payload;
+        const { layoutModel, to, useUUID, grid } = action.payload;
 
         if (!Array.isArray(to)) {
           console.error(
@@ -624,6 +644,11 @@ export const layoutModelSlice = createSlice({
 
         state.model = updatedModel;
         state.layout[rootIndex] = regionRoot;
+        if (grid) {
+          applyGridUpdate(state.layout, grid);
+        }
+        // Pasted or pattern components may carry a placement from a grid.
+        clearStrayPlacements(state.layout);
         // Per-content editing: filling an empty override removes its marker.
         syncOverriddenSlotEmptiness(state);
         // Flag a preview update.
@@ -812,6 +837,40 @@ export const layoutModelSlice = createSlice({
         state.updatePreview = true;
       },
     ),
+    // One grid gesture: move, resize, stacking, or the first edit that
+    // customizes a breakpoint. One undo step.
+    setGridPlacements: create.reducer(
+      (state, action: PayloadAction<GridUpdate>) => {
+        applyGridUpdate(state.layout, action.payload);
+        state.updatePreview = true;
+      },
+    ),
+    resetGridLayout: create.reducer(
+      (
+        state,
+        action: PayloadAction<{ gridUuid: string; breakpointId: string }>,
+      ) => {
+        resetGridBreakpoint(
+          state.layout,
+          action.payload.gridUuid,
+          action.payload.breakpointId,
+        );
+        state.updatePreview = true;
+      },
+    ),
+    // A change to a grid's own settings, such as its gap. One undo step.
+    setGridSettings: create.reducer(
+      (
+        state,
+        action: PayloadAction<{ uuid: string; settings: GridSettings }>,
+      ) => {
+        const { uuid, settings } = action.payload;
+        state.model[uuid] = {
+          resolved: { ...state.model[uuid]?.resolved, ...settings },
+        };
+        state.updatePreview = true;
+      },
+    ),
     setInitialized: create.reducer((state, action: PayloadAction<boolean>) => {
       state.isInitialized = action.payload;
       if (!action.payload) {
@@ -890,7 +949,7 @@ export const layoutModelSlice = createSlice({
 export const _addNewComponentToLayout =
   (payload: AddNewNodePayload, setSelectedComponent: Function): AppThunk =>
   (dispatch, getState) => {
-    const { to, component, withValues, predefinedUUID } = payload;
+    const { to, component, withValues, predefinedUUID, grid } = payload;
 
     if (predefinedUUID !== undefined && !uuidValidate(predefinedUUID)) {
       console.error(
@@ -989,6 +1048,7 @@ export const _addNewComponentToLayout =
         to,
         layoutModel,
         useUUID: uuid,
+        grid,
       }),
     );
 
@@ -1245,6 +1305,9 @@ export const {
   deleteComponentAndExposedSlots,
   overrideSlotDefaultContent,
   revertSlotOverride,
+  setGridPlacements,
+  resetGridLayout,
+  setGridSettings,
 } = layoutModelSlice.actions;
 
 export const layoutModelReducer = layoutModelSlice.reducer;

@@ -1,0 +1,267 @@
+.gridOverlay {
+  /* The same color as the grid's own outline. */
+  --grid-accent: var(--color-outline-element, var(--blue-9));
+  --grid-handle-size: 9px;
+
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  animation: fade-in 120ms ease-out;
+
+  rect {
+    fill: color-mix(in sRGB, var(--grid-accent) 6%, transparent);
+    stroke: color-mix(in sRGB, var(--grid-accent) 24%, transparent);
+    stroke-width: 1;
+  }
+
+  &.linesEmpty rect {
+    fill: color-mix(in sRGB, var(--grid-accent) 3%, transparent);
+    stroke: color-mix(in sRGB, var(--grid-accent) 16%, transparent);
+    stroke-dasharray: 3 3;
+  }
+}
+
+.emptyLabel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-11, #5746af);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Where the block will land. It glides between cells instead of jumping. */
+.footprint {
+  position: absolute;
+  box-sizing: border-box;
+  transition:
+    left 90ms cubic-bezier(0.2, 0, 0, 1),
+    top 90ms cubic-bezier(0.2, 0, 0, 1),
+    width 90ms cubic-bezier(0.2, 0, 0, 1),
+    height 90ms cubic-bezier(0.2, 0, 0, 1);
+  border: 1.5px solid var(--grid-accent);
+  border-radius: 3px;
+  background: color-mix(in sRGB, var(--grid-accent) 12%, transparent);
+
+  &.footprintResize {
+    border-style: dashed;
+    background: transparent;
+  }
+}
+
+.readout {
+  position: absolute;
+  right: 0;
+  bottom: -26px;
+  padding: 3px 6px;
+  white-space: nowrap;
+  color: #fff;
+  border-radius: 4px;
+  background: var(--grid-accent);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+}
+
+.handles {
+  position: absolute;
+}
+
+.handle {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+  pointer-events: all;
+  border: 1.5px solid var(--grid-accent);
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0, 0, 0, 0.16);
+
+  /* A larger hit area than the visible handle. */
+  &::before {
+    position: absolute;
+    inset: -6px;
+    content: "";
+  }
+}
+
+/* Corners: squares. Edges: pills along the edge. */
+.h00,
+.h20,
+.h02,
+.h22 {
+  width: var(--grid-handle-size);
+  height: var(--grid-handle-size);
+  border-radius: 2px;
+}
+
+.h10,
+.h12 {
+  width: 16px;
+  height: 6px;
+  border-radius: 3px;
+}
+
+.h01,
+.h21 {
+  width: 6px;
+  height: 16px;
+  border-radius: 3px;
+}
+
+.h00 {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+
+.h10 {
+  top: 0;
+  left: 50%;
+  cursor: ns-resize;
+}
+
+.h20 {
+  top: 0;
+  left: 100%;
+  cursor: nesw-resize;
+}
+
+.h21 {
+  top: 50%;
+  left: 100%;
+  cursor: ew-resize;
+}
+
+.h22 {
+  top: 100%;
+  left: 100%;
+  cursor: nwse-resize;
+}
+
+.h12 {
+  top: 100%;
+  left: 50%;
+  cursor: ns-resize;
+}
+
+.h02 {
+  top: 100%;
+  left: 0;
+  cursor: nesw-resize;
+}
+
+.h01 {
+  top: 50%;
+  left: 0;
+  cursor: ew-resize;
+}
+
+.badge {
+  position: absolute;
+  top: -26px;
+  right: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 2px 0 8px;
+  animation: fade-in 120ms ease-out;
+  pointer-events: all;
+  color: var(--gray-1, #fff);
+  border-radius: 999px;
+  background: var(--gray-12, #1c2024);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 20px;
+  gap: 2px;
+}
+
+.badgeInside {
+  top: 6px;
+  right: 6px;
+}
+
+.badgeLabel {
+  padding-right: 6px;
+  cursor: default;
+  white-space: nowrap;
+}
+
+.badgeMode {
+  opacity: 0.7;
+}
+
+.badgeReset {
+  margin: 2px 0;
+  padding: 0 8px;
+  cursor: pointer;
+  color: inherit;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255, 255, 255, 0.14);
+  font: inherit;
+  line-height: 16px;
+
+  &:hover {
+    background: rgb(255, 255, 255, 0.26);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--grid-accent);
+    outline-offset: 1px;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The grid's bottom edge: drag to set the number of rows. */
+.rowsHandle {
+  position: absolute;
+  z-index: 2;
+  bottom: 0;
+  left: 50%;
+  width: 28px;
+  height: 8px;
+  cursor: ns-resize;
+  transform: translate(-50%, 50%);
+  pointer-events: all;
+  border: 1.5px solid var(--grid-accent);
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0, 0, 0, 0.16);
+
+  &::before {
+    position: absolute;
+    inset: -8px -10px;
+    content: "";
+  }
+}
+
+.rowsReadout {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  padding: 3px 6px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: #fff;
+  border-radius: 4px;
+  background: var(--grid-accent);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+}

@@ -5,6 +5,7 @@ import {
   CubeIcon,
   DiscIcon,
   FileTextIcon,
+  GridIcon,
 } from '@radix-ui/react-icons';
 
 import { useAppSelector } from '@/app/hooks';
@@ -26,6 +27,7 @@ const VARIANTS = {
   // The page variant "Page content" marker: the injection point for the
   // route's main content.
   marker: <DiscIcon width={10} height={10} />,
+  element: <GridIcon width={10} height={10} />,
 };
 
 interface NameTagProps {
@@ -47,6 +49,7 @@ const NameTag: React.FC<NameTagProps> = (props) => {
         [styles.region]: nodeType === 'region',
         [styles.page]: nodeType === 'page',
         [styles.marker]: nodeType === 'marker',
+        [styles.element]: nodeType === 'element',
       })}
     >
       {icon ?? VARIANTS[nodeType as keyof typeof VARIANTS]}
@@ -121,7 +124,11 @@ export const ComponentNameTag: React.FC<NameTagProps> = (props) => {
     <NameTag
       name={name}
       id={id}
-      nodeType={props.nodeType === 'marker' ? 'marker' : 'component'}
+      nodeType={
+        ['marker', 'element'].includes(props.nodeType)
+          ? props.nodeType
+          : 'component'
+      }
     />
   );
 };
