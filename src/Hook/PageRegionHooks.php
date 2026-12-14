@@ -31,7 +31,14 @@ class PageRegionHooks {
     }
     $theme = $form_state->getBuildInfo()['args'][0];
     $page_regions = PageRegion::loadForTheme($theme);
-    $enabled = !empty($page_regions);
+    // The site default page variant renders the default theme's pages, whether
+    // it was generated from this theme's regions or shipped by a site template.
+    $default_variant_id = \Drupal::config('canvas.settings')->get(PageVariant::DEFAULT_SETTING);
+    $enabled = !empty($page_regions) || (
+      $theme === \Drupal::config('system.theme')->get('default')
+      && \is_string($default_variant_id)
+      && PageVariant::load($default_variant_id) instanceof PageVariant
+    );
     $form['canvas'] = [
       '#type' => 'details',
       '#title' => new TranslatableMarkup('Drupal Canvas'),
@@ -49,7 +56,14 @@ class PageRegionHooks {
   public static function formSystemThemeSettingsSubmit(array &$form, FormStateInterface $form_state): void {
     $theme = $form_state->getBuildInfo()['args'][0];
     $variant_id = 'theme_' . \preg_replace('/[^a-z0-9_]/', '_', (string) $theme);
-    $enable = $form_state->getValue('use_canvas');
+    $enable = (bool) $form_state->getValue('use_canvas');
+    // Avoid polluting the theme settings config entity.
+    $form_state->unsetValue('use_canvas');
+    // Only toggling the checkbox changes how pages render: saving other theme
+    // settings must not create page regions or change the site default.
+    if ($enable === (bool) $form['canvas']['use_canvas']['#default_value']) {
+      return;
+    }
     $existing_page_regions = PageRegion::loadForTheme($theme, TRUE);
     if ($enable) {
       $variant = PageVariant::load($variant_id);
@@ -102,16 +116,15 @@ class PageRegionHooks {
         $region->disable()->save();
       }
 
-      // Return rendering to core's block layout when this theme's variant is
-      // the site default. The variant itself is kept: re-enabling restores it.
+      // Return rendering to core's block layout when the site default renders
+      // this theme: it is the default theme, or this theme's variant is the
+      // site default. The variant itself is kept.
       $settings = \Drupal::configFactory()->getEditable('canvas.settings');
-      if ($settings->get(PageVariant::DEFAULT_SETTING) === $variant_id) {
+      $default_variant_id = $settings->get(PageVariant::DEFAULT_SETTING);
+      if ($default_variant_id !== NULL && ($default_variant_id === $variant_id || $theme === \Drupal::config('system.theme')->get('default'))) {
         $settings->set(PageVariant::DEFAULT_SETTING, NULL)->save();
       }
     }
-
-    // Avoid polluting the theme settings config entity.
-    $form_state->unsetValue('use_canvas');
   }
 
 }
