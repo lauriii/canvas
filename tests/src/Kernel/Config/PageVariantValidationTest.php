@@ -10,6 +10,7 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\language\ConfigurableLanguageManagerInterface;
@@ -261,6 +262,12 @@ class PageVariantValidationTest extends BetterConfigEntityValidationTestBase {
    * @see https://www.drupal.org/i/3591850
    */
   public function testValidationWithTranslationOverrideAndDeltaKeyedTree(): void {
+    // Since Drupal 11.5.0 and 12.0.0, the parent class already installed the
+    // Language module, so installing it here does not install its configuration.
+    // @see https://www.drupal.org/i/3631699
+    if ($this->container->get(ModuleHandlerInterface::class)->moduleExists('language')) {
+      $this->installConfig(['language']);
+    }
     $this->container->get(ModuleInstallerInterface::class)->install(['language', 'config_translation']);
     ConfigurableLanguage::createFromLangcode('hu')->save();
     $language_manager = $this->container->get(LanguageManagerInterface::class);
