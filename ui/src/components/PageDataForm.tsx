@@ -26,6 +26,7 @@ import {
 } from '@/services/pageVariants';
 import { AJAX_UPDATE_FORM_STATE_EVENT } from '@/types/Ajax';
 import parseHyperscriptifyTemplate from '@/utils/parse-hyperscriptify-template';
+import { hasPermission } from '@/utils/permissions';
 
 import type { AjaxUpdateFormStateEvent } from '@/types/Ajax';
 
@@ -57,7 +58,9 @@ const PageDataFormRenderer = () => {
 
   const formRef = useRef<HTMLDivElement>(null);
   const { navigateToEditor } = useEditorNavigation();
-  const { data: defaultVariant } = useGetDefaultPageVariantQuery();
+  const { data: defaultVariant } = useGetDefaultPageVariantQuery(undefined, {
+    skip: !hasPermission('pageVariants'),
+  });
   const defaultVariantId = defaultVariant?.default_page_variant ?? null;
   // The edit-template link is server-rendered Drupal markup, not a react
   // router <Link>; intercept it so it navigates without a full page load.
