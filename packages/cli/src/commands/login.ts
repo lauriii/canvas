@@ -3,12 +3,7 @@ import open from 'open';
 import * as p from '@clack/prompts';
 import { removeTokenEntry, setTokenEntry } from '@drupal-canvas/auth';
 
-import {
-  getConfig,
-  getDefaultScope,
-  promptForConfig,
-  setConfig,
-} from '../config.js';
+import { getConfig, promptForConfig, setConfig } from '../config.js';
 import {
   DEFAULT_CALLBACK_PORT,
   deriveCodeChallenge,
@@ -25,6 +20,9 @@ import {
 } from '../utils/report-results.js';
 
 import type { Command } from 'commander';
+
+/** @see ../../../../modules/canvas_oauth/recipes/cli_setup/content/consumer/cli-login.yml */
+const DEFAULT_LOGIN_CLIENT_ID = 'cli-login';
 
 interface LoginOptions {
   siteUrl?: string;
@@ -83,7 +81,7 @@ export function loginCommand(program: Command): void {
       } else if (!getConfig().siteUrl) {
         await promptForConfig('siteUrl');
       }
-      const siteUrl = getConfig().siteUrl!;
+      const { siteUrl, clientId: configuredClientId } = getConfig();
 
       const port = options.port
         ? parseInt(options.port, 10)
@@ -92,11 +90,11 @@ export function loginCommand(program: Command): void {
 
       const spinner = p.spinner();
 
-      // Discover OAuth endpoints and client ID.
+      // Discover OAuth endpoints and advertised configuration.
       spinner.start('Discovering OAuth configuration');
       let discovered;
       try {
-        discovered = await discoverAuth(siteUrl, options.clientId);
+        discovered = await discoverAuth(siteUrl);
       } catch (error) {
         spinner.error('Discovery failed');
         reportLoginFailure('Discovery failed', error);
@@ -108,16 +106,19 @@ export function loginCommand(program: Command): void {
       const codeChallenge = deriveCodeChallenge(codeVerifier);
       const state = generateState();
 
+      const clientId =
+        options.clientId ??
+        (configuredClientId || discovered.clientId || DEFAULT_LOGIN_CLIENT_ID);
       const scope =
         options.scope ??
-        (discovered.scopesSupported !== undefined
-          ? discovered.scopesSupported.join(' ')
-          : getDefaultScope(false));
+        process.env.CANVAS_SCOPE ??
+        discovered.scopesSupported?.join(' ') ??
+        '';
 
       // Build authorization URL.
       const authUrl = new URL(discovered.authorizationEndpoint);
       authUrl.searchParams.set('response_type', 'code');
-      authUrl.searchParams.set('client_id', discovered.clientId);
+      authUrl.searchParams.set('client_id', clientId);
       authUrl.searchParams.set('redirect_uri', redirectUri);
       authUrl.searchParams.set('scope', scope);
       authUrl.searchParams.set('state', state);
@@ -164,7 +165,7 @@ export function loginCommand(program: Command): void {
           tokenEndpoint: discovered.tokenEndpoint,
           code: callbackResult.code,
           redirectUri,
-          clientId: discovered.clientId,
+          clientId,
           codeVerifier,
         });
       } catch (error) {
@@ -179,7 +180,7 @@ export function loginCommand(program: Command): void {
         expiresAt: tokens.expiresIn
           ? Date.now() + tokens.expiresIn * 1000
           : undefined,
-        clientId: discovered.clientId,
+        clientId,
         tokenEndpoint: discovered.tokenEndpoint,
       });
 

@@ -248,8 +248,14 @@ Configuration sources are applied in order of precedence from highest to lowest:
 4. Global `.canvasrc` file in your home directory
 
 You can copy the
-[`.env.example` file](https://git.drupalcode.org/project/canvas/-/blob/1.x/cli/.env.example)
-to get started.
+[`.env.example` file](https://git.drupalcode.org/project/canvas/-/blob/1.x/packages/cli/.env.example)
+to `.env` and follow the comments for your chosen authentication method.
+
+If you're switching from client credentials to interactive login, remove the old
+`CANVAS_CLIENT_ID` setting from your shell, `.env`, or `~/.canvasrc` so login
+can use the site's advertised client ID or fall back to `cli-login`. For a
+custom login consumer, set `CANVAS_CLIENT_ID` to its client ID or pass
+`--client-id` to `canvas login`.
 
 | CLI argument             | Environment variable               | Description                                                                                                                                                                                           |
 | ------------------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -852,18 +858,18 @@ npx canvas login [options]
 **Options:**
 
 - `--site-url <url>`: Canvas site URL (prompted if not provided)
-- `--client-id <id>`: OAuth client ID for the consumer configured in Drupal
-  admin
-- `--scope <scopes>`: Space-separated OAuth scopes to authorize instead of
-  discovered scopes or the default component scopes. For browser login, each
-  requested scope must have the Authorization Code grant enabled in Drupal.
+- `--client-id <id>`: OAuth client ID. Falls back to `cli-login` if no client ID
+  is configured or discovered.
+- `--scope <scopes>`: Space-separated OAuth scopes. Falls back to the consumer's
+  default scopes if none are configured or discovered. Each requested scope must
+  have the Authorization Code grant enabled in Drupal.
 - `--port <number>`: Local callback port (default: `4444`). The consumer's
   redirect URI must match: `http://localhost:<port>/callback`.
 
 **Example:**
 
 ```bash
-npx canvas login --site-url https://example.com --client-id my-cli-client
+npx canvas login --site-url https://example.com
 ```
 
 The CLI opens your browser to the Drupal login page, waits for authorization,
@@ -952,9 +958,9 @@ If your OAuth consumer restricts scopes for the Client Credentials grant,
 include `canvas:headless:frontends` in its allowed scopes.
 
 For browser login, authorize a new token after changing scopes. If discovery
-does not advertise the scope, request it explicitly. If
-`/.well-known/oauth-protected-resource` returns 404 or does not provide the
-client ID, also pass `--client-id <id>`.
+does not advertise the scope, request it explicitly or, if your login uses the
+consumer's default scopes, add it to the consumer's Authorization Code scopes at
+`/admin/config/services/consumer`.
 
 ```bash
 npx canvas login --site-url https://drupal.example.com --scope canvas:headless:frontends
