@@ -65,7 +65,8 @@ export const Route = createFileRoute('/api/canvas/component-preview')({
 });
 ```
 
-**3. src/start.ts** — the session-aware CSP `frame-ancestors` middleware:
+**3. src/start.ts** — the session-aware CSP `frame-ancestors` and draft
+`Cache-Control` middleware:
 
 ```ts
 import { cspMiddleware } from '@drupal-canvas/headless-tanstack-start/middleware';
@@ -141,6 +142,25 @@ Both variables are read from server `process.env` per response. The Vite plugin
 loads `.env` during dev/build, with process values taking precedence; restart
 dev after edits. Supply production environment values separately and restart the
 server after changes. Rebuild/redeploy if the bundler or host embeds them.
+
+## Draft responses and caching
+
+`cspMiddleware` also marks draft responses private, including server function
+responses and errors. A non-`Response` error thrown from a server route bypasses
+request middleware: the server's 500 carries only the error's own `headers`,
+which the middleware marks private when they belong to a draft and can be
+modified. Return or throw a `Response` to control the response fully.
+
+Responses the adapter processes are sent with `Cache-Control: private, no-store`
+when the request carries a draft cookie (`canvas_headless_draft_mode` or
+`canvas_headless_draft_data`) or the response sets one: draft pages and their
+data, redirects, errors, and draft activation and exit. The cookies' values do
+not matter, so expired and invalid sessions are included. Other responses keep
+their headers.
+
+The header only reaches caches that forward the request. A shared cache in front
+of the app must still pass requests with cookies to the app; otherwise it can
+answer an editor's request from a stored public copy.
 
 ## Data access
 

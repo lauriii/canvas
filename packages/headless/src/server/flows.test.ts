@@ -593,10 +593,7 @@ describe('getClient', () => {
       expect(client.apiPrefix).toBe('api');
       expect(fetchImpl).toHaveBeenCalledExactlyOnceWith(
         `${CONFIG.baseUrl}/canvas/api/v0/site-data`,
-        {
-          headers: { Accept: 'application/json' },
-          cache: 'no-store',
-        },
+        { headers: { Accept: 'application/json' } },
       );
     },
   );
@@ -732,13 +729,12 @@ describe('fetchPage', () => {
       new URL(
         'https://drupal.example/canvas/content-api?requestUri=%2Fexample',
       ),
-      expect.objectContaining({
-        cache: 'no-store',
+      {
         headers: {
           Accept: 'application/json',
           [CANVAS_CLIENT_CAPABILITIES_HEADER]: 'json-render',
         },
-      }),
+      },
     );
   });
 
@@ -1036,10 +1032,62 @@ describe('fetchPage', () => {
         expect(init.headers.Authorization).toBe(
           session === 'live' ? 'Bearer old-token' : undefined,
         );
+        expect(init.cache).toBe(session === 'live' ? 'no-store' : undefined);
+        // The request URL is read only for a live session without an
+        // explicit context.
         expect(harness.adapter.getRequestUrl).toHaveBeenCalledTimes(
-          context === undefined ? 1 : 0,
+          context === undefined && session === 'live' ? 1 : 0,
         );
       }
+    },
+  );
+
+  it.each(['public', 'draft flag without session', 'expired session'])(
+    'never reads the request URL without a live session (%s)',
+    async (state) => {
+      const fetchImpl = vi.fn(async (_url: URL, _init?: RequestInit) =>
+        Response.json(page),
+      );
+      const harness = makeAdapter();
+      // Frameworks may only expose the request URL through request-time
+      // APIs, which a cacheable public render must not touch.
+      harness.adapter.getRequestUrl = vi.fn(async () => {
+        throw new Error('request-time API used');
+      });
+      if (state === 'draft flag without session') {
+        await harness.adapter.enableDraftFlag();
+      } else if (state === 'expired session') {
+        harness.seedSession(liveDraftData({ tokenExpiresAt: Date.now() - 1 }));
+      }
+      const server = createDraftServer({
+        adapter: harness.adapter,
+        config: CONFIG,
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+      });
+
+      await expect(
+        server.fetchPage('/example?page=2&_canvas_language=fr'),
+      ).resolves.toMatchObject({ isPreview: false });
+      if (state === 'expired session') {
+        await server.fetchComponentPreview('js.example');
+        await server.fetchPatternPreview('cards');
+      }
+
+      expect(harness.adapter.getRequestUrl).not.toHaveBeenCalled();
+      for (const [url, init] of fetchImpl.mock.calls) {
+        expect(init).toEqual({
+          headers: {
+            Accept: 'application/json',
+            [CANVAS_CLIENT_CAPABILITIES_HEADER]: 'json-render',
+          },
+        });
+        for (const key of ['language', 'viewMode', 'pageVariant', 'pattern']) {
+          expect(url.searchParams.has(key)).toBe(false);
+        }
+      }
+      expect(fetchImpl.mock.calls[0]?.[0].searchParams.get('requestUri')).toBe(
+        '/example?page=2',
+      );
     },
   );
 
@@ -1275,13 +1323,12 @@ describe('fetchEntity', () => {
       new URL(
         'https://drupal.example/canvas/content-api/entity?type=node&id=2&viewMode=teaser',
       ),
-      expect.objectContaining({
-        cache: 'no-store',
+      {
         headers: {
           Accept: 'application/json',
           [CANVAS_CLIENT_CAPABILITIES_HEADER]: 'json-render',
         },
-      }),
+      },
     );
   });
 
@@ -1351,6 +1398,7 @@ describe('fetchEntity', () => {
       expect(init.headers.Authorization).toBe(
         live ? 'Bearer old-token' : undefined,
       );
+      expect(init.cache).toBe(live ? 'no-store' : undefined);
     },
   );
 });

@@ -95,6 +95,24 @@ loads Vite `.env` files during dev/build, with process values taking precedence;
 restart dev after edits. Supply production environment values separately and
 restart the server after changes. Rebuild/redeploy if the host embeds them.
 
+## Draft responses and caching
+
+The middleware registered by `canvas()` also marks draft responses private.
+Thrown errors are covered when Astro renders them through a route, such as a
+custom `500` page or a catch-all route; without one, Astro sends a bare 500
+without running middleware.
+
+Responses the adapter processes are sent with `Cache-Control: private, no-store`
+when the request carries a draft cookie (`canvas_headless_draft_mode` or
+`canvas_headless_draft_data`) or the response sets one: draft pages and their
+data, redirects, errors, and draft activation and exit. The cookies' values do
+not matter, so expired and invalid sessions are included. Other responses keep
+their headers.
+
+The header only reaches caches that forward the request. A shared cache in front
+of the app must still pass requests with cookies to the app; otherwise it can
+answer an editor's request from a stored public copy.
+
 ## Data access
 
 `getClient(Astro)` returns the draft-aware JSON:API client;

@@ -121,6 +121,12 @@ export default defineNuxtModule<CanvasModuleOptions>({
     // ask Node to load the packages' raw TypeScript at runtime — inline
     // them into the server bundle instead, where they are compiled.
     nuxt.hook('nitro:config', (nitroConfig) => {
+      // After Nuxt's own handler, which renders HTML error pages; Nitro
+      // appends its built-in handler last.
+      nitroConfig.errorHandler = [
+        ...[nitroConfig.errorHandler ?? []].flat(),
+        resolver.resolve('./runtime/server/error-handler'),
+      ];
       nitroConfig.externals ??= {};
       nitroConfig.externals.inline ??= [];
       nitroConfig.externals.inline.push(...SDK_PACKAGES);
@@ -162,6 +168,7 @@ export default defineNuxtModule<CanvasModuleOptions>({
     );
 
     addServerPlugin(resolver.resolve('./runtime/server/plugins/csp'));
+    addServerPlugin(resolver.resolve('./runtime/server/plugins/draft-cache'));
 
     // Registered regardless of injectRoutes: the <DraftSession> component
     // reads it (its sessionEndpoint prop defaults to this path), and the

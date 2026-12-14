@@ -93,6 +93,10 @@ empty for headless frontends. Pass it to the React renderer
 `CanvasContextProvider`. Sites running an older Canvas module answer without
 context; the SDK then reports `null` page and site context.
 
+Requests that carry a live draft session's token are never stored
+(`cache: 'no-store'`). Anonymous requests, including the site-data lookup behind
+`getClient()`, leave caching to the runtime.
+
 When Drupal resolves a configured redirect, `fetchPage()` returns `PageRedirect`
 instead of `Page`. It contains `redirect.url`, `redirect.external`, and Drupal's
 configured `redirect.statusCode`. Handle it before reading page fields using the
@@ -100,10 +104,11 @@ framework's redirect primitive.
 
 Preview context (`language`, `viewMode`, `pageVariant`, `pattern`, and
 `excludeAutoSave`) travels with each request URL. `fetchPage()` reads it through
-the framework adapter and applies it only with a live draft session. Settings in
-the supplied path override the current request's settings. An explicit context
-argument, for example `server.fetchPage(path, { viewMode: 'teaser' })`, replaces
-all URL-derived settings; pass `{}` to clear them.
+the framework adapter and applies it, both only with a live draft session.
+Settings in the supplied path override the current request's settings. An
+explicit context argument, for example
+`server.fetchPage(path, { viewMode: 'teaser' })`, replaces all URL-derived
+settings; pass `{}` to clear them.
 
 Use `withPreviewContext(path, context)` to replace a URL's preview settings and
 `parsePreviewRequest(path)` to read them and obtain the cleaned `requestUri`.

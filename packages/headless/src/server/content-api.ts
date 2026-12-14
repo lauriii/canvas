@@ -36,6 +36,9 @@ type ContentApiPage = Omit<Page, 'isPreview'>;
  * the route and forwards context only with a live session. Cookies supply
  * authorization, never rendering context.
  *
+ * Authenticated requests are never stored (`cache: 'no-store'`). Anonymous
+ * requests leave caching to the runtime, so a framework can cache public pages.
+ *
  * Drupal's route selects the entity to render;
  * the endpoint has no notion of JSON:API's resourceVersion.
  */
@@ -111,10 +114,10 @@ export async function fetchPage(
       }
     }
   }
-  const response = await fetchImpl(url, {
-    headers,
-    cache: 'no-store',
-  });
+  const response = await fetchImpl(
+    url,
+    liveDraft ? { headers, cache: 'no-store' } : { headers },
+  );
 
   if (!response.ok) {
     return null;

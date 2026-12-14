@@ -11,7 +11,10 @@ import type { DraftCookie } from './cookies';
  * machine's options instead (see `../client`).
  */
 export interface DraftServerAdapter {
-  /** Current document/data request URL, for preview context omitted by callers. */
+  /**
+   * Current document/data request URL, for preview context omitted by
+   * callers. Read only while a live draft session exists.
+   */
   getRequestUrl?(): Promise<string | null>;
   /** Reads a request cookie value; null when absent. */
   getCookie(name: string): Promise<string | null>;
