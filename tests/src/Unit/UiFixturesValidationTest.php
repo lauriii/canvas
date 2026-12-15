@@ -9,6 +9,7 @@ use Drupal\Component\Serialization\Json;
 use Drupal\Tests\canvas\Traits\OpenApiSpecTrait;
 use Drupal\Tests\UnitTestCase;
 use League\OpenAPIValidation\Schema\SchemaValidator;
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RequiresMethod;
 
@@ -59,12 +60,27 @@ class UiFixturesValidationTest extends UnitTestCase {
     // the editor posts to the layout API. The base query adds `autoSaves` and
     // `clientInstanceId` to every mutation.
     // @see ui/src/services/baseQuery.ts
-    $this->assertDataCompliesWithApiSpecification($uiFixture + [
+    $layoutPreview = $uiFixture + [
       'autoSaves' => [
         'canvas_page:1:en' => ['autoSaveStartingPoint' => '1-1735689600', 'hash' => NULL],
       ],
       'clientInstanceId' => 'sample-client-instance-id',
-    ], 'LayoutPreview');
+    ];
+    $this->assertDataCompliesWithApiSpecification($layoutPreview, 'LayoutPreview');
+
+    // LayoutPreview validates the nodes nested inside each region too: an
+    // unknown key on a slot of a component in the region is rejected.
+    $layoutPreview['layout'][0]['components'][0]['slots'][0]['unknown_key'] = TRUE;
+    $message = NULL;
+    try {
+      $this->assertDataCompliesWithApiSpecification($layoutPreview, 'LayoutPreview');
+    }
+    catch (AssertionFailedError $e) {
+      $message = $e->getMessage();
+    }
+    $this->assertNotNull($message, 'LayoutPreview accepts an unknown key on a nested slot.');
+    $this->assertStringContainsString('layout➡0➡components➡0➡slots➡0', $message);
+    $this->assertStringContainsString('unknown_key', $message);
   }
 
   /**
