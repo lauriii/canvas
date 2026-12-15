@@ -94,7 +94,8 @@ const LabelField = ({
     if (!focused.current) setDraft(value);
   }, [value]);
   const commit = () => {
-    if (draft.trim() !== value) {
+    // Originals can end in a newline (YAML block scalars), so compare trimmed.
+    if (draft.trim() !== value.trim()) {
       onCommit(draft.trim());
     }
   };

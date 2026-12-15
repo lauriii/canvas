@@ -69,6 +69,18 @@ describe('brand kit style options', () => {
         fallbacks: { m: 's' },
       }),
     ).toBeUndefined();
+    // YAML block scalars leave a trailing newline on the originals.
+    const folded = {
+      ...spacing,
+      description: 'Padding.\n',
+      options: [{ ...spacing.options[0], description: 'Dense.\n' }],
+    } as StyleDefinition;
+    expect(
+      normalizeEntry(folded, {
+        description: 'Padding.',
+        descriptions: { s: 'Dense.' },
+      }),
+    ).toBeUndefined();
     expect(
       normalizeEntry(spacing, {
         options: ['s', 'm'],
