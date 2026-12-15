@@ -117,7 +117,7 @@ final class BrandKit extends ConfigEntityBase implements CanvasAssetInterface {
   /**
    * Which style options this site offers, keyed by style ID.
    *
-   * @var array<string, array{label?: string, options?: list<string>, labels?: array<string, string>, description?: string, descriptions?: array<string, string>, fallbacks?: array<string, string>, custom?: bool}>|null
+   * @var array<string, array{label?: string, options?: list<string>, labels?: array<string, string>, description?: string, descriptions?: array<string, string>, fallbacks?: array<string, string>, custom?: bool, ai?: bool, ai_hidden?: list<string>}>|null
    *
    * @see \Drupal\canvas\Style\ComponentStyles::definitions()
    */
@@ -283,7 +283,7 @@ final class BrandKit extends ConfigEntityBase implements CanvasAssetInterface {
   /**
    * Gets which style options this site offers, keyed by style ID.
    *
-   * @return array<string, array{label?: string, options?: list<string>, labels?: array<string, string>, description?: string, descriptions?: array<string, string>, fallbacks?: array<string, string>, custom?: bool}>
+   * @return array<string, array{label?: string, options?: list<string>, labels?: array<string, string>, description?: string, descriptions?: array<string, string>, fallbacks?: array<string, string>, custom?: bool, ai?: bool, ai_hidden?: list<string>}>
    */
   public function getStyleOptions(): array {
     return $this->styles ?? [];
@@ -327,6 +327,7 @@ final class BrandKit extends ConfigEntityBase implements CanvasAssetInterface {
         ...($entry['options'] ?? []),
         ...\array_keys($entry['labels'] ?? []),
         ...\array_keys($entry['descriptions'] ?? []),
+        ...($entry['ai_hidden'] ?? []),
         ...\array_keys($entry['fallbacks'] ?? []),
         ...\array_values($entry['fallbacks'] ?? []),
       ];

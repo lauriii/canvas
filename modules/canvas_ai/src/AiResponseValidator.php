@@ -365,8 +365,9 @@ class AiResponseValidator {
    *
    * Storage stays lenient: the layout API keeps unknown entries, and drops at
    * save time only styles the user may not change. The AI tools refuse what
-   * would not reach the page as given, with the reason, so the model can
-   * correct itself. The styles are judged against the draft brand kit, as
+   * would not reach the page as given, and styles and options the brand kit
+   * hides from the AI assistant, with the reason, so the model can correct
+   * itself. The styles are judged against the draft brand kit, as
    * get_component_details lists them and the Style tab offers them. A NULL
    * value removes the entry, and an entry equal to the component's current one
    * is not judged again.
@@ -426,6 +427,9 @@ class AiResponseValidator {
         if ($reason === NULL && !$may_use_custom && \array_filter(ComponentStyles::breakpointValues($value), StyleValues::isCustom(...)) !== []) {
           $reason = 'custom_permission';
         }
+        if ($reason === NULL && $this->hiddenFromAi($component, $key, $value)) {
+          $reason = 'hidden_from_ai';
+        }
         if ($reason !== NULL) {
           $refuse($this->describeStyleRefusal($component, $key, $reason, $value), "$path.$key", $value);
         }
@@ -444,8 +448,9 @@ class AiResponseValidator {
    * @param string $key
    *   The selection key: a style ID, or `part.style_id`.
    * @param string $reason
-   *   A reason from ComponentStyles::degraded(), or `custom_permission` for a
-   *   custom value the user may not set.
+   *   A reason from ComponentStyles::degraded(), `custom_permission` for a
+   *   custom value the user may not set, or `hidden_from_ai` for a style or
+   *   option the brand kit hides from the AI assistant.
    * @param mixed $value
    *   The refused value.
    *
@@ -453,7 +458,7 @@ class AiResponseValidator {
    *   The message, without the component prefix.
    */
   private function describeStyleRefusal(ComponentInterface $component, string $key, string $reason, mixed $value): string {
-    $offered = $this->componentStyles->offeredFor($component, $key);
+    $offered = $this->componentStyles->offeredFor($component, $key, 'ai');
     $value = \json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     return match ($reason) {
       'fallback', 'not_offered' => $offered === NULL
@@ -462,12 +467,41 @@ class AiResponseValidator {
       'not_accepted' => \sprintf('this component does not take style `%s`; use only the styles get_component_details lists for it.', $key),
       'not_allowed_here' => \sprintf('this component limits style `%s` to %s; %s is not one of them.', $key, $offered === NULL ? 'no value' : $this->describeOffered($offered), $value),
       'invalid' => \sprintf('the custom value %s for style `%s` is outside what it takes: %s. Write a custom value as `=` followed by a number and its unit, such as `=16px`.', $value, $key, $offered === NULL || $offered['custom'] === NULL ? 'none' : self::describeCustom($offered['custom'])),
+      'hidden_from_ai' => $offered === NULL
+        ? \sprintf('style `%s` is not available to the AI assistant on this site; omit it.', $key)
+        : \sprintf('%s for style `%s` is not available to the AI assistant on this site; offered: %s.', $value, $key, $this->describeOffered($offered)),
       'breakpoint' => \sprintf('style `%s` cannot vary by breakpoint here; give it a single option ID instead of %s.', $key, $value),
       'custom_permission' => \sprintf('you may not set custom values; %s for style `%s` is a custom value. Pick one of: %s.', $value, $key, $offered === NULL ? 'none' : $this->describeOffered(['custom' => NULL] + $offered)),
       default => $offered === NULL
         ? \sprintf('there is no style `%s` on this site; use only the styles get_component_details lists for this component.', $key)
         : \sprintf('style `%s` has no option %s; offered: %s.', $key, $value, $this->describeOffered($offered)),
     };
+  }
+
+  /**
+   * Whether a style value uses a style or option hidden from the AI assistant.
+   *
+   * Such values are valid for storage, so ComponentStyles::degraded() does
+   * not report them, and an entry the AI leaves unchanged is not judged.
+   *
+   * @param \Drupal\canvas\Entity\ComponentInterface $component
+   *   The component.
+   * @param string $key
+   *   The selection key: a style ID, or `part.style_id`.
+   * @param mixed $value
+   *   An option ID, a custom value, or a map of breakpoint to either.
+   */
+  private function hiddenFromAi(ComponentInterface $component, string $key, mixed $value): bool {
+    $offered = $this->componentStyles->offeredFor($component, $key, 'ai');
+    if ($offered === NULL) {
+      return TRUE;
+    }
+    foreach (ComponentStyles::breakpointValues($value) as $option_id) {
+      if (!StyleValues::isCustom($option_id) && !isset($offered['options'][$option_id])) {
+        return TRUE;
+      }
+    }
+    return FALSE;
   }
 
   /**

@@ -6245,6 +6245,14 @@ components:
                   custom:
                     type: boolean
                     description: Set to false to turn off custom values for the style on this site.
+                  ai:
+                    type: boolean
+                    description: Set to false to keep the AI assistant from picking the style. Editors still can, and stored values stay valid.
+                  ai_hidden:
+                    type: array
+                    items:
+                      type: string
+                    description: Option IDs the AI assistant may not pick. Editors still can, and stored values stay valid.
     NewBrandKit:
       type: object
       allOf:

@@ -97,8 +97,10 @@ final class CanvasAiComponentContextHelper {
    * Gets the styles a component offers the current user, as the Style tab does.
    *
    * The brand kit narrows and relabels the options, the component's limits
-   * narrow them further, and deprecated options are left out. Custom values
-   * are listed only for users with ComponentStyles::CUSTOM_PERMISSION.
+   * narrow them further, and deprecated options are left out. Styles and
+   * options the brand kit hides from the AI assistant are left out too.
+   * Custom values are listed only for users with
+   * ComponentStyles::CUSTOM_PERMISSION.
    *
    * @param \Drupal\canvas\Entity\ComponentInterface $component
    *   The component, at its active version.
@@ -111,7 +113,7 @@ final class CanvasAiComponentContextHelper {
     $may_use_custom = $this->currentUser->hasPermission(ComponentStyles::CUSTOM_PERMISSION);
     $styles = [];
     foreach (\array_keys($this->componentStyles->acceptedKeys($component)) as $key) {
-      $definition = $this->componentStyles->offeredFor($component, $key);
+      $definition = $this->componentStyles->offeredFor($component, $key, 'ai');
       if ($definition === NULL) {
         continue;
       }

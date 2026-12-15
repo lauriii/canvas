@@ -1408,6 +1408,20 @@ canvas.brand_kit.*:
             type: boolean
             label: 'Whether this site allows custom values for the style'
             requiredKey: false
+          ai:
+            type: boolean
+            label: 'Whether the AI assistant may pick the style; omitted means it may'
+            requiredKey: false
+          ai_hidden:
+            type: sequence
+            label: 'Offered option IDs the AI assistant may not pick; editors still can'
+            requiredKey: false
+            orderby: value
+            sequence:
+              type: string
+              label: 'Option ID'
+              constraints:
+                NotBlank: ~
           fallbacks:
             type: sequence
             label: 'Offered option to render for an option this site does not offer'

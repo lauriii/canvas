@@ -584,6 +584,8 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertSame(['styles.spacing.fallbacks.large: The fallback for "large" must be an option this site offers.'], $messages($brand_kit));
     $brand_kit->set('styles', ['spacing' => ['descriptions' => ['not.an.id' => 'Text']]]);
     self::assertSame(['styles.spacing: "not.an.id" is not a valid option ID.'], $messages($brand_kit));
+    $brand_kit->set('styles', ['spacing' => ['ai_hidden' => ['not.an.id']]]);
+    self::assertSame(['styles.spacing: "not.an.id" is not a valid option ID.'], $messages($brand_kit));
     $brand_kit->set('styles', ['spacing' => ['description' => '']]);
     self::assertSame(['styles.spacing.description: This value should not be blank.'], $messages($brand_kit));
     $brand_kit->set('styles', [
@@ -593,8 +595,10 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
         'description' => 'Pick one per section.',
         'descriptions' => ['medium' => 'For most sections.', 'large' => 'For heroes.'],
         'fallbacks' => ['large' => 'medium'],
+        'ai_hidden' => ['medium'],
       ],
       'background_color' => ['options' => []],
+      'size' => ['ai' => FALSE],
       'no_such_style' => ['options' => ['x']],
     ]);
     self::assertSame([], $messages($brand_kit));
@@ -618,6 +622,14 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertSame('Regular', $offered['options']['medium']['label'] ?? NULL);
     self::assertSame(['large' => 'medium'], $offered['fallbacks'] ?? NULL);
     self::assertNull($this->styles->offeredFor($section, 'background_color'));
+    // The AI assistant is not offered what the brand kit hides from it, nor
+    // fallbacks to it. Editors are, and stored values stay valid.
+    $offered_to_ai = $this->styles->offeredFor($section, 'spacing', 'ai');
+    self::assertSame(['small'], \array_keys($offered_to_ai['options'] ?? []));
+    self::assertSame([], $offered_to_ai['fallbacks'] ?? NULL);
+    self::assertNull($this->styles->offeredFor($section, 'size', 'ai'));
+    self::assertSame(['xs', 'md', 'xl'], \array_keys($this->styles->offeredFor($section, 'size')['options'] ?? []));
+    self::assertSame([], $this->styles->degraded(['spacing' => 'medium', 'size' => 'md'], $section));
     // A component's limits narrow the brand kit's options further: a fallback
     // to an option the limit leaves out is dropped, and a limit that leaves no
     // option and no custom value offers nothing.

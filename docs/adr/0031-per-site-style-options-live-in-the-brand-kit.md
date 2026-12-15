@@ -32,6 +32,10 @@ Core keeps one definition per style ID, discovered from every installed module a
 
 Per style, the brand kit also holds a `description` and option `descriptions` that replace the extension's usage guidance on this site, like `label` and `labels` replace names. The Style tab, the brand kit chips, and every other consumer of `ComponentStyles::definitions()` show them. Option descriptions apply to fixed options only: a brand kit color's description is set on the color. They are translatable `text` in config, but brand kit config translation is not covered yet.
 
+### 2026-12-09: Hidden from the AI assistant
+
+Per style, the brand kit can set `ai: false`, and list option IDs in `ai_hidden`, to keep the AI assistant from picking them. Editors still can. `ComponentStyles::offeredFor()` takes an audience: for `ai`, it leaves these out, so `get_component_details` does not list them and the AI tools refuse a value that adds them. They are not part of `ComponentStyles::definitions()`, so the Style tab, rendering and `ComponentStyles::degraded()` treat them as offered: stored values stay valid, and an entry the assistant leaves unchanged is not judged. No update hook is needed: both keys are optional.
+
 ## References
 
 - OpenSpec change `brand-style-options` in the canvas-specs repository.

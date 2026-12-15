@@ -42,7 +42,7 @@ use Drupal\Core\Session\AccountInterface;
  * @phpstan-type StyleOptionArray array{id: string, label: string, originalLabel: string, description: string, value: string, attribute: string, status: string, icon: ?string, kind: 'option'|'token', swatch: ?string, dark?: bool, cssVariable: ?string, folder: ?string}
  * @phpstan-type StyleDefinitionArray array{id: string, label: string, originalLabel: string, description: string, category: string, weight: int, status: string, provider: string, providerLabel: string, providerType: string, library: string, options: array<string, StyleOptionArray>, fallbacks: array<string, string>, notOffered: array<string, string>, tokens: ?array{type: string, folders: list<string>, value: string, onDark: string, property: string}, custom: ?\Drupal\canvas\Style\StyleValues::CustomSpec, responsive: ?string}
  * @phpstan-type StyleLimits array{folders?: list<string>, colors?: list<string>, options?: list<string>, custom?: bool, advanced?: bool}
- * @phpstan-type BrandKitStyleEntry array{label?: string, options?: list<string>, labels?: array<string, string>, description?: string, descriptions?: array<string, string>, fallbacks?: array<string, string>, custom?: bool}
+ * @phpstan-type BrandKitStyleEntry array{label?: string, options?: list<string>, labels?: array<string, string>, description?: string, descriptions?: array<string, string>, fallbacks?: array<string, string>, custom?: bool, ai?: bool, ai_hidden?: list<string>}
  * @phpstan-type ResolvedStyles array{className: ?string, style: ?array<string, string>, libraries: list<string>, attributes: list<array{attribute: string, value: string}>, parts?: array<string, array{className: ?string, style: ?array<string, string>, libraries: list<string>, attributes: list<array{attribute: string, value: string}>}>}
  * @phpstan-type StylePart array{label: string, styles: list<string>, limits: array<string, StyleLimits>}
  */
@@ -1717,6 +1717,10 @@ final class ComponentStyles {
    * one of them, and `custom` is NULL when custom values are not allowed here.
    * It does not check permissions.
    *
+   * For the `ai` audience, the brand kit's `ai: false` also drops the style,
+   * and its `ai_hidden` drops those options. They stay valid for storage and
+   * rendering: ::degraded() does not report them.
+   *
    * It reads ::definitions(), so it follows the caller's brand kit mode: the
    * published brand kit, or the draft inside ::runInPreview().
    *
@@ -1724,16 +1728,18 @@ final class ComponentStyles {
    *   The component, at the version whose settings apply.
    * @param string $key
    *   A selection key: a style ID, or `part.style_id`.
+   * @param 'editor'|'ai' $audience
+   *   Who picks: an editor in the Style tab, or the AI assistant.
    *
    * @return StyleDefinitionArray|null
    *   NULL when styles are inactive, the component does not accept the key,
-   *   the brand kit does not offer the style, or the component's limit leaves
-   *   no option and no custom value.
+   *   the brand kit does not offer the style (to this audience), or the
+   *   component's limit leaves no option and no custom value.
    *
    * @internal
    *   For the AI assistant's tools until a second consumer exists.
    */
-  public function offeredFor(ComponentInterface $component, string $key): ?array {
+  public function offeredFor(ComponentInterface $component, string $key, string $audience = 'editor'): ?array {
     if (!$this->isActive()) {
       return NULL;
     }
@@ -1741,6 +1747,13 @@ final class ComponentStyles {
     $definition = $style_id === NULL ? NULL : ($this->definitions()[$style_id] ?? NULL);
     if ($definition === NULL) {
       return NULL;
+    }
+    if ($audience === 'ai') {
+      $entry = $this->brandKitStyles()[$style_id] ?? [];
+      if (($entry['ai'] ?? TRUE) === FALSE) {
+        return NULL;
+      }
+      $definition['options'] = \array_diff_key($definition['options'], \array_flip($entry['ai_hidden'] ?? []));
     }
     $limit = self::limitFor($component, $key);
     $definition['options'] = \array_filter($definition['options'], static fn (array $option): bool => self::allowedHere($option, $limit));

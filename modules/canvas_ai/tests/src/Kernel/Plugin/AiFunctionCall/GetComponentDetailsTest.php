@@ -294,6 +294,18 @@ final class GetComponentDetailsTest extends CanvasKernelTestBase {
     $this->assertSame(['small' => 'Tight'], $styles['spacing']['options'] ?? NULL);
     $this->assertSame(['small' => 'Tight'], $styles['title.spacing']['options'] ?? NULL);
 
+    // Styles and options the brand kit hides from the AI assistant are not
+    // listed, though editors still see them.
+    $draft->set('styles', [
+      'spacing' => ['ai_hidden' => ['small']],
+      'background_color' => ['ai' => FALSE],
+    ]);
+    $this->container->get(AutoSaveManager::class)->saveEntity($draft);
+    $styles = $styles_of($all_permissions);
+    $this->assertSame(['medium' => 'Medium', 'large' => 'Large'], $styles['spacing']['options'] ?? NULL);
+    $this->assertSame(['medium' => 'Medium', 'large' => 'Large'], $styles['title.spacing']['options'] ?? NULL);
+    $this->assertArrayNotHasKey('title.background_color', $styles);
+
     // Unitless numbers list their bounds at the top level, and bounds that
     // are not declared are left out.
     $describe_custom = static fn (array $custom): array => (new \ReflectionMethod(CanvasAiComponentContextHelper::class, 'describeCustom'))->invoke(NULL, StyleValues::normalizeCustom(['value' => 'x', 'property' => '--x', ...$custom]));
