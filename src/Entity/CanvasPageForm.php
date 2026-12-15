@@ -35,6 +35,14 @@ final class CanvasPageForm extends ContentEntityForm {
    * {@inheritdoc}
    */
   public function form(array $form, FormStateInterface $form_state): array {
+    // The media library widget fails on base fields that allow no media types.
+    // @see \Drupal\media_library\Plugin\Field\FieldWidget\MediaLibraryWidget::getNoMediaTypesAvailableMessage()
+    $entity = $this->getEntity();
+    \assert($entity instanceof Page);
+    if ($entity->getFieldDefinition('image')?->getSetting('handler_settings')['target_bundles'] === []) {
+      $this->getFormDisplay($form_state)->removeComponent('image');
+    }
+
     // Add simple SEO settings group.
     $form = parent::form($form, $form_state);
     $group = 'seo_settings';
@@ -48,11 +56,14 @@ final class CanvasPageForm extends ContentEntityForm {
     ];
 
     // Move SEO related base fields to this group.
-    $form[$group]['image'] = $form['image'];
-    $form[$group]['image']['#weight'] = 20;
-    // TRICKY: it seems there's a Drupal core bug wrt #group, long-term fix TBD.
-    // @see https://git.drupalcode.org/project/canvas/-/merge_requests/501#note_448716
-    unset($form['image']);
+    if (isset($form['image'])) {
+      $form[$group]['image'] = $form['image'];
+      $form[$group]['image']['#weight'] = 20;
+      // TRICKY: it seems there's a Drupal core bug wrt #group, long-term fix
+      // TBD.
+      // @see https://git.drupalcode.org/project/canvas/-/merge_requests/501#note_448716
+      unset($form['image']);
+    }
     $form[$group]['description'] = $form['description'];
     $form[$group]['description']['#weight'] = 10;
     unset($form['description']);
