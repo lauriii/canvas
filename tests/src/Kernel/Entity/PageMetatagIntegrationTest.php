@@ -230,6 +230,7 @@ final class PageMetatagIntegrationTest extends CanvasKernelTestBase {
   public function testSeoSettingsForm(): void {
     \Drupal::service(ThemeInstallerInterface::class)->install(['canvas_stark']);
     $this->container->get(ModuleInstallerInterface::class)->install(['metatag']);
+    $this->createMediaType('image');
     $page = Page::create([
       'title' => 'Test page',
       'description' => 'This is a test page.',

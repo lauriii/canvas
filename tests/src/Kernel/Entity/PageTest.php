@@ -8,11 +8,14 @@ use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Core\Entity\EntityFieldManagerInterface;
+use Drupal\Core\Entity\EntityFormBuilderInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\PageTrait;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
 use Drupal\Tests\media\Traits\MediaTypeCreationTrait;
+use Drupal\Tests\user\Traits\UserCreationTrait;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -26,6 +29,7 @@ final class PageTest extends CanvasKernelTestBase {
   use GenerateComponentConfigTrait;
   use MediaTypeCreationTrait;
   use PageTrait;
+  use UserCreationTrait;
 
   /**
    * {@inheritdoc}
@@ -100,6 +104,24 @@ final class PageTest extends CanvasKernelTestBase {
       ],
     ], $field->getSettings());
 
+  }
+
+  public function testFormWithoutImageMediaTypes(): void {
+    // The media library widget only fails for users who can configure fields.
+    $this->container->get(ModuleInstallerInterface::class)->install(['field_ui']);
+    $this->installEntitySchema('media');
+    $this->setUpCurrentUser(admin: TRUE);
+    $this->createMediaType('file');
+
+    $page = Page::create(['title' => 'Test page']);
+    $form = $this->container->get(EntityFormBuilderInterface::class)->getForm($page);
+    self::assertArrayNotHasKey('image', $form['seo_settings']);
+    self::assertArrayHasKey('description', $form['seo_settings']);
+
+    $this->createMediaType('image');
+    $page = Page::create(['title' => 'Test page']);
+    $form = $this->container->get(EntityFormBuilderInterface::class)->getForm($page);
+    self::assertArrayHasKey('image', $form['seo_settings']);
   }
 
   public function testEntity(): void {
