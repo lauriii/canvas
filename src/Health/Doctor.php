@@ -370,6 +370,7 @@ final class Doctor {
       $named = \array_unique([
         ...($entry['options'] ?? []),
         ...\array_keys($entry['labels'] ?? []),
+        ...\array_keys($entry['descriptions'] ?? []),
         ...\array_values($entry['fallbacks'] ?? []),
       ]);
       $missing = \array_diff($named, \array_keys($available[$style_id]['options']));

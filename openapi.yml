@@ -6230,6 +6230,14 @@ components:
                     type: object
                     additionalProperties:
                       type: string
+                  description:
+                    type: string
+                    description: Usage guidance for editors that replaces the style's description on this site.
+                  descriptions:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: Usage guidance for editors that replaces fixed options' descriptions on this site, keyed by option ID.
                   fallbacks:
                     type: object
                     additionalProperties:

@@ -1388,6 +1388,22 @@ canvas.brand_kit.*:
             sequence:
               type: required_label
               label: 'Option label'
+          description:
+            type: text
+            label: 'Style description override: usage guidance for editors'
+            requiredKey: false
+            constraints:
+              NotBlank: ~
+          descriptions:
+            type: sequence
+            label: 'Option description overrides, keyed by option ID'
+            requiredKey: false
+            orderby: key
+            sequence:
+              type: text
+              label: 'Option description'
+              constraints:
+                NotBlank: ~
           custom:
             type: boolean
             label: 'Whether this site allows custom values for the style'

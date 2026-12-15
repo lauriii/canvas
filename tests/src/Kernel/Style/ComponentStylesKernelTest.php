@@ -582,10 +582,16 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     // Shapes are validated; references to missing styles are not.
     $brand_kit->set('styles', ['spacing' => ['options' => ['small'], 'fallbacks' => ['large' => 'medium']]]);
     self::assertSame(['styles.spacing.fallbacks.large: The fallback for "large" must be an option this site offers.'], $messages($brand_kit));
+    $brand_kit->set('styles', ['spacing' => ['descriptions' => ['not.an.id' => 'Text']]]);
+    self::assertSame(['styles.spacing: "not.an.id" is not a valid option ID.'], $messages($brand_kit));
+    $brand_kit->set('styles', ['spacing' => ['description' => '']]);
+    self::assertSame(['styles.spacing.description: This value should not be blank.'], $messages($brand_kit));
     $brand_kit->set('styles', [
       'spacing' => [
         'options' => ['small', 'medium'],
         'labels' => ['medium' => 'Regular', 'large' => 'Roomy'],
+        'description' => 'Pick one per section.',
+        'descriptions' => ['medium' => 'For most sections.', 'large' => 'For heroes.'],
         'fallbacks' => ['large' => 'medium'],
       ],
       'background_color' => ['options' => []],
@@ -599,6 +605,11 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertSame(['small', 'medium'], \array_keys($spacing['options']));
     self::assertSame('Regular', $spacing['options']['medium']['label']);
     self::assertSame('Medium', $spacing['options']['medium']['originalLabel']);
+    // Descriptions are overridden; options without one keep the extension's.
+    self::assertSame('Pick one per section.', $spacing['description']);
+    self::assertSame('For most sections.', $spacing['options']['medium']['description']);
+    self::assertSame('For dense content, such as lists.', $spacing['options']['small']['description']);
+    self::assertSame('Padding inside the component.', $this->styles->availableDefinitions()['spacing']['description']);
     self::assertSame(['large' => 'Roomy'], $spacing['notOffered']);
     self::assertSame(['large' => 'medium'], $spacing['fallbacks']);
     self::assertSame(['background_color' => 'Background color'], $this->styles->hiddenStyles());

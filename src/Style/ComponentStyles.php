@@ -30,9 +30,9 @@ use Drupal\Core\Session\AccountInterface;
  * other themes' styles, page-level targets, and stale entries never reach
  * markup.
  *
- * The site's brand kit narrows and relabels core's definitions: each site
- * offers its own options, and options it does not offer fall back at render.
- * Every consumer reads the result through ::definitions().
+ * The site's brand kit narrows, relabels and redescribes core's definitions:
+ * each site offers its own options, and options it does not offer fall back at
+ * render. Every consumer reads the result through ::definitions().
  *
  * @see https://www.drupal.org/project/drupal/issues/3517033
  * @see docs/adr/0027-component-styles-on-the-core-style-api.md
@@ -42,7 +42,7 @@ use Drupal\Core\Session\AccountInterface;
  * @phpstan-type StyleOptionArray array{id: string, label: string, originalLabel: string, description: string, value: string, attribute: string, status: string, icon: ?string, kind: 'option'|'token', swatch: ?string, dark?: bool, cssVariable: ?string, folder: ?string}
  * @phpstan-type StyleDefinitionArray array{id: string, label: string, originalLabel: string, description: string, category: string, weight: int, status: string, provider: string, providerLabel: string, providerType: string, library: string, options: array<string, StyleOptionArray>, fallbacks: array<string, string>, notOffered: array<string, string>, tokens: ?array{type: string, folders: list<string>, value: string, onDark: string, property: string}, custom: ?\Drupal\canvas\Style\StyleValues::CustomSpec, responsive: ?string}
  * @phpstan-type StyleLimits array{folders?: list<string>, colors?: list<string>, options?: list<string>, custom?: bool, advanced?: bool}
- * @phpstan-type BrandKitStyleEntry array{label?: string, options?: list<string>, labels?: array<string, string>, fallbacks?: array<string, string>, custom?: bool}
+ * @phpstan-type BrandKitStyleEntry array{label?: string, options?: list<string>, labels?: array<string, string>, description?: string, descriptions?: array<string, string>, fallbacks?: array<string, string>, custom?: bool}
  * @phpstan-type ResolvedStyles array{className: ?string, style: ?array<string, string>, libraries: list<string>, attributes: list<array{attribute: string, value: string}>, parts?: array<string, array{className: ?string, style: ?array<string, string>, libraries: list<string>, attributes: list<array{attribute: string, value: string}>}>}
  * @phpstan-type StylePart array{label: string, styles: list<string>, limits: array<string, StyleLimits>}
  */
@@ -384,9 +384,10 @@ final class ComponentStyles {
    * Lists the styles this site offers, after the brand kit.
    *
    * The brand kit drops options the site does not offer (recorded in
-   * `notOffered`), applies label overrides (`originalLabel` keeps core's), and
-   * keeps only fallbacks that point at an offered option. A style left with no
-   * options is not offered at all; see ::hiddenStyles().
+   * `notOffered`), applies label overrides (`originalLabel` keeps core's) and
+   * description overrides (fixed options only), and keeps only fallbacks that
+   * point at an offered option. A style left with no options is not offered at
+   * all; see ::hiddenStyles().
    *
    * @return array<string, StyleDefinitionArray>
    *   Keyed by style ID, in join order.
@@ -421,6 +422,16 @@ final class ComponentStyles {
         foreach ($entry['labels'] ?? [] as $option_id => $label) {
           if (isset($definition['options'][$option_id]) && $label !== '') {
             $definition['options'][$option_id]['label'] = $label;
+          }
+        }
+        // Usage guidance for this site. A brand kit color's description is
+        // set on the color itself.
+        if (isset($entry['description']) && $entry['description'] !== '') {
+          $definition['description'] = $entry['description'];
+        }
+        foreach ($entry['descriptions'] ?? [] as $option_id => $description) {
+          if (($definition['options'][$option_id]['kind'] ?? NULL) === 'option' && $description !== '') {
+            $definition['options'][$option_id]['description'] = $description;
           }
         }
         foreach ($entry['fallbacks'] ?? [] as $from => $to) {

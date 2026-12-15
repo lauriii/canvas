@@ -26,6 +26,12 @@ Core keeps one definition per style ID, discovered from every installed module a
 - Several brands per site would need theme-scoped definitions in core or a Canvas-owned definition store. The `styles` shape carries over as one entry per brand.
 - Data health gains findings for brand kit references, unresolved options, and style IDs defined twice. This also fixes a case where a non-default theme's override made a style disappear from Canvas.
 
+## Amendments
+
+### 2026-12-09: Description overrides
+
+Per style, the brand kit also holds a `description` and option `descriptions` that replace the extension's usage guidance on this site, like `label` and `labels` replace names. The Style tab, the brand kit chips, and every other consumer of `ComponentStyles::definitions()` show them. Option descriptions apply to fixed options only: a brand kit color's description is set on the color. They are translatable `text` in config, but brand kit config translation is not covered yet.
+
 ## References
 
 - OpenSpec change `brand-style-options` in the canvas-specs repository.
