@@ -86,6 +86,12 @@ Brand kit > Styles and edit **Description**, or open **Option descriptions**.
 Like renames, they are stored in the brand kit's `styles` as `description` and
 `descriptions` (keyed by option ID), and `canvas pull` writes them to
 `canvas.brand-kit.json`. Brand kit colors take their description from the color.
+A site can also keep the AI assistant from picking a style, or some of its
+options, while editors still can. Open the style in Brand kit > Styles and clear
+**AI assistant can use this style**, or open **Options the AI assistant can
+use**. They are stored as `ai: false` and `ai_hidden` (option IDs). The
+assistant's component details leave them out, and it cannot set them. Pages that
+already use them keep them.
 An option with `value: ''` adds
 nothing to markup and only drives component logic. Site libraries may only set
 `class`, `style`, `data-*`, or `aria-*`, cannot attach a `library`, and cannot

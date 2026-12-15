@@ -302,6 +302,53 @@ const StyleOptionsEditor = ({
           </Flex>
         </Text>
       )}
+      {/* Editors can still pick what the AI assistant may not. */}
+      <Text as="label" size="1">
+        <Flex gap="2" align="center">
+          <Checkbox
+            size="1"
+            checked={entry?.ai !== false}
+            onCheckedChange={(checked) =>
+              onChange({ ...entry, ai: checked === true ? undefined : false })
+            }
+          />
+          AI assistant can use this style
+        </Flex>
+      </Text>
+      {entry?.ai !== false && offered.length > 0 && (
+        <details className={styles.optionDescriptions}>
+          <summary>
+            <Text size="1" color="gray">
+              Options the AI assistant can use
+            </Text>
+          </summary>
+          <Flex direction="column" gap="1" pt="1">
+            {fixedOptions(definition)
+              .filter((option) => offered.includes(option.id))
+              .map((option) => (
+                <Text as="label" size="1" key={option.id}>
+                  <Flex gap="2" align="center">
+                    <Checkbox
+                      size="1"
+                      checked={!entry?.ai_hidden?.includes(option.id)}
+                      onCheckedChange={(checked) => {
+                        const hidden = (entry?.ai_hidden ?? []).filter(
+                          (id) => id !== option.id,
+                        );
+                        onChange({
+                          ...entry,
+                          ai_hidden:
+                            checked === true ? hidden : [...hidden, option.id],
+                        });
+                      }}
+                    />
+                    {nameOf(option)}
+                  </Flex>
+                </Text>
+              ))}
+          </Flex>
+        </details>
+      )}
     </Flex>
   );
 };
@@ -320,6 +367,10 @@ const summary = (
     (entry?.description || Object.keys(entry?.descriptions ?? {}).length > 0) &&
       'Described',
     entry?.custom === false && 'No custom values',
+    entry?.ai === false
+      ? 'Hidden from AI'
+      : (entry?.ai_hidden?.length ?? 0) > 0 &&
+        `${entry?.ai_hidden?.length} hidden from AI`,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -520,6 +571,10 @@ const BrandKitStylesSection = () => {
               Pages that already use an option you turn off keep it. Pick what
               it shows as instead.
             </span>
+            <span>
+              The AI assistant can use every style and option unless you turn it
+              off. Editors can still pick them, and pages keep them.
+            </span>
           </Flex>
         </InfoTip>
         {data.permissions.administer && defining !== 'new' && (
@@ -658,7 +713,7 @@ const BrandKitStylesSection = () => {
                             size="1"
                             variant="ghost"
                             color="gray"
-                            title="Turn every option back on, and undo renames and descriptions"
+                            title="Turn every option back on, and undo renames, descriptions and AI settings"
                             onClick={() => reset(definition.id)}
                           >
                             Reset

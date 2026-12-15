@@ -67,6 +67,8 @@ describe('brand kit style options', () => {
         description: 'Padding.',
         descriptions: { s: 'Dense.', m: ' ' },
         fallbacks: { m: 's' },
+        ai: true,
+        ai_hidden: ['x'],
       }),
     ).toBeUndefined();
     // YAML block scalars leave a trailing newline on the originals.
@@ -88,6 +90,8 @@ describe('brand kit style options', () => {
         description: ' One per section. ',
         descriptions: { s: 'Dense.', m: 'Most content.', l: 'Heroes.' },
         fallbacks: { l: 'm', s: 'm' },
+        ai: false,
+        ai_hidden: ['l', 's'],
       }),
     ).toEqual({
       options: ['s', 'm'],
@@ -97,6 +101,8 @@ describe('brand kit style options', () => {
       description: 'One per section.',
       descriptions: { m: 'Most content.', l: 'Heroes.' },
       fallbacks: { l: 'm' },
+      ai: false,
+      ai_hidden: ['s', 'l'],
     });
   });
 

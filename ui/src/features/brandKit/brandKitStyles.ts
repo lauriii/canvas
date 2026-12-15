@@ -52,9 +52,11 @@ export function nearestOffered(
 /**
  * Drops what the defaults already say, so exports stay minimal: `options`
  * when every option is offered, empty labels and descriptions, ones equal to
- * the original (descriptions ignoring surrounding whitespace), and fallbacks
- * that are offered or point at an option that is not. Names and descriptions of withdrawn options are kept, so offering one
- * again restores them.
+ * the original (descriptions ignoring surrounding whitespace), fallbacks that
+ * are offered or point at an option that is not, and options hidden from the
+ * AI assistant that the style does not define. Names, descriptions and AI
+ * settings of withdrawn options are kept, so offering one again restores
+ * them.
  *
  * @return The entry, or undefined when nothing differs from the defaults.
  */
@@ -115,6 +117,17 @@ export function normalizeEntry(
   // Custom values are on unless the site turns them off.
   if (entry.custom === false && definition.custom !== null) {
     normalized.custom = false;
+  }
+  // The AI assistant may pick every style and option unless the site says
+  // otherwise. Like names, withdrawn options stay hidden from it.
+  if (entry.ai === false) {
+    normalized.ai = false;
+  }
+  const aiHidden = definition.options
+    .map((option) => option.id)
+    .filter((id) => entry.ai_hidden?.includes(id));
+  if (aiHidden.length > 0) {
+    normalized.ai_hidden = aiHidden;
   }
   return Object.keys(normalized).length > 0 ? normalized : undefined;
 }
