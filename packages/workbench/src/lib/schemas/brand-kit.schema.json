@@ -130,6 +130,18 @@
             "type": "boolean",
             "description": "False turns off custom values for the style on this site."
           },
+          "ai": {
+            "type": "boolean",
+            "description": "False keeps the AI assistant from picking the style. Editors still can."
+          },
+          "ai_hidden": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/styleOptionId"
+            },
+            "uniqueItems": true,
+            "description": "Option IDs the AI assistant may not pick. Editors still can."
+          },
           "fallbacks": {
             "type": "object",
             "propertyNames": {

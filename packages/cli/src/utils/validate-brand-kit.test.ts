@@ -62,7 +62,9 @@ describe('validateBrandKit', () => {
           descriptions: { sm: 'Dense lists.' },
           fallbacks: { lg: 'md' },
           custom: false,
+          ai_hidden: ['sm'],
         },
+        size: { ai: false },
       },
     });
 

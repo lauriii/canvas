@@ -23,6 +23,10 @@ export interface BrandKitStyleEntry {
   fallbacks?: Record<string, string>;
   /** False turns off custom values for the style on this site. */
   custom?: boolean;
+  /** False keeps the AI assistant from picking the style. */
+  ai?: boolean;
+  /** Option IDs the AI assistant may not pick. Editors still can. */
+  ai_hidden?: string[];
 }
 
 export type BrandKitStyles = Record<string, BrandKitStyleEntry>;
