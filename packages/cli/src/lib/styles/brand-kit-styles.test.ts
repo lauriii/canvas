@@ -4,6 +4,7 @@ import path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  brandKitStylesHash,
   collectBrandKitStyleErrors,
   writeBrandKitStylesConfig,
 } from './brand-kit-styles';
@@ -51,6 +52,28 @@ describe('brand kit style options', () => {
     expect(JSON.parse(await fs.readFile(file, 'utf-8'))).toEqual({
       colors: {},
     });
+  });
+
+  it('writes description overrides as pulled, and hashes them in any key order', async () => {
+    const styles = {
+      spacing: {
+        description: 'One per section.',
+        descriptions: { sm: 'Dense lists.', lg: 'Heroes.' },
+      },
+    };
+    expect(await writeBrandKitStylesConfig(dir, styles)).toBe(true);
+    const written = JSON.parse(
+      await fs.readFile(path.join(dir, 'canvas.brand-kit.json'), 'utf-8'),
+    );
+    expect(written.styles).toEqual(styles);
+    expect(
+      brandKitStylesHash({
+        spacing: {
+          descriptions: { lg: 'Heroes.', sm: 'Dense lists.' },
+          description: 'One per section.',
+        },
+      }),
+    ).toBe(brandKitStylesHash(written.styles));
   });
 
   it('does not create a file for a site without style options', async () => {

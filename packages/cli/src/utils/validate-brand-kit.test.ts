@@ -54,6 +54,16 @@ describe('validateBrandKit', () => {
         exact: { colorSpace: 'srgb', components: [0.1, 0.2, 0.3] },
         accent: { value: '#00cc00', name: 'Accent green' },
       },
+      styles: {
+        spacing: {
+          options: ['sm', 'md'],
+          labels: { md: 'Regular' },
+          description: 'One per section.',
+          descriptions: { sm: 'Dense lists.' },
+          fallbacks: { lg: 'md' },
+          custom: false,
+        },
+      },
     });
 
     const { results } = await validateBrandKit(tmpDir);

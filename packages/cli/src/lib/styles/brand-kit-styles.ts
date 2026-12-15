@@ -16,6 +16,10 @@ export interface BrandKitStyleEntry {
   label?: string;
   options?: string[];
   labels?: Record<string, string>;
+  /** Replaces the style's description on this site. */
+  description?: string;
+  /** Replaces fixed options' descriptions, keyed by option ID. */
+  descriptions?: Record<string, string>;
   fallbacks?: Record<string, string>;
   /** False turns off custom values for the style on this site. */
   custom?: boolean;

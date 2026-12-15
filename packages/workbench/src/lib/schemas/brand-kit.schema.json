@@ -110,6 +110,22 @@
             },
             "description": "Option names for editors, keyed by option ID."
           },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Usage guidance for editors that replaces the style's description."
+          },
+          "descriptions": {
+            "type": "object",
+            "propertyNames": {
+              "$ref": "#/$defs/styleOptionId"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Usage guidance for editors that replaces fixed options' descriptions, keyed by option ID."
+          },
           "custom": {
             "type": "boolean",
             "description": "False turns off custom values for the style on this site."
