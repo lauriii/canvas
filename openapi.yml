@@ -5847,9 +5847,7 @@ components:
             `variantSlots`: each holds the template's fill for that slot. A
             layout carrying any other region node is rejected with a 409.
           items:
-            type: object
-            schema:
-              $ref: '#/components/schemas/LayoutSlot'
+            $ref: '#/components/schemas/LayoutSlot'
         model:
           $ref: '#/components/schemas/Model'
         autoSaves:

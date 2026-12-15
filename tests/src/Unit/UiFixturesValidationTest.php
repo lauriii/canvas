@@ -54,6 +54,17 @@ class UiFixturesValidationTest extends UnitTestCase {
     // Assert the model structure.
     $this->assertArrayHasKey('model', $uiFixture);
     $this->assertDataCompliesWithApiSpecification($uiFixture['model'], 'Model');
+
+    // The fixture holds the `layout`, `model` and `entity_form_fields` that
+    // the editor posts to the layout API. The base query adds `autoSaves` and
+    // `clientInstanceId` to every mutation.
+    // @see ui/src/services/baseQuery.ts
+    $this->assertDataCompliesWithApiSpecification($uiFixture + [
+      'autoSaves' => [
+        'canvas_page:1:en' => ['autoSaveStartingPoint' => '1-1735689600', 'hash' => NULL],
+      ],
+      'clientInstanceId' => 'sample-client-instance-id',
+    ], 'LayoutPreview');
   }
 
   /**
