@@ -297,8 +297,9 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
     }
     // `exposedSlots` is a read-only, client-facing representation emitted in the
     // GET response; the write path reads `exposed_slots` instead, so it cannot
-    // be POSTed back verbatim.
-    unset($json['isNew'], $json['isPublished'], $json['hasUnsavedStatusChange'], $json['html'], $json['exposedSlots'], $json['previewSlotOverrides']);
+    // be POSTed back verbatim. `variantSlots` and `unmatchedVariantSlotFills`
+    // are computed by the server, and the editor does not send them.
+    unset($json['isNew'], $json['isPublished'], $json['hasUnsavedStatusChange'], $json['html'], $json['exposedSlots'], $json['previewSlotOverrides'], $json['variantSlots'], $json['unmatchedVariantSlotFills']);
     $json['layout'][0]['components'][] = [
       'nodeType' => 'component',
       'uuid' => $uuid,
@@ -974,8 +975,9 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
 
     // `exposedSlots` is a read-only, client-facing representation emitted in the
     // GET response; the write path reads `exposed_slots` instead, so it cannot
-    // be POSTed back verbatim.
-    unset($json['isNew'], $json['isPublished'], $json['hasUnsavedStatusChange'], $json['html'], $json['exposedSlots'], $json['previewSlotOverrides']);
+    // be POSTed back verbatim. `variantSlots` and `unmatchedVariantSlotFills`
+    // are computed by the server, and the editor does not send them.
+    unset($json['isNew'], $json['isPublished'], $json['hasUnsavedStatusChange'], $json['html'], $json['exposedSlots'], $json['previewSlotOverrides'], $json['variantSlots'], $json['unmatchedVariantSlotFills']);
     $node = Node::load(1);
     \assert($node instanceof NodeInterface);
     $json += $this->getPostContentsDefaults($node);
