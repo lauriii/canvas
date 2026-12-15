@@ -242,7 +242,9 @@ test.describe('Style tab', () => {
       'For most sections.\nClick to turn off. Double-click to rename.',
     );
     await expect(brandKitSpacing).toContainText('Described');
-    // The Style tab shows it once it has fetched the saved draft's styles.
+    // The Style tab shows it in a tooltip once it has refetched the styles.
+    // A radio that gains a description remounts inside a Tooltip and loses
+    // focus, so focus it again until the tooltip opens.
     const medium = titleSpacing.getByRole('radio', { name: 'Medium' });
     await expect(async () => {
       await medium.blur();
@@ -250,7 +252,7 @@ test.describe('Style tab', () => {
       await expect(page.getByRole('tooltip')).toHaveText('For most sections.', {
         timeout: 1000,
       });
-    }).toPass();
+    }).toPass({ timeout: 10_000 });
   });
 
   test('Styles are read-only where the layout API denies them', async ({
