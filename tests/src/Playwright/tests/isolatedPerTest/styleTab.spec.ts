@@ -227,6 +227,30 @@ test.describe('Style tab', () => {
       'title',
       'For dense content, such as lists.\nClick to turn off. Double-click to rename.',
     );
+
+    // The brand kit replaces an option's description on this site: its chip
+    // and the Style tab show the site's own.
+    const brandKitSpacing = page.getByTestId('canvas-brand-kit-style-spacing');
+    await brandKitSpacing.getByText('Option descriptions').click();
+    const mediumDescription = brandKitSpacing.getByRole('textbox', {
+      name: 'Description for the Medium option',
+    });
+    await mediumDescription.fill('For most sections.');
+    await mediumDescription.press('Enter');
+    await expect(page.getByTestId('canvas-option-chip-medium')).toHaveAttribute(
+      'title',
+      'For most sections.\nClick to turn off. Double-click to rename.',
+    );
+    await expect(brandKitSpacing).toContainText('Described');
+    // The Style tab shows it once it has fetched the saved draft's styles.
+    const medium = titleSpacing.getByRole('radio', { name: 'Medium' });
+    await expect(async () => {
+      await medium.blur();
+      await medium.focus();
+      await expect(page.getByRole('tooltip')).toHaveText('For most sections.', {
+        timeout: 1000,
+      });
+    }).toPass();
   });
 
   test('Styles are read-only where the layout API denies them', async ({

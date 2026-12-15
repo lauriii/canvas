@@ -14,10 +14,12 @@ const spacing = {
   id: 'spacing',
   label: 'Spacing',
   originalLabel: 'Spacing',
+  description: 'Padding.',
   options: ['s', 'm', 'l'].map((id) => ({
     id,
     label: id.toUpperCase(),
     originalLabel: id.toUpperCase(),
+    description: id === 's' ? 'Dense.' : '',
   })),
 } as unknown as StyleDefinition;
 
@@ -62,6 +64,8 @@ describe('brand kit style options', () => {
         label: 'Spacing',
         options: ['s', 'm', 'l'],
         labels: { s: 'S', m: ' ' },
+        description: 'Padding.',
+        descriptions: { s: 'Dense.', m: ' ' },
         fallbacks: { m: 's' },
       }),
     ).toBeUndefined();
@@ -69,12 +73,17 @@ describe('brand kit style options', () => {
       normalizeEntry(spacing, {
         options: ['s', 'm'],
         labels: { s: 'Snug', l: 'Roomy', m: 'M' },
+        description: ' One per section. ',
+        descriptions: { s: 'Dense.', m: 'Most content.', l: 'Heroes.' },
         fallbacks: { l: 'm', s: 'm' },
       }),
     ).toEqual({
       options: ['s', 'm'],
-      // A withdrawn option keeps its name for when it is offered again.
+      // A withdrawn option keeps its name and description for when it is
+      // offered again.
       labels: { s: 'Snug', l: 'Roomy' },
+      description: 'One per section.',
+      descriptions: { m: 'Most content.', l: 'Heroes.' },
       fallbacks: { l: 'm' },
     });
   });

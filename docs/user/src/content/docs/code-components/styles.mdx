@@ -80,6 +80,12 @@ Brand kit > Styles marks a site library style that reads one with an amber
 An option's optional `description` tells editors when to use it. The Style
 tab shows it when an editor hovers the option, and below the option's label in
 lists. The brand kit shows it when hovering the option's chip.
+A site can replace a style's description, and the descriptions of its options,
+with its own guidance, such as "Use one Primary per section". Open the style in
+Brand kit > Styles and edit **Description**, or open **Option descriptions**.
+Like renames, they are stored in the brand kit's `styles` as `description` and
+`descriptions` (keyed by option ID), and `canvas pull` writes them to
+`canvas.brand-kit.json`. Brand kit colors take their description from the color.
 An option with `value: ''` adds
 nothing to markup and only drives component logic. Site libraries may only set
 `class`, `style`, `data-*`, or `aria-*`, cannot attach a `library`, and cannot

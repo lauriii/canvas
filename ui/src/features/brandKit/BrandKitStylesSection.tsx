@@ -73,8 +73,8 @@ const GLOBAL_ASSET_LIBRARY = 'global';
 const OWN_LIBRARY = { id: 'brand_kit', label: 'Brand kit' };
 
 /**
- * A text field that saves on blur or Enter, so typing a label does not write
- * a draft per keystroke.
+ * A text field that saves on blur or Enter, so typing a label or description
+ * does not write a draft per keystroke.
  */
 const LabelField = ({
   value,
@@ -139,6 +139,9 @@ const StyleOptionsEditor = ({
   const offered = offeredOptions(definition, entry);
   const nameOf = (option: StyleOption) =>
     entry?.labels?.[option.id] || option.originalLabel;
+  // Definitions here are before the brand kit: `description` is the original.
+  const descriptionOf = (option: StyleOption) =>
+    entry?.descriptions?.[option.id] || option.description;
   // Withdrawn options that content uses, or that show as another option.
   const withdrawn = fixedOptions(definition).filter(
     (option) =>
@@ -159,6 +162,15 @@ const StyleOptionsEditor = ({
             label={`Name for ${definition.originalLabel}`}
             onCommit={(label) => onChange({ ...entry, label })}
           />
+          <Text size="1" color="gray">
+            Description
+          </Text>
+          <LabelField
+            value={entry?.description || definition.description}
+            placeholder={definition.description || 'When to use this style'}
+            label={`Description for ${definition.originalLabel}`}
+            onCommit={(description) => onChange({ ...entry, description })}
+          />
         </Flex>
       )}
       {fixedOptions(definition).length > 0 && (
@@ -167,7 +179,7 @@ const StyleOptionsEditor = ({
           chips={fixedOptions(definition).map((option) => ({
             id: option.id,
             label: nameOf(option),
-            description: option.description || undefined,
+            description: descriptionOf(option) || undefined,
             on: offered.includes(option.id),
             note: usage[option.id] ? `${usage[option.id]}×` : undefined,
           }))}
@@ -184,6 +196,40 @@ const StyleOptionsEditor = ({
               : undefined
           }
         />
+      )}
+      {canRename && offered.length > 0 && (
+        <details className={styles.optionDescriptions}>
+          <summary>
+            <Text size="1" color="gray">
+              Option descriptions
+            </Text>
+          </summary>
+          <Flex direction="column" gap="1" pt="1">
+            {fixedOptions(definition)
+              .filter((option) => offered.includes(option.id))
+              .map((option) => (
+                <Flex key={option.id} align="center" gap="2">
+                  <Text size="1" className={styles.optionName}>
+                    {nameOf(option)}
+                  </Text>
+                  <LabelField
+                    value={descriptionOf(option)}
+                    placeholder={option.description || 'When to use it'}
+                    label={`Description for the ${option.originalLabel} option`}
+                    onCommit={(description) =>
+                      onChange({
+                        ...entry,
+                        descriptions: {
+                          ...(entry?.descriptions ?? {}),
+                          [option.id]: description,
+                        },
+                      })
+                    }
+                  />
+                </Flex>
+              ))}
+          </Flex>
+        </details>
       )}
       {/* Content using a withdrawn option shows another one instead. */}
       {withdrawn.map((option) => (
@@ -270,6 +316,8 @@ const summary = (
     total > 0 && offered === 0 && 'Not offered',
     offered > 0 && offered < total && `${offered} of ${total}`,
     (entry?.label || Object.keys(entry?.labels ?? {}).length > 0) && 'Renamed',
+    (entry?.description || Object.keys(entry?.descriptions ?? {}).length > 0) &&
+      'Described',
     entry?.custom === false && 'No custom values',
   ]
     .filter(Boolean)
@@ -464,6 +512,10 @@ const BrandKitStylesSection = () => {
               Click an option to turn it off. Double-click to rename it.
             </span>
             <span>
+              Descriptions tell editors when to use a style or an option. They
+              show when editors hover it.
+            </span>
+            <span>
               Pages that already use an option you turn off keep it. Pick what
               it shows as instead.
             </span>
@@ -605,7 +657,7 @@ const BrandKitStylesSection = () => {
                             size="1"
                             variant="ghost"
                             color="gray"
-                            title="Turn every option back on and undo renames"
+                            title="Turn every option back on, and undo renames and descriptions"
                             onClick={() => reset(definition.id)}
                           >
                             Reset

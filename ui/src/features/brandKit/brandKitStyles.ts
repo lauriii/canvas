@@ -51,9 +51,10 @@ export function nearestOffered(
 
 /**
  * Drops what the defaults already say, so exports stay minimal: `options`
- * when every option is offered, empty labels, labels equal to the original,
- * and fallbacks that are offered or point at an option that is not. Names of
- * withdrawn options are kept, so offering one again restores its name.
+ * when every option is offered, empty labels and descriptions, ones equal to
+ * the original, and fallbacks that are offered or point at an option that is
+ * not. Names and descriptions of withdrawn options are kept, so offering one
+ * again restores them.
  *
  * @return The entry, or undefined when nothing differs from the defaults.
  */
@@ -83,6 +84,23 @@ export function normalizeEntry(
   );
   if (Object.keys(labels).length > 0) {
     normalized.labels = labels;
+  }
+  const description = entry.description?.trim();
+  if (description && description !== definition.description) {
+    normalized.description = description;
+  }
+  const descriptions = Object.fromEntries(
+    Object.entries(entry.descriptions ?? {})
+      .map(([id, value]) => [id, value.trim()] as const)
+      .filter(
+        ([id, value]) =>
+          value !== '' &&
+          value !==
+            definition.options.find((option) => option.id === id)?.description,
+      ),
+  );
+  if (Object.keys(descriptions).length > 0) {
+    normalized.descriptions = descriptions;
   }
   const fallbacks = Object.fromEntries(
     Object.entries(entry.fallbacks ?? {}).filter(
