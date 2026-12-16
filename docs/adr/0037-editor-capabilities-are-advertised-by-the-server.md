@@ -85,6 +85,12 @@ When a client decides these rules on its own, from component types and from the 
 - Optimistic inserts and moves use decision 7 until the next response, so a subtree with a marker is never briefly offered for removal, duplication or copying.
 - The editor stores the last response's `capabilities` in the layout model, outside undo history. It reads them only through `selectNodeCapability()`, which applies the defaults of decision 7, `selectStyleCapability()`, and `selectRegionStructure()` with its path and instance variants `selectPathStructure()` and `selectNodeRegionStructure()`. Before the first response, every region is locked and styles may not change.
 
+## Amendments
+
+### 2026-12-09: Linking patterns
+
+`capabilities` has an entity-level `patterns` object: `{ "link": true }`. `patterns.link` is false when the edited entity is content of a translatable bundle, including a Canvas page, or a content template for such a bundle. Its enforcer is the linked pattern check of `ComponentTreeStructureConstraint`, which calls `PatternComponent::isTranslatableHost()`; `LayoutCapabilities::compute()` calls the same function. Like `style`, it is not per node, and before the first response linking is not allowed. The editor reads it through `selectPatternLinkCapability()`. See ADR 0040.
+
 ## References
 
 - ADR 0019: page variants replace theme global regions

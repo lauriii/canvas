@@ -6,7 +6,6 @@ namespace Drupal\canvas\Plugin\Validation\Constraint;
 
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
-use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
@@ -204,18 +203,11 @@ final class ComponentTreeStructureConstraintValidator extends ConstraintValidato
    * That is content of a translatable bundle, including a Canvas page, or a
    * content template for one.
    *
-   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent::isTranslatableBundle()
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent::isTranslatableHost()
    */
   private function isTranslatableHost(?FieldableEntityInterface $host_entity): bool {
-    if ($host_entity instanceof FieldableEntityInterface) {
-      return PatternComponent::isTranslatableBundle($this->bundleInfo, $host_entity->getEntityTypeId(), $host_entity->bundle());
-    }
     $root = $this->context->getRoot();
-    $template = $root instanceof EntityAdapter ? $root->getEntity() : NULL;
-    if ($template instanceof ContentTemplate) {
-      return PatternComponent::isTranslatableBundle($this->bundleInfo, $template->getTargetEntityTypeId(), $template->getTargetBundle());
-    }
-    return FALSE;
+    return PatternComponent::isTranslatableHost($this->bundleInfo, $host_entity ?? ($root instanceof EntityAdapter ? $root->getEntity() : NULL));
   }
 
   private static function translatePropertyPath(string $base_path, string $property_path, string $context_path = ''): string {

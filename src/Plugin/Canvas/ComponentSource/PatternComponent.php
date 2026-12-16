@@ -8,6 +8,7 @@ use Drupal\canvas\Attribute\ComponentSource;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\ComponentSource\ComponentSourceBase;
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\Core\Cache\CacheableMetadata;
@@ -132,14 +133,40 @@ final class PatternComponent extends ComponentSourceBase implements ContainerFac
   }
 
   /**
-   * Whether content of the given bundle can be translated.
+   * Whether a component tree's host is content that can be translated.
    *
-   * Linked patterns may not be placed in such content, because patterns are
-   * not translatable.
+   * Linked patterns may not be placed in such a tree, because patterns are not
+   * translatable. The tree structure validator refuses them there, and the
+   * layout API advertises that refusal to the editor.
+   *
+   * @param \Drupal\Core\Entity\EntityTypeBundleInfoInterface $bundle_info
+   *   The bundle info service.
+   * @param \Drupal\Core\Entity\EntityInterface|null $host
+   *   The entity that holds the tree.
+   *
+   * @return bool
+   *   TRUE for content of a translatable bundle, including a Canvas page, and
+   *   for a content template for such a bundle.
+   *
+   * @see \Drupal\canvas\Plugin\Validation\Constraint\ComponentTreeStructureConstraintValidator
+   * @see \Drupal\canvas\Editor\LayoutCapabilities::compute()
+   */
+  public static function isTranslatableHost(EntityTypeBundleInfoInterface $bundle_info, ?EntityInterface $host): bool {
+    if ($host instanceof FieldableEntityInterface) {
+      return self::isTranslatableBundle($bundle_info, $host->getEntityTypeId(), $host->bundle());
+    }
+    if ($host instanceof ContentTemplate) {
+      return self::isTranslatableBundle($bundle_info, $host->getTargetEntityTypeId(), $host->getTargetBundle());
+    }
+    return FALSE;
+  }
+
+  /**
+   * Whether content of the given bundle can be translated.
    *
    * @see \Drupal\Core\Entity\ContentEntityBase::isTranslatable()
    */
-  public static function isTranslatableBundle(EntityTypeBundleInfoInterface $bundle_info, string $entity_type_id, string $bundle): bool {
+  private static function isTranslatableBundle(EntityTypeBundleInfoInterface $bundle_info, string $entity_type_id, string $bundle): bool {
     return !empty($bundle_info->getBundleInfo($entity_type_id)[$bundle]['translatable']);
   }
 

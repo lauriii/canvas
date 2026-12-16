@@ -1020,6 +1020,10 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     $en_get = self::decodeResponse($this->request(Request::create($en_url)));
     self::assertSame([self::SLOT_FIELD => ['structure' => TRUE]], $en_get['capabilities']['regions']);
     self::assertSame([$row_uuid => ['remove' => TRUE, 'duplicate' => TRUE, 'copy' => TRUE]], $en_get['capabilities']['nodes']);
+    // Patterns are not translatable, so content of a translatable bundle may
+    // not link to them, in any translation.
+    self::assertSame(['link' => FALSE], $fr_get['capabilities']['patterns']);
+    self::assertSame(['link' => FALSE], $en_get['capabilities']['patterns']);
 
     // Editing the French translation leaves the English inputs alone.
     $post = $this->postBodyFrom($fr_get);

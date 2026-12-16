@@ -2727,6 +2727,8 @@ paths:
                       style:
                         use: true
                         custom: false
+                      patterns:
+                        link: true
                     isNew: true
                 componentTreeWithRootLevelOnly:
                   value:
@@ -2777,6 +2779,8 @@ paths:
                       style:
                         use: true
                         custom: false
+                      patterns:
+                        link: true
                     isNew: false
               schema:
                 type: object
@@ -2947,6 +2951,8 @@ paths:
                       style:
                         use: true
                         custom: false
+                      patterns:
+                        link: true
                     entity_form_fields: {}
                     isNew: false
                     isPublished: true
@@ -3130,6 +3136,8 @@ paths:
                       style:
                         use: true
                         custom: false
+                      patterns:
+                        link: true
                     isNew: true
                     isPublished: false
                 componentTreeWithRootLevelOnly:
@@ -3215,6 +3223,8 @@ paths:
                       style:
                         use: true
                         custom: false
+                      patterns:
+                        link: true
                     isNew: false
                     isPublished: true
               schema:
@@ -5502,7 +5512,7 @@ components:
         previous ones as a whole. ADR 0037 defines the defaults for regions and
         component instances without an entry.
       type: object
-      required: [regions, nodes, style]
+      required: [regions, nodes, style, patterns]
       additionalProperties: false
       properties:
         regions:
@@ -5553,6 +5563,19 @@ components:
             use:
               type: boolean
             custom:
+              type: boolean
+        patterns:
+          type: object
+          description: >
+            Applies to the whole entity. `link` is false for content of a
+            translatable bundle, including a Canvas page, and for a content
+            template for such a bundle: patterns are not translatable, so
+            linked patterns may not be placed there. Inserting a copy of a
+            pattern does not need it.
+          required: [link]
+          additionalProperties: false
+          properties:
+            link:
               type: boolean
     StylesRestored:
       title: StylesRestored

@@ -268,6 +268,8 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
     $this->assertDataCompliesWithApiSpecification($json['capabilities'], 'LayoutCapabilities');
     self::assertSame([CanvasPageVariant::MAIN_CONTENT_REGION => ['structure' => TRUE]], $json['capabilities']['regions']);
     self::assertSame(['use' => TRUE, 'custom' => TRUE], $json['capabilities']['style']);
+    // The bundle is not translatable, so it may link to patterns.
+    self::assertSame(['link' => TRUE], $json['capabilities']['patterns']);
 
     // A page variant is seeded with only the "Page content" marker; the rest
     // of this method asserts the CanvasTestSetup node tree.

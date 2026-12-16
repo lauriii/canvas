@@ -8,9 +8,11 @@ use Drupal\canvas\ContentTranslation\ComponentTreeFieldSymmetricalTranslationSyn
 use Drupal\canvas\Controller\ApiLayoutController;
 use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\Style\ComponentStyles;
 use Drupal\content_translation\FieldTranslationSynchronizerInterface;
+use Drupal\Core\Entity\EntityTypeBundleInfoInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\Core\TypedData\TranslatableInterface;
@@ -33,6 +35,7 @@ final class LayoutCapabilities {
 
   public function __construct(
     private readonly AccountProxyInterface $currentUser,
+    private readonly EntityTypeBundleInfoInterface $bundleInfo,
     // The synchronizer belongs to content_translation, an optional dependency,
     // so it is NULL when that module is not installed.
     // @see \Drupal\canvas\CanvasServiceProvider
@@ -50,9 +53,10 @@ final class LayoutCapabilities {
    *   Whether the regions are the exposed slot fields of per-content editing.
    *   Otherwise, the layout holds the single Canvas field region.
    *
-   * @return array{regions: array<string, array{structure: bool}>|\stdClass, nodes: array<string, array{remove: bool, duplicate: bool, copy: bool}>|\stdClass, style: array{use: bool, custom: bool}}
+   * @return array{regions: array<string, array{structure: bool}>|\stdClass, nodes: array<string, array{remove: bool, duplicate: bool, copy: bool}>|\stdClass, style: array{use: bool, custom: bool}, patterns: array{link: bool}}
    *   An entry per region, keyed by region ID, and per component instance,
    *   markers included, keyed by UUID. Each is an object even when empty.
+   *   Styles and linking patterns apply to the whole entity.
    */
   public function compute(FieldableEntityInterface|ComponentTreeConfigEntityBase $entity, array $layout, bool $per_content): array {
     $regions = [];
@@ -80,6 +84,12 @@ final class LayoutCapabilities {
         $this->currentUser,
         $entity instanceof FieldableEntityInterface && ApiLayoutController::isNonDefaultTranslation($entity),
       ),
+      // Patterns are not translatable, so translatable content cannot link to
+      // them.
+      // @see docs/adr/0040-linked-patterns-are-a-component-source.md
+      'patterns' => [
+        'link' => !PatternComponent::isTranslatableHost($this->bundleInfo, $entity),
+      ],
     ];
   }
 
