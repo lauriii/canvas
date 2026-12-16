@@ -1,5 +1,12 @@
 # @drupal-canvas/create
 
+## 1.10.1
+
+### Patch Changes
+
+- 35e3f0a: Update `@sindresorhus/slugify` to `^4.0.0`.
+- b2646b8: Update `string-width` to `^9.0.0`.
+
 ## 1.10.0
 
 ### Minor Changes

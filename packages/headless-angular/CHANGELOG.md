@@ -1,5 +1,12 @@
 # @drupal-canvas/headless-angular
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [ad0fb30]
+  - @drupal-canvas/headless@0.15.0
+
 ## 0.4.0
 
 ### Minor Changes
