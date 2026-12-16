@@ -181,6 +181,26 @@ describe('layer facts', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('marks a linked pattern with a link', () => {
+    const { rerender } = renderWithProviders(
+      <Theme>
+        <LayerFacts node={{ ...node, type: 'pattern.hero@abc' }} />
+      </Theme>,
+    );
+    expect(
+      screen.getByTestId('canvas-layer-linked-pattern'),
+    ).toBeInTheDocument();
+
+    rerender(
+      <Theme>
+        <LayerFacts node={node} />
+      </Theme>,
+    );
+    expect(
+      screen.queryByTestId('canvas-layer-linked-pattern'),
+    ).not.toBeInTheDocument();
+  });
+
   it('marks a component in a region whose structure the server locks', () => {
     const { store } = renderWithProviders(
       <Theme>

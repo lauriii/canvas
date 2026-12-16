@@ -25,6 +25,7 @@ import {
 import useComponentSelection from '@/hooks/useComponentSelection';
 import useGetComponentName from '@/hooks/useGetComponentName';
 import { isMarkerComponentType } from '@/services/pageVariants';
+import { isLinkedPatternComponentType } from '@/services/patterns';
 
 import type React from 'react';
 import type { CollapsibleTriggerProps } from '@radix-ui/react-collapsible';
@@ -159,7 +160,11 @@ const ComponentLayer: React.FC<ComponentLayerProps> = ({
             title={nodeName}
             draggable={!structureLocked}
             variant={
-              isMarkerComponentType(component.type) ? 'marker' : 'component'
+              isMarkerComponentType(component.type)
+                ? 'marker'
+                : isLinkedPatternComponentType(component.type)
+                  ? 'pattern'
+                  : 'component'
             }
             hovered={isHovered}
             selected={isSelected}

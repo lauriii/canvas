@@ -20,6 +20,7 @@ import { ErrorBoundary } from 'react-error-boundary';
 import {
   ExclamationTriangleIcon,
   InfoCircledIcon,
+  Link2Icon,
 } from '@radix-ui/react-icons';
 import { Flex, Tooltip } from '@radix-ui/themes';
 
@@ -32,6 +33,7 @@ import {
 } from '@/features/layout/layoutModelSlice';
 import { useHasDegradedStyles } from '@/features/styles/StylesPageNotice';
 import { useDefaultLanguageName } from '@/hooks/useDefaultLanguageName';
+import { isLinkedPatternComponentType } from '@/services/patterns';
 
 import type React from 'react';
 import type {
@@ -40,7 +42,8 @@ import type {
 } from '@/features/layout/layoutModelSlice';
 
 export interface LayerFact {
-  tone: 'warning' | 'info';
+  /** `link`: the component renders content kept elsewhere. */
+  tone: 'warning' | 'info' | 'link';
   /** The tooltip and accessible name of the fact's icon. */
   label: string;
   testId?: string;
@@ -157,12 +160,14 @@ export function setExtensionComponentActions(
 const TONE_ICONS = {
   warning: ExclamationTriangleIcon,
   info: InfoCircledIcon,
+  link: Link2Icon,
 };
-// An info fact follows the row's text color, so it stays legible on a
+// Info and link facts follow the row's text color, so they stay legible on a
 // selected row.
 const TONE_STYLES = {
   warning: { color: 'var(--amber-10)' },
   info: { color: 'currentColor', opacity: 0.6 },
+  link: { color: 'currentColor', opacity: 0.6 },
 };
 
 const ProviderFacts: React.FC<{
@@ -268,6 +273,23 @@ registerLayerFactProvider({
         ]
       : NO_FACTS;
   },
+});
+
+// A linked pattern renders its pattern's current tree, so its content is
+// changed in the pattern editor, or after detaching it into a copy.
+registerLayerFactProvider({
+  id: 'linked-pattern',
+  useFacts: (node) =>
+    isLinkedPatternComponentType(node.type)
+      ? [
+          {
+            tone: 'link',
+            label:
+              'Linked pattern. Edit the pattern to change it everywhere, or detach it to change only this copy.',
+            testId: 'canvas-layer-linked-pattern',
+          },
+        ]
+      : NO_FACTS,
 });
 
 registerLayerFactProvider({

@@ -24,6 +24,7 @@ import {
 import useComponentSelection from '@/hooks/useComponentSelection';
 import useGetComponentName from '@/hooks/useGetComponentName';
 import { isMarkerComponentType } from '@/services/pageVariants';
+import { isLinkedPatternComponentType } from '@/services/patterns';
 
 import type React from 'react';
 import type { CanvasStackDirection } from '@drupal-canvas/preview-geometry';
@@ -222,7 +223,9 @@ const ComponentOverlay: React.FC<ComponentOverlayProps> = (props) => {
             nodeType={
               isMarkerComponentType(component.type)
                 ? 'marker'
-                : component.nodeType
+                : isLinkedPatternComponentType(component.type)
+                  ? 'linkedPattern'
+                  : component.nodeType
             }
           />
         </div>

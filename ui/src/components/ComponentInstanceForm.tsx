@@ -36,6 +36,7 @@ import propsify from '@/local_packages/hyperscriptify/propsify/standard/index.js
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import { useGetComponentInstanceFormQuery } from '@/services/componentInstanceForm';
 import { isMarkerComponentType } from '@/services/pageVariants';
+import { isLinkedPatternComponentType } from '@/services/patterns';
 import {
   selectUpdateComponentLoadingState,
   usePatchComponent,
@@ -352,9 +353,13 @@ const ComponentInstanceForm: React.FC<ComponentInstanceFormProps> = () => {
     if (!node) {
       return;
     }
-    // Markers are intrinsic placeholders without inputs, so there is no
-    // backend form to fetch. Help text is rendered instead; see below.
-    if (isMarkerComponentType(node.type)) {
+    // Markers are intrinsic placeholders without inputs, and a linked pattern
+    // is edited in the pattern editor, so there is no backend form to fetch.
+    // Help text is rendered instead; see below.
+    if (
+      isMarkerComponentType(node.type) ||
+      isLinkedPatternComponentType(node.type)
+    ) {
       setFormQueryString('');
       previousModelRef.current = null;
       previousSelectedComponentRef.current = selectedComponent;
@@ -459,6 +464,17 @@ const ComponentInstanceForm: React.FC<ComponentInstanceFormProps> = () => {
         data-testid="canvas-marker-help"
         title="Page content"
         description="This marks where each page's own content renders. Every page that uses this template shows its content here. You can move it to a different spot in the layout, but it cannot be deleted. A page template always needs exactly one."
+        variant="surface"
+        mt="3"
+      />
+    );
+  }
+  if (selectedNode && isLinkedPatternComponentType(selectedNode.type)) {
+    return (
+      <EmptyStateCallout
+        data-testid="canvas-linked-pattern-help"
+        title="Linked pattern"
+        description="This shows the pattern's current content, so it has nothing to edit here. To change it everywhere it is linked, choose Edit pattern in its menu. To change only this place, choose Detach from pattern: it is replaced with a copy that you can edit."
         variant="surface"
         mt="3"
       />

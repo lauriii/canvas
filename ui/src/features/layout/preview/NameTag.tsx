@@ -5,6 +5,7 @@ import {
   CubeIcon,
   DiscIcon,
   FileTextIcon,
+  Link2Icon,
   Pencil1Icon,
 } from '@radix-ui/react-icons';
 
@@ -29,6 +30,8 @@ const VARIANTS = {
   marker: <DiscIcon width={10} height={10} />,
   // Per-content editing: an entity field that the template renders.
   field: <Pencil1Icon width={10} height={10} />,
+  // A linked pattern: it renders its pattern's current tree.
+  linkedPattern: <Link2Icon width={10} height={10} />,
 };
 
 interface NameTagProps {
@@ -124,7 +127,11 @@ export const ComponentNameTag: React.FC<NameTagProps> = (props) => {
     <NameTag
       name={name}
       id={id}
-      nodeType={props.nodeType === 'marker' ? 'marker' : 'component'}
+      nodeType={
+        props.nodeType === 'marker' || props.nodeType === 'linkedPattern'
+          ? props.nodeType
+          : 'component'
+      }
     />
   );
 };
