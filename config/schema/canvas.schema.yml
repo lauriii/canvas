@@ -1414,7 +1414,7 @@ canvas.brand_kit.*:
             requiredKey: false
           ai_hidden:
             type: sequence
-            label: 'Offered option IDs the AI assistant may not pick; editors still can'
+            label: 'Option IDs the AI assistant may not pick; editors still can'
             requiredKey: false
             orderby: value
             sequence:

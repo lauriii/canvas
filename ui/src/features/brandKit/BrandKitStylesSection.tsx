@@ -360,6 +360,12 @@ const summary = (
   offered: number,
 ) => {
   const total = fixedOptions(definition).length;
+  // Withdrawn options keep their AI setting, but the count matches the
+  // offered options the AI checkboxes list.
+  const offeredIds = offeredOptions(definition, entry);
+  const hiddenFromAi = (entry?.ai_hidden ?? []).filter((id) =>
+    offeredIds.includes(id),
+  ).length;
   return [
     total > 0 && offered === 0 && 'Not offered',
     offered > 0 && offered < total && `${offered} of ${total}`,
@@ -369,8 +375,7 @@ const summary = (
     entry?.custom === false && 'No custom values',
     entry?.ai === false
       ? 'Hidden from AI'
-      : (entry?.ai_hidden?.length ?? 0) > 0 &&
-        `${entry?.ai_hidden?.length} hidden from AI`,
+      : hiddenFromAi > 0 && `${hiddenFromAi} hidden from AI`,
   ]
     .filter(Boolean)
     .join(' · ');
