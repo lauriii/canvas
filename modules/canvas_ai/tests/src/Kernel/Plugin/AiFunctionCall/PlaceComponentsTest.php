@@ -557,6 +557,10 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
     $this->assertSame($error('spacing', '"medium" for style `spacing` is not available to the AI assistant on this site; offered: `small`, `large`, a custom value (px from 0 to 64 in steps of 4).'), $place_as($all_permissions, '      spacing: medium'));
     $this->assertSame($error('title.background_color', 'style `title.background_color` is not available to the AI assistant on this site; omit it.'), $place_as($all_permissions, '      title.background_color: primary'));
     $this->assertStringStartsWith('Components placed successfully.', $place_as($all_permissions, "      spacing: '=8px'"));
+    // A style hidden from it is refused as a whole, custom values included.
+    $draft->set('styles', ['spacing' => ['ai' => FALSE]]);
+    $this->container->get(AutoSaveManager::class)->saveEntity($draft);
+    $this->assertSame($error('spacing', 'style `spacing` is not available to the AI assistant on this site; omit it.'), $place_as([ComponentStyles::USE_PERMISSION], "      spacing: '=8px'"));
     $this->container->get(AutoSaveManager::class)->delete($draft);
 
     // Custom values need their own permission, and styles need theirs.

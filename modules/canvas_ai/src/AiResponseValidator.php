@@ -424,11 +424,13 @@ class AiResponseValidator {
       foreach ($changed as $key => $value) {
         $key = (string) $key;
         $reason = $degraded[$key] ?? NULL;
-        if ($reason === NULL && !$may_use_custom && \array_filter(ComponentStyles::breakpointValues($value), StyleValues::isCustom(...)) !== []) {
-          $reason = 'custom_permission';
-        }
+        // Checked before custom values: a style hidden from the AI assistant
+        // is refused as a whole, whatever its value.
         if ($reason === NULL && $this->hiddenFromAi($component, $key, $value)) {
           $reason = 'hidden_from_ai';
+        }
+        if ($reason === NULL && !$may_use_custom && \array_filter(ComponentStyles::breakpointValues($value), StyleValues::isCustom(...)) !== []) {
+          $reason = 'custom_permission';
         }
         if ($reason !== NULL) {
           $refuse($this->describeStyleRefusal($component, $key, $reason, $value), "$path.$key", $value);
