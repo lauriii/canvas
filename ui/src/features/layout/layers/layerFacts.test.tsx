@@ -72,7 +72,11 @@ describe('layer facts', () => {
       ],
     });
     setExtensionLayerFacts('other-extension', {
-      [node.uuid]: [{ tone: 'info', label: 'Checked' }],
+      [node.uuid]: [
+        { tone: 'info', label: 'Checked' },
+        { tone: 'info', label: 'Checked' },
+        { tone: 'warning', label: 'Not translated' },
+      ],
       'other-uuid': [{ tone: 'info', label: 'Elsewhere' }],
     });
     renderWithProviders(
@@ -82,8 +86,9 @@ describe('layer facts', () => {
     );
 
     expect(screen.getByTestId('test-works-fact')).toBeInTheDocument();
-    expect(screen.getByLabelText('Not translated')).toBeInTheDocument();
-    expect(screen.getByLabelText('Checked')).toBeInTheDocument();
+    // A fact contributed twice shows once.
+    expect(screen.getAllByLabelText('Not translated')).toHaveLength(1);
+    expect(screen.getAllByLabelText('Checked')).toHaveLength(1);
     expect(screen.queryByLabelText('Elsewhere')).not.toBeInTheDocument();
     // An extension's contribution replaces only its own facts.
     act(() => {

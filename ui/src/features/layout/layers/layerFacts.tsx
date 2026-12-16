@@ -54,7 +54,10 @@ export interface LayerMenuItem {
 
 export interface LayerFactProvider {
   id: string;
-  /** A hook: the facts about one component. */
+  /**
+   * A hook: the facts about one component, no two with the same tone and
+   * label.
+   */
   useFacts(node: ComponentNode): LayerFact[];
   /** A hook: the menu items for one component. */
   useMenuItems?(node: ComponentNode): LayerMenuItem[];
@@ -269,10 +272,19 @@ registerLayerFactProvider({
 
 registerLayerFactProvider({
   id: 'extension',
-  useFacts: (node) =>
-    Object.values(useLayerFactsState().extensionFacts).flatMap(
+  // Two extensions, or one extension's list, may hold the same fact: show it
+  // once.
+  useFacts: (node) => {
+    const facts = Object.values(useLayerFactsState().extensionFacts).flatMap(
       (facts) => facts[node.uuid] ?? NO_FACTS,
-    ),
+    );
+    return facts.filter(
+      (fact, index) =>
+        facts.findIndex(
+          ({ tone, label }) => tone === fact.tone && label === fact.label,
+        ) === index,
+    );
+  },
   useMenuItems: (node) => {
     const [componentId] = node.type.split('@');
     return useLayerFactsState()
