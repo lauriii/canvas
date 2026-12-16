@@ -253,6 +253,29 @@ test.describe('Style tab', () => {
         timeout: 1000,
       });
     }).toPass({ timeout: 10_000 });
+
+    // The brand kit can keep the AI assistant from picking an option, or the
+    // whole style, while editors still can. The summary counts only offered
+    // options, and Reset lets the AI assistant use them again.
+    await brandKitSpacing.getByText('Options the AI assistant can use').click();
+    await brandKitSpacing.getByRole('checkbox', { name: 'Medium' }).click();
+    await expect(brandKitSpacing).toContainText('1 hidden from AI');
+    await page.getByTestId('canvas-option-chip-medium').click();
+    await expect(brandKitSpacing).toContainText('2 of 3');
+    await expect(brandKitSpacing).not.toContainText('hidden from AI');
+    await page.getByTestId('canvas-option-chip-medium').click();
+    await expect(brandKitSpacing).toContainText('1 hidden from AI');
+    const aiCanUse = brandKitSpacing.getByRole('checkbox', {
+      name: 'AI assistant can use this style',
+    });
+    await aiCanUse.click();
+    await expect(brandKitSpacing).toContainText('Hidden from AI');
+    await expect(
+      brandKitSpacing.getByText('Options the AI assistant can use'),
+    ).toHaveCount(0);
+    await brandKitSpacing.getByRole('button', { name: 'Reset' }).click();
+    await expect(aiCanUse).toBeChecked();
+    await expect(brandKitSpacing).not.toContainText(/hidden from AI/i);
   });
 
   test('Styles are read-only where the layout API denies them', async ({
