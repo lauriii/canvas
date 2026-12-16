@@ -1,5 +1,20 @@
 # @drupal-canvas/headless-next
 
+## 0.11.1
+
+### Patch Changes
+
+- ad0fb30: Document caching of public pages. Routes that fetch public content
+  are no longer forced into dynamic rendering: a route can set `revalidate` to
+  cache public pages, or `dynamic = 'force-dynamic'` to render every request.
+  For dynamic routes using this setup, also provide `generateStaticParams()`. A
+  route without a dynamic segment that sets neither is prerendered at build
+  time. A root-layout `CanvasRuntime` also renders for build-time prerendered
+  routes such as `/_not-found`, which then need `CANVAS_SITE_URL` at build time.
+- Updated dependencies [ad0fb30]
+  - @drupal-canvas/headless@0.15.0
+  - @drupal-canvas/headless-react@0.7.3
+
 ## 0.11.0
 
 ### Minor Changes

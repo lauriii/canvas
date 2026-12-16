@@ -1,5 +1,17 @@
 # @drupal-canvas/headless-nuxt
 
+## 0.9.1
+
+### Patch Changes
+
+- ad0fb30: Send draft responses with `Cache-Control: private, no-store`. The
+  Nuxt module's response hook and Nitro error handler now mark the responses
+  they process when the request carries a draft cookie or the response sets one,
+  including thrown errors, expired or invalid sessions, and draft activation and
+  exit.
+- Updated dependencies [ad0fb30]
+  - @drupal-canvas/headless@0.15.0
+
 ## 0.9.0
 
 ### Minor Changes

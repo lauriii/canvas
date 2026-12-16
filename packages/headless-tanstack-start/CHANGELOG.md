@@ -1,5 +1,18 @@
 # @drupal-canvas/headless-tanstack-start
 
+## 0.11.1
+
+### Patch Changes
+
+- ad0fb30: Send draft responses with `Cache-Control: private, no-store`.
+  `cspMiddleware` now marks the responses it processes when the request carries
+  a draft cookie or the response sets one, including expired or invalid
+  sessions, draft activation and exit, and the headers of draft-related errors
+  thrown past it.
+- Updated dependencies [ad0fb30]
+  - @drupal-canvas/headless@0.15.0
+  - @drupal-canvas/headless-react@0.7.3
+
 ## 0.11.0
 
 ### Minor Changes
