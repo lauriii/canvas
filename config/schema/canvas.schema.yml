@@ -1140,6 +1140,9 @@ canvas.pattern.*:
       type: canvas.component_tree
       label: 'The component tree that represents a reusable pattern'
       constraints:
+        # A pattern may not link to itself, directly or through other patterns.
+        # @see \Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent
+        PatternLinksAreAcyclic: ~
         ComponentTreeMeetRequirements:
           # Only StaticPropSources may be used, because a Pattern cannot rely on an entity of a particular type
           # and bundle to be present everywhere it is inserted/used.

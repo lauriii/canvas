@@ -39,11 +39,13 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
  * components render without the annotations that make them selectable: the
  * editor treats a linked pattern as one leaf.
  *
- * Rendering stops at a pattern that is already being rendered, so a pattern
- * that links to itself cannot recurse endlessly.
+ * A pattern may not link to itself, directly or through other patterns. The
+ * PatternLinksAreAcyclic constraint rejects such trees; rendering also stops at
+ * a cycle, for trees that bypassed it.
  *
  * @see docs/adr/0040-linked-patterns-are-a-component-source.md
  * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponentDiscovery
+ * @see \Drupal\canvas\Plugin\Validation\Constraint\PatternLinksAreAcyclicConstraint
  */
 #[ComponentSource(
   id: self::SOURCE_PLUGIN_ID,
@@ -94,6 +96,33 @@ final class PatternComponent extends ComponentSourceBase implements ContainerFac
       $container->get(AutoSaveManager::class),
       $container->get('logger.channel.canvas'),
     );
+  }
+
+  /**
+   * Whether a component config entity ID is a linked pattern.
+   */
+  public static function isLinkedPatternComponentId(mixed $component_id): bool {
+    return \is_string($component_id) && \str_starts_with($component_id, self::SOURCE_PLUGIN_ID . '.');
+  }
+
+  /**
+   * Lists the IDs of the patterns that a component tree links to.
+   *
+   * @param array $items
+   *   The component tree items: a list, or a config sequence keyed by
+   *   component instance UUID.
+   *
+   * @return list<string>
+   *   The linked pattern IDs, each once, in tree order.
+   */
+  public static function linkedPatternIds(array $items): array {
+    $ids = [];
+    foreach (\array_column(\array_values($items), 'component_id') as $component_id) {
+      if (self::isLinkedPatternComponentId($component_id)) {
+        $ids[] = \substr($component_id, \strlen(self::SOURCE_PLUGIN_ID . '.'));
+      }
+    }
+    return \array_values(\array_unique($ids));
   }
 
   /**

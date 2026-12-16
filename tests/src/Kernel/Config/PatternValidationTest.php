@@ -7,7 +7,9 @@ namespace Drupal\Tests\canvas\Kernel\Config;
 // cspell:ignore thisisatestpattern
 
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\Pattern;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\Fallback;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\file\Entity\File;
@@ -235,6 +237,66 @@ class PatternValidationTest extends BetterConfigEntityValidationTestBase {
       fn (Pattern $p): string => (string) $p->label(),
       array_values(Pattern::loadMultiple())
     ));
+  }
+
+  /**
+   * Tests that a pattern cannot link to itself, directly or indirectly.
+   *
+   * @legacy-covers \Drupal\canvas\Plugin\Validation\Constraint\PatternLinksAreAcyclicConstraintValidator
+   * @legacy-covers \Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponentDiscovery
+   */
+  public function testLinkedPatternCycles(): void {
+    \assert($this->entity instanceof Pattern);
+    // Saving a pattern creates its linked pattern component.
+    $linked_test_pattern = Component::load('pattern.test_pattern');
+    self::assertInstanceOf(Component::class, $linked_test_pattern);
+    self::assertSame('Test pattern', $linked_test_pattern->label());
+    self::assertSame(['config' => ['canvas.pattern.test_pattern']], $linked_test_pattern->getDependencies());
+    $link = static fn (string $pattern_id, string $uuid): array => [
+      'uuid' => $uuid,
+      'component_id' => 'pattern.' . $pattern_id,
+      'component_version' => Component::load('pattern.' . $pattern_id)?->getActiveVersion(),
+      'inputs' => [],
+    ];
+    $original_tree = $this->entity->get('component_tree');
+
+    // Directly.
+    $this->entity->setComponentTree([...\array_values($original_tree), $link('test_pattern', 'a8f4c1a1-6e5c-4a43-9d2f-6d0f3c1c2f01')]);
+    $this->assertValidationErrors([
+      'component_tree' => 'The <em class="placeholder">test_pattern</em> pattern cannot contain itself as a linked pattern: test_pattern → test_pattern.',
+    ]);
+
+    // Linking another pattern is valid.
+    $other = Pattern::create([
+      'id' => 'other',
+      'label' => 'Other',
+      'component_tree' => [$link('test_pattern', 'a8f4c1a1-6e5c-4a43-9d2f-6d0f3c1c2f02')],
+    ]);
+    self::assertCount(0, $other->getTypedData()->validate());
+    $other->save();
+    $third = Pattern::create(['id' => 'third', 'label' => 'Third', 'component_tree' => []]);
+    $third->save();
+    $this->entity->setComponentTree([...\array_values($original_tree), $link('third', 'a8f4c1a1-6e5c-4a43-9d2f-6d0f3c1c2f03')]);
+    $this->assertValidationErrors([]);
+
+    // Indirectly: "other" links to this pattern.
+    $this->entity->setComponentTree([...\array_values($original_tree), $link('other', 'a8f4c1a1-6e5c-4a43-9d2f-6d0f3c1c2f04')]);
+    $this->assertValidationErrors([
+      'component_tree' => 'The <em class="placeholder">test_pattern</em> pattern cannot contain itself as a linked pattern: test_pattern → other → test_pattern.',
+    ]);
+
+    // Deleting a linked pattern keeps its component, as a fallback, while it
+    // is in use. The usage audit also checks content.
+    // @see \Drupal\canvas\Entity\Component::onDependencyRemoval()
+    $this->installEntitySchema(Page::ENTITY_TYPE_ID);
+    $this->entity->delete();
+    $linked_test_pattern = Component::load('pattern.test_pattern');
+    self::assertInstanceOf(Component::class, $linked_test_pattern);
+    self::assertFalse($linked_test_pattern->status());
+    self::assertInstanceOf(Fallback::class, $linked_test_pattern->getComponentSource());
+    // An unused linked pattern component is deleted with its pattern.
+    $third->delete();
+    self::assertNull(Component::load('pattern.third'));
   }
 
   /**
