@@ -161,7 +161,13 @@ const SidebarNode = React.forwardRef<
           </Flex>
         )}
         {trailingContent && (
-          <Flex align="center" flexShrink="0" mr="2">
+          <Flex
+            align="center"
+            gap="1"
+            flexShrink="0"
+            mr="2"
+            className={styles.trailingContent}
+          >
             {trailingContent}
           </Flex>
         )}

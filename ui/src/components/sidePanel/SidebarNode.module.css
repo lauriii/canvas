@@ -23,6 +23,12 @@
     flex-shrink: 0;
   }
 
+  /* Trailing content that renders nothing, such as a row without layer
+     facts, takes no space. */
+  .trailingContent:empty {
+    display: none;
+  }
+
   .dots {
     display: none;
     align-items: center;

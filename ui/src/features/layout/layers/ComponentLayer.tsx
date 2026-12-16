@@ -3,21 +3,17 @@ import clsx from 'clsx';
 import { useDraggable } from '@dnd-kit/core';
 import { CollapsibleContent } from '@radix-ui/react-collapsible';
 import * as Collapsible from '@radix-ui/react-collapsible';
-import {
-  ExclamationTriangleIcon,
-  TriangleDownIcon,
-  TriangleRightIcon,
-} from '@radix-ui/react-icons';
-import { Box, Flex, Tooltip } from '@radix-ui/themes';
+import { TriangleDownIcon, TriangleRightIcon } from '@radix-ui/react-icons';
+import { Box, Flex } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import SidebarNode from '@/components/sidePanel/SidebarNode';
+import { LayerFacts } from '@/features/layout/layers/layerFacts';
 import LayersDropZone from '@/features/layout/layers/LayersDropZone';
 import SlotLayer from '@/features/layout/layers/SlotLayer';
 import ComponentContextMenu, {
   ComponentContextMenuContent,
 } from '@/features/layout/preview/ComponentContextMenu';
-import { useHasDegradedStyles } from '@/features/styles/StylesPageNotice';
 import {
   selectCollapsedLayers,
   selectComponentIsSelected,
@@ -68,7 +64,6 @@ const ComponentLayer: React.FC<ComponentLayerProps> = ({
   const componentId = component.uuid;
   const isCollapsed = collapsedLayers.includes(componentId);
   const nodeName = useGetComponentName(component);
-  const hasDegradedStyles = useHasDegradedStyles(component);
   const isSelected = useAppSelector((state) =>
     selectComponentIsSelected(state, componentId),
   );
@@ -205,22 +200,9 @@ const ComponentLayer: React.FC<ComponentLayerProps> = ({
                     <Box />
                   )}
                 </Box>
-                {hasDegradedStyles && (
-                  <Tooltip content="Uses styles that are no longer available">
-                    <Flex
-                      align="center"
-                      mr="1"
-                      data-testid="canvas-layer-style-warning"
-                    >
-                      <ExclamationTriangleIcon
-                        color="var(--amber-10)"
-                        aria-label="Uses styles that are no longer available"
-                      />
-                    </Flex>
-                  </Tooltip>
-                )}
               </Flex>
             }
+            trailingContent={<LayerFacts node={component} />}
           />
           {component.slots.length > 0 && (
             <CollapsibleContent

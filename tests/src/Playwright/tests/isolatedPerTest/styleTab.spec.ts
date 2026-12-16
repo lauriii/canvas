@@ -474,8 +474,13 @@ test.describe('Style tab', () => {
     await expect(notice).toContainText(
       'Surface (Tablet and wider): Light. Set for a screen size this style no longer varies by.',
     );
+    // The component's Layers row warns until the value is removed.
+    await canvas.openLayersPanel();
+    const rowWarning = page.getByTestId('canvas-layer-style-warning');
+    await expect(rowWarning).toBeVisible();
     await notice.getByRole('button', { name: 'Remove' }).click();
     await expect(notice).toHaveCount(0);
+    await expect(rowWarning).toHaveCount(0);
     await expect(surface.getByRole('radio', { name: 'Dark' })).toHaveAttribute(
       'data-state',
       'on',

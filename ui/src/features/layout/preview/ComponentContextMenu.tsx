@@ -4,6 +4,7 @@ import { ContextMenu } from '@radix-ui/themes';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import PermissionCheck from '@/components/PermissionCheck';
 import { UnifiedMenu } from '@/components/UnifiedMenu';
+import { LayerMenuItems } from '@/features/layout/layers/layerFacts';
 import {
   duplicateNode,
   selectNodeCapability,
@@ -231,6 +232,8 @@ export const ComponentContextMenuContent: React.FC<
       side="right"
     >
       <UnifiedMenu.Label>{componentName}</UnifiedMenu.Label>
+      {/* Features' and extensions' items come before the built-in verbs. */}
+      <LayerMenuItems node={component} />
       {isCodeComponent && !isExternal && (
         <PermissionCheck hasPermission="codeComponents">
           <UnifiedMenu.Item onClick={handleEditCodeClick}>

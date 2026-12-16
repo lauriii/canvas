@@ -1,0 +1,96 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DropdownMenu, Theme } from '@radix-ui/themes';
+import { act, fireEvent, screen } from '@testing-library/react';
+
+import { UnifiedMenu } from '@/components/UnifiedMenu';
+import {
+  LayerFacts,
+  LayerMenuItems,
+  registerLayerFactProvider,
+  setExtensionLayerFacts,
+} from '@/features/layout/layers/layerFacts';
+import { NodeType } from '@/features/layout/layoutModelSlice';
+import { renderWithProviders } from '@/utils/test-utils';
+
+import type { ComponentNode } from '@/features/layout/layoutModelSlice';
+
+const node: ComponentNode = {
+  uuid: 'hero-uuid',
+  nodeType: NodeType.Component,
+  type: 'sdc.example.hero@abc',
+  slots: [],
+};
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  cleanups.splice(0).forEach((cleanup) => cleanup());
+  setExtensionLayerFacts(node.uuid, []);
+});
+
+// A provider whose hooks throw, registered before a working one.
+const registerProviders = (onSelect = () => {}) => {
+  // React and jsdom report the errors the boundaries catch.
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const quiet = (event: ErrorEvent) => event.preventDefault();
+  window.addEventListener('error', quiet);
+  cleanups.push(() => window.removeEventListener('error', quiet));
+  cleanups.push(
+    registerLayerFactProvider({
+      id: 'test-throws',
+      useFacts: () => {
+        throw new Error('Broken provider');
+      },
+      useMenuItems: () => {
+        throw new Error('Broken provider');
+      },
+    }),
+    registerLayerFactProvider({
+      id: 'test-works',
+      useFacts: () => [
+        { tone: 'info', label: 'Works', testId: 'test-works-fact' },
+      ],
+      useMenuItems: () => [{ id: 'works', label: 'Do it', onSelect }],
+    }),
+  );
+};
+
+describe('layer facts', () => {
+  it('keeps the other facts when a provider throws, and shows extension facts', () => {
+    registerProviders();
+    setExtensionLayerFacts(node.uuid, [
+      { tone: 'warning', label: 'Not translated', testId: 'test-ext-fact' },
+    ]);
+    renderWithProviders(
+      <Theme>
+        <LayerFacts node={node} />
+      </Theme>,
+    );
+
+    expect(screen.getByTestId('test-works-fact')).toBeInTheDocument();
+    expect(screen.getByLabelText('Not translated')).toBeInTheDocument();
+    act(() => {
+      setExtensionLayerFacts(node.uuid, []);
+    });
+    expect(screen.queryByTestId('test-ext-fact')).not.toBeInTheDocument();
+  });
+
+  it('keeps the other menu items when a provider throws', () => {
+    const onSelect = vi.fn();
+    registerProviders(onSelect);
+    renderWithProviders(
+      <Theme>
+        <DropdownMenu.Root open>
+          <DropdownMenu.Trigger>
+            <button>Menu</button>
+          </DropdownMenu.Trigger>
+          <UnifiedMenu.Content menuType="dropdown">
+            <LayerMenuItems node={node} />
+          </UnifiedMenu.Content>
+        </DropdownMenu.Root>
+      </Theme>,
+    );
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Do it' }));
+    expect(onSelect).toHaveBeenCalledOnce();
+  });
+});
