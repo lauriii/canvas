@@ -107,27 +107,34 @@ describe('layer facts', () => {
       screen.queryByTestId('canvas-layer-structure-locked'),
     ).not.toBeInTheDocument();
 
-    act(() => {
-      store.dispatch(
-        setInitialLayoutModel({
-          layout: [
-            {
-              id: 'content',
-              name: 'Content',
-              nodeType: NodeType.Region,
-              components: [node],
+    const loadLayout = (structure: boolean) =>
+      act(() => {
+        store.dispatch(
+          setInitialLayoutModel({
+            layout: [
+              {
+                id: 'content',
+                name: 'Content',
+                nodeType: NodeType.Region,
+                components: [node],
+              },
+            ],
+            model: {},
+            updatePreview: false,
+            capabilities: {
+              regions: { content: { structure } },
+              nodes: {},
+              style: { use: false, custom: false },
             },
-          ],
-          model: {},
-          updatePreview: false,
-          capabilities: {
-            regions: { content: { structure: false } },
-            nodes: {},
-            style: { use: false, custom: false },
-          },
-        }),
-      );
-    });
+          }),
+        );
+      });
+    loadLayout(true);
+    expect(
+      screen.queryByTestId('canvas-layer-structure-locked'),
+    ).not.toBeInTheDocument();
+
+    loadLayout(false);
     expect(
       screen.getByLabelText(
         'Placed in a layout shared by all languages. Move or remove it in the default language.',

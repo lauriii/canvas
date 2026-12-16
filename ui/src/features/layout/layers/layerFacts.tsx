@@ -26,12 +26,16 @@ import { UnifiedMenu } from '@/components/UnifiedMenu';
 import {
   selectIsInitialized,
   selectNodeRegionStructure,
+  selectRegionStructure,
 } from '@/features/layout/layoutModelSlice';
 import { useHasDegradedStyles } from '@/features/styles/StylesPageNotice';
 import { useDefaultLanguageName } from '@/hooks/useDefaultLanguageName';
 
 import type React from 'react';
-import type { ComponentNode } from '@/features/layout/layoutModelSlice';
+import type {
+  ComponentNode,
+  RegionNode,
+} from '@/features/layout/layoutModelSlice';
 
 export interface LayerFact {
   tone: 'warning' | 'info';
@@ -188,13 +192,17 @@ registerLayerFactProvider({
 
 // The server locks the structure of a region that all translations share, in
 // a non-default translation. Before the layout loads, every region counts as
-// locked, so wait.
+// locked, so wait. Every row runs this selector on every dispatch, so it walks
+// the layout tree only when some region is locked.
 registerLayerFactProvider({
   id: 'structure-locked',
   useFacts: (node) => {
     const locked = useAppSelector(
       (state) =>
         selectIsInitialized(state) &&
+        state.layoutModel.present.layout.some(
+          (region: RegionNode) => !selectRegionStructure(state, region.id),
+        ) &&
         !selectNodeRegionStructure(state, node.uuid),
     );
     const defaultLanguageName = useDefaultLanguageName();
