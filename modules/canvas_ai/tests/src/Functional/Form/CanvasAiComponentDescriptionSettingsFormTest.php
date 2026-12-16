@@ -10,6 +10,7 @@ use Drupal\Core\Block\BlockManagerInterface;
 use Drupal\Core\Block\BlockPluginInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\TypedConfigManagerInterface;
+use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\Routing\RouteProviderInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Session\AccountProxyInterface;
@@ -73,7 +74,7 @@ final class CanvasAiComponentDescriptionSettingsFormTest extends BrowserTestBase
   }
 
   /**
-   * Tests that the form title is displayed correctly.
+   * Tests that the form title and help text are displayed correctly.
    */
   public function testFormTitleDisplay(): void {
 
@@ -89,6 +90,12 @@ final class CanvasAiComponentDescriptionSettingsFormTest extends BrowserTestBase
 
     // Assert that the form title is displayed correctly.
     $this->assertSession()->pageTextContains($expected_title);
+
+    // The help text points to the README of the page context generation skill.
+    $this->assertSession()->pageTextContains('You can also give the page agent context with the "Canvas AI page context generation" skill, which ships with this module.');
+    $skill_path = \Drupal::service(ModuleExtensionList::class)->getPath('canvas_ai') . '/.agents/skills/canvas-ai-page-context-generation/';
+    $this->assertSession()->elementTextEquals('css', 'p > code', $skill_path);
+    $this->assertFileExists(DRUPAL_ROOT . '/' . $skill_path . 'README.md');
   }
 
   /**
