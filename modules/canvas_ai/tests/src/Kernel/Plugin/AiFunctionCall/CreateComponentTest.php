@@ -182,42 +182,93 @@ final class CreateComponentTest extends CanvasKernelTestBase {
   }
 
   /**
-   * Test that a formatted-text prop retains its rich-text schema keys.
+   * Tests that a prop type from PropsSchema.json keeps its schema keys.
    *
+   * The code component agent copies its prop types from PropsSchema.json.
    * A string prop is only treated as formatted/rich text by Canvas when its
-   * 'contentMediaType' (and optional 'x-formatting-context') are preserved.
+   * 'contentMediaType' (and optional 'x-formatting-context') are preserved,
+   * and as a date or date-time when its 'format' is preserved.
+   *
+   * @param string $derived_type
+   *   The derivedType of the PropsSchema.json entry.
+   * @param string|null $format
+   *   The format of the PropsSchema.json entry, or NULL for none.
+   * @param string|null $example
+   *   An example value to use instead of the entry's own, or NULL to keep it.
+   * @param array $expected
+   *   The expected stored prop.
    */
-  public function testCreateComponentWithFormattedTextProp(): void {
-    $props_metadata = Json::encode([
-      [
-        'id' => 'body',
-        'name' => 'Body',
-        'type' => 'string',
-        'example' => '<p>Example body text.</p>',
-        'derivedType' => 'formattedText',
-        'contentMediaType' => 'text/html',
-        'x-formatting-context' => 'block',
-      ],
-    ]);
+  #[DataProvider('propTypesProvider')]
+  public function testCreateComponentKeepsPropSchemaKeys(string $derived_type, ?string $format, ?string $example, array $expected): void {
+    $prop_types = Json::decode((string) file_get_contents(\dirname(__DIR__, 5) . '/src/PropsSchema.json'));
+    $matches = array_values(array_filter(
+      $prop_types,
+      static fn (array $prop_type): bool => $prop_type['derivedType'] === $derived_type && ($prop_type['format'] ?? NULL) === $format,
+    ));
+    $this->assertCount(1, $matches, "PropsSchema.json has one '$derived_type' entry with format '$format'.");
+    $prop = ['id' => 'value', 'name' => 'Value'] + $matches[0];
+    if ($example !== NULL) {
+      $prop['example'] = $example;
+    }
 
     $tool = $this->functionCallManager->createInstance('ai_agent:create_component');
     $this->assertInstanceOf(CreateComponent::class, $tool);
-    $tool->setContextValue('component_name', 'Article Body Component');
-    $tool->setContextValue('js_structure', 'console.log("body");');
+    $tool->setContextValue('component_name', 'Prop Type Component');
+    $tool->setContextValue('js_structure', 'console.log("value");');
     $tool->setContextValue('css_structure', '');
-    $tool->setContextValue('props_metadata', $props_metadata);
+    $tool->setContextValue('props_metadata', Json::encode([$prop]));
     $tool->execute();
     $result = $tool->getStructuredOutput();
 
-    $this->assertArrayHasKey('component_structure', $result);
-    $expected = [
-      'title' => 'Body',
-      'type' => 'string',
-      'examples' => ['<p>Example body text.</p>'],
-      'contentMediaType' => 'text/html',
-      'x-formatting-context' => 'block',
+    $this->assertArrayHasKey('component_structure', $result, (string) $tool->getReadableOutput());
+    $this->assertEquals($expected, $result['component_structure']['props']['value']);
+  }
+
+  /**
+   * Data provider for testCreateComponentKeepsPropSchemaKeys.
+   *
+   * @return array<string, array{derived_type: string, format: string|null, example: string|null, expected: array}>
+   *   An array of test cases.
+   */
+  public static function propTypesProvider(): array {
+    return [
+      'formatted text' => [
+        'derived_type' => 'formattedText',
+        'format' => NULL,
+        // The PropsSchema.json entry has no example, and props without an
+        // example are not stored.
+        'example' => '<p>Example body text.</p>',
+        'expected' => [
+          'title' => 'Value',
+          'type' => 'string',
+          'examples' => ['<p>Example body text.</p>'],
+          'contentMediaType' => 'text/html',
+          'x-formatting-context' => 'block',
+        ],
+      ],
+      'date' => [
+        'derived_type' => 'date',
+        'format' => 'date',
+        'example' => NULL,
+        'expected' => [
+          'title' => 'Value',
+          'type' => 'string',
+          'examples' => ['2026-01-25'],
+          'format' => 'date',
+        ],
+      ],
+      'date and time' => [
+        'derived_type' => 'date',
+        'format' => 'date-time',
+        'example' => NULL,
+        'expected' => [
+          'title' => 'Value',
+          'type' => 'string',
+          'examples' => ['2026-01-25T12:00:00.000Z'],
+          'format' => 'date-time',
+        ],
+      ],
     ];
-    $this->assertEquals($expected, $result['component_structure']['props']['body']);
   }
 
   /**

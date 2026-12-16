@@ -1843,6 +1843,12 @@ class CanvasAiPageBuilderHelper {
         "code" => "```js\nimport { twMerge } from 'tailwind-merge';\n\ntwMerge('px-2 py-1 bg-red hover:bg-dark-red', 'p-3 bg-[#B91C1C]');\n// → 'hover:bg-dark-red p-3 bg-[#B91C1C]'\n```",
       ],
       [
+        "name" => "date_formatter",
+        "type" => "Built-in custom package",
+        "description" => "A hook that formats `date` and `date-time` props, which arrive as raw ISO strings, in the site's interface language. Use it to display every date prop instead of `Date` methods such as `toLocaleDateString()`. Optional `dateStyle` and `timeStyle` options take `'full'`, `'long'`, `'medium'` or `'short'`. When options are passed, only the parts they set are shown, so pass both to show the date and time of a `date-time` prop.",
+        "code" => "```jsx\nimport { useDateFormatter } from 'drupal-canvas/react';\n\nexport default function Event({ date }) {\n  const formatDate = useDateFormatter();\n  return <p>{formatDate(date, { dateStyle: 'long' })}</p>;\n}\n```",
+      ],
+      [
         "name" => 'tailwindcss_typography',
         "type" => "Bundled npm package",
         "description" => "A Tailwind CSS plugin that provides a set of pre-configured typography classes for consistent and readable text styles.",
