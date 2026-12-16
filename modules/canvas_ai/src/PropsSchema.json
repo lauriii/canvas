@@ -107,5 +107,21 @@
     "format": "uri-reference",
     "id": "9c71e89f-608b-49af-b0e6-6b4be58b538e",
     "derivedType": "link"
+  },
+  {
+    "name": "Date with example value",
+    "type": "string",
+    "example": "2026-01-25",
+    "format": "date",
+    "id": "afc7d371-d9e0-46ff-9f1b-a9f8e25e9c8e",
+    "derivedType": "date"
+  },
+  {
+    "name": "Date and time with example value",
+    "type": "string",
+    "example": "2026-01-25T12:00:00.000Z",
+    "format": "date-time",
+    "id": "82744dd6-702f-437f-a1b3-2df5d6db346c",
+    "derivedType": "date"
   }
 ]

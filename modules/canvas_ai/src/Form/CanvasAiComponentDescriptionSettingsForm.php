@@ -6,6 +6,7 @@ namespace Drupal\canvas_ai\Form;
 
 use Drupal\canvas_ai\CanvasAiPageBuilderHelper;
 use Drupal\Component\Serialization\Yaml;
+use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\Form\ConfigFormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -27,9 +28,12 @@ final class CanvasAiComponentDescriptionSettingsForm extends ConfigFormBase {
    *
    * @param \Drupal\canvas_ai\CanvasAiPageBuilderHelper $pageBuilderHelper
    *   The page builder helper.
+   * @param \Drupal\Core\Extension\ModuleExtensionList $moduleExtensionList
+   *   The module extension list.
    */
   public function __construct(
     protected CanvasAiPageBuilderHelper $pageBuilderHelper,
+    protected ModuleExtensionList $moduleExtensionList,
   ) {
   }
 
@@ -39,6 +43,7 @@ final class CanvasAiComponentDescriptionSettingsForm extends ConfigFormBase {
   public static function create(ContainerInterface $container): static {
     return new static(
       $container->get('canvas_ai.page_builder_helper'),
+      $container->get(ModuleExtensionList::class),
     );
   }
 
@@ -150,6 +155,13 @@ final class CanvasAiComponentDescriptionSettingsForm extends ConfigFormBase {
     ];
     $form['description'] = [
       '#markup' => $this->t('Use this form to customize the descriptions of available components, including their props and slots. These descriptions will help the AI better understand and utilize components when building pages.'),
+    ];
+    $form['page_context_skill'] = [
+      '#type' => 'html_tag',
+      '#tag' => 'p',
+      '#value' => $this->t('You can also give the page agent context with the "Canvas AI page context generation" skill, which ships with this module. See its README in <code>@path</code>.', [
+        '@path' => $this->moduleExtensionList->getPath('canvas_ai') . '/.agents/skills/canvas-ai-page-context-generation/',
+      ]),
     ];
 
     foreach ($usable_components as $source => $source_data) {
