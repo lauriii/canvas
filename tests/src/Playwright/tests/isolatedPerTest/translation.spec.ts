@@ -197,6 +197,9 @@ test.describe('Layout shared by all languages', () => {
     const heroRow = page.getByRole('treeitem', { name: /Hero/ });
     await expect(heroRow).toHaveAttribute('aria-roledescription', 'Component');
     await expect(
+      heroRow.getByTestId('canvas-layer-structure-locked'),
+    ).toBeVisible();
+    await expect(
       page.locator(
         '#canvasPreviewOverlay [data-canvas-component-id="sdc.canvas_test_sdc.my-hero"]',
       ),

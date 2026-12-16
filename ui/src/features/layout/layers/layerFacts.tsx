@@ -21,8 +21,14 @@ import {
 } from '@radix-ui/react-icons';
 import { Flex, Tooltip } from '@radix-ui/themes';
 
+import { useAppSelector } from '@/app/hooks';
 import { UnifiedMenu } from '@/components/UnifiedMenu';
+import {
+  selectIsInitialized,
+  selectNodeRegionStructure,
+} from '@/features/layout/layoutModelSlice';
 import { useHasDegradedStyles } from '@/features/styles/StylesPageNotice';
+import { useDefaultLanguageName } from '@/hooks/useDefaultLanguageName';
 
 import type React from 'react';
 import type { ComponentNode } from '@/features/layout/layoutModelSlice';
@@ -178,6 +184,30 @@ registerLayerFactProvider({
           },
         ]
       : NO_FACTS,
+});
+
+// The server locks the structure of a region that all translations share, in
+// a non-default translation. Before the layout loads, every region counts as
+// locked, so wait.
+registerLayerFactProvider({
+  id: 'structure-locked',
+  useFacts: (node) => {
+    const locked = useAppSelector(
+      (state) =>
+        selectIsInitialized(state) &&
+        !selectNodeRegionStructure(state, node.uuid),
+    );
+    const defaultLanguageName = useDefaultLanguageName();
+    return locked
+      ? [
+          {
+            tone: 'info',
+            label: `Placed in a layout shared by all languages. Move or remove it in ${defaultLanguageName}.`,
+            testId: 'canvas-layer-structure-locked',
+          },
+        ]
+      : NO_FACTS;
+  },
 });
 
 registerLayerFactProvider({

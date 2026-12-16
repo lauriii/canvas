@@ -9,7 +9,10 @@ import {
   registerLayerFactProvider,
   setExtensionLayerFacts,
 } from '@/features/layout/layers/layerFacts';
-import { NodeType } from '@/features/layout/layoutModelSlice';
+import {
+  NodeType,
+  setInitialLayoutModel,
+} from '@/features/layout/layoutModelSlice';
 import { renderWithProviders } from '@/utils/test-utils';
 
 import type { ComponentNode } from '@/features/layout/layoutModelSlice';
@@ -92,5 +95,43 @@ describe('layer facts', () => {
 
     fireEvent.click(screen.getByRole('menuitem', { name: 'Do it' }));
     expect(onSelect).toHaveBeenCalledOnce();
+  });
+
+  it('marks a component in a region whose structure the server locks', () => {
+    const { store } = renderWithProviders(
+      <Theme>
+        <LayerFacts node={node} />
+      </Theme>,
+    );
+    expect(
+      screen.queryByTestId('canvas-layer-structure-locked'),
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      store.dispatch(
+        setInitialLayoutModel({
+          layout: [
+            {
+              id: 'content',
+              name: 'Content',
+              nodeType: NodeType.Region,
+              components: [node],
+            },
+          ],
+          model: {},
+          updatePreview: false,
+          capabilities: {
+            regions: { content: { structure: false } },
+            nodes: {},
+            style: { use: false, custom: false },
+          },
+        }),
+      );
+    });
+    expect(
+      screen.getByLabelText(
+        'Placed in a layout shared by all languages. Move or remove it in the default language.',
+      ),
+    ).toBeInTheDocument();
   });
 });
