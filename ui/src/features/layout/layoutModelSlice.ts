@@ -12,7 +12,7 @@ import {
 } from '@/features/ui/uiSlice';
 import { afterPendingEdits } from '@/hooks/useUndoRedo';
 import { isMarkerComponentType } from '@/services/pageVariants';
-import { isLinkedPatternComponentType } from '@/services/patterns';
+import { isLinkedPatternComponentType, patternApi } from '@/services/patterns';
 import { previewApi } from '@/services/preview';
 import { hasSlotDefinitions, isPropSourceComponent } from '@/types/Component';
 import { setCanvasDrupalSetting } from '@/utils/drupal-globals';
@@ -1558,15 +1558,43 @@ export const addLinkedPatternToLayout =
   };
 
 // Replaces a linked pattern with a copy of the pattern's tree, in one undo
-// step, and selects the copy's first component.
+// step, and selects the copy's first component. The patterns list is fetched
+// first: the cached one predates edits published since it loaded, which the
+// linked pattern already shows.
 export const detachLinkedPatternInLayout =
   (
-    payload: Omit<DetachLinkedPatternPayload, 'useUUID'>,
+    payload: { uuid: string; patternId: string },
     setSelectedComponent: Function,
-  ): AppThunk =>
-  (dispatch, getState) => {
+  ): AppThunk<Promise<void>> =>
+  async (dispatch, getState) => {
+    const { uuid: linkedUuid, patternId } = payload;
+    const request = dispatch(
+      patternApi.endpoints.getPatterns.initiate(undefined, {
+        forceRefetch: true,
+      }),
+    );
+    let patterns;
+    try {
+      patterns = await request.unwrap();
+    } catch {
+      console.error(`Cannot detach ${linkedUuid}: loading patterns failed.`);
+      return;
+    } finally {
+      request.unsubscribe();
+    }
+    const pattern = patterns[patternId];
+    if (!pattern) {
+      console.error(`Cannot detach ${linkedUuid}: no pattern ${patternId}.`);
+      return;
+    }
     const uuid = uuidv4();
-    dispatch(detachLinkedPattern({ ...payload, useUUID: uuid }));
+    dispatch(
+      detachLinkedPattern({
+        uuid: linkedUuid,
+        layoutModel: pattern.layoutModel,
+        useUUID: uuid,
+      }),
+    );
     const updatedLayout = selectLayout(getState());
     if (findComponentByUuid(updatedLayout, uuid)) {
       setSelectedComponent(uuid, updatedLayout);

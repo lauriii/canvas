@@ -8,6 +8,7 @@ import { brandKitApi } from '@/services/brandKit';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import { contentApi } from '@/services/content';
 import { pageDataFormApi } from '@/services/pageDataForm';
+import { patternApi } from '@/services/patterns';
 import { usePublishAllPendingChangesMutation } from '@/services/pendingChangesApi';
 import { stylesApi } from '@/services/styles';
 import { findInChanges } from '@/utils/function-utils';
@@ -194,6 +195,18 @@ export const usePublishPendingChanges = ({
             { type: 'Styles', id: 'LIST' },
             { type: 'Styles', id: 'UNBRANDED' },
           ]),
+        );
+      }
+
+      // A published pattern changes the tree that inserting or detaching it
+      // copies.
+      if (
+        Object.values(changesToPublish).some(
+          (change) => change.entity_type === 'pattern',
+        )
+      ) {
+        dispatch(
+          patternApi.util.invalidateTags([{ type: 'Patterns', id: 'LIST' }]),
         );
       }
 

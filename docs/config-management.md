@@ -283,7 +283,8 @@ A pattern can be used in two ways:
   [ADR 0037](adr/0037-editor-capabilities-are-advertised-by-the-server.md)), and the editor disables **Insert linked**
   with the reason when it is not. A linked pattern's menu offers **Edit pattern** (with the `administer patterns`
   permission) and **Detach from pattern**, which replaces it with a copy of the pattern's tree, with new UUIDs, at the
-  same position, as one undo step.
+  same position, as one undo step. The copy is made from the saved pattern, fetched again when detaching, not from
+  its unpublished draft.
 
 ### 3.5 `ContentTemplate` config entity
 

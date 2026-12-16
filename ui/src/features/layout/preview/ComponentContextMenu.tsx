@@ -1,6 +1,5 @@
 import { useCallback, useEffect } from 'react';
 import { ContextMenu } from '@radix-ui/themes';
-import { skipToken } from '@reduxjs/toolkit/query';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import PermissionCheck from '@/components/PermissionCheck';
@@ -30,10 +29,7 @@ import useGetComponentName from '@/hooks/useGetComponentName';
 import useProtectedDeleteNode from '@/hooks/useProtectedDeleteNode';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import { isMarkerComponentType } from '@/services/pageVariants';
-import {
-  isLinkedPatternComponentType,
-  useGetPatternsQuery,
-} from '@/services/patterns';
+import { isLinkedPatternComponentType } from '@/services/patterns';
 
 import type React from 'react';
 import type { ReactNode } from 'react';
@@ -124,10 +120,6 @@ export const ComponentContextMenuContent: React.FC<
   const linkedPatternId = isLinkedPattern
     ? componentType.substring('pattern.'.length)
     : undefined;
-  const { data: patterns } = useGetPatternsQuery(
-    isLinkedPattern ? undefined : skipToken,
-  );
-  const linkedPattern = linkedPatternId ? patterns?.[linkedPatternId] : null;
 
   const handleDeleteClick = useCallback(
     (ev: React.MouseEvent<HTMLElement>) => {
@@ -228,16 +220,16 @@ export const ComponentContextMenuContent: React.FC<
     (ev: React.MouseEvent<HTMLElement>) => {
       ev.stopPropagation();
       dispatch(unsetHoveredComponent());
-      if (linkedPattern) {
-        dispatch(
+      if (linkedPatternId) {
+        void dispatch(
           detachLinkedPatternInLayout(
-            { uuid: componentUuid, layoutModel: linkedPattern.layoutModel },
+            { uuid: componentUuid, patternId: linkedPatternId },
             setSelectedComponent,
           ),
         );
       }
     },
-    [componentUuid, dispatch, linkedPattern, setSelectedComponent],
+    [componentUuid, dispatch, linkedPatternId, setSelectedComponent],
   );
 
   const handleEditPatternClick = useCallback(
@@ -290,9 +282,9 @@ export const ComponentContextMenuContent: React.FC<
         </PermissionCheck>
       )}
       {/* Detaching replaces the linked pattern, so it needs Delete's
-          capability. It waits for the pattern's tree to load. */}
+          capability. */}
       {isLinkedPattern && canRemove && (
-        <UnifiedMenu.Item onClick={handleDetachClick} disabled={!linkedPattern}>
+        <UnifiedMenu.Item onClick={handleDetachClick}>
           Detach from pattern
         </UnifiedMenu.Item>
       )}

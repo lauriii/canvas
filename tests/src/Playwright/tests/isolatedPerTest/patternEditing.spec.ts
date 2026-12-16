@@ -198,8 +198,31 @@ test.describe('Pattern editing', () => {
     await propSaved;
     await canvas.publishAllChanges();
 
-    // Only the linked pattern shows the edit: the original component and the
-    // detached copy keep their heading.
+    // Back in the page editor, which loaded the patterns before the edit,
+    // only the linked pattern shows the edit.
+    await expect(async () => {
+      await page.goBack();
+      await expect(page).not.toHaveURL(/\/canvas\/pattern\//, {
+        timeout: 1_000,
+      });
+    }).toPass({ timeout: 30_000 });
+    const previewHeadings = (await canvas.getActivePreviewFrame()).locator(
+      'h1.my-hero__heading',
+    );
+    await expect(previewHeadings).toHaveCount(3);
+    await expect(
+      previewHeadings.filter({ hasText: editedHeading }),
+    ).toHaveCount(1);
+
+    // Detaching it copies the published pattern, which the linked pattern
+    // shows, not the one the editor loaded.
+    await chooseFromMenu(layers.getByText(patternName), 'Detach from pattern');
+    await expect(linkedFacts).toHaveCount(0);
+    await expect(layers.getByText('Hero', { exact: true })).toHaveCount(3);
+    await canvas.publishAllChanges();
+
+    // The original component and the copy detached before the edit keep their
+    // heading.
     await page.goto(`/page/${canvasPage.entity_id}`);
     const headings = page.locator('main h1.my-hero__heading');
     await expect(headings).toHaveCount(3);
