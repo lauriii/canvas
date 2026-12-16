@@ -44,7 +44,7 @@ A tree that bypasses both, for example by writing configuration directly, still 
 
 ### 5. Not in translatable content
 
-A linked pattern may not be placed in content of a translatable bundle, nor in a content template for a translatable bundle. A pattern has one value, so every translation would show the same content, and translators could not change it. Inserting a copy of the pattern stays possible there. Making patterns translatable is a separate decision.
+A linked pattern may not be placed in content of a translatable bundle, nor in a content template for a translatable bundle. A pattern has one value, so every translation would show the same content, and translators could not change it. Inserting a copy of the pattern stays possible there, unless the pattern itself contains linked patterns: the copy keeps them, so it is rejected too. Making patterns translatable is a separate decision.
 
 Page variants and patterns may contain linked patterns. A pattern copied into a tree keeps the linked patterns it contains.
 

@@ -274,7 +274,8 @@ A pattern can be used in two ways:
   - a linked pattern cannot be placed in content of a translatable bundle, or in a `ContentTemplate` for one, because
     patterns are not translatable.
 
-  In a preview, a linked pattern renders the pattern's valid auto-saved draft, as one unselectable leaf. See
+  In a preview, a linked pattern renders the pattern's valid auto-saved draft. The editor selects it as one leaf: the
+  pattern's own components are not selectable. See
   [ADR 0040](adr/0040-linked-patterns-are-a-component-source.md).
 
 ### 3.5 `ContentTemplate` config entity
