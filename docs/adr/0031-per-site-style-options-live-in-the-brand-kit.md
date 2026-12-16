@@ -34,7 +34,7 @@ Per style, the brand kit also holds a `description` and option `descriptions` th
 
 ### 2026-12-09: Hidden from the AI assistant
 
-Per style, the brand kit can set `ai: false`, and list option IDs in `ai_hidden`, to keep the AI assistant from picking them. Editors still can. `ComponentStyles::offeredFor()` takes an audience: for `ai`, it leaves these out, so `get_component_details` does not list them and the AI tools refuse a value that adds them. They are not part of `ComponentStyles::definitions()`, so the Style tab, rendering and `ComponentStyles::degraded()` treat them as offered: stored values stay valid, and an entry the assistant leaves unchanged is not judged. A style hidden as a whole is refused whatever its value. No update hook is needed: both keys are optional.
+Per style, the brand kit can set `ai: false`, and list option IDs in `ai_hidden`, to keep the AI assistant from picking them. Editors still can. `ComponentStyles::offeredFor()` takes an audience: for `ai`, it leaves these out, so `get_component_details` does not list them and the AI tools refuse a value that adds them. They are not part of `ComponentStyles::definitions()`, so the Style tab, rendering and `ComponentStyles::degraded()` treat them as offered: stored values stay valid, and an entry or breakpoint the assistant leaves unchanged is not judged. A style hidden as a whole is refused whatever its value. No update hook is needed: both keys are optional.
 
 ## References
 

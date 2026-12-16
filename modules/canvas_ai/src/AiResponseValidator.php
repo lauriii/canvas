@@ -419,14 +419,14 @@ class AiResponseValidator {
       return;
     }
     $may_use_custom = $this->currentUser->hasPermission(ComponentStyles::CUSTOM_PERMISSION);
-    $this->componentStyles->runInPreview(function () use ($component, $changed, $path, $refuse, $may_use_custom): void {
+    $this->componentStyles->runInPreview(function () use ($component, $changed, $current, $path, $refuse, $may_use_custom): void {
       $degraded = $this->componentStyles->degraded($changed, $component);
       foreach ($changed as $key => $value) {
         $key = (string) $key;
         $reason = $degraded[$key] ?? NULL;
         // Checked before custom values: a style hidden from the AI assistant
         // is refused as a whole, whatever its value.
-        if ($reason === NULL && $this->hiddenFromAi($component, $key, $value)) {
+        if ($reason === NULL && $this->hiddenFromAi($component, $key, $value, $current[$key] ?? NULL)) {
           $reason = 'hidden_from_ai';
         }
         if ($reason === NULL && !$may_use_custom && \array_filter(ComponentStyles::breakpointValues($value), StyleValues::isCustom(...)) !== []) {
@@ -484,7 +484,9 @@ class AiResponseValidator {
    * Whether a style value uses a style or option hidden from the AI assistant.
    *
    * Such values are valid for storage, so ComponentStyles::degraded() does
-   * not report them, and an entry the AI leaves unchanged is not judged.
+   * not report them, and an entry the AI leaves unchanged is not judged. Nor
+   * is a breakpoint the AI leaves unchanged: it may change one breakpoint of
+   * an entry whose other breakpoint an editor set to a hidden option.
    *
    * @param \Drupal\canvas\Entity\ComponentInterface $component
    *   The component.
@@ -492,14 +494,17 @@ class AiResponseValidator {
    *   The selection key: a style ID, or `part.style_id`.
    * @param mixed $value
    *   An option ID, a custom value, or a map of breakpoint to either.
+   * @param mixed $current
+   *   The component's current value for the key, or NULL.
    */
-  private function hiddenFromAi(ComponentInterface $component, string $key, mixed $value): bool {
+  private function hiddenFromAi(ComponentInterface $component, string $key, mixed $value, mixed $current): bool {
     $offered = $this->componentStyles->offeredFor($component, $key, 'ai');
     if ($offered === NULL) {
       return TRUE;
     }
-    foreach (ComponentStyles::breakpointValues($value) as $option_id) {
-      if (!StyleValues::isCustom($option_id) && !isset($offered['options'][$option_id])) {
+    $current = ComponentStyles::breakpointValues($current);
+    foreach (ComponentStyles::breakpointValues($value) as $breakpoint => $option_id) {
+      if (($current[$breakpoint] ?? NULL) !== $option_id && !StyleValues::isCustom($option_id) && !isset($offered['options'][$option_id])) {
         return TRUE;
       }
     }

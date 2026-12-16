@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas_ai\Kernel\Plugin\AiFunctionCall;
 
 use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
+use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Style\ComponentStyles;
 use Drupal\canvas_ai\CanvasAiPermissions;
@@ -139,6 +140,7 @@ final class EditComponentsTest extends CanvasKernelTestBase {
     $this->enableModules(['canvas_test_styles', 'canvas_style_polyfill']);
     $this->container->get(ComponentSourceManager::class)->generateComponents();
     $teaser_uuid = 'f0c4a1d2-5b6e-4c7d-8e9f-0a1b2c3d4e5f';
+    $section_uuid = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
     $layout = json_encode([
       'regions' => [
         'content' => [
@@ -149,6 +151,12 @@ final class EditComponentsTest extends CanvasKernelTestBase {
               'uuid' => $teaser_uuid,
               'props' => ['heading' => 'A teaser'],
               'styles' => ['spacing' => '=12px', 'title.spacing' => 'small'],
+            ],
+            [
+              'name' => 'sdc.canvas_test_styles.section',
+              'uuid' => $section_uuid,
+              'props' => ['heading' => 'A section'],
+              'styles' => ['alignment' => ['base' => 'center', 'md' => 'start']],
             ],
           ],
         ],
@@ -210,6 +218,17 @@ final class EditComponentsTest extends CanvasKernelTestBase {
     // Without the permission to use styles, even a removal is refused.
     $tool = $edit_as([], [['styles' => 'spacing: null']]);
     $this->assertSame($error('', 'you may not set styles; omit `styles`.'), self::normalizeErrorString($tool->getReadableOutput()));
+
+    // An option the brand kit hides from the AI assistant may stay at the
+    // breakpoints an editor set it, while the AI changes another one. It may
+    // not add it at another breakpoint.
+    $brand_kit = BrandKit::load(BrandKit::GLOBAL_ID);
+    $this->assertInstanceOf(BrandKit::class, $brand_kit);
+    $brand_kit->set('styles', ['alignment' => ['ai_hidden' => ['center']]])->save();
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['component_uuid' => $section_uuid, 'styles' => "alignment:\n  base: center\n  md: end"]]);
+    $this->assertSame(['component_style_updates' => [$section_uuid => ['alignment' => ['base' => 'center', 'md' => 'end']]]], $tool->getStructuredOutput());
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['component_uuid' => $section_uuid, 'styles' => "alignment:\n  base: center\n  md: center"]]);
+    $this->assertStringContainsString('{"base":"center","md":"center"} for style `alignment` is not available to the AI assistant on this site; offered: `start`, `end`.', self::normalizeErrorString($tool->getReadableOutput()));
   }
 
   /**
