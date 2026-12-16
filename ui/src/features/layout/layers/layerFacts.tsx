@@ -7,7 +7,8 @@
  * first in its context menu. Features register built-in providers when this
  * module loads, instead of editing ComponentLayer.tsx. Each provider renders
  * inside its own error boundary: one that throws loses its own facts and menu
- * items, not the row's others or the tree. Facts never add or remove rows.
+ * items, not the row's others or the tree, until the component changes. Facts
+ * never add or remove rows.
  *
  * The "extension" provider shows the facts set at runtime, for example from an
  * extension's messages, with setExtensionLayerFacts().
@@ -80,6 +81,11 @@ const subscribe = (listener: () => void) => {
 
 const useLayerFactsState = () => useSyncExternalStore(subscribe, () => state);
 
+// A key per registered provider object, not per ID: a provider replaced under
+// the same ID remounts, so React never runs its hooks in the old one's place.
+const providerKeys = new WeakMap<LayerFactProvider, number>();
+let registrations = 0;
+
 /**
  * Registers a provider, replacing one with the same ID.
  *
@@ -88,6 +94,7 @@ const useLayerFactsState = () => useSyncExternalStore(subscribe, () => state);
 export function registerLayerFactProvider(
   provider: LayerFactProvider,
 ): () => void {
+  providerKeys.set(provider, ++registrations);
   emit({
     ...state,
     providers: [
@@ -142,7 +149,11 @@ const ProviderFacts: React.FC<{
  */
 export const LayerFacts: React.FC<{ node: ComponentNode }> = ({ node }) =>
   useLayerFactsState().providers.map((provider) => (
-    <ErrorBoundary key={provider.id} fallback={null}>
+    <ErrorBoundary
+      key={providerKeys.get(provider)}
+      fallback={null}
+      resetKeys={[node]}
+    >
       <ProviderFacts provider={provider} node={node} />
     </ErrorBoundary>
   ));
@@ -166,10 +177,14 @@ const ProviderMenuItems: React.FC<{
 /** The menu items every provider offers for a component. */
 export const LayerMenuItems: React.FC<{ node: ComponentNode }> = ({ node }) =>
   useLayerFactsState().providers.map(
-    ({ id, useMenuItems }) =>
-      useMenuItems && (
-        <ErrorBoundary key={id} fallback={null}>
-          <ProviderMenuItems useMenuItems={useMenuItems} node={node} />
+    (provider) =>
+      provider.useMenuItems && (
+        <ErrorBoundary
+          key={providerKeys.get(provider)}
+          fallback={null}
+          resetKeys={[node]}
+        >
+          <ProviderMenuItems useMenuItems={provider.useMenuItems} node={node} />
         </ErrorBoundary>
       ),
   );

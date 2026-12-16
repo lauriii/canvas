@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DropdownMenu, Theme } from '@radix-ui/themes';
 import { act, fireEvent, screen } from '@testing-library/react';
@@ -15,6 +16,7 @@ import {
 } from '@/features/layout/layoutModelSlice';
 import { renderWithProviders } from '@/utils/test-utils';
 
+import type { LayerFact } from '@/features/layout/layers/layerFacts';
 import type { ComponentNode } from '@/features/layout/layoutModelSlice';
 
 const node: ComponentNode = {
@@ -49,9 +51,10 @@ const registerProviders = (onSelect = () => {}) => {
     }),
     registerLayerFactProvider({
       id: 'test-works',
-      useFacts: () => [
-        { tone: 'info', label: 'Works', testId: 'test-works-fact' },
-      ],
+      useFacts: () => {
+        const [label] = useState('Works');
+        return [{ tone: 'info', label, testId: 'test-works-fact' }];
+      },
       useMenuItems: () => [{ id: 'works', label: 'Do it', onSelect }],
     }),
   );
@@ -75,6 +78,22 @@ describe('layer facts', () => {
       setExtensionLayerFacts(node.uuid, []);
     });
     expect(screen.queryByTestId('test-ext-fact')).not.toBeInTheDocument();
+
+    // A replacement with the same ID but more hooks takes over cleanly.
+    act(() => {
+      cleanups.push(
+        registerLayerFactProvider({
+          id: 'test-works',
+          useFacts: () => {
+            const [tone] = useState<LayerFact['tone']>('info');
+            const [label] = useState('Replaced');
+            return [{ tone, label }];
+          },
+        }),
+      );
+    });
+    expect(screen.queryByTestId('test-works-fact')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Replaced')).toBeInTheDocument();
   });
 
   it('keeps the other menu items when a provider throws', () => {
