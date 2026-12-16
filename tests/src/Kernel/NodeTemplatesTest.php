@@ -9,6 +9,7 @@ use Drupal\canvas\Controller\ApiContentTemplateSlotFieldController;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\Page;
+use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\EntityHandlers\ContentTemplateAwareViewBuilder;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\PropSource\PropSource;
@@ -18,6 +19,7 @@ use Drupal\Core\DependencyInjection\ClassResolverInterface;
 use Drupal\Core\Entity\Entity\EntityViewMode;
 use Drupal\Core\Entity\EntityFieldManagerInterface;
 use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Entity\EntityTypeBundleInfoInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Field\FieldStorageDefinitionInterface;
 use Drupal\Core\Hook\Attribute\Hook;
@@ -124,6 +126,23 @@ final class NodeTemplatesTest extends CanvasKernelTestBase {
     if ($this->failNextFieldConfigSave) {
       $this->failNextFieldConfigSave = FALSE;
       throw new \RuntimeException('Simulated field config save failure.');
+    }
+  }
+
+  /**
+   * Whether the article bundle is translatable.
+   *
+   * @see self::articleTranslatability()
+   */
+  private bool $articleTranslatable = FALSE;
+
+  /**
+   * Implements hook_entity_bundle_info_alter().
+   */
+  #[Hook('entity_bundle_info_alter')]
+  public function articleTranslatability(array &$bundles): void {
+    if ($this->articleTranslatable) {
+      $bundles['node']['article']['translatable'] = TRUE;
     }
   }
 
@@ -1157,6 +1176,45 @@ HTML;
       ],
     ]);
     self::assertContains($expected_message, $violation_messages($page->validate()));
+  }
+
+  /**
+   * Tests that linked patterns are rejected in translatable content.
+   *
+   * @legacy-covers \Drupal\canvas\Plugin\Validation\Constraint\ComponentTreeStructureConstraintValidator
+   */
+  public function testLinkedPatternRejectedInTranslatableContent(): void {
+    $this->createComponentTreeField('node', 'article', 'canvas_slot_custom');
+    Pattern::create(['id' => 'linked', 'label' => 'Linked', 'component_tree' => []])->save();
+    $link = [
+      'uuid' => 'dddddddd-0000-4000-8000-000000000010',
+      'component_id' => 'pattern.linked',
+      'component_version' => Component::load('pattern.linked')?->getActiveVersion(),
+      'inputs' => [],
+    ];
+    $node = $this->createNode([
+      'type' => 'article',
+      'title' => 'Linked pattern',
+      'canvas_slot_custom' => [$link],
+    ]);
+    $template = ContentTemplate::create([
+      'content_entity_type_id' => 'node',
+      'content_entity_type_bundle' => 'article',
+      'content_entity_type_view_mode' => 'full',
+      'component_tree' => [$link],
+    ]);
+    self::assertEntityIsValid($node);
+    self::assertCount(0, $template->getTypedData()->validate());
+
+    $this->articleTranslatable = TRUE;
+    $this->container->get(EntityTypeBundleInfoInterface::class)->clearCachedBundles();
+    $expected_message = 'The pattern.linked linked pattern cannot be placed in translatable content, because patterns cannot be translated. Insert a copy of the pattern instead.';
+    $violation_messages = static fn (iterable $violations): array => \array_map(
+      static fn ($violation): string => \strip_tags((string) $violation->getMessage()),
+      \iterator_to_array($violations),
+    );
+    self::assertSame([$expected_message], $violation_messages($node->validate()));
+    self::assertSame([$expected_message], $violation_messages($template->getTypedData()->validate()));
   }
 
   /**

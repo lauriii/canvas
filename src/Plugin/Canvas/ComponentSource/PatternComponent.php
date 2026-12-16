@@ -12,6 +12,7 @@ use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Entity\EntityTypeBundleInfoInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Form\FormStateInterface;
@@ -43,9 +44,13 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
  * PatternLinksAreAcyclic constraint and the config import validator reject
  * such trees; rendering also stops at a cycle, for trees that bypassed both.
  *
+ * Patterns are not translatable, so a linked pattern may not be placed in a
+ * tree whose content can be translated.
+ *
  * @see docs/adr/0040-linked-patterns-are-a-component-source.md
  * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponentDiscovery
  * @see \Drupal\canvas\Plugin\Validation\Constraint\PatternLinksAreAcyclicConstraint
+ * @see \Drupal\canvas\Plugin\Validation\Constraint\ComponentTreeStructureConstraintValidator
  * @see \Drupal\canvas\EventSubscriber\PageVariantConfigImportValidator
  */
 #[ComponentSource(
@@ -124,6 +129,18 @@ final class PatternComponent extends ComponentSourceBase implements ContainerFac
       }
     }
     return \array_values(\array_unique($ids));
+  }
+
+  /**
+   * Whether content of the given bundle can be translated.
+   *
+   * Linked patterns may not be placed in such content, because patterns are
+   * not translatable.
+   *
+   * @see \Drupal\Core\Entity\ContentEntityBase::isTranslatable()
+   */
+  public static function isTranslatableBundle(EntityTypeBundleInfoInterface $bundle_info, string $entity_type_id, string $bundle): bool {
+    return !empty($bundle_info->getBundleInfo($entity_type_id)[$bundle]['translatable']);
   }
 
   /**

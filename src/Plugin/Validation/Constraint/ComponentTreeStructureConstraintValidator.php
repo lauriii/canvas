@@ -6,12 +6,16 @@ namespace Drupal\canvas\Plugin\Validation\Constraint;
 
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
+use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\Core\Config\Schema\Sequence;
 use Drupal\Core\DependencyInjection\ContainerInjectionInterface;
+use Drupal\Core\Entity\EntityTypeBundleInfoInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
+use Drupal\Core\Entity\Plugin\DataType\EntityAdapter;
 use Drupal\Core\TypedData\TypedDataInterface;
 use Drupal\Core\Validation\BasicRecursiveValidatorFactory;
 use Drupal\Core\Validation\ConstraintManager;
@@ -37,6 +41,7 @@ final class ComponentTreeStructureConstraintValidator extends ConstraintValidato
     private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly BasicRecursiveValidatorFactory $validatorFactory,
     private readonly ConstraintManager $constraintManager,
+    private readonly EntityTypeBundleInfoInterface $bundleInfo,
   ) {
   }
 
@@ -48,6 +53,7 @@ final class ComponentTreeStructureConstraintValidator extends ConstraintValidato
       $container->get(EntityTypeManagerInterface::class),
       $container->get(BasicRecursiveValidatorFactory::class),
       $container->get('validation.constraint'),
+      $container->get(EntityTypeBundleInfoInterface::class),
     );
   }
 
@@ -151,6 +157,7 @@ final class ComponentTreeStructureConstraintValidator extends ConstraintValidato
           payload: [
             'entity_type_manager' => $this->entityTypeManager,
             'host_entity' => $host_entity,
+            'translatable_host' => $this->isTranslatableHost($host_entity),
           ]
         ),
       ]
@@ -189,6 +196,25 @@ final class ComponentTreeStructureConstraintValidator extends ConstraintValidato
         $violation->getCause(),
       ));
     }
+  }
+
+  /**
+   * Whether the tree belongs to content that can be translated.
+   *
+   * That is content of a translatable bundle, or a content template for one.
+   *
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent::isTranslatableBundle()
+   */
+  private function isTranslatableHost(?FieldableEntityInterface $host_entity): bool {
+    if ($host_entity instanceof FieldableEntityInterface && !$host_entity instanceof ComponentTreeEntityInterface) {
+      return PatternComponent::isTranslatableBundle($this->bundleInfo, $host_entity->getEntityTypeId(), $host_entity->bundle());
+    }
+    $root = $this->context->getRoot();
+    $template = $root instanceof EntityAdapter ? $root->getEntity() : NULL;
+    if ($template instanceof ContentTemplate) {
+      return PatternComponent::isTranslatableBundle($this->bundleInfo, $template->getTargetEntityTypeId(), $template->getTargetBundle());
+    }
+    return FALSE;
   }
 
   private static function translatePropertyPath(string $base_path, string $property_path, string $context_path = ''): string {
@@ -265,6 +291,18 @@ final class ComponentTreeStructureConstraintValidator extends ConstraintValidato
           ->addViolation();
         return;
       }
+    }
+
+    // Patterns are not translatable, so a linked pattern would show the same
+    // content in every translation.
+    // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent
+    if (PatternComponent::isLinkedPatternComponentId($component_instance['component_id'] ?? NULL) && $payload['translatable_host']) {
+      $context->buildViolation('The %component linked pattern cannot be placed in translatable content, because patterns cannot be translated. Insert a copy of the pattern instead.', [
+        '%component' => $component_instance['component_id'],
+      ])
+        ->atPath('component_id')
+        ->addViolation();
+      return;
     }
 
     if (empty($component_instance['parent_uuid'])) {
