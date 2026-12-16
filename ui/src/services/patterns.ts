@@ -7,6 +7,13 @@ import { brandKitApi } from '@/services/brandKit';
 import type { LayoutModelPiece } from '@/features/layout/layoutModelSlice';
 import type { PatternsList } from '@/types/Pattern';
 
+// Whether a component ID, or a layout node's component type
+// (`<component id>@<version>`), is a linked pattern: a pattern placed by
+// reference, which renders the pattern's current tree.
+// @see \Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent
+export const isLinkedPatternComponentType = (type?: string): boolean =>
+  !!type?.startsWith('pattern.');
+
 interface SavePatternData extends LayoutModelPiece {
   name: string;
 }

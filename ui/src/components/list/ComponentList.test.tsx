@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 
 import ComponentList from '@/components/list/ComponentList';
 
-import type { ComponentsList } from '@/types/Component';
+import type { CanvasComponent, ComponentsList } from '@/types/Component';
 
 const queryMocks = vi.hoisted(() => ({
   components: vi.fn(),
@@ -113,6 +113,15 @@ const components: ComponentsList = {
     metadata: {},
     transforms: {},
   },
+  // Keyed by component ID, as the API keys the list. The UI types do not
+  // describe linked patterns yet.
+  'pattern.hero': {
+    ...baseComponent,
+    id: 'pattern.hero',
+    name: 'Linked pattern component',
+    library: 'primary_components',
+    source: 'Linked pattern',
+  } as unknown as CanvasComponent,
 };
 
 describe('ComponentList', () => {
@@ -148,6 +157,10 @@ describe('ComponentList', () => {
     expect(screen.getByText('SDC component')).toBeInTheDocument();
     expect(screen.getByText('Block component')).toBeInTheDocument();
     expect(screen.getByText('Extension component')).toBeInTheDocument();
+    // Linked patterns are inserted from the patterns library.
+    expect(
+      screen.queryByText('Linked pattern component'),
+    ).not.toBeInTheDocument();
   });
 
   it('shows only external Code Components in configured headless mode', () => {

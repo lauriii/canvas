@@ -9,6 +9,7 @@ import {
   useGetFoldersQuery,
 } from '@/services/componentAndLayout';
 import { isMarkerComponentType } from '@/services/pageVariants';
+import { isLinkedPatternComponentType } from '@/services/patterns';
 
 import LibraryItemList from './LibraryItemList';
 
@@ -35,6 +36,7 @@ const ComponentList = ({ searchTerm, visibility }: ComponentListProps) => {
   } = useActiveFrontendComponentIds();
   // Markers (e.g. the page variant "Page content" marker) are intrinsic
   // placeholders managed by Canvas: they are never offered in the library.
+  // Linked patterns are inserted from the patterns library instead.
   // Memoized: a fresh object on every render would remount the whole list on
   // unrelated re-renders, dropping in-flight clicks on its menu items.
   const components = useMemo(
@@ -42,7 +44,8 @@ const ComponentList = ({ searchTerm, visibility }: ComponentListProps) => {
       allComponents
         ? Object.fromEntries(
             Object.entries(allComponents).filter(
-              ([id]) => !isMarkerComponentType(id),
+              ([id]) =>
+                !isMarkerComponentType(id) && !isLinkedPatternComponentType(id),
             ),
           )
         : allComponents,
