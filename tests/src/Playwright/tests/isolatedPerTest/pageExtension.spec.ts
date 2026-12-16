@@ -152,19 +152,9 @@ test.describe('Canvas extensions', () => {
     );
 
     // The extension's action is in the preview's context menu, and posts the
-    // component's UUID back to the extension.
-    await heroes.nth(0).evaluate((el) => {
-      const { x, y } = el.getBoundingClientRect();
-      el.dispatchEvent(
-        new MouseEvent('contextmenu', {
-          bubbles: true,
-          cancelable: true,
-          clientX: x + 5,
-          clientY: y + 5,
-          button: 2,
-        }),
-      );
-    });
+    // component's UUID back to the extension. The extension's dialog covers
+    // the middle of the preview, so right-click near the component's corner.
+    await heroes.nth(0).click({ button: 'right', position: { x: 90, y: 60 } });
     await page.getByRole('menuitem', { name: 'Test extension action' }).click();
     await expect(extension.locator('#canvas-action-uuid')).toHaveText(
       firstUuid!,
@@ -173,11 +163,13 @@ test.describe('Canvas extensions', () => {
     // The extension selects a component as a click does. The context menu
     // left the second component selected.
     await expect(page).toHaveURL(new RegExp(`/component/${secondUuid}$`));
-    // A pointer click into the extension's iframe right after the context
-    // menu closes is sometimes lost, so dispatch the click in the iframe.
+    // Until the context menu's close animation ends, Radix keeps pointer
+    // events from the non-modal extension dialog, so a click right away lands
+    // on the preview below it instead.
+    await expect(extensionIframe).toHaveCSS('pointer-events', 'auto');
     await extension
       .getByRole('button', { name: "Select the action's component" })
-      .dispatchEvent('click');
+      .click();
     await expect(page).toHaveURL(new RegExp(`/component/${firstUuid}$`));
     await expect(extension.locator('#canvas-data-subscribe')).toHaveText(
       firstUuid!,
