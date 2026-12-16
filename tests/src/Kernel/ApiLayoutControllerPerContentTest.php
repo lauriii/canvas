@@ -328,6 +328,8 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
       self::SLOT_FIELD => ['overridden' => FALSE, 'empty' => FALSE],
     ], $json['previewSlotOverrides']);
     self::assertTrue($this->container->get(SampleEntityGenerator::class)->get('node', self::BUNDLE)->get(self::SLOT_FIELD)->isEmpty());
+    // The bundle is not translatable, so its template may link to patterns.
+    self::assertSame(['link' => TRUE], $json['capabilities']['patterns']);
 
     // A preview entity that inherits the template default.
     $this->previewEntity = self::createTemplatedNode();
@@ -1120,6 +1122,13 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
       self::assertSame('English default', $en_get['slotDefaults'][self::SLOT_FIELD]['model'][$default_uuid]['resolved']['heading'], $case);
       self::assertSame('Main content', $en_get['exposedSlots'][self::SLOT_FIELD]['label'], $case);
     }
+
+    // The bundle's content template may not link to patterns either: its
+    // content would be translatable.
+    $this->setUpCurrentUser([], ['edit any ' . self::BUNDLE . ' content', 'access content', ContentTemplate::ADMIN_PERMISSION]);
+    $this->previewEntity = $node;
+    $template_get = self::decodeResponse($this->request(Request::create($this->getLayoutUrl($template)->toString())));
+    self::assertSame(['link' => FALSE], $template_get['capabilities']['patterns']);
   }
 
   /**
