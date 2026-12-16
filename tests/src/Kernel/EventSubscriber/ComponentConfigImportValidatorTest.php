@@ -10,6 +10,7 @@ use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
+use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\Component\Render\MarkupInterface;
 use Drupal\Core\Config\ConfigImporter;
@@ -94,6 +95,30 @@ final class ComponentConfigImportValidatorTest extends CanvasKernelTestBase {
 
     self::assertImportBlocked($importer);
     self::assertInstanceOf(JavaScriptComponent::class, JavaScriptComponent::load($js_component_id));
+  }
+
+  /**
+   * Deleting a pattern that is linked in content is blocked.
+   *
+   * A linked pattern's Component depends on its Pattern, as a code
+   * component's Component depends on its js_component (vector B).
+   *
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent::calculateDependencies()
+   */
+  public function testBlockedWhenLinkedPatternDeletedWithPublishedUsage(): void {
+    Pattern::create([
+      'id' => 'linked',
+      'label' => 'Linked',
+      'component_tree' => [],
+    ])->save();
+    $component = Component::load('pattern.linked');
+    self::assertInstanceOf(Component::class, $component);
+    $this->createPageUsing($component);
+
+    $importer = $this->stageDeletions(['canvas.pattern.linked']);
+
+    self::assertImportBlocked($importer);
+    self::assertInstanceOf(Pattern::class, Pattern::load('linked'));
   }
 
   /**

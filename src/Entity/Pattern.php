@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Drupal\canvas\Entity;
 
 use Drupal\canvas\ClientSideRepresentation;
+use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Controller\ClientServerConversionTrait;
 use Drupal\canvas\EntityHandlers\ContentCreatorVisibleCanvasConfigEntityAccessControlHandler;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\Component\Utility\Random;
 use Drupal\Core\Cache\RefinableCacheableDependencyInterface;
@@ -71,6 +73,18 @@ final class Pattern extends ComponentTreeConfigEntityBase implements CanvasHttpA
     parent::calculateDependencies();
     $this->addDependencies($this->getComponentTree()->calculateDependencies());
     return $this;
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * Creates or updates the linked pattern Component for this pattern.
+   *
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent
+   */
+  public function postSave(EntityStorageInterface $storage, $update = TRUE): void {
+    parent::postSave($storage, $update);
+    \Drupal::service(ComponentSourceManager::class)->generateComponents(PatternComponent::SOURCE_PLUGIN_ID, [(string) $this->id()]);
   }
 
   public static function preCreate(EntityStorageInterface $storage, array &$values) {

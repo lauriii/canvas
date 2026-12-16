@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel;
 
+use ColinODell\PsrTestLogger\TestLogger;
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Exception\ConstraintViolationException;
 use Drupal\canvas\Style\ComponentStyles;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
+use Drupal\Core\Logger\LoggerChannelFactoryInterface;
+use Drupal\Core\Logger\RfcLogLevel;
+use Drupal\Core\Render\RendererInterface;
 use Drupal\Core\Url;
 use Drupal\Tests\canvas\TestSite\CanvasTestSetup;
 use Drupal\Tests\canvas\Traits\AutoSaveRequestTestTrait;
@@ -132,6 +137,88 @@ final class PatternLayoutTest extends ApiLayoutControllerTestBase {
     // No draft exists yet.
     $autoSave = $this->container->get(AutoSaveManager::class);
     self::assertTrue($autoSave->getAutoSaveEntity($pattern)->isEmpty());
+  }
+
+  /**
+   * A linked pattern renders the pattern's current tree in another tree.
+   *
+   * @legacy-covers \Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent::renderComponent
+   */
+  public function testLinkedPatternRenders(): void {
+    $pattern = self::createPattern();
+    $link_uuid = 'c2a1e8a4-0a4b-4b8e-9a51-0e4c7f1d6a01';
+    $host = Pattern::create(['id' => 'host', 'label' => 'Host']);
+    $host->setComponentTree([
+      [
+        'uuid' => $link_uuid,
+        'component_id' => 'pattern.' . self::PATTERN_ID,
+        'component_version' => Component::load('pattern.' . self::PATTERN_ID)?->getActiveVersion(),
+        'inputs' => [],
+      ],
+    ]);
+    self::assertCount(0, $host->getTypedData()->validate());
+    $host->save();
+    $render = function (bool $is_preview) use (&$build): string {
+      $host = Pattern::load('host');
+      \assert($host instanceof Pattern);
+      $build = $host->getComponentTree()->toRenderable($host, $is_preview);
+      return (string) $this->container->get(RendererInterface::class)->renderInIsolation($build);
+    };
+
+    // The pattern's tree renders in the host, and its changes invalidate the
+    // host's render cache.
+    self::assertStringContainsString('Original heading', $render(FALSE));
+    self::assertContains('config:canvas.pattern.' . self::PATTERN_ID, $build['#cache']['tags']);
+    $pattern->setComponentTree(self::headingTree('Updated heading'))->save();
+    self::assertStringContainsString('Updated heading', $render(FALSE));
+
+    // A preview renders the pattern's draft, and the editor can select only
+    // the linked pattern as a whole.
+    $draft = Pattern::load(self::PATTERN_ID);
+    \assert($draft instanceof Pattern);
+    $this->container->get(AutoSaveManager::class)->saveEntity($draft->setComponentTree(self::headingTree('Draft heading')));
+    $preview = $render(TRUE);
+    self::assertStringContainsString('Draft heading', $preview);
+    self::assertStringContainsString('<!-- canvas-start-' . $link_uuid . ' -->', $preview);
+    self::assertStringNotContainsString('canvas-start-' . self::COMPONENT_UUID, $preview);
+    self::assertStringContainsString('Updated heading', $render(FALSE));
+
+    // A cycle written to config bypasses validation: rendering stops at it.
+    $logger = new TestLogger();
+    $this->container->get(LoggerChannelFactoryInterface::class)->get('canvas')->addLogger($logger);
+    $tree = self::headingTree('Cycle heading');
+    $tree[] = [
+      'uuid' => 'c2a1e8a4-0a4b-4b8e-9a51-0e4c7f1d6a02',
+      'component_id' => 'pattern.host',
+      'component_version' => Component::load('pattern.host')?->getActiveVersion(),
+      'inputs' => [],
+    ];
+    $this->config('canvas.pattern.' . self::PATTERN_ID)->set('component_tree', $tree)->save();
+    self::assertSame(1, \substr_count($render(FALSE), 'Cycle heading'));
+    self::assertTrue($logger->hasRecordThatPasses(
+      static fn (array $record): bool => ($record['context']['@chain'] ?? NULL) === 'test_pattern → host → test_pattern',
+      RfcLogLevel::WARNING,
+    ));
+  }
+
+  /**
+   * Builds a pattern tree with the single heading component.
+   *
+   * @return list<array<string, mixed>>
+   *   The component tree items.
+   */
+  private static function headingTree(string $text): array {
+    return [
+      [
+        'uuid' => self::COMPONENT_UUID,
+        'component_id' => 'sdc.canvas_test_sdc.heading',
+        'component_version' => '8c01a2bdb897a810',
+        'inputs' => [
+          'text' => $text,
+          'element' => 'h1',
+        ],
+      ],
+    ];
   }
 
   /**
