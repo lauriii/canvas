@@ -68,7 +68,10 @@ final class PatternComponentDiscovery implements ComponentCandidatesDiscoveryInt
    * {@inheritdoc}
    */
   public function computeInitialComponentStatus(string $source_specific_id): bool {
-    return TRUE;
+    // @see ::computeCurrentComponentMetadata()
+    $pattern = $this->discover()[$source_specific_id] ?? NULL;
+    \assert($pattern instanceof Pattern, $source_specific_id);
+    return $pattern->status();
   }
 
   /**
@@ -79,6 +82,9 @@ final class PatternComponentDiscovery implements ComponentCandidatesDiscoveryInt
     \assert($pattern instanceof Pattern, $source_specific_id);
     return [
       'label' => (string) $pattern->label(),
+      // A disabled pattern is hidden from the patterns library and its API, so
+      // its component is disabled too.
+      'status' => $pattern->status(),
     ];
   }
 

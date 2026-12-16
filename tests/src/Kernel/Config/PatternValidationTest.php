@@ -252,6 +252,12 @@ class PatternValidationTest extends BetterConfigEntityValidationTestBase {
     self::assertInstanceOf(Component::class, $linked_test_pattern);
     self::assertSame('Test pattern', $linked_test_pattern->label());
     self::assertSame(['config' => ['canvas.pattern.test_pattern']], $linked_test_pattern->getDependencies());
+    self::assertTrue($linked_test_pattern->status());
+    // A disabled pattern disables its linked pattern component.
+    $this->entity->disable()->save();
+    self::assertFalse(Component::load('pattern.test_pattern')?->status());
+    $this->entity->enable()->save();
+    self::assertTrue(Component::load('pattern.test_pattern')?->status());
     $link = static fn (string $pattern_id, string $uuid): array => [
       'uuid' => $uuid,
       'component_id' => 'pattern.' . $pattern_id,

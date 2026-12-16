@@ -24,6 +24,8 @@ Each pattern gets one Component config entity, `pattern.<pattern ID>`, from a `p
 
 A linked pattern has no settings, no explicit inputs and no slots. Its version therefore never changes: editing the pattern changes what every linked pattern renders, not the component's version.
 
+The Component's status follows the pattern's status. A disabled pattern is hidden from the patterns library, so its Component is disabled too, like a disabled code component's. Linked patterns that are already placed keep rendering.
+
 ### 2. Rendering
 
 A linked pattern renders the pattern's current tree, with the pattern as a cacheability dependency, so saving the pattern invalidates every page that links to it.
