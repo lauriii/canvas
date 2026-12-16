@@ -201,12 +201,13 @@ final class ComponentTreeStructureConstraintValidator extends ConstraintValidato
   /**
    * Whether the tree belongs to content that can be translated.
    *
-   * That is content of a translatable bundle, or a content template for one.
+   * That is content of a translatable bundle, including a Canvas page, or a
+   * content template for one.
    *
    * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent::isTranslatableBundle()
    */
   private function isTranslatableHost(?FieldableEntityInterface $host_entity): bool {
-    if ($host_entity instanceof FieldableEntityInterface && !$host_entity instanceof ComponentTreeEntityInterface) {
+    if ($host_entity instanceof FieldableEntityInterface) {
       return PatternComponent::isTranslatableBundle($this->bundleInfo, $host_entity->getEntityTypeId(), $host_entity->bundle());
     }
     $root = $this->context->getRoot();

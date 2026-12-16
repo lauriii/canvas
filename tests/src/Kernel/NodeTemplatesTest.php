@@ -130,19 +130,20 @@ final class NodeTemplatesTest extends CanvasKernelTestBase {
   }
 
   /**
-   * Whether the article bundle is translatable.
+   * Whether the article and canvas_page bundles are translatable.
    *
-   * @see self::articleTranslatability()
+   * @see self::bundleTranslatability()
    */
-  private bool $articleTranslatable = FALSE;
+  private bool $bundlesTranslatable = FALSE;
 
   /**
    * Implements hook_entity_bundle_info_alter().
    */
   #[Hook('entity_bundle_info_alter')]
-  public function articleTranslatability(array &$bundles): void {
-    if ($this->articleTranslatable) {
+  public function bundleTranslatability(array &$bundles): void {
+    if ($this->bundlesTranslatable) {
       $bundles['node']['article']['translatable'] = TRUE;
+      $bundles[Page::ENTITY_TYPE_ID][Page::ENTITY_TYPE_ID]['translatable'] = TRUE;
     }
   }
 
@@ -1203,10 +1204,16 @@ HTML;
       'content_entity_type_view_mode' => 'full',
       'component_tree' => [$link],
     ]);
+    $this->installEntitySchema(Page::ENTITY_TYPE_ID);
+    $page = Page::create([
+      'title' => 'Linked pattern',
+      'components' => [$link],
+    ]);
     self::assertEntityIsValid($node);
     self::assertCount(0, $template->getTypedData()->validate());
+    self::assertCount(0, $page->validate());
 
-    $this->articleTranslatable = TRUE;
+    $this->bundlesTranslatable = TRUE;
     $this->container->get(EntityTypeBundleInfoInterface::class)->clearCachedBundles();
     $expected_message = 'The pattern.linked linked pattern cannot be placed in translatable content, because patterns cannot be translated. Insert a copy of the pattern instead.';
     $violation_messages = static fn (iterable $violations): array => \array_map(
@@ -1215,6 +1222,7 @@ HTML;
     );
     self::assertSame([$expected_message], $violation_messages($node->validate()));
     self::assertSame([$expected_message], $violation_messages($template->getTypedData()->validate()));
+    self::assertSame([$expected_message], $violation_messages($page->validate()));
   }
 
   /**
