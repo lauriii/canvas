@@ -10,8 +10,9 @@
  * items, not the row's others or the tree, until the component changes. Facts
  * never add or remove rows.
  *
- * The "extension" provider shows the facts set at runtime, for example from an
- * extension's messages, with setExtensionLayerFacts().
+ * The "extension" provider shows the facts and actions that extensions
+ * contribute with messages (see ADR 0039), set with setExtensionLayerFacts()
+ * and setExtensionComponentActions().
  */
 
 import { useSyncExternalStore } from 'react';
@@ -59,14 +60,33 @@ export interface LayerFactProvider {
   useMenuItems?(node: ComponentNode): LayerMenuItem[];
 }
 
+/** An action an extension offers in the context menu of components. */
+export interface ExtensionComponentAction {
+  id: string;
+  label: string;
+  /**
+   * The component config entity IDs, without a version, that the action
+   * applies to. Omitted: every component.
+   */
+  appliesTo?: string[];
+  /** Called with the UUID of the component whose menu offered the action. */
+  onSelect: (uuid: string) => void;
+}
+
 interface LayerFactsState {
   providers: LayerFactProvider[];
-  extensionFacts: Record<string, LayerFact[]>;
+  /** Per extension ID: the facts per component instance UUID. */
+  extensionFacts: Record<string, Record<string, LayerFact[]>>;
+  extensionActions: ExtensionComponentAction[];
 }
 
 const NO_FACTS: LayerFact[] = [];
 
-let state: LayerFactsState = { providers: [], extensionFacts: {} };
+let state: LayerFactsState = {
+  providers: [],
+  extensionFacts: {},
+  extensionActions: [],
+};
 const listeners = new Set<() => void>();
 
 function emit(next: LayerFactsState): void {
@@ -109,12 +129,26 @@ export function registerLayerFactProvider(
     });
 }
 
-/** Sets the extension facts for one instance, replacing earlier ones. */
-export function setExtensionLayerFacts(uuid: string, facts: LayerFact[]): void {
+/**
+ * Sets the facts one extension contributes, keyed by component instance UUID.
+ *
+ * Replaces every fact that extension set earlier, and no other extension's.
+ */
+export function setExtensionLayerFacts(
+  extensionId: string,
+  facts: Record<string, LayerFact[]>,
+): void {
   emit({
     ...state,
-    extensionFacts: { ...state.extensionFacts, [uuid]: facts },
+    extensionFacts: { ...state.extensionFacts, [extensionId]: facts },
   });
+}
+
+/** Sets the open extension's component actions, replacing earlier ones. */
+export function setExtensionComponentActions(
+  actions: ExtensionComponentAction[],
+): void {
+  emit({ ...state, extensionActions: actions });
 }
 
 const TONE_ICONS = {
@@ -236,5 +270,19 @@ registerLayerFactProvider({
 registerLayerFactProvider({
   id: 'extension',
   useFacts: (node) =>
-    useLayerFactsState().extensionFacts[node.uuid] ?? NO_FACTS,
+    Object.values(useLayerFactsState().extensionFacts).flatMap(
+      (facts) => facts[node.uuid] ?? NO_FACTS,
+    ),
+  useMenuItems: (node) => {
+    const [componentId] = node.type.split('@');
+    return useLayerFactsState()
+      .extensionActions.filter(
+        ({ appliesTo }) => !appliesTo || appliesTo.includes(componentId),
+      )
+      .map(({ id, label, onSelect }) => ({
+        id,
+        label,
+        onSelect: () => onSelect(node.uuid),
+      }));
+  },
 });

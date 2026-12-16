@@ -8,6 +8,7 @@ import {
   LayerFacts,
   LayerMenuItems,
   registerLayerFactProvider,
+  setExtensionComponentActions,
   setExtensionLayerFacts,
 } from '@/features/layout/layers/layerFacts';
 import {
@@ -29,7 +30,9 @@ const node: ComponentNode = {
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup());
-  setExtensionLayerFacts(node.uuid, []);
+  setExtensionLayerFacts('test-extension', {});
+  setExtensionLayerFacts('other-extension', {});
+  setExtensionComponentActions([]);
 });
 
 // A provider whose hooks throw, registered before a working one.
@@ -63,9 +66,15 @@ const registerProviders = (onSelect = () => {}) => {
 describe('layer facts', () => {
   it('keeps the other facts when a provider throws, and shows extension facts', () => {
     registerProviders();
-    setExtensionLayerFacts(node.uuid, [
-      { tone: 'warning', label: 'Not translated', testId: 'test-ext-fact' },
-    ]);
+    setExtensionLayerFacts('test-extension', {
+      [node.uuid]: [
+        { tone: 'warning', label: 'Not translated', testId: 'test-ext-fact' },
+      ],
+    });
+    setExtensionLayerFacts('other-extension', {
+      [node.uuid]: [{ tone: 'info', label: 'Checked' }],
+      'other-uuid': [{ tone: 'info', label: 'Elsewhere' }],
+    });
     renderWithProviders(
       <Theme>
         <LayerFacts node={node} />
@@ -74,10 +83,14 @@ describe('layer facts', () => {
 
     expect(screen.getByTestId('test-works-fact')).toBeInTheDocument();
     expect(screen.getByLabelText('Not translated')).toBeInTheDocument();
+    expect(screen.getByLabelText('Checked')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Elsewhere')).not.toBeInTheDocument();
+    // An extension's contribution replaces only its own facts.
     act(() => {
-      setExtensionLayerFacts(node.uuid, []);
+      setExtensionLayerFacts('test-extension', {});
     });
     expect(screen.queryByTestId('test-ext-fact')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Checked')).toBeInTheDocument();
 
     // A replacement with the same ID but more hooks takes over cleanly.
     act(() => {
@@ -114,6 +127,53 @@ describe('layer facts', () => {
 
     fireEvent.click(screen.getByRole('menuitem', { name: 'Do it' }));
     expect(onSelect).toHaveBeenCalledOnce();
+  });
+
+  it('offers extension actions on the components they apply to', () => {
+    const onSelect = vi.fn();
+    setExtensionComponentActions([
+      { id: 'all', label: 'Check everything', onSelect },
+      {
+        id: 'heroes',
+        label: 'Check hero',
+        appliesTo: ['sdc.example.hero'],
+        onSelect,
+      },
+      {
+        id: 'cards',
+        label: 'Check card',
+        appliesTo: ['sdc.example.card'],
+        onSelect,
+      },
+    ]);
+    renderWithProviders(
+      <Theme>
+        <DropdownMenu.Root open>
+          <DropdownMenu.Trigger>
+            <button>Menu</button>
+          </DropdownMenu.Trigger>
+          <UnifiedMenu.Content menuType="dropdown">
+            <LayerMenuItems node={node} />
+          </UnifiedMenu.Content>
+        </DropdownMenu.Root>
+      </Theme>,
+    );
+
+    expect(
+      screen.getByRole('menuitem', { name: 'Check everything' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: 'Check card' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Check hero' }));
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(node.uuid);
+
+    act(() => {
+      setExtensionComponentActions([]);
+    });
+    expect(
+      screen.queryByRole('menuitem', { name: 'Check everything' }),
+    ).not.toBeInTheDocument();
   });
 
   it('marks a component in a region whose structure the server locks', () => {

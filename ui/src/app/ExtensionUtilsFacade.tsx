@@ -26,23 +26,40 @@ function latestOf(ref: { current: Record<string, unknown> }) {
   return facade;
 }
 
+// The latest useComponentSelection() result, for code outside the React tree.
+const componentSelection: {
+  current: ReturnType<typeof useComponentSelection> | null;
+} = { current: null };
+
+/**
+ * Selects a component as a click in the editor does, on the current route.
+ *
+ * For the extensions API's `canvas:command:select` message. Does nothing until
+ * ExtensionUtilsFacade has rendered.
+ */
+export function selectComponent(uuid: string): void {
+  componentSelection.current?.setSelectedComponent(uuid);
+}
+
 /**
  * Exposes the selection and navigation hooks to code outside the React tree.
  *
  * Sets `drupalSettings.canvas.componentSelectionUtils` and
  * `drupalSettings.canvas.navUtils` once, for extensions that predate the
- * extensions API. Their members act on the current route and layout. Rendered
- * once, under the router; Canvas' own code calls the hooks instead.
+ * extensions API, and keeps selectComponent() current. Their members act on
+ * the current route and layout. Rendered once, under the router; Canvas' own
+ * code calls the hooks instead.
  */
 const ExtensionUtilsFacade = () => {
-  const componentSelection = useRef<Record<string, unknown>>({});
   componentSelection.current = useComponentSelection();
   const editorNavigation = useRef<Record<string, unknown>>({});
   editorNavigation.current = useEditorNavigation();
 
   useEffect(() => {
     const canvasSettings = getCanvasSettings();
-    canvasSettings.componentSelectionUtils = latestOf(componentSelection);
+    canvasSettings.componentSelectionUtils = latestOf(
+      componentSelection as { current: Record<string, unknown> },
+    );
     canvasSettings.navUtils = latestOf(editorNavigation);
   }, []);
 
