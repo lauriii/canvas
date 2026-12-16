@@ -60,3 +60,11 @@ Inserting a pattern by copy stays the default. Linking is a second choice in the
 - Content editors cannot change a linked pattern's content in place. A linked pattern is locked in the editor, and changing it needs permission to edit patterns.
 - Translatable content cannot link to patterns until patterns are translatable.
 - Deleting a pattern that content still links to leaves `fallback` components in that content, which render an empty placeholder.
+
+## Amendments
+
+### 2026-12-09: The editor inserts, edits and detaches linked patterns
+
+A pattern's menu in the patterns library offers **Insert linked** next to **Insert**, which still copies. Dragging a pattern still copies it. The layout API advertises whether the edited entity may link to patterns as the entity-level `patterns.link` capability of ADR 0037, computed by `PatternComponent::isTranslatableHost()`, the function that the tree structure validator calls (§5). When it is false, **Insert linked** is disabled and names the reason.
+
+A linked pattern is a locked leaf in the editor: the Layers panel and the preview name tag mark it with a link icon, and the component instance form explains how to change it instead of showing inputs. Its menu offers **Edit pattern**, which opens the pattern editor and needs permission to edit patterns, and **Detach from pattern**, which replaces it with a copy of the pattern's tree, with new UUIDs, at the same position. Detaching is one undo step, and it needs the same capability as removing the linked pattern. The copy is made from the saved pattern that the patterns library lists.

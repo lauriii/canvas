@@ -1,0 +1,39 @@
+---
+title: Linked patterns
+---
+
+A pattern is a group of components that you save once and use in many places.
+You can insert a pattern in two ways:
+
+- **Insert** copies the pattern's components. You can edit the copy, and later
+  changes to the pattern do not reach it.
+- **Insert linked** places the pattern itself. It always shows the pattern's
+  current components, so a change to the pattern reaches every place that
+  links to it.
+
+## Insert a linked pattern
+
+1. In the library, open the **Patterns** tab.
+2. Open the menu of a pattern and choose **Insert linked**.
+
+A linked pattern shows a link icon in the **Layers** panel and in the preview.
+You cannot select or edit the components inside it.
+
+**Insert linked** is not available in content that can be translated, or in a
+content template for such content. Patterns cannot be translated, so every
+translation would show the same content. Insert a copy instead.
+
+## Change a linked pattern
+
+Open the menu of the linked pattern in the **Layers** panel or in the preview:
+
+- **Edit pattern** opens the pattern editor. Your changes appear everywhere the
+  pattern is linked. This needs the **Administer patterns** permission.
+- **Detach from pattern** replaces the linked pattern with a copy of its
+  components, in the same place. You can then edit the copy. Later changes to
+  the pattern do not reach it. Undo restores the link.
+
+## Delete a pattern
+
+Deleting a pattern that is still linked leaves an empty placeholder in every
+place that links to it. Detach those places first to keep their content.
