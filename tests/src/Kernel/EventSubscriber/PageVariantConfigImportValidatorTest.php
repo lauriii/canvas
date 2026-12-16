@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\EventSubscriber;
 
+use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\Component\Render\MarkupInterface;
 use Drupal\Core\Config\ConfigImporterException;
@@ -17,7 +19,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
- * Tests that config imports cannot stage page variants that cannot render.
+ * Tests that config imports cannot stage page variants or patterns that break.
  *
  * Each blocked import aborts before writing, so one test method stages
  * several imports in turn.
@@ -137,6 +139,73 @@ final class PageVariantConfigImportValidatorTest extends CanvasKernelTestBase {
     $this->configImporter()->import();
     self::assertInstanceOf(PageVariant::class, PageVariant::load('fresh'));
     self::assertSame('fresh', $this->config('canvas.settings')->get(PageVariant::DEFAULT_SETTING));
+  }
+
+  /**
+   * A pattern may not link to itself, directly or through other patterns.
+   *
+   * @legacy-covers \Drupal\canvas\Plugin\Validation\Constraint\PatternLinksAreAcyclicConstraintValidator::findCycle
+   */
+  public function testPatternLinks(): void {
+    Pattern::create(['id' => 'a', 'label' => 'A', 'component_tree' => []])->save();
+    Pattern::create([
+      'id' => 'b',
+      'label' => 'B',
+      'component_tree' => [self::linkInstance('a')],
+    ])->save();
+
+    // Directly.
+    $this->stage(static function (StorageInterface $sync): void {
+      self::addLink($sync, 'a', 'a');
+    });
+    self::assertImportBlocked('Unable to import <em class="placeholder">canvas.pattern.a</em>: the pattern cannot contain itself as a linked pattern: a → a.');
+
+    // Through another pattern.
+    $this->stage(static function (StorageInterface $sync): void {
+      self::addLink($sync, 'a', 'b');
+    });
+    self::assertImportBlocked('Unable to import <em class="placeholder">canvas.pattern.a</em>: the pattern cannot contain itself as a linked pattern: a → b → a.');
+
+    // A new pattern that links to others is imported.
+    $this->stage(static function (StorageInterface $sync): void {
+      $data = $sync->read('canvas.pattern.a');
+      \assert(\is_array($data));
+      $sync->write('canvas.pattern.c', [
+        'uuid' => \Drupal::service('uuid')->generate(),
+        'id' => 'c',
+        'label' => 'C',
+      ] + $data);
+      self::addLink($sync, 'c', 'b');
+    });
+    $this->configImporter()->import();
+    self::assertInstanceOf(Pattern::class, Pattern::load('c'));
+  }
+
+  /**
+   * Builds a linked pattern component instance.
+   *
+   * @return array<string, mixed>
+   *   A component tree item.
+   */
+  private static function linkInstance(string $pattern_id): array {
+    return [
+      'uuid' => \Drupal::service('uuid')->generate(),
+      'component_id' => 'pattern.' . $pattern_id,
+      'component_version' => Component::load('pattern.' . $pattern_id)?->getActiveVersion(),
+      'inputs' => [],
+    ];
+  }
+
+  /**
+   * Adds a linked pattern to a pattern in sync storage.
+   */
+  private static function addLink(StorageInterface $sync, string $pattern_id, string $linked_id): void {
+    $name = 'canvas.pattern.' . $pattern_id;
+    $data = $sync->read($name);
+    \assert(\is_array($data));
+    $link = self::linkInstance($linked_id);
+    $data['component_tree'][$link['uuid']] = $link;
+    $sync->write($name, $data);
   }
 
   /**

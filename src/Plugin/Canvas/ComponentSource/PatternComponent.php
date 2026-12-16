@@ -40,12 +40,13 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
  * editor treats a linked pattern as one leaf.
  *
  * A pattern may not link to itself, directly or through other patterns. The
- * PatternLinksAreAcyclic constraint rejects such trees; rendering also stops at
- * a cycle, for trees that bypassed it.
+ * PatternLinksAreAcyclic constraint and the config import validator reject
+ * such trees; rendering also stops at a cycle, for trees that bypassed both.
  *
  * @see docs/adr/0040-linked-patterns-are-a-component-source.md
  * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponentDiscovery
  * @see \Drupal\canvas\Plugin\Validation\Constraint\PatternLinksAreAcyclicConstraint
+ * @see \Drupal\canvas\EventSubscriber\PageVariantConfigImportValidator
  */
 #[ComponentSource(
   id: self::SOURCE_PLUGIN_ID,

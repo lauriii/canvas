@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Drupal\canvas\EventSubscriber;
 
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Plugin\Validation\Constraint\PageVariantHasContentMarkerConstraintValidator;
+use Drupal\canvas\Plugin\Validation\Constraint\PatternLinksAreAcyclicConstraintValidator;
+use Drupal\Core\Config\ConfigImporter;
 use Drupal\Core\Config\ConfigImporterEvent;
 use Drupal\Core\Config\ConfigImportValidateEventSubscriberBase;
 
 /**
- * Rejects config imports that would leave page variants unable to render.
+ * Rejects config imports that would leave page variants or patterns broken.
  *
  * Config imports do not run validation constraints, so without this
  * subscriber an import could:
@@ -21,7 +24,10 @@ use Drupal\Core\Config\ConfigImportValidateEventSubscriberBase;
  *   does not contain, so pages lose their page variant (the ConfigExists
  *   constraint on `canvas.settings:default_page_variant`);
  * - make the site default page variant point at a disabled variant (the
- *   SiteDefaultPageVariantEnabled constraint).
+ *   SiteDefaultPageVariantEnabled constraint);
+ * - create, update or rename a pattern that links to itself, directly or
+ *   through other patterns, which renders nothing in its place (the
+ *   PatternLinksAreAcyclic constraint).
  *
  * Only these checks run, on the incoming config. Typed config validation is
  * not used: it checks other constraints, such as ComponentTreeStructure,
@@ -30,12 +36,15 @@ use Drupal\Core\Config\ConfigImportValidateEventSubscriberBase;
  *
  * @see \Drupal\canvas\Plugin\Validation\Constraint\PageVariantHasContentMarkerConstraint
  * @see \Drupal\canvas\Plugin\Validation\Constraint\SiteDefaultPageVariantEnabledConstraint
+ * @see \Drupal\canvas\Plugin\Validation\Constraint\PatternLinksAreAcyclicConstraint
  */
 final class PageVariantConfigImportValidator extends ConfigImportValidateEventSubscriberBase {
 
   private const string CONFIG_PREFIX = 'canvas.' . PageVariant::ENTITY_TYPE_ID . '.';
 
   private const string SETTINGS = 'canvas.settings';
+
+  private const string PATTERN_PREFIX = 'canvas.' . Pattern::ENTITY_TYPE_ID . '.';
 
   /**
    * {@inheritdoc}
@@ -58,6 +67,10 @@ final class PageVariantConfigImportValidator extends ConfigImportValidateEventSu
     }
 
     foreach ($written as $name) {
+      if (\str_starts_with($name, self::PATTERN_PREFIX)) {
+        $this->validatePatternLinks($config_importer, $name);
+        continue;
+      }
       if (!\str_starts_with($name, self::CONFIG_PREFIX)) {
         continue;
       }
@@ -104,6 +117,32 @@ final class PageVariantConfigImportValidator extends ConfigImportValidateEventSu
       // @phpstan-ignore-next-line argument.type
       $config_importer->logError($this->t('Unable to import: the site default page variant %id is disabled in the imported configuration. Enable it, or set another default page variant in the Canvas editor, then export the configuration again.', [
         '%id' => $default,
+      ]));
+    }
+  }
+
+  /**
+   * Logs an error if an imported pattern links to itself.
+   *
+   * The other patterns are read from the imported configuration too, so a
+   * cycle that the import creates across several patterns is found.
+   */
+  private function validatePatternLinks(ConfigImporter $config_importer, string $name): void {
+    $source_storage = $config_importer->getStorageComparer()->getSourceStorage();
+    $data = $source_storage->read($name);
+    if (!\is_array($data) || !\is_array($data['component_tree'] ?? NULL) || !\is_string($data['id'] ?? NULL)) {
+      return;
+    }
+    $chain = PatternLinksAreAcyclicConstraintValidator::findCycle($data['id'], $data['component_tree'], static function (string $id) use ($source_storage): ?array {
+      $tree = ($source_storage->read(self::PATTERN_PREFIX . $id) ?: [])['component_tree'] ?? NULL;
+      return \is_array($tree) ? $tree : NULL;
+    });
+    if ($chain !== NULL) {
+      // Pass markup, as core does: the config sync form escapes a string.
+      // @phpstan-ignore-next-line argument.type
+      $config_importer->logError($this->t('Unable to import %name: the pattern cannot contain itself as a linked pattern: @chain. Remove the linked pattern in the Canvas editor, then export the configuration again.', [
+        '%name' => $name,
+        '@chain' => \implode(' → ', $chain),
       ]));
     }
   }
