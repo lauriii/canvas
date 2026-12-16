@@ -73,3 +73,7 @@ We will extend the available types over time and as we design more use cases. Cu
 Objects the Canvas UI puts on `drupalSettings.canvas`, such as the Redux store, the layout, component selection and navigation utilities, are internal. They are not part of the extensions API and may change without notice. They stay available only for extensions built before this API.
 
 `drupalSettings.canvas.styleExtensions` is the one allowed in-process extension point. A module's JavaScript, loaded in the editor's own window, may use it to add a header above a component's settings tabs, measure each style row against its own baseline (for example a variant), and receive the style changes made in the editor. This exception exists because these decorations render inside Canvas' Style tab, which an extension iframe cannot reach, and because they must update with each style change without a message round trip. The exception carries data and callbacks only: it does not expose Canvas' DOM, store or components. Any further in-process extension point needs its own amendment to this ADR.
+
+### 2026-12-09: Extensions contribute data to the editor
+
+Extensions in an iframe may add facts to component rows in the Layers panel, add actions to component context menus, and select a component. They do this with data messages, decided in ADR 0039. `drupalSettings.canvas.componentSelectionUtils` is deprecated in favor of the selection message. `drupalSettings.canvas.styleExtensions` stays the one in-process extension point.
