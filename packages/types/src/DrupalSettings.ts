@@ -66,10 +66,15 @@ export interface DrupalSettings {
     };
     canvasLayoutRequestInProgress?: boolean[];
     layoutUtils: PropsValues;
-    // Internal. No supported replacement yet. The functions of the UI's
-    // useComponentSelection() hook, for extensions that predate the extensions
-    // API. Set once by the UI; each function acts on the current route and
-    // layout. Canvas' own code calls the hook instead.
+    /**
+     * Internal. The functions of the UI's useComponentSelection() hook, for
+     * extensions that predate the extensions API. Set once by the UI; each
+     * function acts on the current route and layout. Canvas' own code calls
+     * the hook instead.
+     *
+     * @deprecated Extensions select a component with selectComponent() from
+     *   `@drupal-canvas/extensions`. See ADR 0039.
+     */
     componentSelectionUtils: PropsValues;
     // Internal. No supported replacement yet. The functions of the UI's
     // useEditorNavigation() hook, set and kept current like

@@ -14,6 +14,9 @@ Drupal Canvas app in real-time.
   - [`subscribeToPreviewHtml(callback)`](#subscribetopreviewhtmlcallback)
   - [`getSelectedComponentUuid()`](#getselectedcomponentuuid)
   - [`subscribeToSelectedComponentUuid(callback)`](#subscribetoselectedcomponentuuidcallback)
+  - [`contributeLayerFacts(facts)`](#contributelayerfactsfacts)
+  - [`registerComponentAction(action, onSelect)`](#registercomponentactionaction-onselect)
+  - [`selectComponent(uuid)`](#selectcomponentuuid)
 
 ## Installation
 
@@ -177,4 +180,78 @@ const unsubscribe = subscribeToSelectedComponentUuid((uuid) => {
 
 // Later, when you want to stop listening:
 unsubscribe();
+```
+
+### `contributeLayerFacts(facts)`
+
+Show facts on component rows in the Layers panel. A fact is a warning or info
+icon at the end of the row, with its label as the tooltip.
+
+Each call replaces every fact the extension set earlier: pass `{}` to remove
+them all. Facts stay after the extension closes, until it sets facts again or
+the editor reloads, so they can be seen in the Layers panel. They do not follow
+later edits.
+
+**Parameters:**
+
+- `facts: Record<string, { tone: 'warning' | 'info'; label: string }[]>` - Facts
+  keyed by component UUID
+
+```typescript
+import { contributeLayerFacts } from '@drupal-canvas/extensions';
+
+contributeLayerFacts({
+  [uuid]: [{ tone: 'warning', label: 'Image has no alternative text' }],
+});
+```
+
+### `registerComponentAction(action, onSelect)`
+
+Offer an action in the context menu of components, in the Layers panel and in
+the preview. When the user picks it, `onSelect` is called with the component's
+UUID. Actions are offered while the extension is open.
+
+To change data, call Canvas' HTTP APIs. Messages cannot change the layout or
+component inputs.
+
+**Parameters:**
+
+- `action: { id: string; label: string; appliesTo?: string[] }` - The action.
+  `appliesTo` lists the component IDs it applies to, such as
+  `sdc.my_theme.card`. Without it, the action applies to every component.
+  Registering an action with the ID of an earlier one replaces it.
+- `onSelect: (uuid: string) => void` - Function called with the component UUID
+
+**Returns:** `() => void` - Function that removes the action
+
+```typescript
+import { registerComponentAction } from '@drupal-canvas/extensions';
+
+const remove = registerComponentAction(
+  { id: 'check-card', label: 'Check card', appliesTo: ['sdc.my_theme.card'] },
+  (uuid) => {
+    console.log('Check component:', uuid);
+  },
+);
+
+// Later, when the action no longer applies:
+remove();
+```
+
+### `selectComponent(uuid)`
+
+Select a component in the editor, as a click on it does. Canvas ignores a UUID
+that is not in the current layout.
+
+This replaces `drupalSettings.canvas.componentSelectionUtils`, which is
+deprecated.
+
+**Parameters:**
+
+- `uuid: string` - The component UUID
+
+```typescript
+import { selectComponent } from '@drupal-canvas/extensions';
+
+selectComponent(uuid);
 ```
