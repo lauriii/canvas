@@ -3,6 +3,7 @@ import { createApi } from '@reduxjs/toolkit/query/react';
 
 import { baseQuery } from '@/services/baseQuery';
 import { brandKitApi } from '@/services/brandKit';
+import { componentAndLayoutApi } from '@/services/componentAndLayout';
 
 import type { LayoutModelPiece } from '@/features/layout/layoutModelSlice';
 import type { PatternsList } from '@/types/Pattern';
@@ -18,13 +19,21 @@ interface SavePatternData extends LayoutModelPiece {
   name: string;
 }
 
-async function invalidateColorUsageDetails(
+// Saving, renaming or deleting a pattern changes the colors it uses, and its
+// linked pattern component (`pattern.<id>`) in the component list, which
+// inserting a linked pattern reads.
+async function invalidateDependentQueries(
   dispatch: (action: unknown) => void,
   queryFulfilled: Promise<unknown>,
 ) {
   try {
     await queryFulfilled;
     dispatch(brandKitApi.util.invalidateTags(['ColorUsageDetails']));
+    dispatch(
+      componentAndLayoutApi.util.invalidateTags([
+        { type: 'Components', id: 'LIST' },
+      ]),
+    );
   } catch {
     // noop
   }
@@ -48,7 +57,7 @@ export const patternApi = createApi({
       }),
       invalidatesTags: () => [{ type: 'Patterns', id: 'LIST' }],
       onQueryStarted: (_arg, { dispatch, queryFulfilled }) =>
-        invalidateColorUsageDetails(dispatch, queryFulfilled),
+        invalidateDependentQueries(dispatch, queryFulfilled),
     }),
     deletePattern: builder.mutation<void, string>({
       query: (id) => ({
@@ -57,7 +66,7 @@ export const patternApi = createApi({
       }),
       invalidatesTags: () => [{ type: 'Patterns', id: 'LIST' }],
       onQueryStarted: (_arg, { dispatch, queryFulfilled }) =>
-        invalidateColorUsageDetails(dispatch, queryFulfilled),
+        invalidateDependentQueries(dispatch, queryFulfilled),
     }),
     updatePattern: builder.mutation<unknown, { id: string; name: string }>({
       query: ({ id, name }) => ({
@@ -67,7 +76,7 @@ export const patternApi = createApi({
       }),
       invalidatesTags: () => [{ type: 'Patterns', id: 'LIST' }],
       onQueryStarted: (_arg, { dispatch, queryFulfilled }) =>
-        invalidateColorUsageDetails(dispatch, queryFulfilled),
+        invalidateDependentQueries(dispatch, queryFulfilled),
     }),
   }),
 });
