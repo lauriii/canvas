@@ -17,7 +17,6 @@ use Drupal\Core\Plugin\Context\ContextDefinition;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Symfony\Component\DependencyInjection\ContainerInterface;
-use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -132,39 +131,18 @@ final class PlaceComponents extends FunctionCallBase implements ExecutableFuncti
       );
       foreach ($this->getContextValue('operations') as $index => $operation) {
         $errors = $this->validatePlacementParams($operation, $current_layout, $components_by_uuid);
-        $components_yaml = $operation['components'] ?? '';
-        // The schema types components as a string, but ComplexToolItems does
-        // not check a record's fields, so a model that sends the list as JSON
-        // gets there too; Yaml::parse() would throw a TypeError on it.
-        if (!\is_string($components_yaml)) {
-          $errors[] = 'The components value must be a string containing a YAML list.';
-        }
-        else {
+        // The components in the value are only checked once it is a list of
+        // objects.
+        $component_errors = self::validateComponents($operation['components'] ?? NULL);
+        if ($component_errors === []) {
           try {
-            // Not core's Yaml::decode(): its flags also parse PHP constants and
-            // custom tags, which YAML from the model must not use.
-            // @phpstan-ignore drupal.symfonyYamlParse
-            $operation['components'] = Yaml::parse($components_yaml);
-            // A block that did not parse is reported below; its shape is only
-            // checked once it has, and the components in it only once it is a
-            // list of mappings.
-            $component_errors = self::validateComponents($operation['components']);
-            if ($component_errors === []) {
-              try {
-                $this->responseValidator->validateComponentStructure($operation['components'], acceptStyles: TRUE);
-              }
-              catch (\Exception $e) {
-                $component_errors[] = $e->getMessage();
-              }
-            }
-            $errors = \array_merge($errors, $component_errors);
+            $this->responseValidator->validateComponentStructure($operation['components'], acceptStyles: TRUE);
           }
-          catch (ParseException $e) {
-            // A raw parse error gives the model nothing to act on, so it
-            // retries the same payload; tell it how to fix the YAML instead.
-            $errors[] = \sprintf("The components value is not valid YAML: %s Rewrite it with every string value quoted — unquoted dash-separated values such as 2233-33-33 are read as invalid dates, and HTML or multi-line text must be quoted too.", $e->getMessage());
+          catch (\Exception $e) {
+            $component_errors[] = $e->getMessage();
           }
         }
+        $errors = \array_merge($errors, $component_errors);
         if ($errors !== []) {
           $all_errors['Operation ' . $index] = $errors;
           continue;
@@ -285,28 +263,30 @@ final class PlaceComponents extends FunctionCallBase implements ExecutableFuncti
   }
 
   /**
-   * Validates the parsed components block of a single operation.
+   * Validates the components value of a single operation.
    *
    * @param mixed $components
-   *   The operation's parsed components value.
+   *   The operation's components value.
    *
    * @return list<string>
-   *   The validation errors found, or an empty list if the block is a
-   *   non-empty list of mappings.
+   *   The validation errors found, or an empty list if the value is a
+   *   non-empty list of objects.
    */
   private static function validateComponents(mixed $components): array {
-    if (!\is_array($components)) {
-      return ['The components value must be a YAML list.'];
+    // ComplexToolItems does not check a record's fields, so a model can send
+    // any JSON value here, such as the list encoded as a string.
+    if (!\is_array($components) || !\array_is_list($components)) {
+      return ['The components value must be a list of components, each an object keyed by its component ID.'];
     }
     if ($components === []) {
       return ['The operation must contain components.'];
     }
-    // A bare component ID parses as a string; the structure validation
-    // iterates each entry, so it must be a mapping.
+    // The structure validation iterates each entry, so a bare component ID
+    // string is refused here.
     $errors = [];
     foreach ($components as $position => $component) {
       if (!\is_array($component)) {
-        $errors[] = \sprintf('Entry %d of the components list must be a mapping keyed by the component ID, with its props and slots under it.', $position);
+        $errors[] = \sprintf('Entry %d of the components list must be an object keyed by the component ID, with its props and slots under it.', $position);
       }
     }
     return $errors;

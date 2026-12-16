@@ -40,6 +40,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * Tests the canvas_ai AI controller's access, settings and error paths.
@@ -611,8 +612,8 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
     $agent = $this->createMock(AiAgentEntityWrapper::class);
     $agent->method('determineSolvability')->willReturnCallback(function () use (&$tools, $second_hero_uuid): int {
       foreach ([
-        [['component_uuid' => self::HERO_UUID, 'props' => 'heading: First'], ['component_uuid' => $second_hero_uuid, 'props' => 'heading: Second']],
-        [['component_uuid' => self::HERO_UUID, 'props' => 'subheading: Below']],
+        [['component_uuid' => self::HERO_UUID, 'props' => ['heading' => 'First']], ['component_uuid' => $second_hero_uuid, 'props' => ['heading' => 'Second']]],
+        [['component_uuid' => self::HERO_UUID, 'props' => ['subheading' => 'Below']]],
       ] as $edits) {
         $tool = $this->container->get('plugin.manager.ai.function_calls')->createInstance('canvas_ai:edit_components');
         \assert($tool instanceof ExecutableFunctionCallInterface);
@@ -1156,12 +1157,14 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
   public static function providerFallbackProgress(): array {
     $place = static fn (string ...$components): array => [
       'operations' => \array_map(
-        static fn (string $yaml): array => ['target' => 'content', 'placement' => 'inside', 'components' => $yaml],
+        // The components are written as YAML for readability, and passed
+        // decoded, as the model's JSON arguments arrive.
+        static fn (string $yaml): array => ['target' => 'content', 'placement' => 'inside', 'components' => Yaml::parse($yaml)],
         $components,
       ),
     ];
     $edit = static fn (string ...$uuids): array => [
-      'component_edits' => \array_map(static fn (string $uuid): array => ['component_uuid' => $uuid, 'props' => 'heading: Hi'], $uuids),
+      'component_edits' => \array_map(static fn (string $uuid): array => ['component_uuid' => $uuid, 'props' => ['heading' => 'Hi']], $uuids),
     ];
     $hero = "- sdc.canvas_test_sdc.my-hero:\n    props: {}\n";
     $card = "- sdc.canvas_test_sdc.card:\n    props: {}\n";
@@ -1195,8 +1198,8 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
         [self::tool(1.0, 'place_components', $place($hero . $card . $hero))],
         'Adding Hero and Card',
       ],
-      'components YAML that does not parse' => [
-        [self::tool(1.0, 'place_components', $place("- sdc.canvas_test_sdc.my-hero: [\n"))],
+      'components sent as text' => [
+        [self::tool(1.0, 'place_components', ['operations' => [['target' => 'content', 'placement' => 'inside', 'components' => "- sdc.canvas_test_sdc.my-hero: {}\n"]]])],
         '',
       ],
       'operations that are not a list' => [
@@ -1211,7 +1214,7 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
         [self::tool(1.0, 'place_components', $place('[]'))],
         '',
       ],
-      'components YAML that parses to null' => [
+      'null components' => [
         [self::tool(1.0, 'place_components', $place('null'))],
         '',
       ],

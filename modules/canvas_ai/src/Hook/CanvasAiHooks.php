@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Drupal\canvas_ai\Hook;
 
+use Drupal\ai\OperationType\Chat\Tools\ToolsPropertyInputInterface;
 use Drupal\canvas_ai\CanvasAiPermissions;
 use Drupal\canvas_ai\Form\CanvasAiAgentSelectionForm;
+use Drupal\canvas_ai\Plugin\AiFunctionCall\ObjectContextDefinition;
+use Drupal\Component\Plugin\Context\ContextDefinitionInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -30,6 +33,19 @@ class CanvasAiHooks {
     private readonly ConfigFactoryInterface $configFactory,
     private readonly EntityTypeManagerInterface $entityTypeManager,
   ) {}
+
+  /**
+   * Implements hook_ai_tools_property_alter().
+   *
+   * Types an ObjectContextDefinition argument as a JSON object, which the AI
+   * module would otherwise type as a string.
+   */
+  #[Hook('ai_tools_property_alter')]
+  public function aiToolsPropertyAlter(ToolsPropertyInputInterface $property, ContextDefinitionInterface $definition): void {
+    if ($definition instanceof ObjectContextDefinition) {
+      $property->setType('object');
+    }
+  }
 
   /**
    * Implements hook_token_info().

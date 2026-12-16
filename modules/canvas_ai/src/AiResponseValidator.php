@@ -76,7 +76,7 @@ class AiResponseValidator {
     // during conversion instead.
     $outOfBandViolations = new ConstraintViolationList();
 
-    // Convert YAML structure to Canvas ComponentTreeItem format.
+    // Convert the component structure to Canvas ComponentTreeItem format.
     $componentTreeData = $this->convertToComponentTreeData($componentGroups, NULL, NULL, 'components', $pathMapping, $outOfBandViolations, $acceptStyles, $currentStyles);
 
     $componentTreeItemList = $this->createDanglingComponentTreeItemList();
@@ -136,7 +136,7 @@ class AiResponseValidator {
       if (!\is_array($componentGroup)) {
         $this->addGarbageInputViolation(
           $outOfBandViolations,
-          \sprintf('Component entry %s cannot be processed: it does not contain the component details in the expected YAML format.', \json_encode($componentGroup)),
+          \sprintf('Component entry %s cannot be processed: it does not contain the component details in the expected format.', \json_encode($componentGroup)),
           \sprintf('%s.%s', $pathPrefix, $groupIndex),
           $componentGroup,
         );
@@ -234,7 +234,7 @@ class AiResponseValidator {
             if (!\is_array($slotComponentGroups) || !\array_is_list($slotComponentGroups)) {
               $this->addGarbageInputViolation(
                 $outOfBandViolations,
-                \sprintf('The `%s` slot value %s cannot be processed: a slot must hold a YAML list of components.', $slot, \json_encode($slotComponentGroups)),
+                \sprintf('The `%s` slot value %s cannot be processed: a slot must hold a list of components.', $slot, \json_encode($slotComponentGroups)),
                 \sprintf('%s.slots.%s', $componentPath, $slot),
                 $slotComponentGroups,
               );

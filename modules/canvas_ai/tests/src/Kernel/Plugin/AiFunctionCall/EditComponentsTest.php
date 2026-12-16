@@ -107,11 +107,11 @@ final class EditComponentsTest extends CanvasKernelTestBase {
     $edits = [
       [
         'component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96',
-        'props' => 'text: "Updated heading"',
+        'props' => ['text' => 'Updated heading'],
       ],
       [
         'component_uuid' => '43bb2ace-34cf-42d6-b43b-86d665309290',
-        'props' => "heading: \"Updated hero\"\ncta1: \"Learn more\"",
+        'props' => ['heading' => 'Updated hero', 'cta1' => 'Learn more'],
       ],
     ];
 
@@ -180,7 +180,7 @@ final class EditComponentsTest extends CanvasKernelTestBase {
     $error = static fn (string $key, string $message): string => \sprintf('Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - Component validation errors: components.0.[sdc.canvas_test_styles.teaser].styles%s: Component `sdc.canvas_test_styles.teaser`: %s (code garbage)', $key === '' ? '' : ".$key", $message);
 
     // While styles are inactive, they are refused.
-    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['styles' => 'spacing: small']]);
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['styles' => ['spacing' => 'small']]]);
     $this->assertSame($error('', 'styles are not available on this site; omit `styles`.'), self::normalizeErrorString($tool->getReadableOutput()));
     $this->assertSame([], $tool->getStructuredOutput());
 
@@ -188,35 +188,35 @@ final class EditComponentsTest extends CanvasKernelTestBase {
 
     // A styles-only edit returns the full selection, without removed styles,
     // and no prop updates.
-    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['styles' => "spacing: medium\ntitle.spacing: null"]]);
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['styles' => ['spacing' => 'medium', 'title.spacing' => NULL]]]);
     $this->assertSame(['component_style_updates' => [$teaser_uuid => ['spacing' => 'medium']]], $tool->getStructuredOutput());
     $this->assertStringContainsString("The styles of the edited components are now:\n$teaser_uuid:\n    spacing: medium\n", $tool->getReadableOutput());
 
     // A custom value the instance already has may stay without the custom
     // permission; a new one may not.
-    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['props' => 'heading: "Changed"', 'styles' => "spacing: '=12px'\ntitle.spacing: medium"]]);
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['props' => ['heading' => 'Changed'], 'styles' => ['spacing' => '=12px', 'title.spacing' => 'medium']]]);
     $this->assertSame([
       'component_updates' => [$teaser_uuid => ['heading' => 'Changed']],
       'component_style_updates' => [$teaser_uuid => ['spacing' => '=12px', 'title.spacing' => 'medium']],
     ], $tool->getStructuredOutput());
-    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['styles' => "spacing: '=16px'"]]);
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['styles' => ['spacing' => '=16px']]]);
     $this->assertSame($error('spacing', 'you may not set custom values; "=16px" for style `spacing` is a custom value. Pick one of: `small`, `medium`, `large`.'), self::normalizeErrorString($tool->getReadableOutput()));
 
     // Edits of one instance combine, within a call and across the calls of
     // one request: each builds on the selection the ones before it left.
     $tool = $edit_as([ComponentStyles::USE_PERMISSION], [
-      ['props' => 'heading: "First"', 'styles' => 'spacing: medium'],
-      ['props' => 'heading: "Second"', 'styles' => 'title.spacing: null'],
+      ['props' => ['heading' => 'First'], 'styles' => ['spacing' => 'medium']],
+      ['props' => ['heading' => 'Second'], 'styles' => ['title.spacing' => NULL]],
     ]);
     $this->assertSame([
       'component_updates' => [$teaser_uuid => ['heading' => 'Second']],
       'component_style_updates' => [$teaser_uuid => ['spacing' => 'medium']],
     ], $tool->getStructuredOutput());
-    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['styles' => 'title.spacing: large']], new_request: FALSE);
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['styles' => ['title.spacing' => 'large']]], new_request: FALSE);
     $this->assertSame(['component_style_updates' => [$teaser_uuid => ['title.spacing' => 'large', 'spacing' => 'medium']]], $tool->getStructuredOutput());
 
     // Without the permission to use styles, even a removal is refused.
-    $tool = $edit_as([], [['styles' => 'spacing: null']]);
+    $tool = $edit_as([], [['styles' => ['spacing' => NULL]]]);
     $this->assertSame($error('', 'you may not set styles; omit `styles`.'), self::normalizeErrorString($tool->getReadableOutput()));
 
     // An option the brand kit hides from the AI assistant may stay at the
@@ -225,10 +225,30 @@ final class EditComponentsTest extends CanvasKernelTestBase {
     $brand_kit = BrandKit::load(BrandKit::GLOBAL_ID);
     $this->assertInstanceOf(BrandKit::class, $brand_kit);
     $brand_kit->set('styles', ['alignment' => ['ai_hidden' => ['center']]])->save();
-    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['component_uuid' => $section_uuid, 'styles' => "alignment:\n  base: center\n  md: end"]]);
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['component_uuid' => $section_uuid, 'styles' => ['alignment' => ['base' => 'center', 'md' => 'end']]]]);
     $this->assertSame(['component_style_updates' => [$section_uuid => ['alignment' => ['base' => 'center', 'md' => 'end']]]], $tool->getStructuredOutput());
-    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['component_uuid' => $section_uuid, 'styles' => "alignment:\n  base: center\n  md: center"]]);
+    $tool = $edit_as([ComponentStyles::USE_PERMISSION], [['component_uuid' => $section_uuid, 'styles' => ['alignment' => ['base' => 'center', 'md' => 'center']]]]);
     $this->assertStringContainsString('{"base":"center","md":"center"} for style `alignment` is not available to the AI assistant on this site; offered: `start`, `end`.', self::normalizeErrorString($tool->getReadableOutput()));
+  }
+
+  /**
+   * Tests that the rendered schema takes props and styles as JSON objects.
+   *
+   * @see \Drupal\canvas_ai\Hook\CanvasAiHooks::aiToolsPropertyAlter()
+   */
+  public function testComponentEditsSchema(): void {
+    $tool = $this->functionCallManager->createInstance('canvas_ai:edit_components');
+    $this->assertInstanceOf(EditComponents::class, $tool);
+
+    $item_schema = $tool->normalize()->renderFunctionArray()['parameters']['properties']['component_edits']['items'];
+    $this->assertSame('object', $item_schema['type']);
+    $this->assertSame(['component_uuid'], $item_schema['required']);
+    $this->assertSame('string', $item_schema['properties']['component_uuid']['type']);
+    // Prop names vary per component, so the objects declare no properties.
+    foreach (['props', 'styles'] as $name) {
+      $this->assertSame('object', $item_schema['properties'][$name]['type'], $name);
+      $this->assertArrayNotHasKey('properties', $item_schema['properties'][$name], $name);
+    }
   }
 
   /**
@@ -306,8 +326,8 @@ final class EditComponentsTest extends CanvasKernelTestBase {
     ], JSON_THROW_ON_ERROR));
 
     $edits = [
-      ['component_uuid' => '1f7f5b2b-3b34-4a1a-9b8a-8f7c9a6d5e21', 'props' => 'pill: "maybe"'],
-      ['component_uuid' => '2a6b1c3d-4e5f-4a7b-8c9d-0e1f2a3b4c5d', 'props' => 'count: "canvas"'],
+      ['component_uuid' => '1f7f5b2b-3b34-4a1a-9b8a-8f7c9a6d5e21', 'props' => ['pill' => 'maybe']],
+      ['component_uuid' => '2a6b1c3d-4e5f-4a7b-8c9d-0e1f2a3b4c5d', 'props' => ['count' => 'canvas']],
     ];
     $result = $this->getToolOutput('canvas_ai:edit_components', ['component_edits' => $edits]);
     $normalized = self::normalizeErrorString($result);
@@ -328,7 +348,7 @@ final class EditComponentsTest extends CanvasKernelTestBase {
     $this->expectException(\Exception::class);
     $this->expectExceptionMessage('The current user does not have the right permissions to run this tool.');
 
-    $tool->setContextValue('component_edits', [['component_uuid' => 'test', 'props' => 'text: value']]);
+    $tool->setContextValue('component_edits', [['component_uuid' => 'test', 'props' => ['text' => 'value']]]);
     $tool->execute();
   }
 
@@ -344,7 +364,7 @@ final class EditComponentsTest extends CanvasKernelTestBase {
     $edits = [
       [
         'component_uuid' => self::IMAGE_COMPONENT_UUID,
-        'props' => 'image: ' . $media->id(),
+        'props' => ['image' => (int) $media->id()],
       ],
     ];
 
@@ -397,42 +417,34 @@ final class EditComponentsTest extends CanvasKernelTestBase {
   public static function malformedEditDataProvider(): array {
     return [
       'missing_component_uuid' => [
-        'edits' => [['props' => 'text: "x"']],
+        'edits' => [['props' => ['text' => 'x']]],
         'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The component_uuid key is missing in the edit.',
       ],
       'missing_props_and_styles' => [
         'edits' => [['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96']],
         'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The edit must contain at least one prop or style change.',
       ],
+      // An empty JSON object arrives as an empty array.
       'empty_props_map' => [
-        'edits' => [['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => '{}']],
+        'edits' => [['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => []]],
         'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The edit must contain at least one prop or style change.',
       ],
-      // The model sent the mapping as JSON instead of as a YAML string.
-      'props_not_a_string' => [
-        'edits' => [['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => ['text' => 'x']]],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The props value must be a string containing a YAML mapping of prop names to values.',
+      // The model sent the object as YAML text instead of as a JSON object.
+      'props_text' => [
+        'edits' => [['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => 'text: "x"']],
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The props value must be an object of prop names to values.',
       ],
-      'scalar_props' => [
-        'edits' => [['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => 'just a string']],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The props value must be a YAML mapping of prop names to values, one "prop_name: value" pair per line.',
-      ],
-      'unparseable_yaml' => [
-        'edits' => [['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => 'text: 2233-33-33']],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The props value is not valid YAML: The date "2233-33-33" could not be parsed as it is an invalid date (near "text: 2233-33-33"). Rewrite it with every string value quoted — unquoted dash-separated values such as 2233-33-33 are read as invalid dates, and HTML or multi-line text must be quoted too.',
+      'props_list' => [
+        'edits' => [['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => ['text', 'x']]],
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The props value must be an object of prop names to values.',
       ],
       'component_uuid_and_props_both_missing' => [
         'edits' => [[]],
         'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The component_uuid key is missing in the edit. - The edit must contain at least one prop or style change.',
       ],
-      // The model sent the style mapping as JSON instead of as a YAML string.
-      'styles_not_a_string' => [
-        'edits' => [['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'styles' => ['spacing' => 'small']]],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The styles value must be a string containing a YAML mapping of style keys to option IDs.',
-      ],
       'scalar_styles' => [
         'edits' => [['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'styles' => 'small']],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The styles value must be a YAML mapping of style keys to option IDs, one "style_key: option_id" pair per line.',
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The styles value must be an object of style keys to option IDs.',
       ],
     ];
   }
@@ -447,49 +459,49 @@ final class EditComponentsTest extends CanvasKernelTestBase {
     return [
       'unknown_uuid' => [
         'edits' => [
-          ['component_uuid' => 'defd2f6c-f27d-422b-b397-b793df89d922', 'props' => 'text: "Does not matter"'],
+          ['component_uuid' => 'defd2f6c-f27d-422b-b397-b793df89d922', 'props' => ['text' => 'Does not matter']],
         ],
         'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - Component defd2f6c-f27d-422b-b397-b793df89d922 was not found on the page.',
       ],
       'undefined_prop' => [
         'edits' => [
-          ['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => 'nonexistent_prop: "value"'],
+          ['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => ['nonexistent_prop' => 'value']],
         ],
         'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.heading].props.nonexistent_prop: Component `sdc.canvas_test_sdc.heading`: the `nonexistent_prop` prop is not defined. (code garbage)',
       ],
       'out_of_enum_value' => [
         'edits' => [
-          ['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => 'style: "flashy"'],
+          ['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => ['style' => 'flashy']],
         ],
         'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.heading].props.style: Does not have a value in the enumeration ["primary","secondary"]. The provided value is: "flashy".',
       ],
       'error_in_first_edit_valid_second' => [
         'edits' => [
-          ['component_uuid' => 'defd2f6c-f27d-422b-b397-b793df89d922', 'props' => 'text: "Does not matter"'],
-          ['component_uuid' => '43bb2ace-34cf-42d6-b43b-86d665309290', 'props' => 'heading: "Updated hero"'],
+          ['component_uuid' => 'defd2f6c-f27d-422b-b397-b793df89d922', 'props' => ['text' => 'Does not matter']],
+          ['component_uuid' => '43bb2ace-34cf-42d6-b43b-86d665309290', 'props' => ['heading' => 'Updated hero']],
         ],
         'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - Component defd2f6c-f27d-422b-b397-b793df89d922 was not found on the page.',
       ],
       'valid_first_edit_error_second' => [
         'edits' => [
-          ['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => 'text: "Updated heading"'],
-          ['component_uuid' => '43bb2ace-34cf-42d6-b43b-86d665309290', 'props' => 'nonexistent_prop: "value"'],
+          ['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => ['text' => 'Updated heading']],
+          ['component_uuid' => '43bb2ace-34cf-42d6-b43b-86d665309290', 'props' => ['nonexistent_prop' => 'value']],
         ],
         'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 1 - Component validation errors: components.0.[sdc.canvas_test_sdc.my-hero].props.nonexistent_prop: Component `sdc.canvas_test_sdc.my-hero`: the `nonexistent_prop` prop is not defined. (code garbage)',
       ],
       'nested_props_key' => [
         'edits' => [
-          ['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => "props:\n  text: \"Updated heading\""],
+          ['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => ['props' => ['text' => 'Updated heading']]],
         ],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The props value holds a nested `props:` key; send prop_name: value pairs directly.',
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The props value holds a nested `props` key; send the prop names and values directly.',
       ],
       'a_different_error_kind_in_each_edit' => [
         'edits' => [
           ['component_uuid' => '72384115-a8ee-44bc-9a13-de1c7a4d9b96', 'props' => 'text: 2233-33-33'],
-          ['component_uuid' => '43bb2ace-34cf-42d6-b43b-86d665309290', 'props' => 'nonexistent_prop: "value"'],
-          ['component_uuid' => 'defd2f6c-f27d-422b-b397-b793df89d922', 'props' => 'text: "Does not matter"'],
+          ['component_uuid' => '43bb2ace-34cf-42d6-b43b-86d665309290', 'props' => ['nonexistent_prop' => 'value']],
+          ['component_uuid' => 'defd2f6c-f27d-422b-b397-b793df89d922', 'props' => ['text' => 'Does not matter']],
         ],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The props value is not valid YAML: The date "2233-33-33" could not be parsed as it is an invalid date (near "text: 2233-33-33"). Rewrite it with every string value quoted — unquoted dash-separated values such as 2233-33-33 are read as invalid dates, and HTML or multi-line text must be quoted too. ## Edit 1 - Component validation errors: components.0.[sdc.canvas_test_sdc.my-hero].props.nonexistent_prop: Component `sdc.canvas_test_sdc.my-hero`: the `nonexistent_prop` prop is not defined. (code garbage) ## Edit 2 - Component defd2f6c-f27d-422b-b397-b793df89d922 was not found on the page.',
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - The props value must be an object of prop names to values. ## Edit 1 - Component validation errors: components.0.[sdc.canvas_test_sdc.my-hero].props.nonexistent_prop: Component `sdc.canvas_test_sdc.my-hero`: the `nonexistent_prop` prop is not defined. (code garbage) ## Edit 2 - Component defd2f6c-f27d-422b-b397-b793df89d922 was not found on the page.',
       ],
     ];
   }

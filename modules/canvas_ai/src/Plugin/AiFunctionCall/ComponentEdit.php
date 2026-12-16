@@ -12,11 +12,12 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  *
  * A component's prop shapes vary per component and can be nested, so they
  * cannot be typed in the tool schema; each edit therefore carries the target
- * UUID as a typed field, and the prop and style changes as free-form YAML
- * blocks. Used only as the ComplexToolItems item type of the edit_components
- * list.
+ * UUID as a typed field, and the prop and style changes as JSON objects with
+ * no declared keys. Used only as the ComplexToolItems item type of the
+ * edit_components list.
  *
  * @see \Drupal\canvas_ai\Plugin\AiFunctionCall\EditComponents
+ * @see \Drupal\canvas_ai\Plugin\AiFunctionCall\ObjectContextDefinition
  */
 #[FunctionCall(
   id: 'canvas_ai:component_edit',
@@ -31,16 +32,16 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
       description: new TranslatableMarkup("The UUID of a component already present on the page."),
       required: TRUE,
     ),
-    'props' => new ContextDefinition(
-      data_type: 'string',
+    'props' => new ObjectContextDefinition(
+      data_type: 'map',
       label: new TranslatableMarkup("Prop changes"),
-      description: new TranslatableMarkup("A YAML block of 'prop_name: value' pairs to set on this component. Include only the props being changed; nested values (e.g. an image object) are allowed."),
+      description: new TranslatableMarkup("An object of prop names to the values to set on this component. Include only the props being changed; nested values (e.g. an image object) are allowed."),
       required: FALSE,
     ),
-    'styles' => new ContextDefinition(
-      data_type: 'string',
+    'styles' => new ObjectContextDefinition(
+      data_type: 'map',
       label: new TranslatableMarkup("Style changes"),
-      description: new TranslatableMarkup("A YAML block of 'style_key: option_id' pairs to set on this component, using only the styles get_component_details lists. Include only the styles being changed; a null value removes a style."),
+      description: new TranslatableMarkup("An object of style keys to the option IDs to set on this component, using only the styles get_component_details lists. Include only the styles being changed; a null value removes a style."),
       required: FALSE,
     ),
   ],

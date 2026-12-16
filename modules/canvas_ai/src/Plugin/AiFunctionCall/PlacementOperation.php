@@ -13,8 +13,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  * A component's prop shapes vary per component and can be nested, so the
  * component tree cannot be typed in the tool schema; each operation therefore
  * carries its target/placement/reference_uuid as typed fields and the
- * components to place as a free-form YAML block. Used only as the
- * ComplexToolItems item type of the place_components list.
+ * components to place as a list of JSON objects with no declared keys. Used
+ * only as the ComplexToolItems item type of the place_components list.
  *
  * @see \Drupal\canvas_ai\Plugin\AiFunctionCall\PlaceComponents
  */
@@ -47,10 +47,13 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
       required: FALSE,
     ),
     'components' => new ContextDefinition(
-      data_type: 'string',
+      data_type: 'list',
       label: new TranslatableMarkup("Components"),
-      description: new TranslatableMarkup("The components to place, as a YAML list starting at the top level. Each entry is a single-key map of the component ID to its 'props', its 'slots' when the component has slots, and its 'styles' when you set styles get_component_details lists."),
+      description: new TranslatableMarkup("The components to place, as a list. Each entry is an object with a single key, the component ID, whose value is an object of its 'props', its 'slots' when the component has slots, and its 'styles' when you set styles get_component_details lists. Each slot is a list of components of the same shape."),
       required: TRUE,
+      constraints: [
+        'SimpleToolItems' => ['type' => 'object'],
+      ],
     ),
   ],
 )]

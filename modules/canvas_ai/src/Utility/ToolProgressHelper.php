@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\canvas_ai\Utility;
 
-use Symfony\Component\Yaml\Exception\ParseException;
-use Symfony\Component\Yaml\Yaml;
-
 /**
  * Builds the progress lines for tool calls an agent made without narrating.
  *
@@ -22,7 +19,7 @@ final class ToolProgressHelper {
    *
    * @return list<string>|null
    *   The component IDs, or NULL when the operations are not a list or a
-   *   components value is not a YAML string.
+   *   components value is not a list.
    *
    * @see \Drupal\canvas_ai\Plugin\AiFunctionCall\PlaceComponents
    */
@@ -32,18 +29,10 @@ final class ToolProgressHelper {
     }
     $component_ids = [];
     foreach ($operations as $operation) {
-      if (!\is_array($operation) || !\is_string($operation['components'] ?? NULL)) {
+      if (!\is_array($operation) || !\is_array($operation['components'] ?? NULL)) {
         return NULL;
       }
-      try {
-        // Not core's Yaml::decode(): its flags also parse PHP constants and
-        // custom tags, which YAML from the model must not use.
-        // @phpstan-ignore drupal.symfonyYamlParse
-        self::collectComponentIds(Yaml::parse($operation['components']), $component_ids);
-      }
-      catch (ParseException) {
-        return NULL;
-      }
+      self::collectComponentIds($operation['components'], $component_ids);
     }
     return $component_ids;
   }

@@ -1390,7 +1390,7 @@ final class CanvasBuilder extends ControllerBase {
    *   The decoded tool call arguments.
    *
    * @return string|null
-   *   The progress line, or NULL when a components value does not parse, names
+   *   The progress line, or NULL when a components value is not a list, names
    *   no component, or names a component that does not exist.
    */
   private function getPlaceComponentsLine(array $arguments): ?string {

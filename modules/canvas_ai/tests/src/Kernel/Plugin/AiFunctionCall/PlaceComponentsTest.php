@@ -26,6 +26,7 @@ use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * Tests for the PlaceComponents function call plugin.
@@ -180,7 +181,12 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
     $this->assertSame(['above', 'below', 'inside'], $item_schema['properties']['placement']['enum']);
     $this->assertArrayHasKey('target', $item_schema['properties']);
     $this->assertArrayHasKey('reference_uuid', $item_schema['properties']);
-    $this->assertArrayHasKey('components', $item_schema['properties']);
+    // The components are a JSON list of objects, not YAML text: their keys
+    // vary per component, so the objects declare none.
+    $components_schema = $item_schema['properties']['components'];
+    $this->assertSame('array', $components_schema['type']);
+    $this->assertSame(1, $components_schema['minItems']);
+    $this->assertSame(['type' => 'object'], $components_schema['items']);
   }
 
   /**
@@ -235,7 +241,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
    * Tests placing components with invalid placement parameters.
    */
   #[DataProvider('invalidPlacementDataProvider')]
-  public function testPlaceComponentsWithInvalidYaml(string $layout_type, array $operations, string $expected_error): void {
+  public function testPlaceComponentsWithInvalidOperations(string $layout_type, array $operations, string $expected_error): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
     // Set the current layout to a valid layout.
     $this->container->get(CanvasAiTempStore::class)->setCurrentLayout($this->getCurrentLayout($layout_type));
@@ -261,7 +267,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
         - 'just_a_string'
         YAML),
     ]);
-    $this->assertSame('Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Entry 1 of the components list must be a mapping keyed by the component ID, with its props and slots under it.', self::normalizeErrorString($result));
+    $this->assertSame('Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Entry 1 of the components list must be an object keyed by the component ID, with its props and slots under it.', self::normalizeErrorString($result));
 
     // The same entry three slot levels deep is reported at its full path.
     $result = $this->getComponentToolOutput([
@@ -279,7 +285,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
                         - 'just_a_string'
         YAML),
     ]);
-    $this->assertSame('Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.two_column].slots.column_one.0.[sdc.canvas_test_sdc.two_column].slots.column_two.0: Component entry "just_a_string" cannot be processed: it does not contain the component details in the expected YAML format. (code garbage)', self::normalizeErrorString($result));
+    $this->assertSame('Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.two_column].slots.column_one.0.[sdc.canvas_test_sdc.two_column].slots.column_two.0: Component entry "just_a_string" cannot be processed: it does not contain the component details in the expected format. (code garbage)', self::normalizeErrorString($result));
 
     // A slot value that is not a list of component groups must fail instead
     // of being silently skipped.
@@ -292,7 +298,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
               column_one: 'not_a_list'
         YAML),
     ]);
-    $this->assertSame('Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.two_column].slots.column_one: The `column_one` slot value "not_a_list" cannot be processed: a slot must hold a YAML list of components. (code garbage)', self::normalizeErrorString($result));
+    $this->assertSame('Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.two_column].slots.column_one: The `column_one` slot value "not_a_list" cannot be processed: a slot must hold a list of components. (code garbage)', self::normalizeErrorString($result));
 
     // A `slots` value that is not a mapping of slot names to component lists
     // must fail instead of being silently skipped.
@@ -478,7 +484,8 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
         ],
       ],
     ]);
-    // Copy the content region's list as printed, as the agent would.
+    // Copy the content region's list as printed, as the agent would, and send
+    // it decoded, as the agent's JSON arguments arrive.
     [, $content] = explode("\ncontent:\n", $printed, 2);
     $components_yaml = (string) preg_replace('/^  /m', '', $content);
     $this->assertStringContainsString("image: {$media->id()}\n", $components_yaml);
@@ -640,6 +647,9 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
   /**
    * Builds a single placement operation record.
    *
+   * The components are written as YAML for readability, and passed decoded,
+   * as the model's JSON arguments arrive.
+   *
    * @param string $components_yaml
    *   The YAML list of components to place.
    * @param string $target
@@ -657,7 +667,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
       'target' => $target,
       'placement' => $placement,
       'reference_uuid' => $reference_uuid,
-      'components' => $components_yaml,
+      'components' => Yaml::parse($components_yaml),
     ];
   }
 
@@ -788,25 +798,26 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
         ],
         'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 1 - Component validation errors: components.0.[sdc.canvas_test_sdc.my-hero].props.heading: The property heading is required. components.1.[sdc.canvas_test_sdc.heading].props.element: Does not have a value in the enumeration ["div","h1","h2","h3","h4","h5","h6"]. The provided value is: "not-a-real-element". ## Operation 2 - Component validation errors: components.0.[js.test-code-component].props.nonexistent_prop: Component `js.test-code-component`: the `nonexistent_prop` prop is not defined. (code garbage)',
       ],
-      'unparseable_yaml_and_invalid_placement_in_one_operation' => [
+      // The model sent the list as YAML text instead of as a JSON list.
+      'components_text_and_invalid_placement_in_one_operation' => [
         'layout_type' => 'multi_region_empty',
         'operations' => [
-          self::buildOperation(<<<YAML
-            - sdc.canvas_test_sdc.heading:
-                props:
-                  text: 2233-33-33
-            YAML, placement: 'sideways'),
+          [
+            'target' => 'content',
+            'placement' => 'sideways',
+            'components' => "- sdc.canvas_test_sdc.heading:\n    props:\n      text: '2233-33-33'",
+          ],
         ],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - The placement key is missing or invalid in the operation. - The components value is not valid YAML: The date "2233-33-33" could not be parsed as it is an invalid date (near "text: 2233-33-33"). Rewrite it with every string value quoted — unquoted dash-separated values such as 2233-33-33 are read as invalid dates, and HTML or multi-line text must be quoted too.',
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - The placement key is missing or invalid in the operation. - The components value must be a list of components, each an object keyed by its component ID.',
       ],
       'a_different_error_kind_in_each_operation' => [
         'layout_type' => 'multi_region_empty',
         'operations' => [
-          self::buildOperation(<<<YAML
-            - sdc.canvas_test_sdc.heading:
-                props:
-                  text: 2233-33-33
-            YAML),
+          [
+            'target' => 'content',
+            'placement' => 'inside',
+            'components' => "- sdc.canvas_test_sdc.heading:\n    props:\n      text: '2233-33-33'",
+          ],
           self::buildOperation(<<<YAML
             - sdc.canvas_test_sdc.my-hero:
                 props:
@@ -819,7 +830,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
                   element: 'h2'
             YAML, target: 'footer', placement: 'below'),
         ],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - The components value is not valid YAML: The date "2233-33-33" could not be parsed as it is an invalid date (near "text: 2233-33-33"). Rewrite it with every string value quoted — unquoted dash-separated values such as 2233-33-33 are read as invalid dates, and HTML or multi-line text must be quoted too. ## Operation 1 - Component validation errors: components.0.[sdc.canvas_test_sdc.my-hero].props.cta1href: The property cta1href is required. ## Operation 2 - The reference_uuid must be provided for above/below placement.',
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - The components value must be a list of components, each an object keyed by its component ID. ## Operation 1 - Component validation errors: components.0.[sdc.canvas_test_sdc.my-hero].props.cta1href: The property cta1href is required. ## Operation 2 - The reference_uuid must be provided for above/below placement.',
       ],
       'nonexistent_component_ids' => [
         'layout_type' => 'multi_region_empty',
@@ -950,7 +961,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
                         element: 'h2'
             YAML),
         ],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.two_column].slots.column_one: The `column_one` slot value {"sdc.canvas_test_sdc.heading":{"props":{"text":"A heading","element":"h2"}}} cannot be processed: a slot must hold a YAML list of components. (code garbage)',
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Component validation errors: components.0.[sdc.canvas_test_sdc.two_column].slots.column_one: The `column_one` slot value {"sdc.canvas_test_sdc.heading":{"props":{"text":"A heading","element":"h2"}}} cannot be processed: a slot must hold a list of components. (code garbage)',
       ],
     ];
   }
@@ -1233,12 +1244,12 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
         'operations' => [
           [
             'placement' => 'inside',
-            'components' => <<<YAML
+            'components' => Yaml::parse(<<<YAML
               - sdc.canvas_test_sdc.heading:
                   props:
                     text: "Some text"
                     element: "h1"
-              YAML,
+              YAML),
           ],
         ],
         'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - The target key is missing in the operation.',
@@ -1277,31 +1288,31 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
       'test_components_not_a_list' => [
         'layout_type' => 'multi_region_empty',
         'operations' => [
-          self::buildOperation('this is not a YAML list'),
+          self::buildOperation('this is not a list'),
         ],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - The components value must be a YAML list.',
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - The components value must be a list of components, each an object keyed by its component ID.',
       ],
-      // The model sent the list as JSON instead of as a YAML string.
-      'test_components_not_a_string' => [
+      // The model sent one object keyed by component ID instead of a list.
+      'test_components_an_object' => [
         'layout_type' => 'multi_region_empty',
         'operations' => [
           [
             'target' => 'content',
             'placement' => 'inside',
             'components' => [
-              ['sdc.canvas_test_sdc.heading' => ['props' => ['text' => 'Some text', 'element' => 'h1']]],
+              'sdc.canvas_test_sdc.heading' => ['props' => ['text' => 'Some text', 'element' => 'h1']],
             ],
           ],
         ],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - The components value must be a string containing a YAML list.',
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - The components value must be a list of components, each an object keyed by its component ID.',
       ],
-      // Bare component IDs parse as strings, not mappings.
+      // Bare component IDs are strings, not objects.
       'test_component_list_items_not_mappings' => [
         'layout_type' => 'multi_region_empty',
         'operations' => [
           self::buildOperation("- sdc.canvas_test_sdc.heading\n- sdc.canvas_test_sdc.druplicon: {}\n- sdc.canvas_test_sdc.druplicon"),
         ],
-        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Entry 0 of the components list must be a mapping keyed by the component ID, with its props and slots under it. - Entry 2 of the components list must be a mapping keyed by the component ID, with its props and slots under it.',
+        'expected_error' => 'Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - Entry 0 of the components list must be an object keyed by the component ID, with its props and slots under it. - Entry 2 of the components list must be an object keyed by the component ID, with its props and slots under it.',
       ],
       'test_unknown_target_region' => [
         'layout_type' => 'multi_region_empty',

@@ -71,8 +71,11 @@ request:
                     description: "Reference UUID The UUID of the component to place above or below. Required for 'above' and 'below'; omit it for 'inside'."
                   components:
                     name: components
-                    type: string
-                    description: "Components The components to place, as a YAML list starting at the top level. Each entry is a single-key map of the component ID to its 'props', its 'slots' when the component has slots, and its 'styles' when you set styles get_component_details lists."
+                    type: array
+                    description: "Components The components to place, as a list. Each entry is an object with a single key, the component ID, whose value is an object of its 'props', its 'slots' when the component has slots, and its 'styles' when you set styles get_component_details lists. Each slot is a list of components of the same shape."
+                    minItems: 1
+                    items:
+                      type: object
                 required:
                   - target
                   - placement
@@ -83,7 +86,7 @@ request:
       type: function
       function:
         name: edit_components
-        description: "Updates the props and styles of one or more components already on the page. Provide a list of edits; each edit targets one component by its 'component_uuid' and carries a 'props' YAML block of 'prop_name: value' pairs, a 'styles' YAML block of 'style_key: option_id' pairs, or both, to set on it. Include only the props and styles being changed. May return validation errors if a UUID is not on the page or a prop or style value is invalid."
+        description: "Updates the props and styles of one or more components already on the page. Provide a list of edits; each edit targets one component by its 'component_uuid' and carries a 'props' object of prop names to values, a 'styles' object of style keys to option IDs, or both, to set on it. Include only the props and styles being changed. May return validation errors if a UUID is not on the page or a prop or style value is invalid."
         parameters:
           type: object
           properties:
@@ -101,12 +104,12 @@ request:
                     description: 'Component UUID The UUID of a component already present on the page.'
                   props:
                     name: props
-                    type: string
-                    description: "Prop changes A YAML block of 'prop_name: value' pairs to set on this component. Include only the props being changed; nested values (e.g. an image object) are allowed."
+                    type: object
+                    description: "Prop changes An object of prop names to the values to set on this component. Include only the props being changed; nested values (e.g. an image object) are allowed."
                   styles:
                     name: styles
-                    type: string
-                    description: "Style changes A YAML block of 'style_key: option_id' pairs to set on this component, using only the styles get_component_details lists. Include only the styles being changed; a null value removes a style."
+                    type: object
+                    description: "Style changes An object of style keys to the option IDs to set on this component, using only the styles get_component_details lists. Include only the styles being changed; a null value removes a style."
                 required:
                   - component_uuid
           required:
@@ -164,7 +167,7 @@ response:
         type: function
         function:
           name: place_components
-          arguments: '{"operations":[{"target":"content","placement":"below","components":"- sdc.canvas_test_sdc.my-hero:\n    props:\n      heading: \"Welcome to the university\"\n      cta1href: \"https://example.com\""}]}'
+          arguments: '{"operations":[{"target":"content","placement":"below","components":[{"sdc.canvas_test_sdc.my-hero":{"props":{"heading":"Welcome to the university","cta1href":"https://example.com"}}}]}]}'
     tool_id: null
   rawOutput: null
   metadata: {  }
