@@ -16,6 +16,8 @@ const PatternItem: React.FC<{
   onMenuOpenChange: (open: boolean) => void;
   disabled: boolean;
   insertMenuItem?: React.ReactNode;
+  // Inserts the pattern linked instead of copied.
+  insertLinkedMenuItem?: React.ReactNode;
   menuTitleItems?: React.ReactNode;
 }> = (props) => {
   const {
@@ -23,6 +25,7 @@ const PatternItem: React.FC<{
     onMenuOpenChange,
     disabled,
     insertMenuItem,
+    insertLinkedMenuItem,
     menuTitleItems,
   } = props;
   const dispatch = useAppDispatch();
@@ -58,6 +61,7 @@ const PatternItem: React.FC<{
     <>
       {menuTitleItems}
       {activePanel === 'library' && insertMenuItem}
+      {activePanel === 'library' && insertLinkedMenuItem}
       <PermissionCheck
         hasPermission="patterns"
         denied={

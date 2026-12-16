@@ -215,6 +215,13 @@ export interface LayoutCapabilities {
   regions: Record<string, { structure: boolean }>;
   nodes: Record<UUID, NodeCapabilities>;
   style: StyleCapabilities;
+  /**
+   * Entity-level: whether linked patterns may be placed. The server always
+   * sends it; tests' fixtures may leave it out, which counts as false.
+   *
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent::isTranslatableHost()
+   */
+  patterns?: { link: boolean };
 }
 
 export interface LayoutModelSliceState extends RootLayoutModel {
@@ -307,6 +314,11 @@ type AddNewNodePayload = {
 type AddNewPatternPayload = {
   to: number[] | undefined;
   layoutModel: LayoutModelPiece;
+};
+
+type AddLinkedPatternPayload = {
+  to: number[] | undefined;
+  patternId: string;
 };
 
 type SortNodePayload = {
@@ -1472,6 +1484,35 @@ export const addNewPatternToLayout =
     setSelectedComponent(uuid, updatedLayout);
   };
 
+// Inserts a linked pattern: one `pattern.<id>` component that renders the
+// pattern's current tree, instead of a copy of it. The server refuses linked
+// patterns in translatable content, and advertises that refusal as the
+// `patterns.link` capability.
+// @see docs/adr/0040-linked-patterns-are-a-component-source.md
+export const addLinkedPatternToLayout =
+  (
+    payload: AddLinkedPatternPayload,
+    setSelectedComponent: Function,
+  ): AppThunk =>
+  (dispatch, getState) => {
+    const { to, patternId } = payload;
+    const state = getState();
+    if (!to || !selectPatternLinkCapability(state)) {
+      return;
+    }
+    const components = state?.componentAndLayoutApi?.queries?.[
+      'getComponents(undefined)'
+    ]?.data as ComponentsList | undefined;
+    const component = components?.[`pattern.${patternId}`];
+    if (!component) {
+      console.warn(
+        `The pattern ${patternId} has no linked pattern component. Insert cancelled.`,
+      );
+      return;
+    }
+    dispatch(_addNewComponentToLayout({ to, component }, setSelectedComponent));
+  };
+
 // Action creators are generated for each case reducer function.
 export const {
   setComponentStyles,
@@ -1636,6 +1677,17 @@ export const selectNodeRegionStructure = (
   );
 
 const NO_STYLE_CAPABILITIES: StyleCapabilities = { use: false, custom: false };
+
+/**
+ * Whether linked patterns may be placed in the edited entity.
+ *
+ * Without capabilities, they may not.
+ *
+ * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent::isTranslatableHost()
+ */
+export const selectPatternLinkCapability = (
+  state: StateWithHistoryWrapper,
+): boolean => Boolean(state.layoutModel.present.capabilities?.patterns?.link);
 
 /**
  * Whether styles may change, for every instance of the edited entity.

@@ -18,10 +18,12 @@ import {
 } from '@/features/layout/exposedSlots';
 import {
   _addNewComponentToLayout,
+  addLinkedPatternToLayout,
   addNewPatternToLayout,
   selectExposedSlots,
   selectLayout,
   selectPathStructure,
+  selectPatternLinkCapability,
   selectRegionStructure,
   selectSlotDefaults,
   selectSlotOverrides,
@@ -90,6 +92,7 @@ const ListItem: React.FC<{
   const exposedSlots = useAppSelector(selectExposedSlots);
   const slotOverrides = useAppSelector(selectSlotOverrides);
   const slotDefaults = useAppSelector(selectSlotDefaults);
+  const canLink = useAppSelector(selectPatternLinkCapability);
   const headlessSettings = useCanvasHeadlessSettings();
   const canPreview =
     supportsPreview(item) ||
@@ -201,14 +204,25 @@ const ListItem: React.FC<{
       : target;
   };
 
-  const handleInsertClick = (e: React.MouseEvent<HTMLDivElement>) => {
+  // `linked` inserts a pattern by reference instead of copying its tree.
+  const handleInsertClick = (
+    e: React.MouseEvent<HTMLDivElement>,
+    linked = false,
+  ) => {
     e.stopPropagation();
     const path = resolveInsertPath();
     if (Array.isArray(path)) {
       const newPath = [...path];
       newPath[newPath.length - 1] += 1;
 
-      if (type === 'component' || type === 'dynamicComponent') {
+      if (type === 'pattern' && linked) {
+        dispatch(
+          addLinkedPatternToLayout(
+            { to: newPath, patternId: (item as Pattern).id },
+            setSelectedComponent,
+          ),
+        );
+      } else if (type === 'component' || type === 'dynamicComponent') {
         dispatch(
           _addNewComponentToLayout(
             {
@@ -264,6 +278,27 @@ const ListItem: React.FC<{
     );
   };
 
+  // A pattern can also be inserted linked: it then renders the pattern's
+  // current tree. The server refuses linked patterns in translatable content,
+  // so say why when it does.
+  const insertLinkedMenuItem = () => {
+    const target = layout.length === 0 ? null : resolveInsertPath();
+    return (
+      <UnifiedMenu.Item
+        onClick={(e) => handleInsertClick(e, true)}
+        disabled={!canLink || !Array.isArray(target)}
+      >
+        {!canLink
+          ? 'Insert linked (not in translatable content)'
+          : target === 'inherited'
+            ? 'Insert linked (override the slot first)'
+            : target === 'locked'
+              ? 'Insert linked (the layout is shared by all languages)'
+              : 'Insert linked'}
+      </UnifiedMenu.Item>
+    );
+  };
+
   const menuTitleItems = () => (
     <>
       <UnifiedMenu.Label>{item.name}</UnifiedMenu.Label>
@@ -279,6 +314,7 @@ const ListItem: React.FC<{
           onMenuOpenChange={setIsMenuOpen}
           disabled={isDragging}
           insertMenuItem={insertMenuItem()}
+          insertLinkedMenuItem={insertLinkedMenuItem()}
           menuTitleItems={menuTitleItems()}
         />
       );

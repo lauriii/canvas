@@ -7,6 +7,7 @@ import { useRespondToComponentFormUpdates } from '@/components/form/react-hook-f
 import {
   _addNewComponentToLayout,
   _linkPropToEntityValue,
+  addLinkedPatternToLayout,
   deleteNode,
   duplicateNode,
   initialState,
@@ -17,6 +18,7 @@ import {
   selectNodeCapability,
   selectNodeRegionStructure,
   selectPathStructure,
+  selectPatternLinkCapability,
   selectRegionStructure,
   selectStyleCapability,
   setCapabilities,
@@ -625,6 +627,80 @@ describe('Add new component to layout', () => {
     const [node] = selectLayout(store.getState())[0].components;
     expect(node.uuid).to.equal(uuid);
     expect(node.styles).to.deep.equal({ spacing: 'large' });
+  });
+});
+
+describe('Linked patterns', () => {
+  const linkedUuid = '00000000-0000-4000-8000-0000000000aa';
+  const linked = {
+    nodeType: 'component',
+    uuid: linkedUuid,
+    type: 'pattern.hero@a2bc7f5e10c33f4e',
+    slots: [],
+  };
+  const capabilities = (link) => ({
+    regions: { content: { structure: true } },
+    nodes: {},
+    style: { use: true, custom: true },
+    patterns: { link },
+  });
+  const storeWith = (caps) => {
+    const store = makeStore({ ui: uiInitialState });
+    store.dispatch(
+      setInitialLayoutModel({
+        ...layout,
+        layout: [
+          {
+            ...layout.layout[0],
+            components: [
+              layout.layout[0].components[0],
+              linked,
+              ...layout.layout[0].components.slice(1),
+            ],
+          },
+        ],
+        model: { ...layout.model, [linkedUuid]: { resolved: {} } },
+        capabilities: caps,
+        updatePreview: false,
+      }),
+    );
+    return store;
+  };
+
+  it('Should insert a linked pattern only where the server allows linking', async () => {
+    for (const link of [true, false]) {
+      const store = storeWith(capabilities(link));
+      await store.dispatch(
+        componentAndLayoutApi.util.upsertQueryData('getComponents', undefined, {
+          'pattern.cta': { id: 'pattern.cta', version: 'abc123' },
+        }),
+      );
+      expect(selectPatternLinkCapability(store.getState())).to.equal(link);
+      const setSelectedComponent = vi.fn();
+
+      store.dispatch(
+        addLinkedPatternToLayout(
+          { to: [0, 0], patternId: 'cta' },
+          setSelectedComponent,
+        ),
+      );
+
+      const [first] = selectLayout(store.getState())[0].components;
+      if (link) {
+        expect(first.type).to.equal('pattern.cta@abc123');
+        expect(first.slots).to.deep.equal([]);
+        expect(setSelectedComponent).toHaveBeenCalledWith(
+          first.uuid,
+          expect.anything(),
+        );
+      } else {
+        expect(first.type).to.not.equal('pattern.cta@abc123');
+        expect(setSelectedComponent).not.toHaveBeenCalled();
+      }
+    }
+    // Without capabilities, linking is not allowed.
+    expect(selectPatternLinkCapability(storeWith(undefined).getState())).to.be
+      .false;
   });
 });
 
