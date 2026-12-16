@@ -1,6 +1,9 @@
 import {
+  contributeLayerFacts,
   getPreviewHtml,
   getSelectedComponentUuid,
+  registerComponentAction,
+  selectComponent,
   subscribeToSelectedComponentUuid,
 } from '@drupal-canvas/extensions';
 
@@ -20,7 +23,36 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (subscribeElement) {
       subscribeElement.textContent = uuid || 'No component selected';
     }
+    // Example: Mark the selected component in the Layers panel.
+    contributeLayerFacts(
+      uuid
+        ? {
+            [uuid]: [{ tone: 'info', label: 'Selected in the test extension' }],
+          }
+        : {},
+    );
   });
+
+  // Example: Offer an action on every component, and select the component it
+  // was last used on.
+  let actionUuid: string | undefined;
+  registerComponentAction(
+    { id: 'test-action', label: 'Test extension action' },
+    (uuid) => {
+      actionUuid = uuid;
+      const actionElement = document.getElementById('canvas-action-uuid');
+      if (actionElement) {
+        actionElement.textContent = uuid;
+      }
+    },
+  );
+  document
+    .getElementById('canvas-select-action-component')
+    ?.addEventListener('click', () => {
+      if (actionUuid) {
+        selectComponent(actionUuid);
+      }
+    });
 
   // Example: Get selected component UUID (one-time).
   const selectedComponentUuid = await getSelectedComponentUuid();
