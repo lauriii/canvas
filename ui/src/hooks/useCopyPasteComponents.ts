@@ -3,10 +3,12 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { useAppDispatch, useAppSelector, useAppStore } from '@/app/hooks';
 import {
+  hasLinkedPattern,
   insertNodes,
   selectLayout,
   selectModel,
   selectPathStructure,
+  selectPatternLinkCapability,
 } from '@/features/layout/layoutModelSlice';
 import {
   findComponentByUuid,
@@ -70,6 +72,17 @@ function useCopyPasteComponents(): CopyPasteFunctions {
     try {
       componentFromClipboard = JSON.parse(serializedCopiedComponent);
     } catch (err) {
+      return;
+    }
+    // The clipboard is shared across entities, so a linked pattern copied
+    // elsewhere may reach content that the server refuses it in.
+    if (
+      !selectPatternLinkCapability(store.getState()) &&
+      hasLinkedPattern(componentFromClipboard)
+    ) {
+      console.warn(
+        'The copied component contains linked patterns, which this content cannot hold. Paste cancelled.',
+      );
       return;
     }
 
