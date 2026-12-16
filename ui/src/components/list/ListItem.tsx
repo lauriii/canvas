@@ -20,6 +20,7 @@ import {
   _addNewComponentToLayout,
   addLinkedPatternToLayout,
   addNewPatternToLayout,
+  hasLinkedPattern,
   selectExposedSlots,
   selectLayout,
   selectPathStructure,
@@ -28,7 +29,10 @@ import {
   selectSlotDefaults,
   selectSlotOverrides,
 } from '@/features/layout/layoutModelSlice';
-import { findNodePathByUuid } from '@/features/layout/layoutUtils';
+import {
+  componentSubtreeMatchesType,
+  findNodePathByUuid,
+} from '@/features/layout/layoutUtils';
 import { selectActivePanel } from '@/features/ui/primaryPanelSlice';
 import { selectSelection } from '@/features/ui/uiSlice';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
@@ -85,7 +89,9 @@ const ListItem: React.FC<{
   const [previewingComponent, setPreviewingComponent] = useState<
     CanvasComponent | Pattern
   >();
-  const { componentId: selectedComponent } = useParams();
+  // `patternId` is set in the pattern editor only.
+  const { componentId: selectedComponent, patternId: editedPatternId } =
+    useParams();
   const { setSelectedComponent } = useComponentSelection();
   const activePanel = useAppSelector(selectActivePanel);
   const selection = useAppSelector(selectSelection);
@@ -109,8 +115,30 @@ const ListItem: React.FC<{
     },
   });
 
-  // Disable drag for broken components
-  const isDraggable = () => ('broken' in item ? !item.broken : true);
+  // Why the server would refuse a copy of this pattern, if it would. A copy
+  // keeps the linked patterns inside the pattern, which translatable content
+  // may not hold, and a pattern may not link to itself, even through a copy.
+  const patternTree = type === 'pattern' ? (item as Pattern).layoutModel : null;
+  const linksToEditedPattern =
+    !!editedPatternId &&
+    !!patternTree?.layout.some((component) =>
+      componentSubtreeMatchesType(
+        component,
+        (componentType) =>
+          componentType.split('@')[0] === `pattern.${editedPatternId}`,
+      ),
+    );
+  const copyRefusal =
+    patternTree && !canLink && hasLinkedPattern(patternTree)
+      ? 'contains linked patterns'
+      : linksToEditedPattern
+        ? 'links to this pattern'
+        : null;
+
+  // Disable drag for broken components, and for patterns whose copy the
+  // server would refuse.
+  const isDraggable = () =>
+    ('broken' in item ? !item.broken : true) && !copyRefusal;
 
   // Whether the server allows changing a region's structure. It locks an
   // exposed slot whose layout all translations share, in a non-default
@@ -267,34 +295,47 @@ const ListItem: React.FC<{
     return (
       <UnifiedMenu.Item
         onClick={handleInsertClick}
-        disabled={!Array.isArray(target)}
+        disabled={!!copyRefusal || !Array.isArray(target)}
       >
-        {target === 'inherited'
-          ? 'Insert (override the slot first)'
-          : target === 'locked'
-            ? 'Insert (the layout is shared by all languages)'
-            : 'Insert'}
+        {copyRefusal
+          ? `Insert (${copyRefusal})`
+          : target === 'inherited'
+            ? 'Insert (override the slot first)'
+            : target === 'locked'
+              ? 'Insert (the layout is shared by all languages)'
+              : 'Insert'}
       </UnifiedMenu.Item>
     );
   };
 
   // A pattern can also be inserted linked: it then renders the pattern's
   // current tree. The server refuses linked patterns in translatable content,
-  // so say why when it does.
+  // and a pattern that links to itself, so say why when it does. Deeper
+  // cycles are left to the server.
   const insertLinkedMenuItem = () => {
     const target = layout.length === 0 ? null : resolveInsertPath();
+    const isEditedPattern = !!editedPatternId && editedPatternId === itemId;
     return (
       <UnifiedMenu.Item
         onClick={(e) => handleInsertClick(e, true)}
-        disabled={!canLink || !Array.isArray(target)}
+        disabled={
+          !canLink ||
+          isEditedPattern ||
+          linksToEditedPattern ||
+          !Array.isArray(target)
+        }
       >
         {!canLink
           ? 'Insert linked (not in translatable content)'
-          : target === 'inherited'
-            ? 'Insert linked (override the slot first)'
-            : target === 'locked'
-              ? 'Insert linked (the layout is shared by all languages)'
-              : 'Insert linked'}
+          : isEditedPattern
+            ? 'Insert linked (this pattern)'
+            : linksToEditedPattern
+              ? 'Insert linked (links to this pattern)'
+              : target === 'inherited'
+                ? 'Insert linked (override the slot first)'
+                : target === 'locked'
+                  ? 'Insert linked (the layout is shared by all languages)'
+                  : 'Insert linked'}
       </UnifiedMenu.Item>
     );
   };

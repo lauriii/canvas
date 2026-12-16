@@ -1512,6 +1512,17 @@ export const addNewPatternToLayout =
     if (!to || !layoutModel) {
       return;
     }
+    // A copy keeps the linked patterns inside the pattern, which the server
+    // refuses where linking is.
+    if (
+      !selectPatternLinkCapability(getState()) &&
+      hasLinkedPattern(layoutModel)
+    ) {
+      console.warn(
+        'The pattern contains linked patterns, which this content cannot hold. Insert cancelled.',
+      );
+      return;
+    }
 
     dispatch(
       insertNodes({
@@ -1766,6 +1777,14 @@ export const selectNodeRegionStructure = (
   );
 
 const NO_STYLE_CAPABILITIES: StyleCapabilities = { use: false, custom: false };
+
+/**
+ * Whether a tree contains a linked pattern, at any depth.
+ */
+export const hasLinkedPattern = (layoutModel: LayoutModelPiece): boolean =>
+  layoutModel.layout.some((component) =>
+    componentSubtreeMatchesType(component, isLinkedPatternComponentType),
+  );
 
 /**
  * Whether linked patterns may be placed in the edited entity.

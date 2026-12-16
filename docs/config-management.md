@@ -281,7 +281,8 @@ A pattern can be used in two ways:
   In the editor, a pattern's library menu offers **Insert linked** next to **Insert**. The layout API advertises
   whether linking is allowed as the `patterns.link` capability (see
   [ADR 0037](adr/0037-editor-capabilities-are-advertised-by-the-server.md)), and the editor disables **Insert linked**
-  with the reason when it is not. A linked pattern's menu offers **Edit pattern** (with the `administer patterns`
+  with the reason when it is not, as well as **Insert** and dragging for a pattern that contains linked patterns.
+  In the pattern editor, it disables inserts that would make the pattern link to itself. A linked pattern's menu offers **Edit pattern** (with the `administer patterns`
   permission) and **Detach from pattern**, which replaces it with a copy of the pattern's tree, with new UUIDs, at the
   same position, as one undo step. The copy is made from the saved pattern, fetched again when detaching, not from
   its unpublished draft.

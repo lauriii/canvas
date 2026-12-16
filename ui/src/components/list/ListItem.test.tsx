@@ -1,4 +1,4 @@
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { act, screen } from '@testing-library/react';
 
@@ -170,26 +170,90 @@ describe('ListItem', () => {
     },
   );
 
+  const linkingTree = (patternId: string): Pattern['layoutModel'] => ({
+    layout: [
+      {
+        uuid: 'linked',
+        nodeType: NodeType.Component,
+        type: `pattern.${patternId}@1`,
+        slots: [],
+      },
+    ],
+    model: {},
+  });
+
   it.each([
-    [true, 'Insert linked', false],
+    {
+      case: 'linking allowed',
+      link: true,
+      url: '/editor/canvas_page/7',
+      tree: { layout: [], model: {} },
+      insert: 'Insert',
+      insertLinked: 'Insert linked',
+    },
     // Patterns are not translatable, so the server refuses linked patterns in
     // translatable content. Inserting a copy stays possible.
-    [false, 'Insert linked (not in translatable content)', true],
+    {
+      case: 'translatable content',
+      link: false,
+      url: '/editor/canvas_page/7',
+      tree: { layout: [], model: {} },
+      insert: 'Insert',
+      insertLinked: 'Insert linked (not in translatable content)',
+    },
+    // A copy keeps the linked patterns inside the pattern.
+    {
+      case: 'translatable content, a pattern with linked patterns',
+      link: false,
+      url: '/editor/canvas_page/7',
+      tree: linkingTree('banner'),
+      insert: 'Insert (contains linked patterns)',
+      insertLinked: 'Insert linked (not in translatable content)',
+    },
+    // A pattern may not link to itself, directly or through another pattern.
+    {
+      case: 'the pattern editor of the same pattern',
+      link: true,
+      url: '/pattern/hero',
+      tree: { layout: [], model: {} },
+      insert: 'Insert',
+      insertLinked: 'Insert linked (this pattern)',
+    },
+    {
+      case: 'the pattern editor of a pattern that this one links to',
+      link: true,
+      url: '/pattern/banner',
+      tree: linkingTree('banner'),
+      insert: 'Insert (links to this pattern)',
+      insertLinked: 'Insert linked (links to this pattern)',
+    },
   ])(
-    'offers inserting a pattern linked when the server allows linking: %s',
-    async (link, label, disabled) => {
+    'offers inserting a pattern only where the server allows it: $case',
+    async ({ link, url, tree, insert, insertLinked }) => {
       const pattern: Pattern = {
         id: 'hero',
         name: 'Hero',
-        layoutModel: { layout: [], model: {} },
+        layoutModel: tree,
         default_markup: '',
         css: '',
         js_header: '',
         js_footer: '',
       };
       const { store } = renderWithProviders(
-        <MemoryRouter initialEntries={['/editor/canvas_page/7']}>
-          <ListItem item={pattern} type={LayoutItemType.PATTERN} />
+        <MemoryRouter initialEntries={[url]}>
+          <Routes>
+            {['/editor/:entityType/:entityId', '/pattern/:patternId'].map(
+              (path) => (
+                <Route
+                  key={path}
+                  path={path}
+                  element={
+                    <ListItem item={pattern} type={LayoutItemType.PATTERN} />
+                  }
+                />
+              ),
+            )}
+          </Routes>
         </MemoryRouter>,
       );
       act(() => {
@@ -215,15 +279,22 @@ describe('ListItem', () => {
         );
       });
 
-      const insert = await screen.findByRole('menuitem', { name: 'Insert' });
-      expect(insert).not.toHaveAttribute('aria-disabled');
-      const insertLinked = await screen.findByRole('menuitem', {
-        name: label,
-      });
-      if (disabled) {
-        expect(insertLinked).toHaveAttribute('aria-disabled', 'true');
+      for (const label of [insert, insertLinked]) {
+        const item = await screen.findByRole('menuitem', { name: label });
+        if (label.includes('(')) {
+          expect(item).toHaveAttribute('aria-disabled', 'true');
+        } else {
+          expect(item).not.toHaveAttribute('aria-disabled');
+        }
+      }
+      // Dragging copies, so it is blocked where Insert is: the item then
+      // gets no drag attributes.
+      // The open menu hides the rest of the page from the accessibility tree.
+      const listItem = screen.getByRole('listitem', { hidden: true });
+      if (insert === 'Insert') {
+        expect(listItem).toHaveAttribute('aria-roledescription', 'draggable');
       } else {
-        expect(insertLinked).not.toHaveAttribute('aria-disabled');
+        expect(listItem).not.toHaveAttribute('aria-roledescription');
       }
     },
   );
