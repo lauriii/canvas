@@ -564,3 +564,27 @@ function canvas_ai_post_update_0021_stable_component_agent_prompt(): void {
   $config->set('system_prompt', $data['system_prompt'])->save();
   \Drupal::logger('canvas_ai')->warning('The Drupal Canvas Component Agent system prompt has been updated. If you had customized it directly, those changes have been overwritten. The recommended way to extend or alter agent behavior is through the Context Control Center or custom event subscribers.');
 }
+
+/**
+ * Re-import the page agent's system prompt.
+ *
+ * The place_components and edit_components tools now take components, props
+ * and styles as JSON values instead of YAML text, so the prompt no longer asks
+ * the agent to quote YAML values and shows the JSON shape instead.
+ *
+ * @see \Drupal\canvas_ai\Plugin\AiFunctionCall\PlacementOperation
+ * @see \Drupal\canvas_ai\Plugin\AiFunctionCall\ComponentEdit
+ */
+function canvas_ai_post_update_0022_page_agent_json_tool_arguments(): void {
+  $module_path = \Drupal::service(ModuleExtensionList::class)->getPath('canvas_ai');
+  $source = new FileStorage($module_path . '/config/install');
+  $data = $source->read('ai_agents.ai_agent.drupal_canvas_page_agent');
+  $config = \Drupal::configFactory()->getEditable('ai_agents.ai_agent.drupal_canvas_page_agent');
+  if (!$data || $config->isNew() || $config->get('system_prompt') === $data['system_prompt']) {
+    return;
+  }
+  // Set only the system prompt so the per-site uuid, _core hash, and any other
+  // fields stay intact.
+  $config->set('system_prompt', $data['system_prompt'])->save();
+  \Drupal::logger('canvas_ai')->warning('The Drupal Canvas Page Agent system prompt has been updated. If you had customized it directly, those changes have been overwritten. The recommended way to extend or alter agent behavior is through the Context Control Center or custom event subscribers.');
+}

@@ -166,6 +166,20 @@ final class CanvasAiAgentsUpdateTest extends CanvasKernelTestBase {
     self::assertStringContainsString('[canvas_ai:component_agent_dynamic_state]', $agent->get('system_prompt'));
     self::assertSame(7, $agent->get('max_loops'));
     self::assertSame($uuid, $agent->get('uuid'));
+
+    // Another re-imports the page agent's system prompt only, which now shows
+    // the components as JSON instead of asking to quote YAML values.
+    $agent = $this->config('ai_agents.ai_agent.drupal_canvas_page_agent');
+    $uuid = $agent->get('uuid');
+    $agent->set('system_prompt', 'outdated prompt: Quote string values in YAML.')
+      ->set('max_loops', 7)
+      ->save();
+    canvas_ai_post_update_0022_page_agent_json_tool_arguments();
+    $agent = $this->config('ai_agents.ai_agent.drupal_canvas_page_agent');
+    self::assertStringContainsString('The `components` value is a JSON **list**', $agent->get('system_prompt'));
+    self::assertStringNotContainsString('Quote string values in YAML', $agent->get('system_prompt'));
+    self::assertSame(7, $agent->get('max_loops'));
+    self::assertSame($uuid, $agent->get('uuid'));
   }
 
 }
