@@ -261,9 +261,21 @@ See:
 A `Pattern config entity` can be created by Ambitious Site Builders to accelerate the work of Content Creators: it
 contains a common `component` composition pattern.
 
-When using a pattern (reusing a `Pattern config entity`), the `component tree` it contains at the time of using it is
-_absorbed_ into the place where it is being used in an `Canvas field`. Hence any changes to a `Pattern config entity` will
-only be visible in any subsequent uses of it. (Similar to how Drupal Recipes behave.)
+A pattern can be used in two ways:
+- **By copy** (the default): the `component tree` it contains at the time of using it is _absorbed_ into the place where it
+  is being used in an `Canvas field`. Hence any changes to a `Pattern config entity` will only be visible in any
+  subsequent uses of it. (Similar to how Drupal Recipes behave.)
+- **Linked**: a `component instance` of the pattern's `Component config entity`, `pattern.<pattern ID>`, renders the
+  pattern's current `component tree` wherever it is placed. Saving a pattern creates or updates that `Component config
+  entity` (see `\Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent`). It depends on the pattern, so:
+  - deleting a pattern that is still linked switches its `Component config entity` to the `fallback` source (see
+    [`Canvas Components` doc, section 3.4](components.md#3.4)), and a config import that deletes it is rejected;
+  - a pattern cannot link to itself, directly or through other patterns: validation and config import both reject that;
+  - a linked pattern cannot be placed in content of a translatable bundle, or in a `ContentTemplate` for one, because
+    patterns are not translatable.
+
+  In a preview, a linked pattern renders the pattern's valid auto-saved draft, as one unselectable leaf. See
+  [ADR 0040](adr/0040-linked-patterns-are-a-component-source.md).
 
 ### 3.5 `ContentTemplate` config entity
 

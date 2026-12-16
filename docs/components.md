@@ -202,7 +202,16 @@ will not lose those subtrees; they will simply only be visible in the "Layers" p
 
 ### 3.5 Other `component type`s
 
-Nothing yet, this will change when we [support other `component type`s later](https://www.drupal.org/project/canvas/issues/3454519).
+Canvas also provides `component type`s that are not a library of reusable UI elements:
+- `marker`: intrinsic placeholders, such as where a page variant renders the page content. See
+  `\Drupal\canvas\Plugin\Canvas\ComponentSource\Marker`.
+- `pattern`: a "linked pattern", one per `Pattern config entity`, which renders that pattern's current `component tree`.
+  It has no inputs and no slots, so its version never changes, and it depends on its pattern: deleting the pattern
+  triggers the fallback described in [section 3.4](#3.4). It is not listed in the component library: the editor inserts
+  it from the patterns library. See [`Canvas Config Management` doc, section 3.4](config-management.md#3.4) and
+  `\Drupal\canvas\Plugin\Canvas\ComponentSource\PatternComponent`.
+
+More will follow when we [support other `component type`s later](https://www.drupal.org/project/canvas/issues/3454519).
 
 ### 3.6 Categorization
 
