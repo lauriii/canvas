@@ -1,11 +1,13 @@
 import { useCallback, useEffect } from 'react';
 import { ContextMenu } from '@radix-ui/themes';
+import { skipToken } from '@reduxjs/toolkit/query';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import PermissionCheck from '@/components/PermissionCheck';
 import { UnifiedMenu } from '@/components/UnifiedMenu';
 import { LayerMenuItems } from '@/features/layout/layers/layerFacts';
 import {
+  detachLinkedPatternInLayout,
   duplicateNode,
   selectNodeCapability,
   selectNodeRegionStructure,
@@ -28,6 +30,10 @@ import useGetComponentName from '@/hooks/useGetComponentName';
 import useProtectedDeleteNode from '@/hooks/useProtectedDeleteNode';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import { isMarkerComponentType } from '@/services/pageVariants';
+import {
+  isLinkedPatternComponentType,
+  useGetPatternsQuery,
+} from '@/services/patterns';
 
 import type React from 'react';
 import type { ReactNode } from 'react';
@@ -74,7 +80,8 @@ export const ComponentContextMenuContent: React.FC<
   const componentUuid = component.uuid;
   const { copySelectedComponent, pasteAfterSelectedComponent } =
     useCopyPasteComponents();
-  const { navigateToCodeEditor } = useEditorNavigation();
+  const { navigateToCodeEditor, navigateToPatternEditor } =
+    useEditorNavigation();
   const styleClipboard = useStyleClipboard();
   // Content templates and page variants expose slots.
   const canExposeSlots = useExposedSlotOwner() !== null;
@@ -111,6 +118,16 @@ export const ComponentContextMenuContent: React.FC<
   );
   // Presentation only: a marker renders no element of its own to style.
   const isMarker = isMarkerComponentType(component.type);
+  // A linked pattern renders its pattern's current tree. It is edited in the
+  // pattern editor, or detached into a copy that is edited in place.
+  const isLinkedPattern = isLinkedPatternComponentType(componentType);
+  const linkedPatternId = isLinkedPattern
+    ? componentType.substring('pattern.'.length)
+    : undefined;
+  const { data: patterns } = useGetPatternsQuery(
+    isLinkedPattern ? undefined : skipToken,
+  );
+  const linkedPattern = linkedPatternId ? patterns?.[linkedPatternId] : null;
 
   const handleDeleteClick = useCallback(
     (ev: React.MouseEvent<HTMLElement>) => {
@@ -207,6 +224,30 @@ export const ComponentContextMenuContent: React.FC<
     [component.type, navigateToCodeEditor],
   );
 
+  const handleDetachClick = useCallback(
+    (ev: React.MouseEvent<HTMLElement>) => {
+      ev.stopPropagation();
+      dispatch(unsetHoveredComponent());
+      if (linkedPattern) {
+        dispatch(
+          detachLinkedPatternInLayout(
+            { uuid: componentUuid, layoutModel: linkedPattern.layoutModel },
+            setSelectedComponent,
+          ),
+        );
+      }
+    },
+    [componentUuid, dispatch, linkedPattern, setSelectedComponent],
+  );
+
+  const handleEditPatternClick = useCallback(
+    (ev: React.MouseEvent<HTMLElement>) => {
+      ev.stopPropagation();
+      navigateToPatternEditor(linkedPatternId);
+    },
+    [linkedPatternId, navigateToPatternEditor],
+  );
+
   const closeContextMenu = () => {
     // @todo https://www.drupal.org/i/3506657: There has to be a better way to close the context menu than firing an esc key press.
     const escapeEvent = new KeyboardEvent('keydown', {
@@ -240,6 +281,20 @@ export const ComponentContextMenuContent: React.FC<
             Edit code
           </UnifiedMenu.Item>
         </PermissionCheck>
+      )}
+      {isLinkedPattern && (
+        <PermissionCheck hasPermission="patterns">
+          <UnifiedMenu.Item onClick={handleEditPatternClick}>
+            Edit pattern
+          </UnifiedMenu.Item>
+        </PermissionCheck>
+      )}
+      {/* Detaching replaces the linked pattern, so it needs Delete's
+          capability. It waits for the pattern's tree to load. */}
+      {isLinkedPattern && canRemove && (
+        <UnifiedMenu.Item onClick={handleDetachClick} disabled={!linkedPattern}>
+          Detach from pattern
+        </UnifiedMenu.Item>
       )}
       <UnifiedMenu.Separator />
 

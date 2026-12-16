@@ -9,6 +9,7 @@ import {
   _linkPropToEntityValue,
   addLinkedPatternToLayout,
   deleteNode,
+  detachLinkedPattern,
   duplicateNode,
   initialState,
   layoutModelSlice,
@@ -638,6 +639,27 @@ describe('Linked patterns', () => {
     type: 'pattern.hero@a2bc7f5e10c33f4e',
     slots: [],
   };
+  // The pattern's tree: two top-level components.
+  const patternTree = {
+    layout: [
+      {
+        nodeType: 'component',
+        uuid: 'pattern-heading',
+        type: 'sdc.canvas_test_sdc.heading@1',
+        slots: [],
+      },
+      {
+        nodeType: 'component',
+        uuid: 'pattern-cta',
+        type: 'sdc.canvas_test_sdc.my-cta@e5ef92acda2ee2d1',
+        slots: [],
+      },
+    ],
+    model: {
+      'pattern-heading': { resolved: { text: 'Hello' } },
+      'pattern-cta': { resolved: { text: 'Go' } },
+    },
+  };
   const capabilities = (link) => ({
     regions: { content: { structure: true } },
     nodes: {},
@@ -666,6 +688,66 @@ describe('Linked patterns', () => {
     );
     return store;
   };
+
+  it('Should replace a linked pattern with a copy of its tree in one undo step', () => {
+    const store = storeWith(capabilities(true));
+    const before = selectLayout(store.getState());
+    const pastBefore = selectLayoutHistory(store.getState()).past.length;
+    const copyUuid = '00000000-0000-4000-8000-0000000000bb';
+
+    store.dispatch(
+      detachLinkedPattern({
+        uuid: linkedUuid,
+        layoutModel: patternTree,
+        useUUID: copyUuid,
+      }),
+    );
+
+    const { present, past } = selectLayoutHistory(store.getState());
+    const components = present.layout[0].components;
+    // The copy takes the linked pattern's position, with fresh UUIDs.
+    expect(components.map(({ type }) => type)).to.deep.equal([
+      before[0].components[0].type,
+      'sdc.canvas_test_sdc.heading@1',
+      'sdc.canvas_test_sdc.my-cta@e5ef92acda2ee2d1',
+      ...before[0].components.slice(2).map(({ type }) => type),
+    ]);
+    expect(components[1].uuid).to.equal(copyUuid);
+    expect(components[2].uuid).to.not.equal('pattern-cta');
+    expect(present.model[copyUuid]).to.deep.equal({
+      resolved: { text: 'Hello' },
+    });
+    expect(present.model[components[2].uuid]).to.deep.equal({
+      resolved: { text: 'Go' },
+    });
+    expect(present.model).to.not.have.property(linkedUuid);
+    expect(past.length).to.equal(pastBefore + 1);
+
+    // One undo brings the linked pattern back.
+    store.dispatch(UndoRedoActionCreators.undo('layoutModel'));
+    expect(selectLayout(store.getState())).to.deep.equal(before);
+  });
+
+  it('Should only detach a linked pattern', () => {
+    const store = storeWith(capabilities(true));
+    const before = selectLayoutHistory(store.getState());
+    const consoleErrorSpy = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+
+    store.dispatch(
+      detachLinkedPattern({
+        uuid: 'static-static-card2df',
+        layoutModel: patternTree,
+      }),
+    );
+
+    expect(consoleErrorSpy).toHaveBeenCalledOnce();
+    expect(selectLayoutHistory(store.getState()).present.layout).to.equal(
+      before.present.layout,
+    );
+    consoleErrorSpy.mockRestore();
+  });
 
   it('Should insert a linked pattern only where the server allows linking', async () => {
     for (const link of [true, false]) {

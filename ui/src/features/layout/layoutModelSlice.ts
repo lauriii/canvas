@@ -12,6 +12,7 @@ import {
 } from '@/features/ui/uiSlice';
 import { afterPendingEdits } from '@/hooks/useUndoRedo';
 import { isMarkerComponentType } from '@/services/pageVariants';
+import { isLinkedPatternComponentType } from '@/services/patterns';
 import { previewApi } from '@/services/preview';
 import { hasSlotDefinitions, isPropSourceComponent } from '@/types/Component';
 import { setCanvasDrupalSetting } from '@/utils/drupal-globals';
@@ -321,6 +322,15 @@ type AddLinkedPatternPayload = {
   patternId: string;
 };
 
+type DetachLinkedPatternPayload = {
+  /** The UUID of the linked pattern to replace with a copy. */
+  uuid: string;
+  /** The pattern's component tree, copied with fresh UUIDs. */
+  layoutModel: LayoutModelPiece;
+  /** The UUID to give the copy's first top-level component. */
+  useUUID?: string;
+};
+
 type SortNodePayload = {
   uuid: string | undefined;
   to: number | undefined;
@@ -610,6 +620,68 @@ function writeStyles(
   }
 }
 
+/**
+ * Inserts the components of a layout model piece at a path, with fresh UUIDs.
+ *
+ * Shared by the reducers that insert a tree, so each one stays a single undo
+ * step.
+ */
+const insertLayoutModelPiece = (
+  state: LayoutModelSliceState,
+  to: number[] | undefined,
+  layoutModel: LayoutModelPiece,
+  useUUID?: string,
+): void => {
+  if (!Array.isArray(to)) {
+    console.error(
+      `Cannot insert nodes. Invalid parameters: newNodes: ${layoutModel}, to: ${to}.`,
+    );
+    return;
+  }
+
+  // Per-content editing: fork the destination exposed slot's default
+  // before inserting (no-op if already overridden). Must run before the
+  // layout/model snapshots below so the forked copy is carried through.
+  ensureOverriddenForPath(state, [...to]);
+
+  let updatedModel: ComponentModels = { ...state.model };
+  const newLayout: Array<RegionNode> = JSON.parse(JSON.stringify(state.layout));
+  const components = layoutModel.layout;
+  const model = layoutModel.model;
+
+  // Create a mutable copy of the path array since action payloads
+  // are frozen.
+  const toPath = [...to];
+  const rootIndex = toPath.shift();
+  if (rootIndex === undefined) {
+    throw new Error(
+      'Path should be at least two items long, starting from the root region',
+    );
+  }
+  let regionRoot = newLayout[rootIndex];
+
+  // Loop through each node in reverse order to maintain the correct insert positions
+  for (let i = components.length - 1; i >= 0; i--) {
+    const node = components[i];
+    const specifyUUID = i === 0;
+    const { updatedNode, updatedModel: nodeUpdatedModel } =
+      replaceUUIDsAndUpdateModel(
+        node,
+        model,
+        specifyUUID ? useUUID : undefined,
+      );
+    updatedModel = { ...updatedModel, ...nodeUpdatedModel };
+    regionRoot = insertNodeAtPath(regionRoot, toPath, updatedNode);
+  }
+
+  state.model = updatedModel;
+  state.layout[rootIndex] = regionRoot;
+  // Per-content editing: filling an empty override removes its marker.
+  syncOverriddenSlotEmptiness(state);
+  // Flag a preview update.
+  state.updatePreview = true;
+};
+
 export const layoutModelSlice = createSlice({
   name: 'layoutModel',
   initialState,
@@ -745,57 +817,29 @@ export const layoutModelSlice = createSlice({
     insertNodes: create.reducer(
       (state, action: PayloadAction<InsertMultipleNodesPayload>) => {
         const { layoutModel, to, useUUID } = action.payload;
-
-        if (!Array.isArray(to)) {
-          console.error(
-            `Cannot insert nodes. Invalid parameters: newNodes: ${layoutModel}, to: ${to}.`,
-          );
+        insertLayoutModelPiece(state, to, layoutModel, useUUID);
+      },
+    ),
+    // Replaces a linked pattern with a copy of the pattern's tree, at the same
+    // position, in one undo step.
+    detachLinkedPattern: create.reducer(
+      (state, action: PayloadAction<DetachLinkedPatternPayload>) => {
+        const { uuid, layoutModel, useUUID } = action.payload;
+        const node = findComponentByUuid(state.layout, uuid);
+        const path = findNodePathByUuid(state.layout, uuid);
+        if (
+          !node ||
+          node.nodeType !== NodeType.Component ||
+          !isLinkedPatternComponentType(node.type) ||
+          !path
+        ) {
+          console.error(`Cannot detach ${uuid}: it is not a linked pattern.`);
           return;
         }
-
-        // Per-content editing: fork the destination exposed slot's default
-        // before inserting (no-op if already overridden). Must run before the
-        // layout/model snapshots below so the forked copy is carried through.
-        ensureOverriddenForPath(state, [...to]);
-
-        let updatedModel: ComponentModels = { ...state.model };
-        const newLayout: Array<RegionNode> = JSON.parse(
-          JSON.stringify(state.layout),
-        );
-        const components = layoutModel.layout;
-        const model = layoutModel.model;
-
-        // Create a mutable copy of the path array since action payloads
-        // are frozen.
-        const toPath = [...to];
-        const rootIndex = toPath.shift();
-        if (rootIndex === undefined) {
-          throw new Error(
-            'Path should be at least two items long, starting from the root region',
-          );
-        }
-        let regionRoot = newLayout[rootIndex];
-
-        // Loop through each node in reverse order to maintain the correct insert positions
-        for (let i = components.length - 1; i >= 0; i--) {
-          const node = components[i];
-          const specifyUUID = i === 0;
-          const { updatedNode, updatedModel: nodeUpdatedModel } =
-            replaceUUIDsAndUpdateModel(
-              node,
-              model,
-              specifyUUID ? useUUID : undefined,
-            );
-          updatedModel = { ...updatedModel, ...nodeUpdatedModel };
-          regionRoot = insertNodeAtPath(regionRoot, toPath, updatedNode);
-        }
-
-        state.model = updatedModel;
-        state.layout[rootIndex] = regionRoot;
-        // Per-content editing: filling an empty override removes its marker.
-        syncOverriddenSlotEmptiness(state);
-        // Flag a preview update.
-        state.updatePreview = true;
+        // A linked pattern has no slots, so only its own model entry goes.
+        delete state.model[uuid];
+        state.layout = removeComponentByUuid(state.layout, uuid);
+        insertLayoutModelPiece(state, path, layoutModel, useUUID);
       },
     ),
     sortNode: create.reducer(
@@ -1513,6 +1557,22 @@ export const addLinkedPatternToLayout =
     dispatch(_addNewComponentToLayout({ to, component }, setSelectedComponent));
   };
 
+// Replaces a linked pattern with a copy of the pattern's tree, in one undo
+// step, and selects the copy's first component.
+export const detachLinkedPatternInLayout =
+  (
+    payload: Omit<DetachLinkedPatternPayload, 'useUUID'>,
+    setSelectedComponent: Function,
+  ): AppThunk =>
+  (dispatch, getState) => {
+    const uuid = uuidv4();
+    dispatch(detachLinkedPattern({ ...payload, useUUID: uuid }));
+    const updatedLayout = selectLayout(getState());
+    if (findComponentByUuid(updatedLayout, uuid)) {
+      setSelectedComponent(uuid, updatedLayout);
+    }
+  };
+
 // Action creators are generated for each case reducer function.
 export const {
   setComponentStyles,
@@ -1530,6 +1590,7 @@ export const {
   sortNode,
   setUpdatePreview,
   insertNodes,
+  detachLinkedPattern,
   addExposedSlot,
   updateExposedSlotLabel,
   removeExposedSlot,
