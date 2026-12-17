@@ -235,7 +235,7 @@ final class GetComponentDetailsTest extends CanvasKernelTestBase {
       $user = $this->createUser([CanvasAiPermissions::USE_CANVAS_AI, JavaScriptComponent::ADMIN_PERMISSION, ...$permissions]);
       $this->assertInstanceOf(User::class, $user);
       $this->container->get(AccountProxyInterface::class)->setAccount($user);
-      $decoded = Yaml::parse($this->getComponentDetailsToolOutput(['sdc.canvas_test_styles.teaser']));
+      $decoded = Yaml::decode($this->getComponentDetailsToolOutput(['sdc.canvas_test_styles.teaser']));
       $this->assertIsArray($decoded);
       return $decoded['sdc.canvas_test_styles.teaser']['styles'] ?? NULL;
     };
