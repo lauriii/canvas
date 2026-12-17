@@ -30,6 +30,22 @@ import {
   getCanvasRuntime,
   isLegacyRuntimeSupported,
 } from './runtime.js';
+import {
+  extendCn,
+  parseCustomStyleValue,
+  parseInlineStyle,
+  resolveStyles,
+  STYLE_BASE,
+  STYLE_BREAKPOINTS,
+  STYLE_LIBRARY_RESPONSIVE_CLASS,
+  STYLE_OPTIONS_ISLAND_PROP,
+  styleBreakpointValues,
+  styleClassesAtBreakpoint,
+  styleContribution,
+  styleOptionsFromSelection,
+  StyleOptionsProvider,
+  useStyleOptions,
+} from './styles.js';
 import { cn } from './utils.js';
 
 export type {
@@ -54,6 +70,20 @@ export type {
 } from './jsonapi-client.js';
 export type { CanvasDataV0 } from './drupal-settings.js';
 export type { CanvasRuntimeEnvironment } from './runtime.js';
+export type {
+  CanvasStyleRegistry,
+  ContributingStyleDefinition,
+  ResolvedStyles,
+  StyleContribution,
+  StyleDefinition,
+  StyleOptionDefinition,
+  StyleOptions,
+  StyleOptionsProviderProps,
+  StyleParts,
+  StyleCustomDefinition,
+  StyleSelection,
+  StyleValue,
+} from './styles.js';
 
 export {
   FormattedText,
@@ -63,6 +93,22 @@ export {
 
   // utils
   cn,
+  extendCn,
+
+  // styles (experimental)
+  useStyleOptions,
+  StyleOptionsProvider,
+  resolveStyles,
+  parseInlineStyle,
+  parseCustomStyleValue,
+  styleOptionsFromSelection,
+  styleBreakpointValues,
+  styleClassesAtBreakpoint,
+  styleContribution,
+  STYLE_BASE,
+  STYLE_BREAKPOINTS,
+  STYLE_LIBRARY_RESPONSIVE_CLASS,
+  STYLE_OPTIONS_ISLAND_PROP,
 
   // Runtime integration (Drupal and Workbench integrations only)
   declareCanvasRuntime,

@@ -1,0 +1,6 @@
+name: Invalid styles
+machineName: invalid-styles
+styles: all
+styleParts:
+  title:
+    styles: [text_size]

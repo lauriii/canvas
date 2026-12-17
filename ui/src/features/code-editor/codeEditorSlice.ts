@@ -9,6 +9,10 @@ import {
   serializeRequired,
   serializeSlots,
 } from '@/features/code-editor/utils/utils';
+import {
+  authoredStyleParts,
+  authoredStyles,
+} from '@/features/styles/authoredStyles';
 
 import type { PayloadAction } from '@reduxjs/toolkit';
 import type { RootState } from '@/app/store';
@@ -518,6 +522,14 @@ export const selectCodeComponentSerialized = createSelector(
       codeComponent.props,
       codeComponent.dataDependencies,
     ),
+    // Unknown (a draft saved before styles existed) is left out, so the
+    // server keeps what the component accepts.
+    ...(codeComponent.styles !== undefined && {
+      styles: authoredStyles(codeComponent.styles, codeComponent.styleLimits),
+    }),
+    ...(codeComponent.styleParts !== undefined && {
+      styleParts: authoredStyleParts(codeComponent.styleParts),
+    }),
     ...getTranslatableStringsPayload(codeComponent.sourceCodeJs),
   }),
 );

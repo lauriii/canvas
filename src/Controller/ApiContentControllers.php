@@ -622,6 +622,13 @@ final class ApiContentControllers extends ApiControllerBase {
         // Ensure `inputs` is not a JSON string, but a structured value,
         // so API consumers receive a proper object rather than a JSON string.
         $values['inputs'] = $item->getInputs();
+        // Likewise for styles, which are stored as a JSON string too, and
+        // are omitted when the instance has none. An object even when the
+        // style IDs are 0 to n-1, which PHP keeps as a list.
+        unset($values['styles']);
+        if ($styles = $item->getStyles()) {
+          $values['styles'] = \array_is_list($styles) ? (object) $styles : $styles;
+        }
         // Resolve color props to rich objects for client-side rendering.
         $component = $item->getComponent();
         $source = $component?->getComponentSource();

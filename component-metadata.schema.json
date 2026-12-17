@@ -46,6 +46,38 @@
         "$ref": "#/definitions/slotDefinition"
       }
     },
+    "styles": {
+      "description": "The core Style API styles the component accepts: '*' for every style it can receive as className and style, a list of style IDs, or a map of style ID to a limit on its choices (or null). Omitted or empty accepts none.",
+      "oneOf": [
+        {
+          "const": "*"
+        },
+        {
+          "$ref": "#/definitions/styleDeclaration"
+        }
+      ]
+    },
+    "styleParts": {
+      "description": "Named parts that take styles of their own, keyed by part ID. The component receives each part's className and style in its styleParts prop.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "styles"],
+        "properties": {
+          "label": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "styles": {
+            "$ref": "#/definitions/styleDeclaration"
+          }
+        }
+      }
+    },
     "dataDependencies": {
       "type": "object",
       "additionalProperties": false,
@@ -65,6 +97,57 @@
     }
   },
   "definitions": {
+    "styleDeclaration": {
+      "description": "Accepted styles: a list of style IDs, or a map of style ID to a limit on its choices (or null).",
+      "oneOf": [
+        {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z0-9_]+$"
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "folders": {
+                    "type": "array",
+                    "items": { "$ref": "#/definitions/nonEmptyString" }
+                  },
+                  "colors": {
+                    "type": "array",
+                    "items": { "$ref": "#/definitions/nonEmptyString" }
+                  },
+                  "options": {
+                    "type": "array",
+                    "items": { "$ref": "#/definitions/nonEmptyString" }
+                  },
+                  "custom": {
+                    "type": "boolean"
+                  },
+                  "advanced": {
+                    "type": "boolean",
+                    "description": "Listed in the Style tab's + menu until set."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
     "nonEmptyString": {
       "type": "string",
       "minLength": 1

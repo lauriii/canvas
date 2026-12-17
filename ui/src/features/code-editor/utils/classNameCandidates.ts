@@ -13,6 +13,8 @@
  * ```
  */
 
+import { STYLE_BREAKPOINTS, styleClassesAtBreakpoint } from 'drupal-canvas';
+
 const COMMENT = '// @classNameCandidates ' as const;
 
 /**
@@ -136,4 +138,59 @@ export function deleteClassNameCandidatesInComment(
     JSON.stringify(parsedData) +
     source.slice(commentEnd)
   );
+}
+
+/**
+ * Every class a style option, a brand kit color, or a custom value adds,
+ * split on whitespace, deduplicated, sorted.
+ *
+ * These are Tailwind CSS class name candidates too: an editor can pick an
+ * option no component source mentions, so the global CSS must include them.
+ *
+ * @see \Drupal\canvas\Style\ComponentStyles
+ */
+export function styleOptionClassCandidates(
+  definitions: Array<{
+    options: Array<{ attribute: string; value: string }>;
+    tokens?: { value?: unknown; onDark?: unknown; property?: unknown } | null;
+    custom?: { value?: unknown; property?: unknown } | null;
+    /** How classes vary by breakpoint, such as `{breakpoint}:{value}`. */
+    responsive?: string | null;
+  }>,
+): string[] {
+  const classes = new Set<string>();
+  const add = (value: string) => {
+    for (const name of value.split(/\s+/)) {
+      if (name) {
+        classes.add(name);
+      }
+    }
+  };
+  const text = (value: unknown) => (typeof value === 'string' ? value : '');
+  for (const definition of definitions) {
+    // Each class value, with the custom property it reads, if any.
+    const values: Array<[string, string[]]> = [
+      ...definition.options
+        .filter((option) => option.attribute === 'class')
+        .map((option): [string, string[]] => [option.value, []]),
+      [text(definition.tokens?.value), [text(definition.tokens?.property)]],
+      [text(definition.tokens?.onDark), []],
+      [text(definition.custom?.value), [text(definition.custom?.property)]],
+    ];
+    for (const [value, properties] of values) {
+      add(value);
+      // A responsive style renders each value at each breakpoint too.
+      for (const breakpoint of definition.responsive ? STYLE_BREAKPOINTS : []) {
+        add(
+          styleClassesAtBreakpoint(
+            definition.responsive!,
+            breakpoint,
+            value,
+            properties,
+          ).classes,
+        );
+      }
+    }
+  }
+  return [...classes].sort();
 }

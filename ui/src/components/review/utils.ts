@@ -55,6 +55,8 @@ export function getGroupLabel(entityType: string): string {
       return 'Assets';
     case 'brand_kit':
       return 'Brand kit';
+    case 'style_library':
+      return 'Styles';
     case 'page_region':
       return 'Regions';
     case 'page_variant':
@@ -73,6 +75,7 @@ export function getGroupLabel(entityType: string): string {
 export function getReviewGroupKey(entityType: string): string {
   switch (entityType) {
     case 'brand_kit':
+    case 'style_library':
       return 'asset_library';
     default:
       return entityType;
@@ -85,6 +88,8 @@ export function getChangeLabel(
   switch (change.entity_type) {
     case 'brand_kit':
       return 'Brand kit';
+    case 'style_library':
+      return `${change.label} styles`;
     default:
       return change.label;
   }

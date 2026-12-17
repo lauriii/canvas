@@ -12,6 +12,7 @@ import {
   setSnapshotHTML,
   setSnapshotTitle,
 } from '@/features/pagePreview/previewSlice';
+import { applyStylesRestored } from '@/features/styles/stylesRestored';
 import {
   baseQueryWithAutoSaves,
   popCanvasLayoutRequest,
@@ -28,6 +29,7 @@ import type {
   PropSource,
   ResolvedValues,
 } from '@/features/layout/layoutModelSlice';
+import type { StylesRestored } from '@/features/styles/stylesRestored';
 import type { EditorFrameContext } from '@/features/ui/uiSlice';
 import type { ConflictError } from '@/services/pendingChangesApi';
 import type { AutoSavesHash } from '@/types/AutoSaves';
@@ -53,7 +55,7 @@ export const previewApi = createApi({
   baseQuery: baseQueryWithAutoSaves,
   endpoints: (builder) => ({
     postPreview: builder.mutation<
-      { html: string; autoSaves: AutoSavesHash },
+      PostPreviewResult,
       {
         entityType: string;
         entityId: string;
@@ -72,13 +74,14 @@ export const previewApi = createApi({
         pushCanvasLayoutRequest();
         try {
           const { data, meta } = await queryFulfilled;
-          const { html, autoSaves } = data;
+          const { html, autoSaves, stylesRestored } = data;
           dispatch(
             pendingChangesApi.util.invalidateTags([
               { type: 'PendingChanges', id: 'LIST' },
             ]),
           );
           dispatch(setHtml(html, editsAtRequest));
+          dispatch(applyStylesRestored(arg.layout, stylesRestored));
           handleAutoSavesHashUpdate(dispatch, autoSaves, meta);
           previewSuccessCount++;
           dispatch(setPostPreviewCompleted(true));
@@ -329,7 +332,11 @@ const createUpdateComponentSelector = createSelector(
     }),
 );
 
-type PostPreviewResult = { html: string; autoSaves: AutoSavesHash };
+type PostPreviewResult = {
+  html: string;
+  autoSaves: AutoSavesHash;
+  stylesRestored?: StylesRestored;
+};
 type PostPreviewArg = {
   layout: any;
   model: any;

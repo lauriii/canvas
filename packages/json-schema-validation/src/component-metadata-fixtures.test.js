@@ -24,6 +24,38 @@ const validFixtures = await loadFixtures('valid');
 const invalidFixtures = await loadFixtures('invalid');
 
 const expectedViolations = {
+  'invalid-styles.yml': [
+    {
+      instancePath: '/styles',
+      keyword: 'const',
+      params: { allowedValue: '*' },
+    },
+    {
+      instancePath: '/styles',
+      keyword: 'type',
+      params: { type: 'array' },
+    },
+    {
+      instancePath: '/styles',
+      keyword: 'type',
+      params: { type: 'object' },
+    },
+    {
+      instancePath: '/styles',
+      keyword: 'oneOf',
+      params: { passingSchemas: null },
+    },
+    {
+      instancePath: '/styles',
+      keyword: 'oneOf',
+      params: { passingSchemas: null },
+    },
+    {
+      instancePath: '/styleParts/title',
+      keyword: 'required',
+      params: { missingProperty: 'label' },
+    },
+  ],
   'invalid-json-schema-type.yml': [
     {
       instancePath: '/props/properties/published/type',

@@ -616,6 +616,12 @@ describe('useCodeEditor hook', () => {
 
     // Verify auto-save was called after prop update.
     expect(updateAutoSaveMutation).toHaveBeenCalledOnce();
+    // A component loaded without `styles` (a draft saved before styles
+    // existed) does not send them, so the server keeps what it accepts.
+    expect(
+      (updateAutoSaveMutation as ReturnType<typeof vi.fn>).mock.calls[0][0]
+        .data,
+    ).not.toHaveProperty('styles');
     (updateAutoSaveMutation as ReturnType<typeof vi.fn>).mockClear();
 
     // Remove prop.

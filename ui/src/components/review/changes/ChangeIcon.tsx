@@ -29,6 +29,7 @@ const ChangeIcon: React.FC<ChangeIconProps> = ({ entityType, entityId }) => {
     case 'asset_library':
       return <CodeIcon className={iconClass} />;
     case 'brand_kit':
+    case 'style_library':
       return <BrandKitIcon className={iconClass} />;
     case 'page_region':
       return <CubeIcon className={iconClass} />;

@@ -496,9 +496,16 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
       'uuid' => $new_uuid,
       'type' => 'sdc.canvas_test_sdc.props-no-slots@' . $this->contentVersion,
       'slots' => [],
+      // Dropped: the user lacks the "use component styles" permission.
+      'styles' => ['spacing' => 'large'],
     ];
     $response = $this->request(Request::create($url, method: 'POST', content: \json_encode($post, JSON_THROW_ON_ERROR)));
     self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    // Asserted explicitly: the response schema does not require the key.
+    self::assertSame(
+      [$new_uuid => ['styles' => [], 'reason' => 'new_instance']],
+      self::decodeResponse($response)['stylesRestored'] ?? NULL,
+    );
 
     // Round-trip: the auto-saved slot field contains only the entity content,
     // as an ordinary root (empty parent_uuid, empty slot); the host is absent.
@@ -511,6 +518,7 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     self::assertNull($item->getParentUuid());
     self::assertNull($item->getSlot());
     self::assertSame('sdc.canvas_test_sdc.props-no-slots', $item->getComponentId());
+    self::assertSame([], $item->getStyles());
     // No template-owned row leaked into the entity field.
     self::assertNull($field->getComponentTreeItemByUuid(self::HOST_UUID));
 
@@ -518,6 +526,34 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     $get2 = self::decodeResponse($this->request(Request::create($url)));
     self::assertTrue($get2['slotOverrides'][self::SLOT_FIELD]['overridden']);
     self::assertFalse($get2['slotOverrides'][self::SLOT_FIELD]['empty']);
+
+    // An instance moved to another slot field keeps its styles, and is not
+    // reported: it is not a new instance.
+    $this->createComponentTreeField('node', self::BUNDLE, 'canvas_slot_footer');
+    $template = self::loadTemplate();
+    $template->set('exposed_slots', $template->getExposedSlots() + [
+      'canvas_slot_footer' => [
+        'component_uuid' => self::HOST_UUID,
+        'slot_name' => 'the_footer',
+        'label' => 'Footer',
+      ],
+    ])->save();
+    $styled_uuid = '44444444-4444-4444-8444-444444444444';
+    $styles = ['spacing' => 'large'];
+    $node = self::createTemplatedNode([['styles' => $styles] + $this->overrideRow($styled_uuid, 'Styled content')]);
+    $url = $this->getLayoutUrl($node)->toString();
+    $post = $this->postBodyFrom(self::decodeResponse($this->request(Request::create($url))));
+    $regions = \array_flip(\array_column($post['layout'], 'id'));
+    $moved = $post['layout'][$regions[self::SLOT_FIELD]]['components'];
+    self::assertSame([$styled_uuid], \array_column($moved, 'uuid'));
+    $post['layout'][$regions[self::SLOT_FIELD]]['components'] = [];
+    $post['layout'][$regions['canvas_slot_footer']]['components'] = $moved;
+    $response = $this->request(Request::create($url, method: 'POST', content: \json_encode($post, JSON_THROW_ON_ERROR)));
+    self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    self::assertArrayNotHasKey('stylesRestored', self::decodeResponse($response));
+    $field = $this->getAutoSaveDraft($node)->get('canvas_slot_footer');
+    self::assertInstanceOf(ComponentTreeItemList::class, $field);
+    self::assertSame($styles, $field->getComponentTreeItemByUuid($styled_uuid)?->getStyles());
   }
 
   /**

@@ -342,6 +342,7 @@ describe('pageToAuthoredSpec', () => {
           inputs: { heading: 'Welcome' },
           inputs_resolved: { heading: 'Welcome' },
           label: null,
+          styles: { surface: 'dark', padding: { base: 's', md: 'l' } },
         },
         {
           uuid: textUuid,
@@ -384,6 +385,7 @@ describe('pageToAuthoredSpec', () => {
             content: [textUuid],
             actions: [buttonUuid],
           },
+          styles: { surface: 'dark', padding: { base: 's', md: 'l' } },
         },
       },
     });

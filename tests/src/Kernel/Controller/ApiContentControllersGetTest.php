@@ -97,6 +97,32 @@ class ApiContentControllersGetTest extends CanvasKernelTestBase {
 
   }
 
+  /**
+   * Tests get() sends styles as an object when PHP keeps them as a list.
+   *
+   * A selection whose style IDs are 0 to n-1 is a PHP list. The OpenAPI
+   * validator decodes JSON objects to PHP arrays, so it reads `{"0": …}` as a
+   * list too, and is skipped.
+   */
+  public function testGetStylesWithStyleIdsZeroToN(): void {
+    $page = Page::create([
+      'title' => 'Styled',
+      'components' => [
+        [
+          'uuid' => '09365c2d-1ee1-47fd-b5a3-7e4f34866186',
+          'component_id' => 'sdc.canvas_test_sdc.props-slots',
+          'inputs' => ['heading' => 'Welcome'],
+          'styles' => ['0' => 'large', '1' => ['base' => 'small', 'md' => 'large']],
+        ],
+      ],
+    ]);
+    $page->save();
+    $request = Request::create(\sprintf(self::URL, $page->id()));
+    $request->headers->set('X-NO-OPENAPI-VALIDATION', '1');
+    $response = $this->request($request);
+    self::assertStringContainsString('"styles":{"0":"large","1":{"base":"small","md":"large"}}', (string) $response->getContent());
+  }
+
   public static function providerGet(): \Generator {
     yield "Empty tree" => [
       [

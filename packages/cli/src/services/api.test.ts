@@ -366,6 +366,36 @@ describe('api service', () => {
     });
   });
 
+  describe('styles', () => {
+    beforeAll(() => {
+      server.listen();
+    });
+
+    afterAll(() => {
+      server.close();
+    });
+
+    it('gets style definitions before the brand kit applies', async () => {
+      let unbranded: string | null = null;
+      server.use(
+        http.get(
+          `${mockConfig.siteUrl}/canvas/api/v0/styles`,
+          ({ request }) => {
+            unbranded = new URL(request.url).searchParams.get('unbranded');
+            return HttpResponse.json({ active: true, styles: [] });
+          },
+        ),
+      );
+      const client = await ApiService.create({
+        ...mockConfig,
+        accessToken: 'test-static-token',
+      });
+
+      await expect(client.getStyles()).resolves.toMatchObject({ active: true });
+      expect(unbranded).toBe('1');
+    });
+  });
+
   describe('static access token', () => {
     beforeAll(() => {
       server.listen();

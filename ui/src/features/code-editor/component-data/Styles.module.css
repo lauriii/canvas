@@ -1,0 +1,86 @@
+/* The component and its parts, as a row of tabs over the list. */
+.elements {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--gray-a4);
+  gap: var(--space-1);
+}
+
+.element {
+  all: unset;
+  padding: 2px var(--space-2);
+  cursor: pointer;
+  color: var(--gray-11);
+  border-radius: var(--radius-2);
+  font-size: var(--font-size-1);
+  line-height: var(--line-height-1);
+}
+
+.element:hover {
+  color: var(--gray-12);
+  background: var(--gray-a3);
+}
+
+.element[aria-current="true"] {
+  color: var(--gray-12);
+  background: var(--gray-a4);
+  font-weight: var(--font-weight-medium);
+}
+
+.element:focus-visible {
+  outline: 2px solid var(--focus-8);
+}
+
+.chosen {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  gap: var(--space-3);
+}
+
+.style {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.styleLabel {
+  flex: 1;
+}
+
+.styleHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 20px;
+  color: var(--gray-11);
+  gap: var(--space-2);
+}
+
+/* Remove shows on hover or focus, so the list reads as content. */
+@media (hover: hover) {
+  .remove {
+    opacity: 0;
+  }
+
+  .style:hover .remove,
+  .remove:focus-visible {
+    opacity: 1;
+  }
+}
+
+.snippet {
+  overflow-wrap: anywhere;
+}
+
+.howTo summary {
+  cursor: pointer;
+}
+
+.howTo[open] summary {
+  margin-bottom: var(--space-1);
+}

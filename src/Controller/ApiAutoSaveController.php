@@ -14,6 +14,7 @@ use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
 use Drupal\canvas\Entity\EntityConstraintViolationList;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
+use Drupal\canvas\Entity\StyleLibrary;
 use Drupal\canvas\Exception\ConstraintViolationException;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Validation\Constraint\AutoSaveEntityConflictConstraint;
@@ -225,6 +226,32 @@ final class ApiAutoSaveController extends ApiControllerBase {
   }
 
   /**
+   * Adds the global CSS draft when a style library draft is published.
+   *
+   * The brand kit builds a library's option classes into the global asset
+   * library's draft CSS, so publishing the library alone would publish styles
+   * whose classes have no CSS.
+   *
+   * @param array<string, AutoSaveEntry> $selected
+   * @param array<string, AutoSaveEntry> $all
+   *
+   * @return array<string, AutoSaveEntry>
+   */
+  private static function includeGlobalCssWithStyleLibraries(array $selected, array $all): array {
+    $publishes_library = \array_filter($selected, static fn (array $entry): bool => ($entry['entity'] ?? NULL) instanceof StyleLibrary) !== [];
+    if (!$publishes_library) {
+      return $selected;
+    }
+    foreach ($all as $key => $candidate) {
+      $entity = $candidate['entity'] ?? NULL;
+      if ($entity instanceof AssetLibrary && $entity->id() === AssetLibrary::GLOBAL_ID) {
+        $selected[$key] = $candidate;
+      }
+    }
+    return $selected;
+  }
+
+  /**
    * Returns auto-saves the current user may see and act on.
    *
    * Mirrors both filters ::get() applies before returning data to the client:
@@ -394,6 +421,7 @@ final class ApiAutoSaveController extends ApiControllerBase {
     // @see \Drupal\canvas\Controller\ApiAutoSaveController::get()
     // @see \Drupal\canvas\AutoSave\AutoSaveManager::getTranslationGroupAutoSaves()
     $publish_auto_saves = self::includeSiblingTranslationAutoSaves($publish_auto_saves, $all_auto_saves);
+    $publish_auto_saves = self::includeGlobalCssWithStyleLibraries($publish_auto_saves, $all_auto_saves);
 
     // We want to report all access errors at one, so keeping the labels.
     $access_error_labels = [];

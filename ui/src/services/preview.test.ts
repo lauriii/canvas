@@ -1,7 +1,13 @@
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { makeStore } from '@/app/store';
 import { initialState as configuration } from '@/features/configuration/configurationSlice';
+import {
+  initialState as layoutModelInitialState,
+  setComponentStyles,
+  setInitialLayoutModel,
+} from '@/features/layout/layoutModelSlice';
 import {
   isPreviewEditedSince,
   notePreviewEdit,
@@ -26,34 +32,36 @@ const layout = [
 /** Settles the held requests, in the order they were sent. */
 let respond: Array<(body: unknown) => void> = [];
 
+vi.mock('sonner', () => ({ toast: vi.fn() }));
+
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-describe('updateComponent', () => {
-  beforeEach(() => {
-    respond = [];
-    window.history.pushState({}, '', '/canvas/editor/node/1');
-    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
-      if ((input as Request).url.includes('session/token')) {
-        return new Response('token');
-      }
-      return new Promise<Response>((resolve) => {
-        respond.push((body) =>
-          resolve(
-            new Response(JSON.stringify(body), {
-              headers: { 'Content-Type': 'application/json' },
-            }),
-          ),
-        );
-      });
+beforeEach(() => {
+  respond = [];
+  window.history.pushState({}, '', '/canvas/editor/node/1');
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    if ((input as Request).url.includes('session/token')) {
+      return new Response('token');
+    }
+    return new Promise<Response>((resolve) => {
+      respond.push((body) =>
+        resolve(
+          new Response(JSON.stringify(body), {
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        ),
+      );
     });
   });
-  afterEach(async () => {
-    vi.unstubAllGlobals();
-    // Let the timer popCanvasLayoutRequest() starts run while the document
-    // still exists.
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
+});
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  // Let the timer popCanvasLayoutRequest() starts run while the document
+  // still exists.
+  await new Promise((resolve) => setTimeout(resolve, 20));
+});
 
+describe('updateComponent', () => {
   const setup = () => {
     const store = makeStore({
       configuration: { ...configuration, baseUrl: 'http://localhost/' },
@@ -139,5 +147,98 @@ describe('updateComponent', () => {
     expect(isStale()).toBe(false);
     await settleA();
     expect(isStale()).toBe(true);
+  });
+});
+
+describe('postPreview stylesRestored', () => {
+  const setup = () => {
+    const store = makeStore({
+      configuration: { ...configuration, baseUrl: 'http://localhost/' },
+    });
+    const styledLayout = structuredClone(layout);
+    (styledLayout[0].components[0] as any).styles = { spacing: 'large' };
+    store.dispatch(
+      setInitialLayoutModel({
+        ...layoutModelInitialState,
+        layout: styledLayout as any,
+        model: { [C]: { resolved: {} } } as any,
+        updatePreview: false,
+      }),
+    );
+    const styles = () =>
+      store.getState().layoutModel.present.layout[0].components[0].styles;
+    const setStyles = (value: Record<string, string>) =>
+      store.dispatch(
+        setComponentStyles({ changes: [{ uuid: C, styles: value }] }),
+      );
+    // Sends the current layout. The server keeps `spacing: large`.
+    const render = async (reason = 'permission') => {
+      const request = store.dispatch(
+        previewApi.endpoints.postPreview.initiate({
+          entityType: 'node',
+          entityId: '1',
+          layout: store.getState().layoutModel.present.layout,
+          model: store.getState().layoutModel.present.model,
+          entity_form_fields: {},
+        }),
+      );
+      await flush();
+      const index = respond.length - 1;
+      return async () => {
+        respond[index]({
+          html: '<p></p>',
+          autoSaves: {},
+          stylesRestored: {
+            [C]: { styles: { spacing: 'large' }, reason },
+          },
+        });
+        await request;
+        await flush();
+      };
+    };
+    return { store, styles, setStyles, render };
+  };
+
+  it('puts back the styles the server kept, outside undo history', async () => {
+    const { store, styles, setStyles, render } = setup();
+    setStyles({ spacing: 'small' });
+    const past = store.getState().layoutModel.past.length;
+    const undo = store.getState().ui.undoStack.length;
+    vi.mocked(toast).mockClear();
+    await (
+      await render()
+    )();
+    expect(styles()).toEqual({ spacing: 'large' });
+    expect(store.getState().layoutModel.past.length).toBe(past);
+    expect(store.getState().ui.undoStack.length).toBe(undo);
+    expect(toast).toHaveBeenCalledOnce();
+    expect(vi.mocked(toast).mock.calls[0][0]).toBe(
+      'Styles were not saved: you do not have permission to change styles.',
+    );
+  });
+
+  it('shows a general notice for a reason it does not know', async () => {
+    const { styles, setStyles, render } = setup();
+    setStyles({ spacing: 'small' });
+    vi.mocked(toast).mockClear();
+    await (
+      await render('unavailable_choice')
+    )();
+    expect(styles()).toEqual({ spacing: 'large' });
+    expect(toast).toHaveBeenCalledOnce();
+    expect(vi.mocked(toast).mock.calls[0][0]).toBe(
+      'Some styles were not saved.',
+    );
+  });
+
+  it('keeps a style edit made while the request was in flight', async () => {
+    const { styles, setStyles, render } = setup();
+    setStyles({ spacing: 'small' });
+    vi.mocked(toast).mockClear();
+    const settle = await render();
+    setStyles({ spacing: 'medium' });
+    await settle();
+    expect(styles()).toEqual({ spacing: 'medium' });
+    expect(toast).not.toHaveBeenCalled();
   });
 });

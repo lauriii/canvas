@@ -24,6 +24,7 @@ use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\Render\PreviewEnvelope;
 use Drupal\canvas\Storage\ComponentTreeLoader;
+use Drupal\canvas\Style\ComponentStyles;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\content_translation\FieldTranslationSynchronizerInterface;
 use Drupal\Core\Config\Entity\ConfigEntityStorageInterface;
@@ -583,13 +584,13 @@ final class ApiLayoutController {
       }
       $entity = $this->getAutoSavedVersionIfAvailable([$entity])[$entity->id()];
       \assert($entity instanceof FieldableEntityInterface);
-      $this->writeSlotRegions($entity, $slot_layouts, $model, $entity_form_fields, $per_content_template, $saved_template);
+      $styles_restored = $this->writeSlotRegions($entity, $slot_layouts, $model, $entity_form_fields, $per_content_template, $saved_template);
       $this->autoSaveManager->saveEntity($entity, $clientInstanceId);
       return new PreviewEnvelope(
         $this->buildPreviewRenderable($entity, $per_content_template, $preview_entity),
         additionalData: [
           'autoSaves' => $this->getAutoSaveHashes(self::getAutoSaveScope($entity, $saved_template)),
-        ],
+        ] + ComponentStyles::restoredForClient($styles_restored),
       );
     }
 
@@ -635,7 +636,7 @@ final class ApiLayoutController {
     // Update the entity & auto-save it. This can update both:
     // - the component tree in the entity (using `layout` and `model`)
     // - the fields in the entity, if any (using `entity_form_fields`)
-    $this->updateEntity($entity, $main_content_layout, $model, $entity_form_fields, $preview_entity);
+    $styles_restored = $this->updateEntity($entity, $main_content_layout, $model, $entity_form_fields, $preview_entity);
     // The template editor carries its working set of exposed slots with the
     // layout; persist them onto the (auto-saved) template alongside the tree.
     if ($entity instanceof ContentTemplate && \array_key_exists('exposed_slots', $body)) {
@@ -646,7 +647,7 @@ final class ApiLayoutController {
 
     $data = [
       'autoSaves' => $this->getAutoSaveHashes(self::getAutoSaveScope($entity, $saved_template)),
-    ];
+    ] + ComponentStyles::restoredForClient($styles_restored);
     // Mirror get(): exposing or detaching a slot changes which of the preview
     // entity's slot overrides the preview shows.
     if ($entity instanceof ContentTemplate) {
@@ -1068,10 +1069,16 @@ final class ApiLayoutController {
    *   Entity form fields. Required only if $entity is fieldable.
    * @param \Drupal\Core\Entity\FieldableEntityInterface|null $preview_entity
    *   Preview entity. Required only if $entity is a ContentTemplate.
+   *
+   * @return array<string, array{styles: array<string, mixed>, reason: string}>
+   *   The styles restored because the user may not change them.
+   *
+   * @see \Drupal\canvas\Style\ComponentStyles::restoreUnchangeable()
    */
-  private function updateEntity(FieldableEntityInterface|ComponentTreeConfigEntityBase $entity, array $layout, array $model, ?array $entity_form_fields, ?FieldableEntityInterface $preview_entity): void {
+  private function updateEntity(FieldableEntityInterface|ComponentTreeConfigEntityBase $entity, array $layout, array $model, ?array $entity_form_fields, ?FieldableEntityInterface $preview_entity): array {
     if ($entity instanceof FieldableEntityInterface) {
       \assert(!\is_null($entity_form_fields));
+      $previous_styles = ComponentStyles::selectionsByUuid($this->componentTreeLoader->load($entity));
       // If we are not auto-saving there is no reason to convert the
       // 'entity_form_fields'. This can cause access issue for just viewing the
       // preview. This runs the conversion as if the user had no access to edit
@@ -1082,6 +1089,7 @@ final class ApiLayoutController {
         'model' => $model,
         'entity_form_fields' => $entity_form_fields,
       ], $entity, validate: FALSE);
+      return ComponentStyles::restoreUnchangeable($this->componentTreeLoader->load($entity), $previous_styles, $this->currentUser, self::isNonDefaultTranslation($entity));
     }
     else {
       \assert(\is_null($entity_form_fields));
@@ -1090,9 +1098,24 @@ final class ApiLayoutController {
       // @todo Use \Drupal\canvas\ClientDataToEntityConverter here
       //   as well in https://drupal.org/i/3543197.
       // @todo Remove php-stan-ignore in https://drupal.org/i/3548273.
+      $previous_styles = ComponentStyles::selectionsByUuid($entity->getComponentTree());
       // @phpstan-ignore-next-line argument.type
       $entity->setComponentTree(self::convertClientToServer($layout['components'], $model, $host_entity, FALSE));
+      // A config entity's tree is a detached copy, so write the result back.
+      $tree = $entity->getComponentTree();
+      $restored = ComponentStyles::restoreUnchangeable($tree, $previous_styles, $this->currentUser, FALSE);
+      if ($restored !== []) {
+        $entity->setComponentTree($tree->getValue());
+      }
+      return $restored;
     }
+  }
+
+  /**
+   * Whether an entity is a non-default translation of a content entity.
+   */
+  private static function isNonDefaultTranslation(FieldableEntityInterface $entity): bool {
+    return $entity instanceof TranslatableInterface && !$entity->isDefaultTranslation();
   }
 
   /**
@@ -1270,25 +1293,40 @@ final class ApiLayoutController {
    *   The applicable content template, possibly a draft.
    * @param \Drupal\canvas\Entity\ContentTemplate|null $saved_template
    *   The saved version of the applicable content template.
+   *
+   * @return array<string, array{styles: array<string, mixed>, reason: string}>
+   *   The styles restored in any slot field because the user may not change
+   *   them.
+   *
+   * @see \Drupal\canvas\Style\ComponentStyles::restoreUnchangeable()
    */
-  private function writeSlotRegions(FieldableEntityInterface $entity, array $slot_layouts, array $model, array $entity_form_fields, ContentTemplate $template, ?ContentTemplate $saved_template): void {
+  private function writeSlotRegions(FieldableEntityInterface $entity, array $slot_layouts, array $model, array $entity_form_fields, ContentTemplate $template, ?ContentTemplate $saved_template): array {
     // Component UUIDs must be unique across the template (draft and saved)
     // and all slot fields, or ::injectSlotContent() refuses to merge them.
     $seen_uuids = self::collectTemplateOwnedUuids($template);
     if ($saved_template !== NULL) {
       $seen_uuids += self::collectTemplateOwnedUuids($saved_template);
     }
+    // The styles before the update, across all slot fields: UUIDs are unique
+    // across them, and an instance moved to another slot field keeps its
+    // styles.
+    $previous_styles = [];
     foreach ($template->getExposedSlots() as $field_name => $definition) {
-      if (\array_key_exists($field_name, $slot_layouts) || !$entity->hasField($field_name)) {
+      if (!$entity->hasField($field_name)) {
         continue;
       }
       $slot_field = $entity->get($field_name);
       \assert($slot_field instanceof ComponentTreeItemList);
+      $previous_styles += ComponentStyles::selectionsByUuid($slot_field);
+      if (\array_key_exists($field_name, $slot_layouts)) {
+        continue;
+      }
       foreach ($slot_field->componentTreeItemsIterator() as $item) {
         \assert($item instanceof ComponentTreeItem);
         $seen_uuids[$item->getUuid()] = TRUE;
       }
     }
+    $restored = [];
     foreach ($template->getExposedSlots() as $field_name => $definition) {
       if (!\array_key_exists($field_name, $slot_layouts) || !$entity->hasField($field_name)) {
         continue;
@@ -1318,11 +1356,16 @@ final class ApiLayoutController {
         $seen_uuids[$uuid] = TRUE;
       }
       $entity->set($field_name, \array_values($rows));
+      $written = $entity->get($field_name);
+      \assert($written instanceof ComponentTreeItemList);
+      // UUIDs are unique across slot fields (checked above), so no key clashes.
+      $restored += ComponentStyles::restoreUnchangeable($written, $previous_styles, $this->currentUser, self::isNonDefaultTranslation($entity));
     }
     // Not ::convert(): it expects a single Canvas field, which a templated
     // entity does not have. Called after the slot fields are written, so the
     // form validation sees the converged translations.
     $this->converter->applyEntityFormFields($entity, $entity_form_fields, validate: FALSE);
+    return $restored;
   }
 
   /**

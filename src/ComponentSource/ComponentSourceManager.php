@@ -256,6 +256,24 @@ final class ComponentSourceManager extends DefaultPluginManager {
           ->setSettings($source_specific_settings);
         $needs_update = TRUE;
       }
+      // Same version, but how the Style tab lists styles changed (`advanced`,
+      // part labels, which the version hash leaves out): update the active
+      // version's settings in place.
+      // @see \Drupal\canvas\Style\StyleDeclaration::withoutDisplaySettings()
+      else {
+        $active_settings = $component->getSettings();
+        foreach (['style_limits', 'style_parts'] as $key) {
+          $active_value = $active_settings[$key] ?? NULL;
+          $computed_value = $source_specific_settings[$key] ?? NULL;
+          // Loose, so config-cast scalars compare equal; key order is checked
+          // apart, as `!=` ignores it and parts are listed in their order.
+          if ($active_value != $computed_value || \array_keys((array) $active_value) !== \array_keys((array) $computed_value)) {
+            $component->setSettings($source_specific_settings);
+            $needs_update = TRUE;
+            break;
+          }
+        }
+      }
 
       // 3. if other metadata changed, update it (no new version!)
       foreach ($current_metadata as $property_name => $property_value) {

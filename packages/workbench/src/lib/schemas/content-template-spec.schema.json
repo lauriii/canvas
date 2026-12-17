@@ -117,6 +117,10 @@
             }
           }
         },
+        "styles": {
+          "type": "object",
+          "description": "Style selection keyed by style ID; the site validates the values."
+        },
         "_provenance": {
           "type": "object",
           "additionalProperties": true

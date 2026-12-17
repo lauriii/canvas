@@ -42,6 +42,7 @@ import {
   useQueuedPostPreviewMutation,
   useUpdateComponentMutation,
 } from '@/services/preview';
+import { stylesApi } from '@/services/styles';
 
 import type { UnpublishedChange } from '@/types/Review';
 
@@ -206,6 +207,16 @@ const UnpublishedChanges = () => {
           dispatch(setForceRefresh(true));
           dispatch(resetCodeEditor());
         }
+      }
+      if (selectedChange.entity_type === 'style_library') {
+        dispatch(
+          stylesApi.util.invalidateTags([
+            'StyleLibraries',
+            'StyleLibraryAutoSave',
+            { type: 'Styles', id: 'LIST' },
+            { type: 'Styles', id: 'UNBRANDED' },
+          ]),
+        );
       }
       if (selectedChange.entity_type === 'brand_kit') {
         const discardedBrandKitId = String(selectedChange.entity_id);

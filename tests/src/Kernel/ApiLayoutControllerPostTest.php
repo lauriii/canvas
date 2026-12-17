@@ -16,11 +16,14 @@ use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\canvas\Storage\ComponentTreeLoader;
+use Drupal\canvas\Style\ComponentStyles;
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\Cache\MemoryCache\MemoryCacheInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
@@ -337,6 +340,186 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
     $this->assertResponseAutoSaves($response, [$entity]);
     self::assertFalse($autoSave->getAutoSaveEntity($entity)->isEmpty());
     self::assertArrayHasKey($uuid, $json['model']);
+  }
+
+  /**
+   * Every stored style value shape passes the OpenAPI schema and round-trips.
+   *
+   * Requests and responses are validated against openapi.yml whenever
+   * assertions are on, so this covers part keys, custom values, and brand kit
+   * color references end to end. The test component accepts none of them:
+   * they save as degraded entries, which is enough to check their shape.
+   */
+  public function testStyleSelectionShapes(): void {
+    $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
+    $entity = $this->getTestEntity('node');
+    $this->setUpCurrentUser([], [
+      self::getAdminPermission($entity),
+      ComponentStyles::USE_PERMISSION,
+      ComponentStyles::CUSTOM_PERMISSION,
+    ]);
+    $styles = [
+      'spacing' => 'large',
+      'heading.text_size' => 'l',
+      'gap' => '=24px',
+      'background' => 'canvas-color:5b7e2a4c-1d3f-4e8a-9b2c-0f1e2d3c4b5a',
+    ];
+    self::assertEquals($styles, $this->postFirstComponentStyles($entity, $styles));
+  }
+
+  /**
+   * Stored styles survive the layout API's GET posted back, and other edits.
+   *
+   * Posting the GET back unchanged creates no auto-save entry. An unrelated
+   * edit stores the same styles, compared row by row rather than by hash.
+   * Style IDs 0 to n-1 decode to a PHP list, yet stay a map both ways.
+   *
+   * @param array<string, mixed> $selection
+   *   The stored selection, with its keys sorted.
+   */
+  #[TestWith([['gap' => ['base' => '=8px', 'md' => '=24px'], 'heading.text_size' => 'l', 'spacing' => 'large']], 'part key and responsive value')]
+  #[TestWith([['0' => 'large', '1' => ['base' => 'small', 'xl' => 'large']]], 'style IDs 0 to n-1')]
+  public function testStoredStylesRoundTrip(array $selection): void {
+    $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
+    $entity = $this->getTestEntity('node');
+    \assert($entity instanceof NodeInterface);
+    $this->setUpCurrentUser([], [
+      self::getAdminPermission($entity),
+      ComponentStyles::USE_PERMISSION,
+      ComponentStyles::CUSTOM_PERMISSION,
+    ]);
+    $uuid = $this->getFirstComponentUuid($entity);
+    $loader = $this->container->get(ComponentTreeLoader::class);
+    $loader->load($entity)->getComponentTreeItemByUuid($uuid)?->setStyles($selection);
+    $entity->save();
+
+    $url = $this->getLayoutUrl($entity)->toString();
+    $get = $this->parentRequest(Request::create($url));
+    $content = $get->getContent();
+    self::assertIsString($content);
+    self::assertSame($selection, self::decodeResponse($get)['layout'][0]['components'][0]['styles'] ?? NULL);
+    // Decoding cannot tell `{"0": …}` from a list, so check the raw JSON.
+    self::assertStringContainsString('"styles":' . Json::encode((object) $selection), $content);
+    $response = $this->request(Request::create($url, method: 'POST', content: $this->filterLayoutForPost($content)));
+    $this->assertResponseAutoSaves($response, [$entity]);
+    self::assertArrayNotHasKey('stylesRestored', self::decodeResponse($response));
+    $autoSave = $this->container->get(AutoSaveManager::class);
+    self::assertTrue($autoSave->getAutoSaveEntity($entity)->isEmpty());
+
+    [$post] = $this->postAlteredLayout($entity, static function (array &$json): void {
+      $json['layout'][0]['components'][0]['name'] = 'Renamed';
+    });
+    self::assertArrayNotHasKey('stylesRestored', $post);
+    $draft = $autoSave->getAutoSaveEntity($entity)->entity;
+    self::assertInstanceOf(NodeInterface::class, $draft);
+    $item = $loader->load($draft)->getComponentTreeItemByUuid($uuid);
+    self::assertSame('Renamed', $item?->getLabel());
+    self::assertSame($selection, $item->getStyles());
+  }
+
+  /**
+   * The server enforces the style permissions that make the Style tab read-only.
+   *
+   * The POST response reports every instance whose styles were restored.
+   */
+  public function testStylePermissionsEnforced(): void {
+    $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
+    $entity = $this->getTestEntity('node');
+    $stored = ['spacing' => 'large', 'gap' => '=24px'];
+    $this->setUpCurrentUser([], [
+      self::getAdminPermission($entity),
+      ComponentStyles::USE_PERMISSION,
+      ComponentStyles::CUSTOM_PERMISSION,
+    ]);
+    self::assertEquals($stored, $this->postFirstComponentStyles($entity, $stored, $restored));
+    self::assertNull($restored);
+
+    // Without "use component styles", nothing changes.
+    $this->setUpCurrentUser([], [self::getAdminPermission($entity)]);
+    self::assertEquals($stored, $this->postFirstComponentStyles($entity, ['spacing' => 'small'], $restored));
+    $uuid = $this->getFirstComponentUuid($entity);
+    self::assertEquals([$uuid => ['styles' => $stored, 'reason' => 'permission']], $restored);
+
+    // A new instance carrying styles, as a pattern insert or a duplicate sends,
+    // gets none.
+    $new_uuid = '5d3c1f0e-8b2a-4c6d-9e7f-1a2b3c4d5e6f';
+    [$post, $get] = $this->postAlteredLayout($entity, static function (array &$json) use ($new_uuid): void {
+      $json['model'][$new_uuid] = self::getNewHeadingComponentModel();
+      $json['layout'][0]['components'][] = [
+        'nodeType' => 'component',
+        'uuid' => $new_uuid,
+        'type' => 'sdc.canvas_test_sdc.heading@8c01a2bdb897a810',
+        'slots' => [],
+        'styles' => ['spacing' => 'large'],
+      ];
+    });
+    self::assertSame([$new_uuid => ['styles' => [], 'reason' => 'new_instance']], $post['stylesRestored']);
+    $added = \array_values(\array_filter($get['layout'][0]['components'], static fn (array $node): bool => $node['uuid'] === $new_uuid));
+    self::assertCount(1, $added);
+    self::assertArrayNotHasKey('styles', $added[0]);
+
+    // Without "use custom style values", only option IDs change: an existing
+    // custom value stays, and a new one is dropped.
+    $this->setUpCurrentUser([], [
+      self::getAdminPermission($entity),
+      ComponentStyles::USE_PERMISSION,
+    ]);
+    $expected = ['spacing' => 'small', 'gap' => '=24px'];
+    self::assertEquals(
+      $expected,
+      $this->postFirstComponentStyles($entity, ['spacing' => 'small', 'gap' => '=99px', 'padding' => '=8px'], $restored),
+    );
+    self::assertEquals([$uuid => ['styles' => $expected, 'reason' => 'custom_permission']], $restored);
+  }
+
+  /**
+   * Posts styles for the first component of an entity's layout.
+   *
+   * @param array<string, string> $styles
+   *   The styles to post.
+   * @param array<string, array{styles: array<string, mixed>, reason: string}>|null $styles_restored
+   *   Set to the `stylesRestored` key of the POST response, or NULL if absent.
+   *
+   * @return array<string, string>
+   *   The styles stored afterwards.
+   */
+  private function postFirstComponentStyles(FieldableEntityInterface $entity, array $styles, ?array &$styles_restored = NULL): array {
+    [$post, $json] = $this->postAlteredLayout($entity, static function (array &$json) use ($styles): void {
+      $json['layout'][0]['components'][0]['styles'] = $styles;
+    });
+    $styles_restored = $post['stylesRestored'] ?? NULL;
+    return $json['layout'][0]['components'][0]['styles'] ?? [];
+  }
+
+  /**
+   * Returns the UUID of the first component of an entity's layout.
+   */
+  private function getFirstComponentUuid(FieldableEntityInterface $entity): string {
+    $json = self::decodeResponse($this->parentRequest(Request::create($this->getLayoutUrl($entity)->toString())));
+    return $json['layout'][0]['components'][0]['uuid'];
+  }
+
+  /**
+   * Posts an entity's layout, as served by a GET, after altering it.
+   *
+   * @param callable(array<string, mixed>&): void $alter
+   *   Alters the decoded GET response before it is posted.
+   *
+   * @return array{0: array<string, mixed>, 1: array<string, mixed>}
+   *   The decoded POST response, and the decoded GET response afterwards.
+   */
+  private function postAlteredLayout(FieldableEntityInterface $entity, callable $alter): array {
+    $url = $this->getLayoutUrl($entity)->toString();
+    $json = self::decodeResponse($this->parentRequest(Request::create($url)));
+    $alter($json);
+    unset($json['isNew'], $json['isPublished'], $json['hasUnsavedStatusChange'], $json['html'], $json['exposedSlots'], $json['previewSlotOverrides']);
+    $json += $this->getPostContentsDefaults($entity);
+    $response = $this->request(Request::create($url, method: 'POST', content: \json_encode($json, JSON_THROW_ON_ERROR)));
+    $this->assertResponseAutoSaves($response, [$entity]);
+    return [
+      self::decodeResponse($response),
+      self::decodeResponse($this->parentRequest(Request::create($url))),
+    ];
   }
 
   /**

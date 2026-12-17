@@ -1,5 +1,7 @@
 import type { TranslatableString } from '@drupal-canvas/translatable-strings';
 import type derivedPropTypes from '@/features/code-editor/component-data/derivedPropTypes';
+import type { AuthoredStyles } from '@/features/styles/authoredStyles';
+import type { BrandKitStyles, StyleLimit } from '@/types/Styles';
 
 export interface DataFetch {
   id: string;
@@ -27,6 +29,25 @@ export interface CodeComponent {
     [key: string]: DataFetch;
   };
   dataDependencies: DataDependencies;
+  /**
+   * The styles the component accepts: `'*'` for every class and style
+   * style, a list of style IDs, or none. The editor keeps limits apart.
+   *
+   * @see \Drupal\canvas\Entity\JavaScriptComponent::$styles
+   * @see deserializeCodeComponent()
+   */
+  styles?: '*' | string[];
+  /** Limits on the choices of accepted styles, keyed by style ID. */
+  styleLimits?: Record<string, StyleLimit>;
+  /** Named parts that take styles of their own, keyed by part ID. */
+  styleParts?: Record<
+    string,
+    {
+      label: string;
+      styles: string[];
+      limits?: Record<string, StyleLimit>;
+    }
+  >;
 }
 
 export interface DataDependencies {
@@ -37,6 +58,9 @@ export interface DataDependencies {
 
 export interface CodeComponentSerialized extends Omit<
   CodeComponent,
+  | 'styles'
+  | 'styleLimits'
+  | 'styleParts'
   | 'props'
   | 'slots'
   | 'dataFetches'
@@ -47,6 +71,22 @@ export interface CodeComponentSerialized extends Omit<
   | 'compiledCss'
   | 'importedJsComponents'
 > {
+  /**
+   * As component.yml has them, for reads and writes: `'*'`, a list of style
+   * IDs, or a map of style ID to a limit (or null). Reads return a list when
+   * no listed style has a limit.
+   *
+   * @see \Drupal\canvas\Style\StyleDeclaration::toAuthored()
+   */
+  styles?: AuthoredStyles<StyleLimit>;
+  /** Each part's styles take the same shape, without `'*'`. */
+  styleParts?: Record<
+    string,
+    {
+      label: string;
+      styles: Exclude<AuthoredStyles<StyleLimit>, '*'>;
+    }
+  >;
   props: Record<string, CodeComponentPropSerialized>;
   slots: Record<string, CodeComponentSlotSerialized>;
   dataDependencies: DataDependencies;
@@ -284,6 +324,8 @@ export interface BrandKit {
   fonts: BrandKitFont[] | null;
   /** Absent while the Brand kit has no colors, rather than an empty list. */
   colors?: BrandKitColor[] | null;
+  /** Which style options this site offers. Absent when every option is. */
+  styles?: BrandKitStyles | null;
 }
 
 export type BrandKitFontVariantType = 'static' | 'variable';

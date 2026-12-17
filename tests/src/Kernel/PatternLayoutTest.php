@@ -7,6 +7,7 @@ namespace Drupal\Tests\canvas\Kernel;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Exception\ConstraintViolationException;
+use Drupal\canvas\Style\ComponentStyles;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
@@ -26,6 +27,8 @@ use Symfony\Component\Validator\ConstraintViolationInterface;
  * @legacy-covers \Drupal\canvas\Controller\ApiLayoutController::get
  * @legacy-covers \Drupal\canvas\Controller\ApiLayoutController::post
  * @legacy-covers \Drupal\canvas\Controller\ApiLayoutController::patch
+ * @legacy-covers \Drupal\canvas\Controller\ApiConfigControllers::post
+ * @legacy-covers \Drupal\canvas\Controller\ApiConfigControllers::patch
  */
 #[Group('canvas')]
 #[Group('#slow')]
@@ -244,6 +247,74 @@ final class PatternLayoutTest extends ApiLayoutControllerTestBase {
 
     self::assertInstanceOf(Pattern::class, Pattern::load(self::PATTERN_ID));
     self::assertNull(Pattern::load('renamed_id'));
+  }
+
+  /**
+   * The config API enforces the style permissions, as the layout API does.
+   *
+   * "Save as pattern" and a pattern PATCH write the component tree directly,
+   * so the response reports the styles that were not stored. A PATCH without
+   * a style permission keeps the styles the pattern already has.
+   */
+  public function testConfigApiStylePermissionsEnforced(): void {
+    $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
+    self::createPattern();
+    $layout = self::decodeResponse($this->request(Request::create(self::getPatternLayoutUrl())));
+    $node = $layout['layout'][0]['components'][0];
+
+    // Without "use component styles", a saved pattern keeps no styles.
+    $post_url = Url::fromRoute('canvas.api.config.post', [
+      'canvas_config_entity_type_id' => Pattern::ENTITY_TYPE_ID,
+    ])->toString();
+    $response = $this->request(Request::create($post_url, method: 'POST', content: \json_encode([
+      'name' => 'Styled',
+      'layout' => [['styles' => ['spacing' => 'large']] + $node],
+      'model' => $layout['model'],
+    ], JSON_THROW_ON_ERROR)));
+    self::assertSame(Response::HTTP_CREATED, $response->getStatusCode());
+    $body = self::decodeResponse($response);
+    self::assertSame([self::COMPONENT_UUID => ['styles' => [], 'reason' => 'new_instance']], $body['stylesRestored']);
+    $pattern_id = $body['id'];
+    $stored_styles = static fn (): array => Pattern::load($pattern_id)?->getComponentTree()->getComponentTreeItemByUuid(self::COMPONENT_UUID)?->getStyles() ?? [];
+    self::assertSame([], $stored_styles());
+
+    // Without "use custom style values", a new custom value is not stored.
+    $patch_url = Url::fromRoute('canvas.api.config.patch', [
+      'canvas_config_entity_type_id' => Pattern::ENTITY_TYPE_ID,
+      'canvas_config_entity' => $pattern_id,
+    ])->toString();
+    $patch = static fn (): Request => Request::create($patch_url, method: 'PATCH', content: \json_encode([
+      'layout' => [['styles' => ['spacing' => 'large', 'gap' => '=24px']] + $node],
+      'model' => $layout['model'],
+    ], JSON_THROW_ON_ERROR));
+    $this->setUpCurrentUser([], [Pattern::ADMIN_PERMISSION, ComponentStyles::USE_PERMISSION]);
+    $body = self::decodeResponse($this->request($patch()));
+    self::assertSame([self::COMPONENT_UUID => ['styles' => ['spacing' => 'large'], 'reason' => 'custom_permission']], $body['stylesRestored']);
+    self::assertSame(['spacing' => 'large'], $stored_styles());
+
+    // With both permissions, every style is stored and none is reported.
+    $this->setUpCurrentUser([], [Pattern::ADMIN_PERMISSION, ComponentStyles::USE_PERMISSION, ComponentStyles::CUSTOM_PERMISSION]);
+    $body = self::decodeResponse($this->request($patch()));
+    self::assertArrayNotHasKey('stylesRestored', $body);
+    self::assertEquals(['spacing' => 'large', 'gap' => '=24px'], $stored_styles());
+
+    // Without "use component styles", the stored styles are kept.
+    $this->setUpCurrentUser([], [Pattern::ADMIN_PERMISSION]);
+    $body = self::decodeResponse($this->request(Request::create($patch_url, method: 'PATCH', content: \json_encode([
+      'layout' => [['styles' => ['spacing' => 'small']] + $node],
+      'model' => $layout['model'],
+    ], JSON_THROW_ON_ERROR))));
+    self::assertEquals([self::COMPONENT_UUID => ['styles' => ['spacing' => 'large', 'gap' => '=24px'], 'reason' => 'permission']], $body['stylesRestored']);
+    self::assertEquals(['spacing' => 'large', 'gap' => '=24px'], $stored_styles());
+
+    // Without "use custom style values", a stored custom value is kept.
+    $this->setUpCurrentUser([], [Pattern::ADMIN_PERMISSION, ComponentStyles::USE_PERMISSION]);
+    $body = self::decodeResponse($this->request(Request::create($patch_url, method: 'PATCH', content: \json_encode([
+      'layout' => [['styles' => ['gap' => '=24px']] + $node],
+      'model' => $layout['model'],
+    ], JSON_THROW_ON_ERROR))));
+    self::assertArrayNotHasKey('stylesRestored', $body);
+    self::assertSame(['gap' => '=24px'], $stored_styles());
   }
 
 }

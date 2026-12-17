@@ -5,6 +5,7 @@ import { getTranslatableStringsFromSource } from '@drupal-canvas/translatable-st
 import derivedPropTypes from '@/features/code-editor/component-data/derivedPropTypes';
 import { CONFIG_EXAMPLE_URLS as DOCUMENT_CONFIG_EXAMPLE_URLS } from '@/features/code-editor/component-data/forms/FormPropTypeDocument';
 import { CONFIG_EXAMPLE_URLS as VIDEO_CONFIG_EXAMPLE_URLS } from '@/features/code-editor/component-data/forms/FormPropTypeVideo';
+import { splitStyles } from '@/features/styles/authoredStyles';
 import { getCanvasModuleBaseUrl } from '@/utils/drupal-globals';
 
 import type {
@@ -898,8 +899,24 @@ export function deserializeCodeComponent(
       }
     }
   }
+  // The editor keeps style IDs and limits apart, for the root and each part.
+  // @see selectCodeComponentSerialized
+  const { styles, styleParts } = codeComponent;
+  const root =
+    styles === undefined || styles === '*' ? styles : splitStyles(styles);
   return {
     ...codeComponent,
+    ...(typeof root === 'object'
+      ? { styles: root.styles, styleLimits: root.limits }
+      : { styles: root }),
+    styleParts:
+      styleParts &&
+      Object.fromEntries(
+        Object.entries(styleParts).map(([id, part]) => [
+          id,
+          { label: part.label, ...splitStyles(part.styles) },
+        ]),
+      ),
     type: codeComponent.type ?? 'react',
     props,
     required: deserializeRequired(props, codeComponent.required),

@@ -6,17 +6,29 @@ namespace Drupal\canvas\Health;
 
 use Drupal\canvas\CanvasConfigUpdater;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
+use Drupal\canvas\Entity\AssetLibrary;
+use Drupal\canvas\Entity\Color;
+use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\StyleLibrary;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Fallback;
+use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
+use Drupal\canvas\Style\ComponentStyles;
+use Drupal\Component\Serialization\Json;
 use Drupal\content_translation\Plugin\Validation\Constraint\ContentTranslationSynchronizedFieldsConstraint;
 use Drupal\Core\Cache\CacheTagsChecksumInterface;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
+use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\ContentEntityInterface;
+use Drupal\Core\Entity\EntityFieldManagerInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\Plugin\Validation\Constraint\EntityChangedConstraint;
 use Drupal\Core\Entity\Plugin\Validation\Constraint\EntityUntranslatableFieldsConstraint;
 use Drupal\Core\Entity\RevisionableStorageInterface;
+use Drupal\Core\Entity\Sql\DefaultTableMapping;
+use Drupal\Core\Entity\Sql\SqlContentEntityStorage;
 use Drupal\Core\Site\Settings;
+use Drupal\Core\Theme\ComponentPluginManager;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
 
 /**
@@ -59,6 +71,10 @@ final class Doctor {
     private readonly EnvironmentInterface $environment,
     private readonly CacheTagsChecksumInterface $cacheTagsChecksum,
     private readonly ComponentSourceManager $componentSourceManager,
+    private readonly ComponentStyles $componentStyles,
+    private readonly EntityFieldManagerInterface $entityFieldManager,
+    private readonly Connection $database,
+    private readonly ComponentPluginManager $sdcPluginManager,
   ) {}
 
   /**
@@ -79,6 +95,7 @@ final class Doctor {
       HealthCheck::UpdatesExecuted => $this->runUpdatesExecutedCheck(),
       HealthCheck::UpdatesEscapedConfig => $this->runUpdatesEscapedConfigCheck(),
       HealthCheck::ComponentSourceSchemaEvolution => $this->runComponentSourceSchemaEvolutionCheck(),
+      HealthCheck::ComponentStyles => $this->runComponentStylesCheck(),
       HealthCheck::Config,
       HealthCheck::Content,
       HealthCheck::ContentPastRevisions,
@@ -241,6 +258,255 @@ final class Doctor {
   }
 
   /**
+   * Reports component styles that do not render.
+   *
+   * Reads only rows with stored styles, straight from the field tables, so it
+   * stays cheap on large sites.
+   *
+   * @return SystemCheckResult
+   */
+  private function runComponentStylesCheck(): array {
+    $styles = $this->componentStyles;
+    if (!$styles->isActive()) {
+      return self::systemCheckResult(HealthCheck::ComponentStyles, 0, [], ['active' => FALSE]);
+    }
+    $problems = [];
+    $total = 0;
+
+    // 1. Stored selections that do not render.
+    $components = [];
+    foreach ($this->entityFieldManager->getFieldMapByFieldType(ComponentTreeItem::PLUGIN_ID) as $entity_type_id => $fields) {
+      $storage = $this->entityTypeManager->getStorage($entity_type_id);
+      if (!$storage instanceof SqlContentEntityStorage) {
+        continue;
+      }
+      $mapping = $storage->getTableMapping();
+      \assert($mapping instanceof DefaultTableMapping);
+      $definitions = $this->entityFieldManager->getFieldStorageDefinitions($entity_type_id);
+      foreach (\array_keys($fields) as $field_name) {
+        if (!isset($definitions[$field_name])) {
+          continue;
+        }
+        $table = $mapping->getDedicatedDataTableName($definitions[$field_name]);
+        $column = static fn (string $property): string => $mapping->getFieldColumnName($definitions[$field_name], $property);
+        $rows = $this->database->select($table, 't')
+          ->fields('t', [
+            'entity_id',
+            'langcode',
+            $column('uuid'),
+            $column('component_id'),
+            $column('styles'),
+          ])
+          ->isNotNull($column('styles'))
+          ->execute() ?? [];
+        foreach ($rows as $row) {
+          $total++;
+          $component_id = $row->{$column('component_id')};
+          $components[$component_id] ??= Component::load($component_id);
+          $component = $components[$component_id];
+          if ($component === NULL) {
+            continue;
+          }
+          // Styles render with the active version.
+          // @see \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList::getHydratedValue()
+          $component->loadVersion($component->getActiveVersion());
+          // Entries shown through a brand kit fallback render as intended.
+          $degraded = \array_filter(
+            $styles->degraded(Json::decode($row->{$column('styles')}) ?? [], $component),
+            static fn (string $reason): bool => $reason !== 'fallback',
+          );
+          if ($degraded !== []) {
+            $problems[] = [
+              'label' => \sprintf('%s %s (%s), instance %s', $entity_type_id, $row->entity_id, $row->langcode, $row->{$column('uuid')}),
+              'description' => implode(', ', \array_map(
+                static fn (string $style_id, string $reason): string => "$style_id: " . match ($reason) {
+                  'unavailable' => 'no longer available',
+                  'not_offered' => 'not offered on this site, and no fallback',
+                  'not_allowed_here' => 'limited to other choices on this component',
+                  'invalid' => 'custom value outside what the style allows',
+                  'breakpoint' => 'set for a breakpoint the style does not vary by',
+                  default => 'no longer accepted',
+                },
+                \array_keys($degraded),
+                $degraded,
+              )),
+            ];
+          }
+        }
+      }
+    }
+
+    // 2. Site style library entries shadowed by an extension.
+    $source_definitions = $styles->sourceDefinitions();
+    foreach ($this->entityTypeManager->getStorage(StyleLibrary::ENTITY_TYPE_ID)->loadMultiple() as $library) {
+      \assert($library instanceof StyleLibrary);
+      foreach (\array_keys($library->getStyles()) as $style_id) {
+        $total++;
+        $definition = $source_definitions[$style_id] ?? NULL;
+        if ($definition !== NULL && $definition['canvas_library'] === NULL) {
+          $problems[] = [
+            'label' => \sprintf('Style library %s: %s', $library->id(), $style_id),
+            'description' => \sprintf('shadowed by %s, which provides the same style ID', $definition['provider']),
+          ];
+        }
+      }
+    }
+
+    // 3. Brand kit entries naming styles or options no extension provides.
+    $available = $styles->availableDefinitions();
+    foreach ($styles->brandKitStyles() as $style_id => $entry) {
+      $total++;
+      if (!isset($available[$style_id])) {
+        $problems[] = [
+          'label' => \sprintf('Brand kit styles: %s', $style_id),
+          'description' => 'no installed extension provides this style',
+        ];
+        continue;
+      }
+      $named = \array_unique([
+        ...($entry['options'] ?? []),
+        ...\array_keys($entry['labels'] ?? []),
+        ...\array_values($entry['fallbacks'] ?? []),
+      ]);
+      $missing = \array_diff($named, \array_keys($available[$style_id]['options']));
+      if ($missing !== []) {
+        $problems[] = [
+          'label' => \sprintf('Brand kit styles: %s', $style_id),
+          'description' => \sprintf('names options no extension provides: %s', implode(', ', $missing)),
+        ];
+      }
+    }
+
+    // 4. Style IDs defined by more than one extension: core silently keeps the
+    // last one, so the other never reaches Canvas.
+    foreach ($styles->duplicateDefinitions() as $style_id => $duplicate) {
+      $total++;
+      $problems[] = [
+        'label' => \sprintf('Style %s', $style_id),
+        'description' => \sprintf('defined by %s; core uses the definition from %s', implode(', ', $duplicate['providers']), $duplicate['kept']),
+      ];
+    }
+
+    // 5. SDCs that accept styles but never print `attributes`, or that
+    // declare a part whose `{part}_attributes` their template never prints. A
+    // plain text search: attributes passed on under another name, such as
+    // through `include`, are reported too. A part's variable must be a whole
+    // word, so a printed `subtitle_attributes` does not hide a `title` part.
+    foreach (Component::loadMultiple() as $component) {
+      if ($component->get('source') !== 'sdc' || $styles->acceptedKeys($component) === []) {
+        continue;
+      }
+      $total++;
+      try {
+        $template = $this->sdcPluginManager->find($component->get('source_local_id'))->getTemplatePath();
+      }
+      catch (\Throwable) {
+        continue;
+      }
+      if ($template === NULL || !is_file($template)) {
+        continue;
+      }
+      $contents = (string) file_get_contents($template);
+      $label = \sprintf('SDC %s', $component->get('source_local_id'));
+      if ($styles->forComponent($component) !== [] && !str_contains($contents, 'attributes')) {
+        $problems[] = [
+          'label' => $label,
+          'description' => 'accepts styles but its template never prints `attributes`',
+        ];
+      }
+      foreach ($styles->partsFor($component) as $part => ['styles' => $part_styles]) {
+        if ($part_styles !== [] && !preg_match('/(?<![A-Za-z0-9_])' . preg_quote($part, '/') . '_attributes(?![A-Za-z0-9_])/', $contents)) {
+          $problems[] = [
+            'label' => $label,
+            'description' => \sprintf('declares part %1$s but its template never prints `%1$s_attributes`', $part),
+          ];
+        }
+      }
+    }
+
+    // 6. Components declaring styles no installed extension provides. They
+    // are kept, since a declaration is portable across sites, but not offered.
+    foreach (Component::loadMultiple() as $component) {
+      $settings = $component->getSettings();
+      $declared = \is_array($settings['styles'] ?? NULL) ? $settings['styles'] : [];
+      foreach (\is_array($settings['style_parts'] ?? NULL) ? $settings['style_parts'] : [] as $part) {
+        $declared = [...$declared, ...(\is_array($part['styles'] ?? NULL) ? $part['styles'] : [])];
+      }
+      if ($declared === []) {
+        continue;
+      }
+      $total++;
+      $unknown = \array_diff(\array_unique($declared), [ComponentStyles::ALL], \array_keys($available));
+      if ($unknown !== []) {
+        $problems[] = [
+          'label' => \sprintf('Component %s', $component->id()),
+          'description' => \sprintf('accepts styles no installed extension provides: %s', implode(', ', $unknown)),
+        ];
+      }
+    }
+
+    // 7. Site style library options reading a custom property nothing
+    // defines, such as `--gap: var(--space-7)` without `--space-7`: the value
+    // is dead. Tailwind leaves `@theme` variables that no class uses out of
+    // the compiled global CSS. Inline declarations and Tailwind arbitrary
+    // properties of any option count as definitions, since the option
+    // setting one may be selected alongside the one reading it. Best effort:
+    // theme and module CSS is not visible here, so their styles are skipped,
+    // and a site style reading a property only a theme defines is reported
+    // too.
+    $defined = [];
+    foreach ($this->entityTypeManager->getStorage(Color::ENTITY_TYPE_ID)->loadMultiple() as $color) {
+      \assert($color instanceof Color);
+      $defined[$color->getCssVariable()] = TRUE;
+    }
+    // Names may hold escaped characters, such as `--spacing-1\.5`.
+    preg_match_all('/(?<![\w-])(--(?:[A-Za-z0-9_-]|\\\\.)+)\s*:/', AssetLibrary::load(AssetLibrary::GLOBAL_ID)?->getCss() ?? '', $matches);
+    $defined += \array_fill_keys($matches[1], TRUE);
+    foreach ($available as $definition) {
+      foreach ($definition['options'] as $option) {
+        if ($option['attribute'] === 'style') {
+          $defined += \array_fill_keys(\array_keys(ComponentStyles::parseInlineStyle($option['value'])), TRUE);
+        }
+        elseif ($option['attribute'] === 'class') {
+          // Tailwind arbitrary properties, such as `[--gap:2rem]`.
+          preg_match_all('/\[(--(?:[A-Za-z0-9_-]|\\\\.)+):/', $option['value'], $matches);
+          $defined += \array_fill_keys($matches[1], TRUE);
+        }
+      }
+      foreach ([$definition['tokens']['property'] ?? NULL, $definition['custom']['property'] ?? NULL] as $property) {
+        if ($property !== NULL) {
+          $defined[$property] = TRUE;
+          // @see \Drupal\canvas\Style\ComponentStyles::atBreakpoint()
+          foreach (\array_keys(ComponentStyles::BREAKPOINTS) as $breakpoint) {
+            $defined["$property-$breakpoint"] = TRUE;
+          }
+        }
+      }
+    }
+    foreach ($available as $style_id => $definition) {
+      if ($definition['providerType'] !== 'site') {
+        continue;
+      }
+      foreach ($definition['options'] as $option_id => $option) {
+        if ($option['kind'] !== 'option') {
+          continue;
+        }
+        $total++;
+        foreach (ComponentStyles::customPropertiesRead($option) as $property) {
+          if (!isset($defined[$property])) {
+            $problems[] = [
+              'label' => \sprintf('Style library %s: %s', $source_definitions[$style_id]['canvas_library'] ?? '', $style_id),
+              'description' => \sprintf('option %s reads %s, which neither the global CSS nor a brand kit color defines', $option_id, $property),
+            ];
+          }
+        }
+      }
+    }
+
+    return self::systemCheckResult(HealthCheck::ComponentStyles, $total, $problems, []);
+  }
+
+  /**
    * Validates every data item across the requested checks.
    *
    * @param \Drupal\canvas\Health\HealthCheck[] $checks
@@ -271,7 +537,8 @@ final class Doctor {
         HealthCheck::CodeTaggedReleases,
         HealthCheck::UpdatesExecuted,
         HealthCheck::UpdatesEscapedConfig,
-        HealthCheck::ComponentSourceSchemaEvolution => throw new \LogicException(\sprintf('No data-check handler for %s.', $check->value)),
+        HealthCheck::ComponentSourceSchemaEvolution,
+        HealthCheck::ComponentStyles => throw new \LogicException(\sprintf('No data-check handler for %s.', $check->value)),
       };
     }
   }

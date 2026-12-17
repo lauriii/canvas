@@ -1,0 +1,104 @@
+/*
+ * Rows line up with the group titles; their hover and open backgrounds
+ * extend into the panel's gutter.
+ */
+.style,
+.styleForm {
+  margin-inline: calc(var(--space-2) * -1);
+  border-radius: var(--radius-2);
+}
+
+/* Doubled to beat the panel's `max-width: 100%` on every element, which
+   loads later. */
+.style.style,
+.styleForm.styleForm {
+  max-width: none;
+}
+
+.style:has(> [aria-expanded="true"]) {
+  padding-bottom: var(--space-2);
+  background: var(--gray-2);
+}
+
+.styleHeader {
+  all: unset;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  cursor: pointer;
+  border-radius: var(--radius-2);
+  gap: var(--space-1);
+}
+
+.styleHeader:hover {
+  background: var(--gray-3);
+}
+
+.styleHeader:focus-visible {
+  outline: 2px solid var(--blue-8);
+  outline-offset: -2px;
+}
+
+.styleName {
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.summary {
+  flex: none;
+}
+
+.editor {
+  padding: var(--space-1) var(--space-2) 0;
+}
+
+.labelField {
+  flex: 1;
+  min-width: 0;
+}
+
+.withdrawn {
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+  text-decoration: line-through;
+  text-overflow: ellipsis;
+}
+
+.uses {
+  flex: none;
+  min-width: 4rem;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ghost buttons pull out by their padding: line the text up with the editor. */
+.reset {
+  padding: var(--space-3) var(--space-2) 0;
+}
+
+/* Defining a style: a panel like an open style. */
+.styleForm {
+  padding: var(--space-3) var(--space-2);
+  border-radius: var(--radius-2);
+  background: var(--gray-2);
+}
+
+/* An option: its name, and its classes underneath. */
+.optionRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding-bottom: var(--space-2);
+  gap: var(--space-1) var(--space-2);
+}
+
+.optionValue {
+  font-family: var(--code-font-family);
+}

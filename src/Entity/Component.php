@@ -18,6 +18,7 @@ use Drupal\canvas\Form\ComponentListBuilder;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Fallback;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\VersionedConfigurationSubsetSingleLazyPluginCollection;
+use Drupal\canvas\Style\ComponentStyles;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Cache\RefinableCacheableDependencyInterface;
 use Drupal\Core\Config\Schema\Mapping;
@@ -380,6 +381,12 @@ final class Component extends VersionedConfigEntityBase implements ComponentInte
       $info = ['broken' => TRUE];
     }
 
+    $component_styles = \Drupal::service(ComponentStyles::class);
+    // Empty limits are sent as an object, as openapi.yml defines them.
+    $parts = \array_map(
+      static fn (array $part): array => ['limits' => $part['limits'] ?: new \stdClass()] + $part,
+      $component_styles->isActive() ? $component_styles->partsFor($this) : [],
+    );
     return ClientSideRepresentation::create(
       values: $info + [
         'id' => $this->id(),
@@ -387,9 +394,20 @@ final class Component extends VersionedConfigEntityBase implements ComponentInte
         'library' => $this->computeUiLibrary()->value,
         'source' => (string) $this->getComponentSource()->getPluginDefinition()['label'],
         'version' => $this->getActiveVersion(),
+        // The styles the active version accepts, only when styles are active.
+        // Every instance, whatever its version, renders with these.
+        // @see \Drupal\canvas\Style\ComponentStyles::forComponent()
+        // @see \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList::getHydratedValue()
+        ...($component_styles->isActive() ? ['styles' => $component_styles->forComponent($this)] : []),
+        // Per-style limits on the choices, such as color folders.
+        // @see \Drupal\canvas\Style\ComponentStyles::limitsFor()
+        ...($component_styles->isActive() && ComponentStyles::limitsFor($this) !== [] ? ['styleLimits' => ComponentStyles::limitsFor($this)] : []),
+        // @see \Drupal\canvas\Style\ComponentStyles::partsFor()
+        ...($component_styles->isActive() && $parts !== [] ? ['styleParts' => $parts] : []),
       ],
       preview: $build,
-    )->addCacheableDependency($this);
+    )->addCacheableDependency($this)
+      ->addCacheTags($component_styles->definitionsCacheability()['tags']);
   }
 
   /**

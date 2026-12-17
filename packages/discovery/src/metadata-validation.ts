@@ -176,6 +176,8 @@ export function normalizeComponentMetadata(value: unknown): ComponentMetadata {
     props: raw.props ?? { properties: {} },
     slots: raw.slots ?? {},
     dataDependencies: raw.dataDependencies ?? {},
+    ...(raw.styles !== undefined ? { styles: raw.styles } : {}),
+    ...(raw.styleParts !== undefined ? { styleParts: raw.styleParts } : {}),
   };
 }
 

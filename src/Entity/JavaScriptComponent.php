@@ -24,6 +24,8 @@ use Drupal\canvas\PropExpressions\StructuredData\StructuredDataPropExpressionInt
 use Drupal\canvas\PropShape\PropShape;
 use Drupal\canvas\Resource\CanvasResourceLink;
 use Drupal\canvas\Resource\CanvasResourceLinkCollection;
+use Drupal\canvas\Style\ComponentStyles;
+use Drupal\canvas\Style\StyleDeclaration;
 use Drupal\canvas\TypedData\BetterEntityDataDefinition;
 use Drupal\Component\Assertion\Inspector;
 use Drupal\Component\Gettext\PoItem;
@@ -42,6 +44,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Theme\Component\ComponentMetadata;
 use Drupal\Core\Url;
 use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
  * @phpstan-import-type JsonSchema from \Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType
@@ -73,6 +76,9 @@ use Symfony\Component\Validator\ConstraintViolation;
     'css',
     'translatableStrings',
     'dataDependencies',
+    'styles',
+    'style_limits',
+    'style_parts',
   ],
   constraints: [
     'JsComponentHasValidAndSupportedSdcMetadata' => NULL,
@@ -139,6 +145,49 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
   protected ?array $dataDependencies;
 
   /**
+   * The core Style API styles this component accepts.
+   *
+   * A list of style IDs, `['*']` for every style it can receive as
+   * `className` and `style`, or NULL (the default) for none. The component
+   * applies `className` and `style` on its root.
+   *
+   * @var list<string>|null
+   *
+   * @see \Drupal\canvas\Style\ComponentStyles::forComponent()
+   */
+  protected ?array $styles = NULL;
+
+  /**
+   * Narrows which choices accepted styles offer, keyed by style ID.
+   *
+   * @var array<string, array<string, mixed>>|null
+   *
+   * @see \Drupal\canvas\Style\StyleDeclaration
+   */
+  protected ?array $style_limits = NULL;
+
+  /**
+   * Named parts: elements inside the component with styles of their own.
+   *
+   * Each part's choices arrive in the `styleParts` prop, keyed by part.
+   *
+   * @var array<string, array{label: string, styles: list<string>, limits?: array<string, array<string, mixed>>}>|null
+   *
+   * @see \Drupal\canvas\Style\StyleDeclaration
+   */
+  protected ?array $style_parts = NULL;
+
+  /**
+   * Prop names reserved for components that accept styles.
+   */
+  public const array RESERVED_STYLE_PROP_NAMES = ['className', 'style', 'styleParts'];
+
+  /**
+   * Documents how to rename a prop that collides with a reserved name.
+   */
+  public const string RESERVED_STYLE_PROP_GUIDE = 'https://project.pages.drupalcode.org/canvas/code-components/styles#rename-a-reserved-prop';
+
+  /**
    * Shared instance of the ComponentSource plugin manager, for previews.
    *
    * @see ::buildPreview()
@@ -176,6 +225,16 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
     if ($this->translatableStrings === NULL) {
       unset($data['translatableStrings']);
     }
+    // Keep exports unchanged for components that accept no styles.
+    if (empty($this->styles)) {
+      unset($data['styles']);
+    }
+    if (empty($this->style_limits)) {
+      unset($data['style_limits']);
+    }
+    if (empty($this->style_parts)) {
+      unset($data['style_parts']);
+    }
     return $data;
   }
 
@@ -207,6 +266,18 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
   }
 
   /**
+   * An authored style map as a JSON object, even with keys 0 to n-1.
+   *
+   * A map whose all-digit style IDs are exactly 0 to n-1 is a PHP list. Lists
+   * from ::toAuthored() hold only style IDs; a map holds at least one limit.
+   */
+  private static function authoredJson(mixed $styles): mixed {
+    return \is_array($styles) && \array_is_list($styles) && \array_filter($styles, static fn (mixed $item): bool => !\is_string($item)) !== []
+      ? (object) $styles
+      : $styles;
+  }
+
+  /**
    * {@inheritdoc}
    *
    * This corresponds to `CodeComponent` in openapi.yml.
@@ -218,6 +289,13 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
     // config entities are ever normalized: those that have passed validation
     // against config schema.
     $linkCollection = $this->getEntityOperations();
+    // The authored shape, as writes accept it: `*`, a list, or a map of style
+    // ID to limit (or NULL), for the root and each part.
+    $authored = StyleDeclaration::toAuthored([
+      'styles' => $this->styles,
+      'style_limits' => $this->style_limits,
+      'style_parts' => $this->style_parts,
+    ]);
     $values = [
       'machineName' => $this->id(),
       'name' => (string) $this->label(),
@@ -228,6 +306,8 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
       'props' => $this->toSdcDefinition()['props']['properties'] ?? $this->props,
       'required' => $this->required,
       'slots' => $this->slots,
+      'styles' => self::authoredJson($authored['styles'] ?? []),
+      ...(isset($authored['style_parts']) ? ['styleParts' => \array_map(static fn (array $part): array => \array_replace($part, ['styles' => self::authoredJson($part['styles'])]), $authored['style_parts'])] : []),
     ];
     if (!$this->isExternal()) {
       \assert(\is_array($this->js));
@@ -256,6 +336,85 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
       preview: $this->isExternal() ? NULL : $this->buildPreview(),
     )->addCacheableDependency($this)
       ->addCacheableDependency($linkCollection);
+  }
+
+  /**
+   * The accepted styles as stored in Component settings.
+   *
+   * @return list<string>
+   */
+  public function getStyles(): array {
+    return $this->styles ?? [];
+  }
+
+  /**
+   * The per-style limits as stored in Component settings.
+   *
+   * @return array<string, array<string, mixed>>
+   */
+  public function getStyleLimits(): array {
+    return $this->style_limits ?? [];
+  }
+
+  /**
+   * The named parts as stored in Component settings.
+   *
+   * @return array<string, array{label: string, styles: list<string>, limits?: array<string, array<string, mixed>>}>
+   */
+  public function getStyleParts(): array {
+    return $this->style_parts ?? [];
+  }
+
+  /**
+   * Validates the styles the root accepts.
+   *
+   * Rejects `*` listed with style IDs, and reserved prop names on components
+   * whose root accepts styles. Validates `type: canvas.js_component.*` config.
+   */
+  public static function validateStyles(mixed $styles, ExecutionContextInterface $context): void {
+    if (empty($styles)) {
+      return;
+    }
+    if (\is_array($styles) && \count($styles) > 1 && \in_array(ComponentStyles::ALL, $styles, TRUE)) {
+      $context->buildViolation('`*` accepts every style a code component can receive as `className` and `style`: list it alone, or list style IDs.')->addViolation();
+    }
+    self::validateReservedProps($context);
+  }
+
+  /**
+   * Rejects reserved prop names when only named parts accept styles.
+   *
+   * Validates `type: canvas.js_component.*` config.
+   */
+  public static function validateStyleParts(mixed $parts, ExecutionContextInterface $context): void {
+    // ::validateStyles() covers components whose root accepts styles.
+    // An unset `styles` is not a property of the config entity adapter.
+    $root = $context->getRoot()?->getValue();
+    $styles = $root instanceof self ? $root->get('styles') : (\is_array($root) ? ($root['styles'] ?? NULL) : NULL);
+    if (!empty($styles)) {
+      return;
+    }
+    foreach (\is_array($parts) ? $parts : [] as $part) {
+      if (\is_array($part) && !empty($part['styles'])) {
+        self::validateReservedProps($context);
+        return;
+      }
+    }
+  }
+
+  /**
+   * Rejects props named like the props Canvas passes styles in.
+   */
+  private static function validateReservedProps(ExecutionContextInterface $context): void {
+    $props = $context->getRoot()?->get('props')?->getValue() ?? [];
+    foreach (self::RESERVED_STYLE_PROP_NAMES as $reserved) {
+      if (\is_array($props) && \array_key_exists($reserved, $props)) {
+        $context->buildViolation('The prop "%prop" is reserved for components that accept styles: Canvas passes the selected styles as `%prop`. Rename the prop. See %guide.', [
+          '%prop' => $reserved,
+          '%guide' => self::RESERVED_STYLE_PROP_GUIDE,
+        ])->addViolation();
+      }
+    }
   }
 
   /**
@@ -403,6 +562,18 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
       'dataDependencies',
     ])) as $key => $value) {
       $this->set($key, $value);
+    }
+    // Same shape as SDC metadata, and as reads return it: each part's styles
+    // are a list, or a map of style ID to limit.
+    if (\array_key_exists('styleParts', $data)) {
+      $parts = StyleDeclaration::fromAuthored(['style_parts' => $data['styleParts']])['style_parts'] ?? [];
+      $this->set('style_parts', $parts === [] ? NULL : $parts);
+    }
+    // Root styles too: `*`, a list, or a map of style ID to limit.
+    if (\array_key_exists('styles', $data)) {
+      $stored = StyleDeclaration::fromAuthored(['styles' => $data['styles']]);
+      $this->set('styles', $stored['styles'] ?? NULL);
+      $this->set('style_limits', $stored['style_limits'] ?? NULL);
     }
     // Enforce minItems
     if (\is_array($this->props)) {

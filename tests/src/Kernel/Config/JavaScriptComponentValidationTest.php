@@ -78,7 +78,7 @@ class JavaScriptComponentValidationTest extends BetterConfigEntityValidationTest
   /**
    * {@inheritdoc}
    */
-  protected static array $propertiesWithOptionalValues = ['type', 'translatableStrings'];
+  protected static array $propertiesWithOptionalValues = ['type', 'translatableStrings', 'styles'];
 
   /**
    * {@inheritdoc}

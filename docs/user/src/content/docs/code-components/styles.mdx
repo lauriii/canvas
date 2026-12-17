@@ -1,0 +1,480 @@
+---
+title: Code Components - Styles
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Component styles let editors change how a component looks, within options a
+design owner approves: a background, spacing, or alignment. Styles are declared
+once, in Drupal core's Style API format, and every component that accepts them
+gets a **Style** tab in the editor.
+
+<Aside type="caution" title="Experimental">
+  Styles use the Drupal core Style API
+  ([#3517033](https://www.drupal.org/project/drupal/issues/3517033)), and are
+  behind the experimental setting `canvas.settings:experimental.styles`. Until
+  your core version includes the Style API, install the **Drupal Canvas Style
+  API polyfill** module (`canvas_style_polyfill`): it reads the same
+  `utilities.yml` files and produces the same markup, and does nothing once core
+  provides the API. The styles endpoint, the headless keys, and the CLI file
+  format can still change.
+
+To turn styles on, run
+`drush config:set canvas.settings experimental.styles true`. Until then,
+`canvas pull` writes no style files.
+
+</Aside>
+
+## Where styles come from
+
+- **A theme or module** declares styles in `{provider}.utilities.yml`. Styles
+  from modules and from the default theme (and its base themes) are available;
+  admin theme styles are not.
+- **A site style library**, for sites without a custom theme, such as Acquia
+  Source. Libraries live in your codebase as `styles/{library}.utilities.yml`
+  and are pushed with the Canvas CLI.
+- **The brand kit.** Brand kit > Styles > New style defines a style with a name,
+  a group, and options that each add classes. It needs the _Administer style
+  libraries_ permission. Saving creates a draft of the `brand_kit` site library
+  and rebuilds the global CSS draft with the in-browser Tailwind build the code
+  editor uses, so option classes get CSS. Editors can use the style in drafts
+  right away. Publish it in Review changes: publishing a library also publishes
+  the global CSS. Once published, `canvas pull` writes it to
+  `styles/brand_kit.utilities.yml`.
+
+```yaml
+# styles/brand.utilities.yml
+surface:
+  label: Surface
+  category: Color
+  options:
+    light:
+      label: Light
+      value: bg-white
+    dark:
+      label: Dark
+      value: bg-slate-900 text-white
+tone:
+  label: Tone
+  options:
+    light:
+      label: Light
+      value: ''
+    dark:
+      label: Dark
+      value: ''
+```
+
+Options set `class` by default. Use `attribute: style` for inline values, for
+example `value: '--gap: var(--space-7)'`. A custom property an option reads,
+such as `--space-7`, must be defined in the global CSS (on `:root`, or in
+`@theme static`: Tailwind leaves out `@theme` variables that no class uses), by
+a brand kit color, or by an option (`--gap: 2rem`, or a `[--gap:2rem]` class).
+Otherwise the value does nothing. The `canvas:doctor`
+command lists options that read an undefined property under its component
+styles check (`--checks=component_styles`). It can't see theme or module CSS.
+An option's optional `description` tells editors when to use it. The Style
+tab shows it when an editor hovers the option, and below the option's label in
+lists. The brand kit shows it when hovering the option's chip.
+An option with `value: ''` adds
+nothing to markup and only drives component logic. Site libraries may only set
+`class`, `style`, `data-*`, or `aria-*`, cannot attach a `library`, and cannot
+reuse a style ID a theme or module provides. A style ID needs at least one
+letter or underscore. `data-*` attributes that htmx or
+Drupal act on, such as `data-hx-*`, `data-drupal-*`, and `data-dialog-*`, are
+not allowed. Inline styles can only contain declarations: no `url()`, at-rules,
+backslashes, braces, or angle brackets. Changing libraries needs the _Administer
+style libraries_ permission, which is restricted. A library is published as soon
+as it is pushed. A library can't remove a style or option that content or a
+draft uses: Canvas refuses the push or the publish and names the style.
+
+### When an option seems to have no effect
+
+Canvas builds CSS for option classes with Tailwind, in `@layer utilities`.
+CSS outside any layer always wins over a layer, whatever its specificity. So a
+theme or module rule such as `.card { padding: 1rem }` overrides a `p-8` option
+on the same element. Classes ending with a display value, such as `hidden`,
+`block`, `flex`, or `grid`, are the exception. Canvas keeps them outside the
+layer, with or without a variant (`md:block`), so they compete with theme CSS
+by specificity and order as usual. The match is on the end of the class name,
+so `overflow-hidden`, `border-hidden`, and `outline-hidden` are outside the
+layer too. Options with `attribute: style` are inline and win over both, unless
+the theme uses `!important`.
+
+To let options win, put the theme's rules in Tailwind's `components` layer.
+Start the theme's CSS with the layer order of Canvas's CSS, so the order holds
+whether the theme's CSS loads before or after Canvas's:
+
+```css
+@layer properties, theme, base, components, utilities;
+
+@layer components {
+  .card {
+    padding: 1rem;
+  }
+}
+```
+
+CSS a theme or module ships for its own styles follows that theme's own rules.
+
+## Brand kit colors and custom values
+
+A style can offer more than its fixed options. Style libraries declare these
+keys on the style. Themes and modules declare them in
+`{provider}.canvas.styles.yml`, keyed by style ID, because core's style format
+doesn't have them yet.
+
+```yaml
+# my_theme.canvas.styles.yml
+surface:
+  # Every brand kit color, optionally from some folders only.
+  tokens:
+    type: color
+    folders: [Brand]
+    value: surface-token
+    # Added when the chosen color is dark, so text on it stays readable.
+    on_dark: dark
+    property: --surface
+headline_size:
+  # A number editors type, drag, or slide, within bounds for each unit.
+  custom:
+    units:
+      rem: { min: 1, max: 10, step: 0.25 }
+      px: { min: 16, max: 160, step: 4 }
+    value: headline-custom
+    property: --headline
+```
+
+Canvas renders the `value` class, and sets `property` inline: a brand kit color
+as `var(--color-variable, fallback)`, a custom value as the number and unit.
+Your CSS reads the property: `.headline-custom { font-size: var(--headline); }`.
+
+A brand kit color is dark when white text contrasts more with it than black text
+does. For a dark color, Canvas also renders the `on_dark` classes. Use them to
+switch text and other colors on top of the surface, for example with a `dark`
+class your theme already styles.
+
+Each unit has its own bounds, because 1 to 10 rem is not 1 to 10 px. For a
+number without a unit, put `min`, `max`, and `step` next to `value`, and add
+`type: integer` for whole numbers. Only users with the "Use custom style values"
+permission can enter custom values. Without the "Use component styles"
+permission, a component an editor adds, for example from a pattern, is saved
+without styles. The layout save response lists such components in
+`stylesRestored`. The same permissions apply when a pattern, page template, or
+content template is saved through the config API, for example with "Save as
+pattern": a new pattern keeps no styles without "Use component styles", and its
+save response lists the components in `stylesRestored` too. No OAuth scope
+grants the style permissions, so a config API save made with an OAuth token,
+for example from the CLI, keeps the styles already stored and adds no new ones.
+
+## Different values per screen size
+
+A style's value can differ by screen size. In the Style tab, a value applies to
+every size (`base`) until an editor sets a value for the previewed size and
+wider. A value set for a smaller size carries up until a larger size sets its
+own. [Styling components](/guides/styles) shows how the Style tab marks where a
+value is set.
+
+| Breakpoint | Preview | Applies from |
+| ---------- | ------- | ------------ |
+| `base`     | Mobile  | every width  |
+| `md`       | Tablet  | 768px        |
+| `xl`       | Desktop | 1280px       |
+
+Canvas stores the IDs `base`, `md` and `xl`, so an ID changes only with an
+update path. The `md` and `xl` widths match the CSS Canvas builds, so a width
+changes only with a matching CSS change.
+
+Canvas stores a single value as before, and several as a map:
+`{"layout": {"base": "stack", "md": "row"}}`.
+
+Style library styles vary by screen size with Tailwind's prefixes: a Tablet
+value of `p-8` renders `md:p-8`, and a custom value's property gets the
+breakpoint as a suffix (`md:p-(--space-md)`). A style whose options already name
+screen sizes, such as one that hides a component on phones, sets
+`responsive: false`. A theme or module style takes one value for every width
+unless its `{provider}.canvas.styles.yml` declares a class pattern:
+
+```yaml
+spacing:
+  responsive:
+    class: '{breakpoint}:{value}'
+```
+
+Only classes vary by screen size. An option that sets `style`, `data-*` or
+`aria-*` renders for all sizes only, and the Style tab reports a Tablet or
+Desktop value of it as set for a screen size the style does not vary by.
+
+## Which components accept styles
+
+Components accept no styles until their author lists them, so editors only see
+styles that make sense for the component.
+
+| Component      | How to accept styles                                                                   |
+| -------------- | -------------------------------------------------------------------------------------- |
+| SDC            | `thirdPartySettings.canvas.styles` in `*.component.yml`: a list of style IDs, or `'*'` |
+| Code component | `styles` in `component.yml`, or Component data > Styles in the code editor             |
+| Block          | Not yet declarable; blocks accept none                                                 |
+
+```yaml
+# components/card/card.component.yml
+thirdPartySettings:
+  canvas:
+    styles: [surface, radius, shadow]
+```
+
+```yaml
+# components/hero/component.yml
+styles: [surface, spacing, tone]
+# Or every style the component can receive as className and style:
+# styles: '*'
+```
+
+Changing the list creates a new component version. Styles always render with the
+latest version, so every instance gets the change right away, even one that
+still records an older version. Values the latest version no longer accepts are
+kept but don't render, and the Style tab lists them. When an editor opens a
+page, Canvas updates the instances it can, as
+[Managing component changes](/headless/managing-component-changes#what-happens-to-your-pages)
+describes.
+
+### Limit a style on one component
+
+Instead of a list, `styles` can be a map of style ID to a limit, or `~` for no
+limit. A limit narrows what the style offers on this component only. A limit
+takes `folders`, `colors` (brand kit color names), `options`, and `custom`.
+`'*'` takes no limits.
+
+The same map can mark a style `advanced: true`. The Style tab lists an advanced
+style in its category's or part's **+** menu until an editor sets it. Every
+other style shows right away. Mark the styles editors rarely change, so the
+common ones stay in view. Changing which styles are advanced, or renaming a
+part, creates no new component version: every instance gets the change.
+
+```yaml
+# components/card/card.component.yml
+thirdPartySettings:
+  canvas:
+    styles:
+      surface: { folders: [Brand] } # brand kit colors in the Brand folder
+      spacing: { options: [s, m] } # these options only
+      radius: { custom: false } # no custom values
+      shadow: { advanced: true } # in the + menu until set
+```
+
+```yaml
+# components/hero/component.yml
+styles:
+  surface: { folders: [Brand] }
+  spacing: { options: [m, l] }
+```
+
+In the code editor, Component data > Styles lists the accepted styles with their
+options, brand kit color folders, and custom values. Click one to stop offering
+it on this component. Check **Advanced** to list the style under **+**. It lists
+every option the site's extensions define, including ones this site's brand kit
+turns off, marked _hidden here_. Limits travel with the component, so other
+sites that offer those options keep them. Options and color folders this site
+doesn't know stay in the limit. **Add style** leaves out styles the brand kit
+hides; one the component already accepts shows _Hidden on this site_.
+
+### Style elements inside a component
+
+A component can name elements inside it that take styles of their own, such as a
+hero's heading and introduction. Each named part has a label, which editors see
+as a group in the Style tab, and its own list or map of styles. The same style
+can be set differently on the component and on each part.
+
+```yaml
+# components/hero/hero.component.yml
+thirdPartySettings:
+  canvas:
+    styles: [surface, spacing]
+    style_parts:
+      heading:
+        label: Heading
+        styles:
+          text_size: { options: [l, xl] }
+      intro:
+        label: Introduction
+        styles: [text_size, measure]
+```
+
+Print each part's attributes on its element. Canvas passes them as
+`{part}_attributes`, and they are empty when nothing is set, so the template
+needs no checks:
+
+```twig
+<h1{{ heading_attributes.addClass('hero__heading') }}>{{ heading }}</h1>
+<p{{ intro_attributes.addClass('hero__intro') }}>{{ intro }}</p>
+```
+
+A part the template never prints has no effect. The `canvas:doctor` command
+lists SDCs whose template never mentions `{part}_attributes` for a declared
+part, under its component styles check. It searches the template's text only,
+so a template that passes the attributes on under another name, such as through
+`include`, is listed too.
+
+Code components declare parts as `styleParts` in `component.yml`, or with
+**+ Part** in Component data > Styles in the code editor, and receive each
+part's `className` and `style` in the `styleParts` prop. A part's ID comes from
+its name: "Small print" is `small_print`. In the editor preview, clicking or
+hovering a part works for SDCs only: for a code component, editors choose the
+part's group in the Style tab.
+
+```tsx
+<h1
+  className={cn('hero__heading', styleParts?.heading?.className)}
+  style={styleParts?.heading?.style}
+>
+  {heading}
+</h1>
+```
+
+If a new version of a component moves a style from the component to one of its
+parts, or back, upgrading an instance moves its stored value too. Values that
+can't move on their own are listed in the Style tab, with a button to move them.
+
+### When a declaration is malformed
+
+`'*'` is only valid as the whole value of the component's `styles`: not in a
+list or map, and not on a part. Each part needs a `label` and `styles`. Canvas
+checks an SDC's `thirdPartySettings.canvas` when it discovers the component,
+against the same rules as a code component's `component.yml`. An SDC with an
+unknown key, a malformed list or map, an invalid part or style ID, a duplicate
+style ID, or an unknown limit key is not available in Canvas.
+`/admin/appearance/component/status` lists why.
+
+A style ID the site doesn't offer is not an error: a component's declaration
+works on every site, and the site's styles can change. The `canvas:doctor`
+command lists those style IDs under its component styles check.
+
+## The code component contract
+
+A code component that accepts styles receives React's standard `className` and
+`style` props, like any component a parent styles. Apply them to the root
+element:
+
+```tsx
+import { cn, useStyleOptions } from 'drupal-canvas';
+
+export default function Hero({ heading, className, style }) {
+  const { tone } = useStyleOptions();
+  return (
+    <section className={cn('hero py-12', className)} style={style}>
+      <img src={tone === 'dark' ? logoLight : logoDark} alt="" />
+      <h1>{heading}</h1>
+    </section>
+  );
+}
+```
+
+- `className` joins the selected class values in style weight order, then style
+  ID order. It is `undefined` when nothing is set.
+- `style` is an object, with custom properties such as `--gap` kept as is.
+- `useStyleOptions()` returns the selected option IDs, keyed by style ID. A
+  named part's choices use the `part.style_id` key, such as
+  `useStyleOptions()['heading.tone']`. After `canvas pull`,
+  `useStyleOptions<'hero'>()` is typed from `component.yml`. The selection is
+  never passed as a prop, so spreading props (`{...rest}`) is safe.
+- `'*'` only covers styles whose options set `class` or `style`. A style that
+  sets another attribute, such as DaisyUI's `data-theme`, must be listed, and
+  applied by the component: `data-theme={useStyleOptions().daisy_theme}`.
+  `useStyleOptions()` returns option IDs. When any option's value differs from
+  its ID, map every option's ID to its value:
+  `data-theme={{ light: 'light', dark_mode: 'dark' }[useStyleOptions().daisy_theme]}`.
+  The copy button in **Component data** > **Styles** writes this for you.
+
+### Rename a reserved prop
+
+A component that accepts styles cannot declare its own prop named `className`,
+`style`, or `styleParts`: Canvas uses those names for the selected styles.
+Saving such a component fails, and `canvas validate` reports the collision.
+
+1. Rename the prop, for example `style` to `variant`, in `component.yml` and in
+   the component code.
+2. Push or save. Renaming a prop creates a new component version; existing
+   instances keep their values on the previous version until they are upgraded.
+3. Consider whether the prop is a look that should become a style (see below).
+
+## What styles are not for
+
+Styles are for cross-cutting looks: spacing, surfaces, alignment. Component
+specific variants, such as a button's `primary | ghost | link` or a cva recipe,
+stay enum props: style IDs are global, so a component can only narrow a style's
+options (see [Limit a style on one component](#limit-a-style-on-one-component)),
+never add its own. To drive a recipe from a style, read it:
+
+```tsx
+const button = cva('btn', {
+  variants: { size: { small: 'px-2', large: 'px-6' } },
+});
+const className = button({ size: useStyleOptions().spacing });
+```
+
+## Merging classes
+
+`cn()` uses tailwind-merge, which only resolves conflicts it knows. Custom
+`@theme` utilities (for example `text-hero` as a font size) can be misread as
+another group, and BEM or DaisyUI classes are never deduplicated. Create a
+`cn()` with your own configuration:
+
+```ts
+import { extendCn } from 'drupal-canvas';
+
+export const cn = extendCn({
+  extend: { classGroups: { 'font-size': [{ text: ['hero'] }] } },
+});
+```
+
+## Moving an enum prop to a style
+
+1. Add the style to a theme utilities file or a site library, with option IDs
+   matching the prop's values where possible.
+2. List the style in the component's `styles`, remove the prop, and apply
+   `className` (or read `useStyleOptions()` for logic-only values).
+3. Push. Every instance offers the style in the Style tab right away: set it
+   there on each instance. Existing instances keep their prop value until Canvas
+   updates them.
+
+## Using the CLI
+
+`canvas pull` writes:
+
+- `styles/*.utilities.yml` for site libraries, with a `yaml-language-server`
+  schema comment for editor validation;
+- `.canvas/styles.json`, a snapshot of every style the site's extensions
+  provide, including options the brand kit turns off, since code components
+  can be used on other sites;
+- `.canvas/styles.d.ts`, which types `useStyleOptions()` per component (add
+  `.canvas` to `include` in `tsconfig.json`);
+- `.canvas/styles.css`, an `@source inline(…)` list of every option class.
+
+Commit `.canvas/` like a lockfile. A headless front end imports
+`.canvas/styles.css` into its Tailwind entry so option classes from YAML are
+built. `canvas push` validates libraries locally and pushes them before
+components. Libraries follow the brand kit option: with
+`CANVAS_INCLUDE_BRAND_KIT=false`, they are not pushed. Push never deletes a
+library. `canvas validate` reports rule errors with file and line, unknown
+styles, reserved prop names, components that never reference `className`,
+options without a `value`, and enum props that look like styles.
+
+A typical first styled component in a new project:
+
+```bash
+npx canvas scaffold --name hero        # component.yml starts with styles: []
+# Add styles/brand.utilities.yml, then list the styles in component.yml.
+npx canvas validate
+npx canvas push
+```
+
+## Headless front ends
+
+The content API adds `styles` (option IDs) and `attributes` (`class`, `style`)
+to code component elements when the client sends the `styles` capability in
+`Canvas-Client-Capabilities`, which current SDK releases do. A styled named part
+adds `partAttributes`, keyed by part ID. The React adapter passes `className`,
+`style`, and `styleParts`, and provides `useStyleOptions()`. React Server
+Components read `element.styles` from the `renderElement` callback of
+`CanvasComponentTree` in `@drupal-canvas/json-render-react`. SDCs and blocks
+arrive as markup with their classes already applied.

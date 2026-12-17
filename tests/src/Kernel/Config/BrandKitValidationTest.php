@@ -37,6 +37,7 @@ final class BrandKitValidationTest extends BetterConfigEntityValidationTestBase 
    */
   protected static array $propertiesWithOptionalValues = [
     'fonts',
+    'styles',
   ];
 
   /**

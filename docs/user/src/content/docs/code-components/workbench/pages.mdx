@@ -38,7 +38,10 @@ Each page file contains a JSON object.
 
 Each entry in `elements` must include a `type`. It can also include `props`
 and `slots`, which reference other element IDs from the same `elements`
-object.
+object. When component styles are on, an element can also include `styles`:
+the same selection the Style tab stores, keyed by style ID, for example
+`{ "surface": "dark", "padding": { "base": "s", "md": "l" } }`. The site
+validates it on push. See [Component styles](/code-components/styles).
 
 Each element `type` must match a discovered component name, such as `card` or
 `js.card`. Workbench discovers these component types from the Code Components

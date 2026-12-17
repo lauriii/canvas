@@ -34,6 +34,7 @@ import type {
   PropSourceComponent,
 } from '@/types/Component';
 import type { InputUIData } from '@/types/Form';
+import type { StyleSelection } from '@/types/Styles';
 import type { UUID } from '@/types/UUID';
 
 const canvasSettings = getCanvasSettings();
@@ -56,6 +57,24 @@ export interface ComponentNode {
   uuid: UUID;
   type: string;
   slots: SlotNode[];
+  /**
+   * Core Style API selection: style ID to option ID. Omitted when empty.
+   *
+   * @see \Drupal\canvas\Style\ComponentStyles
+   */
+  styles?: StyleSelection;
+}
+
+export interface SetComponentStylesPayload {
+  /** The instances to change, each with its new selection. */
+  changes: Array<{ uuid: UUID; styles: StyleSelection }>;
+  /**
+   * Changes with the same key within a short time merge into one undo step,
+   * for example `uuid:styleId` while arrowing through a segmented control.
+   *
+   * @see app/store.ts styleUndoMiddleware
+   */
+  mergeKey?: string;
 }
 
 export interface SlotNode {
@@ -469,6 +488,23 @@ function syncOverriddenSlotEmptiness(state: LayoutModelSliceState): void {
   }
 }
 
+/** Sets an instance's styles, omitting the key when the selection is empty. */
+function writeStyles(
+  state: LayoutModelSliceState,
+  uuid: UUID,
+  styles: StyleSelection,
+): void {
+  const node = findComponentByUuid(state.layout, uuid);
+  if (!node || node.nodeType !== NodeType.Component) {
+    return;
+  }
+  if (Object.keys(styles).length === 0) {
+    delete node.styles;
+  } else {
+    node.styles = { ...styles };
+  }
+}
+
 export const layoutModelSlice = createSlice({
   name: 'layoutModel',
   initialState,
@@ -478,6 +514,33 @@ export const layoutModelSlice = createSlice({
         ...state,
         updatePreview: action.payload,
       }),
+    ),
+    setComponentStyles: create.reducer(
+      (state, action: PayloadAction<SetComponentStylesPayload>) => {
+        for (const { uuid, styles } of action.payload.changes) {
+          writeStyles(state, uuid, styles);
+        }
+        state.updatePreview = true;
+      },
+    ),
+    /**
+     * Replaces styles with the ones the server kept after a layout POST.
+     *
+     * Not undoable. It leaves `updatePreview` as it is, but that flag stays
+     * true after any earlier edit, so the preview effects watching `layout`
+     * POST the reconciled layout once more. That response restores nothing,
+     * so it does not repeat. Clearing the flag here would avoid that request,
+     * but could drop an edit made in the same render.
+     *
+     * @see app/store.ts
+     * @see \Drupal\canvas\Style\ComponentStyles::restoreUnchangeable()
+     */
+    restoreServerStyles: create.reducer(
+      (state, action: PayloadAction<Record<UUID, StyleSelection>>) => {
+        for (const [uuid, styles] of Object.entries(action.payload)) {
+          writeStyles(state, uuid, styles);
+        }
+      },
     ),
     deleteNode: create.reducer((state, action: PayloadAction<string>) => {
       const deletedComponent = findComponentByUuid(
@@ -1227,6 +1290,8 @@ export const addNewPatternToLayout =
 
 // Action creators are generated for each case reducer function.
 export const {
+  setComponentStyles,
+  restoreServerStyles,
   deleteNode,
   setLayoutModel,
   setInitialized,
