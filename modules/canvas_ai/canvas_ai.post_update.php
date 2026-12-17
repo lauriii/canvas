@@ -501,6 +501,7 @@ function canvas_ai_post_update_0018_reimport_canvas_agent_sample_content(): void
  */
 function canvas_ai_post_update_0019_stable_page_agent_prompt(): void {
   $module_path = \Drupal::service(ModuleExtensionList::class)->getPath('canvas_ai');
+  // @phpstan-ignore canvas.noShippedConfigInUpdateFunctions (This update re-imports the shipped system prompt and default information tools on purpose: a site that skips releases must get the latest ones.)
   $source = new FileStorage($module_path . '/config/install');
   $data = $source->read('ai_agents.ai_agent.drupal_canvas_page_agent');
   $config = \Drupal::configFactory()->getEditable('ai_agents.ai_agent.drupal_canvas_page_agent');
