@@ -106,9 +106,9 @@ Uploaded SVGs pass through `\Drupal\canvas\Icon\SvgSanitizer` — this is a trus
 but core's `svg` extractor copies its markup into the page, where an HTML parser reads it differently. So the
 sanitizer only accepts what is inert in both: allow-listed SVG elements in the SVG namespace (no `<script>`,
 `<style>`, `<foreignObject>`, or HTML elements, which would break out of the `<svg>`), text only inside `<desc>` and
-`<title>` (the HTML parser reads their content as HTML), no comments or CDATA sections inside the root element (the
-two parsers tokenize them differently), no event handler attributes or `javascript:` URLs, and `href`, `src`, and
-`url()` references only to local fragments. It rejects rather than rewrites files, and its messages point at
+`<title>` (the HTML parser reads their content as HTML), no CDATA sections and no comments starting with `>` or `->`
+inside the root element (the two parsers tokenize them differently), no event handler attributes or `javascript:`
+URLs, and `href`, `src`, and `url()` references only to local fragments (no `image-set()` or `src()`). It rejects rather than rewrites files, and its messages point at
 [SVGO](https://svgo.dev/) for exported icon sets. Managing icon libraries requires the `administer brand kit`
 permission (OAuth scope `canvas:brand_kit`).
 

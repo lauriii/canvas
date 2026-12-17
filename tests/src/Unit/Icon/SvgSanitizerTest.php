@@ -43,6 +43,11 @@ final class SvgSanitizerTest extends UnitTestCase {
       'text in title and desc' => [
         '<svg xmlns="http://www.w3.org/2000/svg"><title>Star &lt;b&gt;</title><desc>A five-pointed star.</desc><path d="M0 0h24"/></svg>',
       ],
+      // XML forbids `--` inside a comment, so a comment whose text does not
+      // start with `>` or `->` ends at the same place in both parsers.
+      'license comment inside the root element' => [
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.5.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2024 Fonticons, Inc. --><path d="M0 0h24"/></svg>',
+      ],
       'filter primitives and gradients' => [
         '<svg xmlns="http://www.w3.org/2000/svg"><defs><filter id="f"><feGaussianBlur stdDeviation="1"/><feOffset dx="1"/></filter><radialGradient id="r"><stop offset="0"/></radialGradient></defs><g filter="url(#f)"><circle r="4" fill="url(#r)"/></g></svg>',
       ],
@@ -93,6 +98,11 @@ final class SvgSanitizerTest extends UnitTestCase {
       'style attribute with comment-split url()' => ['<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:url/**/(https://evil.example/f.svg#a)"/></svg>'],
       'fill attribute with comment-split url()' => ['<svg xmlns="http://www.w3.org/2000/svg"><rect fill="url/**/(https://evil.example/f.svg#a)"/></svg>'],
       'fill attribute with CSS-escaped url()' => ['<svg xmlns="http://www.w3.org/2000/svg"><rect fill="\\75rl(https://evil.example/f.svg#a)"/></svg>'],
+      // CSS accepts a `url(` that is still open at the end of the value.
+      'style attribute with unclosed external url()' => ['<svg xmlns="http://www.w3.org/2000/svg" style="background-image:url(https://evil.example/u.png"><path d="M0"/></svg>'],
+      'mask attribute with unclosed external url()' => ['<svg xmlns="http://www.w3.org/2000/svg"><path d="M0" mask="url(https://evil.example/m.svg#m"/></svg>'],
+      'style attribute with image-set()' => ['<svg xmlns="http://www.w3.org/2000/svg" style="background-image:image-set(\'https://evil.example/i.png\' 1x)"><path d="M0"/></svg>'],
+      'style attribute with -webkit-image-set()' => ['<svg xmlns="http://www.w3.org/2000/svg" style="background-image:-webkit-image-set(\'https://evil.example/i.png\' 1x)"><path d="M0"/></svg>'],
       'animation values with external url()' => ['<svg xmlns="http://www.w3.org/2000/svg"><rect fill="url(#g)"><animate attributeName="fill" values="url(#g);url(https://evil.example/f.svg#d)"/></rect></svg>'],
       // CSS in an inline SVG is not scoped to it, so a stylesheet inside an
       // icon reaches the whole page even when the CSS itself is otherwise
@@ -102,7 +112,7 @@ final class SvgSanitizerTest extends UnitTestCase {
       // The XML parser sees one comment, while the HTML parser ends the
       // comment at `<!-->` and creates a live `<img>`.
       'comment breakout' => ['<svg xmlns="http://www.w3.org/2000/svg"><g><!--><img src=x onerror=alert(1)>--></g></svg>'],
-      'comment directly inside the root element' => ['<svg xmlns="http://www.w3.org/2000/svg"><!-- Generator: x --><path d="M0 0h24"/></svg>'],
+      'comment that HTML ends with --->' => ['<svg xmlns="http://www.w3.org/2000/svg"><g><!---><img src=x onerror=alert(1)>--></g></svg>'],
       // After the `<p/>` breakout tag, the HTML parser treats `<![CDATA[` as a
       // bogus comment that ends at the first `>`.
       'CDATA after a breakout element' => ['<svg xmlns="http://www.w3.org/2000/svg"><g><p/><![CDATA[><img src=x onerror=alert(1)>]]></g></svg>'],
@@ -133,10 +143,11 @@ final class SvgSanitizerTest extends UnitTestCase {
    * Tests that rejections an SVG optimizer fixes say how to fix them.
    */
   public function testNonSvgContentRejectionIsExplained(): void {
-    $reasons = SvgSanitizer::validate('<svg xmlns="http://www.w3.org/2000/svg"><!-- x --><p/></svg>');
-    self::assertCount(2, $reasons);
-    self::assertStringContainsString('comments', $reasons[0]);
-    self::assertStringContainsString('<p>', $reasons[1]);
+    $reasons = SvgSanitizer::validate('<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"><!--> x --><p/></svg>');
+    self::assertCount(3, $reasons);
+    self::assertStringContainsString('DOCTYPE', $reasons[0]);
+    self::assertStringContainsString('comments', $reasons[1]);
+    self::assertStringContainsString('<p>', $reasons[2]);
     foreach ($reasons as $reason) {
       self::assertStringContainsString('SVGO', $reason);
     }

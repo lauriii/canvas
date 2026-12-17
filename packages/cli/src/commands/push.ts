@@ -878,7 +878,8 @@ export function pushCommand(program: Command): void {
         const includesIcons = includesBrandKit;
         const hasBrandKitFontsConfig = config.fonts !== undefined;
         // Validate every declared icon library before anything is written to
-        // the site, so a bad icon cannot stop a push halfway.
+        // the site. The local check does not parse XML, so the site can still
+        // reject a malformed file during the icon step.
         const iconPreparation = includesIcons
           ? await validateIconLibrariesForPush(process.cwd())
           : undefined;

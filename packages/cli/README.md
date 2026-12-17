@@ -334,17 +334,18 @@ run concurrently with live per-library progress.
 
 **SVG sanitization:** The server only accepts plain SVG: elements outside its
 list of SVG elements (such as `<script>`, `<style>`, `<foreignObject>`, or HTML
-elements), comments or CDATA sections inside the `<svg>` element, markup inside
-`<desc>` or `<title>`, event handler attributes, `javascript:` URLs, DOCTYPE
-declarations, and references (`href`, `src`, `url()`) to anything but a local
-`#fragment` are rejected with a per-file error. Icon sets exported from design
-tools usually pass after running them through [SVGO](https://svgo.dev/); move
-`<style>` rules into presentation attributes on the SVG elements. The CLI runs
-the same checks locally before uploading for fast feedback, and reports
-server-side rejections with the file path and the server's error message. A file
-that fails the local checks stops the push before anything is written to the
-site. A file the server rejects fails its library, but other libraries continue
-to push.
+elements), CDATA sections or comments starting with `>` or `->` inside the
+`<svg>` element, markup inside `<desc>` or `<title>`, event handler attributes,
+`javascript:` URLs, DOCTYPE declarations, and references (`href`, `src`,
+`url()`) to anything but a local `#fragment` are rejected with a per-file error.
+Icon sets exported from design tools usually pass after running them through
+[SVGO](https://svgo.dev/); move `<style>` rules into presentation attributes on
+the SVG elements. The CLI checks the same rules locally before uploading for
+fast feedback (it does not parse the XML, so the server stays authoritative),
+and reports server-side rejections with the file path and the server's error
+message. A file that fails the local checks stops the push before anything is
+written to the site. A file the server rejects fails its library, but other
+libraries continue to push.
 
 If you still have `CANVAS_COMPONENT_DIR` set in your shell, `.env`, or
 `.canvasrc`, the CLI will warn you and offer to create or update

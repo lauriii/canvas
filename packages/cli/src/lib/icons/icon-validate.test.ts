@@ -29,6 +29,14 @@ describe('validateSvgSafety', () => {
     ).toEqual([]);
   });
 
+  it('accepts comments that both parsers end at the same place', () => {
+    expect(
+      validateSvgSafety(
+        `${svg('<!--! Font Awesome Free 6.5.1 - License --><path d="M0 0"/>', ' data-x="1>2" xmlns:onx="urn:x"')}\n<!-- end -->`,
+      ),
+    ).toEqual([]);
+  });
+
   it('accepts fragment references, gradients, filters, and text', () => {
     expect(
       validateSvgSafety(
@@ -121,6 +129,21 @@ describe('validateSvgSafety', () => {
       'comment',
     ],
     [
+      'comment that HTML ends with --->',
+      '<g><!---><img src=x>--></g>',
+      'comment',
+    ],
+    [
+      'unclosed external url()',
+      '<path mask="url(https://evil.example/m.svg#m"/>',
+      'url(https://evil.example/m.svg#m)',
+    ],
+    [
+      'image-set()',
+      '<rect style="background:-webkit-image-set(\'https://evil.example/i.png\' 1x)"/>',
+      'image-set()',
+    ],
+    [
       'CDATA after a breakout element',
       '<g><p/><![CDATA[><img src=x>]]></g>',
       'CDATA',
@@ -179,8 +202,8 @@ describe('validateSvgSafety', () => {
   });
 
   it('says how to fix content that an SVG optimizer removes', () => {
-    const issues = validateSvgSafety(svg('<!-- x --><p/>'));
-    expect(issues).toHaveLength(2);
+    const issues = validateSvgSafety(`<!DOCTYPE svg>${svg('<!--> x --><p/>')}`);
+    expect(issues).toHaveLength(3);
     for (const issue of issues) {
       expect(issue).toContain('SVGO');
     }

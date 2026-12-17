@@ -19,7 +19,8 @@ namespace Drupal\canvas\Icon;
  * are tokenized differently. So the file must only contain what is provably
  * inert in both parsers:
  * - only allow-listed SVG elements, in the SVG namespace and without a prefix;
- * - no comments, CDATA sections, or processing instructions in the content;
+ * - no CDATA sections, processing instructions, or comments that HTML closes
+ *   early (`<!-->`, `<!--->`) in the content;
  * - text only inside `<desc>` and `<title>`;
  * - no script (event handlers, `javascript:` and `data:text/html` URLs);
  * - references (`href`, `src`, `url()`) only to local fragments;
@@ -124,7 +125,7 @@ final class SvgSanitizer {
     // Any DOCTYPE (including an internal DTD subset) enables entity tricks
     // such as XXE and billion laughs, and is never needed for icons.
     if ($document->doctype !== NULL) {
-      $reasons[] = 'The file must not contain a DOCTYPE or internal DTD subset.';
+      $reasons[] = 'The file must not contain a DOCTYPE or internal DTD subset. ' . self::EXPORT_HINT;
     }
 
     $xpath = new \DOMXPath($document);
@@ -138,14 +139,17 @@ final class SvgSanitizer {
 
     // Comments and CDATA sections inside the root element are serialized
     // verbatim into the page, where the HTML parser tokenizes them differently
-    // than XML does: `<!-->` is a complete HTML comment, and `<![CDATA[` in
-    // HTML content is a bogus comment ending at the first `>`. Either can turn
-    // text the XML parser saw as inert into live markup. Comments outside the
-    // root element (such as license headers) are never rendered.
+    // than XML does: `<!-->` and `<!--->` are complete HTML comments, and
+    // `<![CDATA[` in HTML content is a bogus comment ending at the first `>`.
+    // Either can turn text the XML parser saw as inert into live markup. XML
+    // already forbids `--` inside a comment, so a comment whose text does not
+    // start with `>` or `->` ends in the same place for both parsers, such as
+    // the license comments of Font Awesome icons. Comments outside the root
+    // element are never rendered.
     $nodes = $xpath->query('/*//node()');
     foreach ($nodes === FALSE ? [] : $nodes as $node) {
-      if ($node->nodeType === \XML_COMMENT_NODE) {
-        $reasons[] = 'The file must not contain comments inside the <svg> element. ' . self::EXPORT_HINT;
+      if ($node->nodeType === \XML_COMMENT_NODE && \preg_match('/^-?>/', (string) $node->nodeValue)) {
+        $reasons[] = 'The file must not contain comments that start with ">" or "->": an HTML parser ends them early. ' . self::EXPORT_HINT;
       }
       elseif ($node->nodeType === \XML_CDATA_SECTION_NODE) {
         $reasons[] = 'The file must not contain CDATA sections. ' . self::EXPORT_HINT;
@@ -297,14 +301,18 @@ final class SvgSanitizer {
    * `url()` appears in CSS and in SVG presentation attributes (fill, stroke,
    * filter, clip-path, mask) and animation value lists; anything but a local
    * fragment such as a gradient or filter reference would load an external
-   * resource.
+   * resource. CSS also accepts a `url(` left open at the end of a value, and
+   * `image-set()` and `src()` load plain string URLs, so those are rejected.
    *
    * @return list<string>
    *   Rejection reasons for this value.
    */
   private static function validateUrlFunctions(string $value, string $location): array {
     $reasons = [];
-    if (\preg_match_all('/url\s*\(([^)]*)\)/i', $value, $matches)) {
+    if (\preg_match('/(?:image-set|\bsrc)\s*\(/i', $value)) {
+      $reasons[] = \sprintf('The %s must not use image-set() or src().', $location);
+    }
+    if (\preg_match_all('/url\s*\(([^)]*)(?:\)|$)/i', $value, $matches)) {
       foreach ($matches[1] as $url) {
         $url = \trim(\trim($url), '"\'');
         $url = \trim($url);

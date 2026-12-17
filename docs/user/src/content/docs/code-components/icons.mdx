@@ -124,8 +124,8 @@ The declared set is authoritative: pushing removes any Canvas-managed library no
 longer listed. Pushes are incremental — unchanged icons are not re-uploaded.
 Uploaded SVG files are sanitized on the server, and pushing icon libraries
 requires the **administer brand kit** permission. Only plain SVG is accepted:
-files with scripts, event handler attributes, external references, comments
-inside the `<svg>` element, HTML or other non-SVG elements, or a `<style>`
+files with scripts, event handler attributes, external references, CDATA
+sections, HTML or other non-SVG elements, or a `<style>`
 element are rejected with an explanation. Running an exported icon set through
 [SVGO](https://svgo.dev/) usually fixes this. An icon is inlined into the page,
 where its stylesheet would not stay scoped to the icon, so move such styles

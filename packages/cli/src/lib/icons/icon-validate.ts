@@ -120,8 +120,8 @@ function decodeXmlReferences(value: string): string {
 /**
  * Client-side SVG safety pre-checks that mirror the server sanitizer
  * (`\Drupal\canvas\Icon\SvgSanitizer`) for fast feedback: only allow-listed
- * SVG elements in the SVG namespace, no comments or CDATA sections inside the
- * root element, no element children of `<desc>` and `<title>`, no event
+ * SVG elements in the SVG namespace, no CDATA sections or comments that HTML
+ * ends early (`<!-->`, `<!--->`) inside the root element, no element children of `<desc>` and `<title>`, no event
  * handler attributes, `javascript:` or `data:text/html` URLs, or DOCTYPE
  * declarations, and `href`, `src`, and `url()` references only to local
  * fragments. These are text-based, best-effort early errors; the server
@@ -132,7 +132,7 @@ export function validateSvgSafety(content: string): string[] {
   const issues = new Set<string>();
 
   if (/<!DOCTYPE/i.test(content)) {
-    issues.add('contains a DOCTYPE declaration');
+    issues.add(`contains a DOCTYPE declaration (${EXPORT_HINT})`);
   }
 
   // Comments and the XML declaration before the root element are never
@@ -142,10 +142,17 @@ export function validateSvgSafety(content: string): string[] {
     /^(?:\s|<\?xml\s[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>)*/i.exec(
       content,
     );
-  const body = content.slice(prolog?.[0].length ?? 0);
+  // Comments after the root element are never rendered either.
+  const body = content
+    .slice(prolog?.[0].length ?? 0)
+    .replace(/(?:\s|<!--(?:(?!-->)[\s\S])*-->)*$/, '');
 
-  if (body.includes('<!--')) {
-    issues.add(`contains a comment inside the <svg> element (${EXPORT_HINT})`);
+  // XML forbids `--` inside a comment, so only a comment whose text starts
+  // with `>` or `->` ends earlier in an HTML parser than in an XML one.
+  if (/<!---?>/.test(body)) {
+    issues.add(
+      `contains a comment that starts with ">" or "->", which an HTML parser ends early (${EXPORT_HINT})`,
+    );
   }
   if (body.includes('<![CDATA[')) {
     issues.add(`contains a CDATA section (${EXPORT_HINT})`);
@@ -154,7 +161,7 @@ export function validateSvgSafety(content: string): string[] {
     issues.add('contains a processing instruction');
   }
 
-  const rootTag = /^<([^\s/>]+)([^>]*)>/.exec(body);
+  const rootTag = /^<([^\s/>]+)((?:[^>"']|"[^"]*"|'[^']*')*)>/.exec(body);
   const rootNamespace = /\sxmlns\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(
     rootTag?.[2] ?? '',
   );
@@ -207,7 +214,7 @@ export function validateSvgSafety(content: string): string[] {
     }));
     for (const { name, value } of attributes) {
       const localName = name.replace(/^[^:]*:/, '').toLowerCase();
-      if (localName.startsWith('on')) {
+      if (localName.startsWith('on') && !/^xmlns(?::|$)/.test(name)) {
         issues.add('contains an event handler attribute (on*)');
       }
       // Like the server, drop whitespace and control characters (U+0000 to
@@ -249,7 +256,12 @@ export function validateSvgSafety(content: string): string[] {
       if (/expression\s*\(/i.test(css)) {
         issues.add('contains a CSS "expression("');
       }
-      for (const url of css.matchAll(/url\s*\(([^)]*)\)/gi)) {
+      // CSS also accepts a `url(` left open at the end of a value, and
+      // `image-set()` and `src()` load plain string URLs.
+      if (/(?:image-set|\bsrc)\s*\(/i.test(css)) {
+        issues.add('contains image-set() or src()');
+      }
+      for (const url of css.matchAll(/url\s*\(([^)]*)(?:\)|$)/gi)) {
         const target = url[1]
           .trim()
           .replace(/^["']|["']$/g, '')
