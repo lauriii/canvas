@@ -925,5 +925,6 @@ function canvas_post_update_0033_install_style_library_entity_type(): void {
  * default Segment and the Personalization Components.
  */
 function canvas_post_update_0034_create_missing_required_config(): void {
+  // @phpstan-ignore canvas.noConfigCreatingHelpersInUpdateFunctions (RequiredConfig::ensureExists() is the definition of this config for sites that a recipe installed. It only creates missing config, with the values that fresh installs and RecipeSubscriber also create.)
   RequiredConfig::ensureExists();
 }
