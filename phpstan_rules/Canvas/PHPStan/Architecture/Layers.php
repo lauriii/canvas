@@ -342,7 +342,7 @@ final class Layers {
         // storable-prop concern shared by every source (SDC and code
         // components alike), not a per-source one, so it lives here.
         // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::resolveIconProps()
-        // @see docs/adr/0017-icon-libraries-on-core-icon-api.md
+        // @see docs/adr/0027-icon-props-on-the-core-icon-api.md
         Selector::classname(IconResolver::class),
         // Canvas utilities.
         Selector::inNamespace('Drupal\canvas\Utility'),
