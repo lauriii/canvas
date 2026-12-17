@@ -68,19 +68,19 @@ properties:
 
 **Properties:**
 
-| Property                | Default               | Description                                                                                                                 |
-| ----------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `componentDir`          | `"src/components"`    | Directory where Code Components are stored in the filesystem. It must be inside `aliasBaseDir` for local builds.            |
-| `pagesDir`              | `"pages"`             | Directory where pages are stored in the filesystem.                                                                         |
-| `contentTemplatesDir`   | `"content-templates"` | Directory where content templates are stored in the filesystem.                                                             |
-| `aliasBaseDir`          | `"src"`               | Base directory for module resolution when using path aliases in your components. Tied to your project's import structure.   |
-| `outputDir`             | `"dist"`              | Build output directory (similar to Vite's `build.outDir`). Defines where compiled assets are generated.                     |
-| `globalCssPath`         | `"src/global.css"`    | Path to the global CSS file.                                                                                                |
-| `sync.pages`            | `true`                | Include pages in `pull`, `push`, and `reconcile-media`. Set to `false` to exclude pages by default.                         |
-| `sync.contentTemplates` | `true`                | Include content templates in `pull`, `push`, and `reconcile-media`. Set to `false` to exclude content templates by default. |
-| `pageTemplatesDir`      | `"page-templates"`    | Directory where page templates (page variants) are stored in the filesystem.                                                |
-| `sync.pageTemplates`    | `true`                | Include page templates in `pull`, `push`, and `reconcile-media`. Set to `false` to exclude page templates by default.       |
-| `sync.brandKit`         | `true`                | Include brand kit (fonts and colors) in `pull` and `push`. Set to `false` to exclude the brand kit by default.              |
+| Property                | Default               | Description                                                                                                                     |
+| ----------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `componentDir`          | `"src/components"`    | Directory where Code Components are stored in the filesystem. It must be inside `aliasBaseDir` for local builds.                |
+| `pagesDir`              | `"pages"`             | Directory where pages are stored in the filesystem.                                                                             |
+| `contentTemplatesDir`   | `"content-templates"` | Directory where content templates are stored in the filesystem.                                                                 |
+| `aliasBaseDir`          | `"src"`               | Base directory for module resolution when using path aliases in your components. Tied to your project's import structure.       |
+| `outputDir`             | `"dist"`              | Build output directory (similar to Vite's `build.outDir`). Defines where compiled assets are generated.                         |
+| `globalCssPath`         | `"src/global.css"`    | Path to the global CSS file.                                                                                                    |
+| `sync.pages`            | `true`                | Include pages in `pull`, `push`, and `reconcile-media`. Set to `false` to exclude pages by default.                             |
+| `sync.contentTemplates` | `true`                | Include content templates in `pull`, `push`, and `reconcile-media`. Set to `false` to exclude content templates by default.     |
+| `pageTemplatesDir`      | `"page-templates"`    | Directory where page templates (page variants) are stored in the filesystem.                                                    |
+| `sync.pageTemplates`    | `true`                | Include page templates in `pull`, `push`, and `reconcile-media`. Set to `false` to exclude page templates by default.           |
+| `sync.brandKit`         | `true`                | Include brand kit (fonts, colors, and icon libraries) in `pull` and `push`. Set to `false` to exclude the brand kit by default. |
 
 If `canvas.config.json` is not present, the CLI will use the default values
 shown above. For existing projects, if `globalCssPath` is not set and
@@ -200,9 +200,10 @@ uses [unifont](https://github.com/unjs/unifont) for provider-based families.
 For user-facing Brand Kit docs, see
 [Code Components - Brand Kit](../../docs/user/src/content/docs/code-components/brand-kit.mdx).
 
-**canvas.brand-kit.json shape:** The file has top-level **`fonts`** and
-**`colors`** keys; for `colors`, see [Colors (Brand Kit)](#colors-brand-kit).
-Under `fonts`:
+**canvas.brand-kit.json shape:** The file has top-level **`fonts`**,
+**`colors`**, and **`icons`** keys; for `colors`, see
+[Colors (Brand Kit)](#colors-brand-kit), and for `icons`, see
+[Icon libraries](#icon-libraries). Under `fonts`:
 
 - **`defaults`** (optional): Default `weights`, `styles`, and `subsets` applied
   to provider-based families when not overridden per family.
@@ -261,8 +262,6 @@ Each entry declares one canvas-managed icon library:
 - `label` (required): human-readable label. Every library must be declared with
   at least a label, just as every font family requires a `name`.
 - `description`: optional description.
-- `template`: optional Twig rendering template override; omit to use the server
-  default.
 - `source`: directory the SVG files are read from, relative to the project root;
   defaults to `icons/<id>`. Point it at an npm package directory (e.g.
   `node_modules/lucide-static/icons`) to keep vendored icon sets out of the
@@ -287,9 +286,10 @@ canvas-managed libraries on the site that are no longer in it, and an empty
 `libraries` array deletes them all. Without an `icons` key, push only adds and
 updates. `pull` writes each canvas-managed library's entry into
 `canvas.brand-kit.json` (preserving existing entries) and downloads its SVG
-files into `icons/<id>/`, so a pulled project pushes back unchanged.
-Module-provided packs are pulled as informational `icons/<id>/pack.json` files
-that push skips.
+files into `icons/<id>/`, so a pulled project pushes back unchanged. A library
+whose existing entry declares a `source` is not downloaded: its files come from
+that directory, so pull leaves them alone. Module-provided packs are pulled as
+informational `icons/<id>/pack.json` files that push skips.
 
 **Importing an existing icon set from npm:** declare the package directory as
 the library's `source` — no copying required:
@@ -332,12 +332,19 @@ library, so a re-push uploads only new or changed files — unchanged icons neve
 leave your machine, and an unchanged library skips its update entirely. Uploads
 run concurrently with live per-library progress.
 
-**SVG sanitization:** The server rejects unsafe SVG files (scripts, event
-handler attributes, `javascript:` URLs, DOCTYPE declarations, and external
-references) with a per-file error. The CLI runs the same checks locally before
-uploading for fast feedback, and reports server-side rejections with the file
-path and the server's error message. A rejected file fails its library, but
-other libraries continue to push.
+**SVG sanitization:** The server only accepts plain SVG: elements outside its
+list of SVG elements (such as `<script>`, `<style>`, `<foreignObject>`, or HTML
+elements), comments or CDATA sections inside the `<svg>` element, markup inside
+`<desc>` or `<title>`, event handler attributes, `javascript:` URLs, DOCTYPE
+declarations, and references (`href`, `src`, `url()`) to anything but a local
+`#fragment` are rejected with a per-file error. Icon sets exported from design
+tools usually pass after running them through [SVGO](https://svgo.dev/); move
+`<style>` rules into presentation attributes on the SVG elements. The CLI runs
+the same checks locally before uploading for fast feedback, and reports
+server-side rejections with the file path and the server's error message. A file
+that fails the local checks stops the push before anything is written to the
+site. A file the server rejects fails its library, but other libraries continue
+to push.
 
 If you still have `CANVAS_COMPONENT_DIR` set in your shell, `.env`, or
 `.canvasrc`, the CLI will warn you and offer to create or update

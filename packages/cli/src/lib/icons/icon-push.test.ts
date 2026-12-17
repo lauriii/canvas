@@ -9,6 +9,7 @@ import {
   discoverIconLibraries,
   hasIconLibraryPushWork,
   planIconLibraryDeletions,
+  prepareIconLibrariesPush,
   pushIcons,
 } from './icon-push';
 
@@ -29,7 +30,6 @@ function remoteLibrary(overrides: Partial<IconLibrary> = {}): IconLibrary {
     id: 'my_icons',
     label: 'My icons',
     description: null,
-    template: null,
     assets: null,
     ...overrides,
   };
@@ -68,6 +68,12 @@ describe('icon-push', () => {
       JSON.stringify({ icons }, null, 2),
       'utf-8',
     );
+  }
+
+  async function pushFromDisk(
+    options?: Parameters<typeof pushIcons>[2],
+  ): ReturnType<typeof pushIcons> {
+    return pushIcons(api, await prepareIconLibrariesPush(tmpDir), options);
   }
 
   async function writeSvgDir(
@@ -155,7 +161,7 @@ describe('icon-push', () => {
 
   describe('pushIcons', () => {
     it('returns an empty result and makes no network calls when there are no libraries', async () => {
-      const result = await pushIcons(api, tmpDir);
+      const result = await pushFromDisk();
 
       expect(result.outcomes).toEqual([]);
       expect(api.getIconLibraries).not.toHaveBeenCalled();
@@ -174,7 +180,7 @@ describe('icon-push', () => {
       });
 
       // Serial uploads keep the mock upload counter deterministic.
-      const result = await pushIcons(api, tmpDir, { concurrency: 1 });
+      const result = await pushFromDisk({ concurrency: 1 });
 
       expect(result.created).toBe(1);
       expect(result.failed).toBe(0);
@@ -205,7 +211,6 @@ describe('icon-push', () => {
       expect(api.updateIconLibrary).toHaveBeenCalledWith('my_icons', {
         label: 'My icons',
         description: 'A set',
-        template: null,
         assets: [
           {
             name: 'heart.svg',
@@ -231,7 +236,7 @@ describe('icon-push', () => {
       // An undeclared bare directory is never pushed.
       await writeSvgDir('icons/undeclared', { 'heart.svg': HEART_SVG });
 
-      const result = await pushIcons(api, tmpDir);
+      const result = await pushFromDisk();
 
       expect(result.created).toBe(1);
       expect(api.createIconLibrary).toHaveBeenCalledTimes(1);
@@ -258,7 +263,7 @@ describe('icon-push', () => {
         }),
       });
 
-      const result = await pushIcons(api, tmpDir);
+      const result = await pushFromDisk();
 
       expect(result.unchanged).toBe(1);
       expect(result.deleted).toBe(0);
@@ -296,7 +301,7 @@ describe('icon-push', () => {
       });
 
       const progress: Array<[string, number, number]> = [];
-      const result = await pushIcons(api, tmpDir, {
+      const result = await pushFromDisk({
         onProgress: (id, done, total) => progress.push([id, done, total]),
       });
 
@@ -359,10 +364,14 @@ describe('icon-push', () => {
         obsolete: remoteLibrary({ id: 'obsolete', label: 'Obsolete' }),
       });
 
-      const result = await pushIcons(api, tmpDir);
+      const deleting: string[] = [];
+      const result = await pushFromDisk({
+        onDelete: (id) => deleting.push(id),
+      });
 
       expect(result.deleted).toBe(1);
       expect(api.deleteIconLibrary).toHaveBeenCalledWith('obsolete');
+      expect(deleting).toEqual(['obsolete']);
       expect(result.outcomes).toContainEqual({
         id: 'obsolete',
         operation: 'delete',
@@ -377,10 +386,32 @@ describe('icon-push', () => {
         obsolete: remoteLibrary({ id: 'obsolete', label: 'Obsolete' }),
       });
 
-      const result = await pushIcons(api, tmpDir);
+      const result = await pushFromDisk();
 
       expect(result.deleted).toBe(1);
       expect(api.deleteIconLibrary).toHaveBeenCalledWith('obsolete');
+    });
+
+    it('never deletes a declared library that failed local validation', async () => {
+      await writeBrandKitIcons({
+        libraries: [{ id: 'broken', label: 'Broken' }],
+      });
+      await writeSvgDir('icons/broken', {
+        'evil.svg': '<svg><script>alert(1)</script></svg>',
+      });
+      vi.mocked(api.getIconLibraries).mockResolvedValue({
+        broken: remoteLibrary({ id: 'broken', label: 'Broken' }),
+        obsolete: remoteLibrary({ id: 'obsolete', label: 'Obsolete' }),
+      });
+
+      const result = await pushFromDisk();
+
+      expect(api.deleteIconLibrary).toHaveBeenCalledTimes(1);
+      expect(api.deleteIconLibrary).toHaveBeenCalledWith('obsolete');
+      expect(result.outcomes[0]).toMatchObject({
+        id: 'broken',
+        success: false,
+      });
     });
 
     it('never deletes without an icons key in the config file', async () => {
@@ -389,7 +420,7 @@ describe('icon-push', () => {
         other: remoteLibrary({ id: 'other', label: 'Other' }),
       });
 
-      const result = await pushIcons(api, tmpDir);
+      const result = await pushFromDisk();
 
       expect(result.deleted).toBe(0);
       expect(api.deleteIconLibrary).not.toHaveBeenCalled();
@@ -421,14 +452,14 @@ describe('icon-push', () => {
         },
       );
 
-      const result = await pushIcons(api, tmpDir);
+      const result = await pushFromDisk();
 
       expect(result.failed).toBe(1);
       expect(result.created).toBe(1);
       const failedOutcome = result.outcomes.find((o) => o.id === 'bad_icons');
       expect(failedOutcome?.success).toBe(false);
       expect(failedOutcome?.errors).toEqual([
-        `${path.join('icons', 'bad_icons', 'sneaky.svg')}: The SVG file contains disallowed markup (script or event handlers).`,
+        'icons/bad_icons/sneaky.svg: The SVG file contains disallowed markup (script or event handlers).',
       ]);
       // Both new libraries are created up front (the upload route resolves
       // the entity), but the failed library never receives its assets list.
@@ -461,7 +492,7 @@ describe('icon-push', () => {
         },
       );
 
-      const result = await pushIcons(api, tmpDir);
+      const result = await pushFromDisk();
 
       expect(result.failed).toBe(1);
       const outcome = result.outcomes.find((o) => o.id === 'my_icons');
@@ -469,10 +500,28 @@ describe('icon-push', () => {
       // An upload replaces the live file, so the one that succeeded is
       // already serving new artwork even though the library was not updated.
       expect(outcome?.errors).toEqual([
-        `${path.join('icons', 'my_icons', 'heart.svg')}: Upload failed.`,
+        'icons/my_icons/heart.svg: Upload failed.',
         '1 of 2 assets were uploaded before the failure and are already live on the site; re-run the push to reconcile my_icons.',
       ]);
       expect(api.updateIconLibrary).not.toHaveBeenCalled();
+    });
+
+    it('names the source directory in upload errors', async () => {
+      await writeBrandKitIcons({
+        libraries: [
+          { id: 'my_icons', label: 'My icons', source: 'vendor/icons' },
+        ],
+      });
+      await writeSvgDir('vendor/icons', { 'star.svg': STAR_SVG });
+      vi.mocked(api.uploadIconAsset).mockRejectedValue(
+        new Error('Upload failed.'),
+      );
+
+      const result = await pushFromDisk();
+
+      expect(result.outcomes[0].errors).toEqual([
+        'vendor/icons/star.svg: Upload failed.',
+      ]);
     });
 
     it('fails validation for an unsafe local SVG without pushing it', async () => {
@@ -483,7 +532,7 @@ describe('icon-push', () => {
         'evil.svg': '<svg><script>alert(1)</script></svg>',
       });
 
-      const result = await pushIcons(api, tmpDir);
+      const result = await pushFromDisk();
 
       expect(result.failed).toBe(1);
       expect(result.outcomes[0].success).toBe(false);
@@ -505,7 +554,7 @@ describe('icon-push', () => {
         new Error('Validation failed on the server.'),
       );
 
-      const result = await pushIcons(api, tmpDir);
+      const result = await pushFromDisk();
 
       expect(result.failed).toBe(1);
       expect(result.outcomes[0].success).toBe(false);

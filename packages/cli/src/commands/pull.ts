@@ -26,7 +26,11 @@ import {
 import { readBrandKitIconsConfig } from '../lib/icons/icon-config.js';
 import { pullIcons } from '../lib/icons/icon-pull.js';
 import { ICONS_DIR } from '../lib/icons/icon-validate.js';
-import { createApiService, ensureAuthConfig } from '../services/api';
+import {
+  createApiService,
+  ensureAuthConfig,
+  supportsIconLibraries,
+} from '../services/api';
 import {
   applySyncOptionAliasesAndWarnings,
   parseBooleanOption,
@@ -1533,10 +1537,21 @@ export function createIconsPullTask(
 
       const results: Result[] = [];
 
+      const sourceById = new Map(
+        result.sourced.map((library) => [library.id, library.source]),
+      );
       for (const library of Object.values(remoteLibraries)) {
+        const source = sourceById.get(library.id);
         results.push({
           itemName: library.id,
           success: true,
+          ...(source !== undefined && {
+            details: [
+              {
+                content: `Skipped downloading icons: sourced locally from ${source}`,
+              },
+            ],
+          }),
         });
       }
 
@@ -1609,7 +1624,7 @@ export function pullCommand(program: Command): void {
     .addOption(
       new Option(
         '--include-brand-kit [enabled]',
-        'Include brand kit (fonts and colors) in the pull operation',
+        'Include brand kit (fonts, colors, and icon libraries) in the pull operation',
       )
         .preset('true')
         .argParser(parseBooleanOption)
@@ -1617,7 +1632,7 @@ export function pullCommand(program: Command): void {
     )
     .option(
       '--no-include-brand-kit',
-      'Exclude brand kit (fonts and colors) from the pull operation',
+      'Exclude brand kit (fonts, colors, and icon libraries) from the pull operation',
     )
     .option('-d, --dir <directory>', 'Component directory')
     .option('-y, --yes', 'Skip all confirmation prompts')
@@ -1641,8 +1656,16 @@ export function pullCommand(program: Command): void {
         const includesContentTemplates = config.includeContentTemplates;
         const includesPageTemplates = config.includePageTemplates;
         const includesBrandKit = config.includeBrandKit;
-        // Icon libraries are part of the brand kit workflow.
-        const includesIcons = includesBrandKit;
+        // Icon libraries are part of the brand kit workflow. A site whose
+        // Canvas module predates icon libraries skips them, so the rest of
+        // the pull still works.
+        let includesIcons = includesBrandKit;
+        if (includesIcons && !(await supportsIconLibraries(config.siteUrl))) {
+          includesIcons = false;
+          p.log.warn(
+            `The site at ${config.siteUrl.replace(/\/+$/, '')} does not serve icon libraries yet. Icon syncing will be skipped until the site's Drupal Canvas module is updated. Ask a site administrator if you cannot do this yourself.`,
+          );
+        }
 
         // Shared ref to pass brand kit colors from brand kit task to component task.
         const brandKitColorsRef: BrandKitColorsRef = { colors: [] };

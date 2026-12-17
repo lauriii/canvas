@@ -81,27 +81,32 @@ export class CodeComponentMetadataOperationUnsupportedError extends Error {}
 
 export class CodeComponentMetadataValidationUnavailableError extends Error {}
 
-const pageVariantSupportCache = new Map<string, Promise<boolean>>();
+const configEntityTypeSupportCache = new Map<string, Promise<boolean>>();
 
 /**
- * Check for the page-variant route without authenticating.
+ * Check for a config entity type's API route without authenticating.
  *
- * An older site rejects `page_variant` during routing with a 404. A site that
- * supports page variants reaches authentication and responds with 401 or 403,
- * unless it permits the request. Ignore all non-404 failures so the normal API
- * request can report authentication, permission, network, and server errors.
+ * An older site rejects an unknown config entity type during routing with a
+ * 404. A site that supports it reaches authentication and responds with 401 or
+ * 403, unless it permits the request. Ignore all non-404 failures so the
+ * normal API request can report authentication, permission, network, and
+ * server errors.
  */
-export async function supportsPageVariants(siteUrl?: string): Promise<boolean> {
+async function supportsConfigEntityType(
+  entityTypeId: string,
+  siteUrl?: string,
+): Promise<boolean> {
   if (!siteUrl) {
     return false;
   }
   const normalizedSiteUrl = siteUrl.replace(/\/+$/, '');
-  let support = pageVariantSupportCache.get(normalizedSiteUrl);
+  const cacheKey = `${normalizedSiteUrl} ${entityTypeId}`;
+  let support = configEntityTypeSupportCache.get(cacheKey);
   if (!support) {
     support = (async () => {
       try {
         await axios.get(
-          `${normalizedSiteUrl}/canvas/api/v0/config/page_variant`,
+          `${normalizedSiteUrl}/canvas/api/v0/config/${entityTypeId}`,
           {
             headers: {
               Accept: 'application/json',
@@ -118,9 +123,28 @@ export async function supportsPageVariants(siteUrl?: string): Promise<boolean> {
         return true;
       }
     })();
-    pageVariantSupportCache.set(normalizedSiteUrl, support);
+    configEntityTypeSupportCache.set(cacheKey, support);
   }
   return support;
+}
+
+/**
+ * Check whether the site serves page variants (Canvas 1.11 or later).
+ */
+export async function supportsPageVariants(siteUrl?: string): Promise<boolean> {
+  return supportsConfigEntityType('page_variant', siteUrl);
+}
+
+/**
+ * Check whether the site serves canvas-managed icon libraries.
+ *
+ * The icon library config route and the icons listing route ship together,
+ * so a site without the `icon_library` route serves neither.
+ */
+export async function supportsIconLibraries(
+  siteUrl?: string,
+): Promise<boolean> {
+  return supportsConfigEntityType('icon_library', siteUrl);
 }
 
 /**
@@ -1417,7 +1441,6 @@ export class ApiService {
     id: string;
     label: string;
     description?: string | null;
-    template?: string | null;
     assets: IconLibraryAssetInput[] | null;
   }): Promise<IconLibrary> {
     try {
@@ -1432,9 +1455,6 @@ export class ApiService {
   }
 
   /**
-   * Update an existing icon library.
-   */
-  /**
    * Deletes a canvas-managed icon library.
    */
   async deleteIconLibrary(id: string): Promise<void> {
@@ -1447,12 +1467,14 @@ export class ApiService {
     }
   }
 
+  /**
+   * Update an existing icon library.
+   */
   async updateIconLibrary(
     id: string,
     data: {
       label?: string;
       description?: string | null;
-      template?: string | null;
       assets?: IconLibraryAssetInput[];
     },
   ): Promise<IconLibrary> {

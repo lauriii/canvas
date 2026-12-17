@@ -3,8 +3,9 @@ import fs from 'fs/promises';
 import path from 'path';
 
 import { processInPool } from '../../utils/request-pool.js';
+import { formatFilePathForOutput } from '../../utils/utils.js';
 import { readBrandKitIconsConfig } from './icon-config.js';
-import { ICONS_DIR, validateIconLibraryEntry } from './icon-validate.js';
+import { validateIconLibraryEntry } from './icon-validate.js';
 
 import type { IconLibraryEntry } from '../../config.js';
 import type { ApiService } from '../../services/api.js';
@@ -40,6 +41,8 @@ export interface IconPushOptions {
   concurrency?: number;
   /** Per-library upload progress: processed files out of the total. */
   onProgress?: (libraryId: string, done: number, total: number) => void;
+  /** Called before each authoritative deletion of a remote library. */
+  onDelete?: (libraryId: string) => void;
 }
 
 export interface IconLibraryPreparationFailure {
@@ -83,18 +86,26 @@ export async function discoverIconLibraries(projectRoot: string): Promise<{
   return { libraries, authoritative: iconsConfig !== undefined };
 }
 
-/**
- * Discovers and validates local icon libraries for push. Validation failures
- * fail only that library; other libraries continue.
- */
-export async function prepareIconLibrariesPush(projectRoot: string): Promise<{
+/** Declared icon libraries after local validation, ready for pushIcons(). */
+export interface IconLibrariesPreparation {
+  /** Project root the libraries were read from. */
+  projectRoot: string;
+  /** Every declared library, valid or not, in declaration order. */
+  libraries: DiscoveredIconLibrary[];
   valid: Array<{ index: number; result: ValidatedIconLibrary }>;
   failed: IconLibraryPreparationFailure[];
   /** True when canvas.brand-kit.json declares an `icons` key. */
   authoritative: boolean;
-  /** Every locally known library id, valid or not. */
-  localIds: string[];
-}> {
+}
+
+/**
+ * Discovers and validates local icon libraries for push. Validation failures
+ * fail only that library; other libraries continue. No network requests are
+ * made, so `canvas push` runs this before it writes anything to the site.
+ */
+export async function prepareIconLibrariesPush(
+  projectRoot: string,
+): Promise<IconLibrariesPreparation> {
   const { libraries, authoritative } = await discoverIconLibraries(projectRoot);
   const valid: Array<{ index: number; result: ValidatedIconLibrary }> = [];
   const failed: IconLibraryPreparationFailure[] = [];
@@ -114,12 +125,7 @@ export async function prepareIconLibrariesPush(projectRoot: string): Promise<{
     }
   }
 
-  return {
-    valid,
-    failed,
-    authoritative,
-    localIds: libraries.map((library) => library.id),
-  };
+  return { projectRoot, libraries, valid, failed, authoritative };
 }
 
 /**
@@ -173,9 +179,6 @@ function iconLibraryUnchanged(
   if ((library.description ?? null) !== (existing.description ?? null)) {
     return false;
   }
-  if ((library.template ?? null) !== (existing.template ?? null)) {
-    return false;
-  }
   const remoteAssets = existing.assets ?? [];
   if (assets.length !== remoteAssets.length) return false;
   const remoteByName = new Map(
@@ -201,17 +204,19 @@ function iconLibraryUnchanged(
  * the entity with the full assets list. Files whose SHA-256 matches the
  * remote asset entry are not re-uploaded, so incremental pushes only transfer
  * what changed, and uploads run concurrently. A failed file fails the library
- * (no final update is sent); errors carry the file path and the server's
- * error strings.
+ * (no final update is sent); errors carry the server's error strings and the
+ * path, relative to `projectRoot`, of the file as it was read (the library's
+ * `source` directory when it declares one).
  */
-export async function pushIconLibrary(
+async function pushIconLibrary(
   api: Pick<
     ApiService,
     'uploadIconAsset' | 'createIconLibrary' | 'updateIconLibrary'
   >,
   library: ValidatedIconLibrary,
   existing: IconLibrary | undefined,
-  options: IconPushOptions = {},
+  projectRoot: string,
+  options: IconPushOptions,
 ): Promise<IconLibraryPushOutcome> {
   const isNew = !existing;
   const concurrency = options.concurrency ?? 8;
@@ -223,9 +228,6 @@ export async function pushIconLibrary(
         label: library.label,
         ...(library.description !== undefined && {
           description: library.description,
-        }),
-        ...(library.template !== undefined && {
-          template: library.template,
         }),
         assets: null,
       });
@@ -304,7 +306,7 @@ export async function pushIconLibrary(
       assetByName.set(result.result.name, result.result);
     } else {
       errors.push(
-        `${path.join(ICONS_DIR, library.id, toUpload[result.index].filename)}: ${formatErrorMessage(result.error)}`,
+        `${formatFilePathForOutput(path.join(library.filesDir, toUpload[result.index].filename), projectRoot)}: ${formatErrorMessage(result.error)}`,
       );
     }
   }
@@ -350,7 +352,6 @@ export async function pushIconLibrary(
     await api.updateIconLibrary(library.id, {
       label: library.label,
       description: library.description ?? null,
-      template: library.template ?? null,
       assets,
     });
     return {
@@ -371,18 +372,30 @@ export async function pushIconLibrary(
 }
 
 /**
- * Push all local icon libraries (each icons/ directory with a manifest.json)
- * to the server.
- * Validation and push failures fail only that library; other libraries
- * continue. Local validation runs before any network request.
+ * Pushes the icon libraries declared in canvas.brand-kit.json
+ * (`icons.libraries`), as validated by prepareIconLibrariesPush(), to the
+ * server. `canvas push` validates first, so it calls this only when every
+ * declared library passed local validation.
+ *
+ * Libraries push one at a time, each with concurrent uploads. Failed
+ * preparations and push failures fail only that library; other libraries
+ * continue. When the declared list is authoritative, remote canvas-managed
+ * libraries that are not declared are deleted. A declared library that
+ * failed validation is never deleted.
  */
 export async function pushIcons(
-  api: ApiService,
-  projectRoot: string,
+  api: Pick<
+    ApiService,
+    | 'getIconLibraries'
+    | 'deleteIconLibrary'
+    | 'uploadIconAsset'
+    | 'createIconLibrary'
+    | 'updateIconLibrary'
+  >,
+  preparation: IconLibrariesPreparation,
   options: IconPushOptions = {},
 ): Promise<IconPushResult> {
-  const { valid, failed, authoritative, localIds } =
-    await prepareIconLibrariesPush(projectRoot);
+  const { projectRoot, libraries, valid, failed, authoritative } = preparation;
 
   const outcomeByIndex = new Map<number, IconLibraryPushOutcome>();
   for (const failure of failed) {
@@ -397,15 +410,25 @@ export async function pushIcons(
   if (valid.length > 0 || authoritative) {
     const remote = await api.getIconLibraries();
     for (const entry of valid) {
-      outcomeByIndex.set(
-        entry.index,
-        await pushIconLibrary(
+      let outcome: IconLibraryPushOutcome;
+      try {
+        outcome = await pushIconLibrary(
           api,
           entry.result,
           remote[entry.result.id],
+          projectRoot,
           options,
-        ),
-      );
+        );
+      } catch (error) {
+        // An unexpected error (such as a local read failure) fails only this
+        // library.
+        outcome = {
+          id: entry.result.id,
+          success: false,
+          errors: [formatErrorMessage(error)],
+        };
+      }
+      outcomeByIndex.set(entry.index, outcome);
     }
 
     // A declared library list is authoritative: remove remote canvas-managed
@@ -413,9 +436,10 @@ export async function pushIcons(
     // semantics.
     for (const id of planIconLibraryDeletions(
       remote,
-      localIds,
+      libraries.map((library) => library.id),
       authoritative,
     )) {
+      options.onDelete?.(id);
       try {
         await api.deleteIconLibrary(id);
         deletions.push({ id, operation: 'delete', success: true, errors: [] });

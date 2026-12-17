@@ -2,10 +2,12 @@ import crypto from 'crypto';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
+import Ajv from 'ajv/dist/2020.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import brandKitSchema from '../../../../workbench/src/lib/schemas/brand-kit.schema.json';
 import { pullIcons } from './icon-pull';
-import { pushIcons } from './icon-push';
+import { prepareIconLibrariesPush, pushIcons } from './icon-push';
 
 import type { ApiService } from '../../services/api';
 import type { IconLibrary, IconPack } from '../../types/IconLibrary';
@@ -28,7 +30,6 @@ function managedLibrary(overrides: Partial<IconLibrary> = {}): IconLibrary {
     id: 'my_icons',
     label: 'My icons',
     description: 'A managed set',
-    template: null,
     assets: [
       {
         name: 'star.svg',
@@ -95,7 +96,13 @@ describe('pullIcons', () => {
 
     const result = await pullIcons(api, tmpDir);
 
-    expect(result).toEqual({ libraries: 1, assets: 2, packs: 0, skipped: 0 });
+    expect(result).toEqual({
+      libraries: 1,
+      assets: 2,
+      packs: 0,
+      skipped: 0,
+      sourced: [],
+    });
 
     const brandKit = JSON.parse(
       await fs.readFile(path.join(tmpDir, 'canvas.brand-kit.json'), 'utf-8'),
@@ -108,6 +115,12 @@ describe('pullIcons', () => {
           description: 'A managed set',
         },
       ],
+    });
+    // What pull writes passes `canvas validate`.
+    const validate = new Ajv({ allowUnionTypes: true }).compile(brandKitSchema);
+    expect({ valid: validate(brandKit), errors: validate.errors }).toEqual({
+      valid: true,
+      errors: null,
     });
 
     expect(api.downloadFile).toHaveBeenCalledWith(
@@ -127,14 +140,10 @@ describe('pullIcons', () => {
     ).toBe(HEART_SVG);
   });
 
-  it('omits null description and keeps template in the declared entry', async () => {
+  it('omits a null description from the declared entry', async () => {
     const api = mockApiService({
       libraries: {
-        my_icons: managedLibrary({
-          description: null,
-          template: '<span>{{ svg }}</span>',
-          assets: [],
-        }),
+        my_icons: managedLibrary({ description: null, assets: [] }),
       },
       packs: {},
     });
@@ -145,11 +154,54 @@ describe('pullIcons', () => {
       await fs.readFile(path.join(tmpDir, 'canvas.brand-kit.json'), 'utf-8'),
     );
     expect(brandKit.icons.libraries).toEqual([
-      {
-        id: 'my_icons',
-        label: 'My icons',
-        template: '<span>{{ svg }}</span>',
+      { id: 'my_icons', label: 'My icons' },
+    ]);
+  });
+
+  it('does not download a library whose declared entry has a source', async () => {
+    const declared = {
+      id: 'my_icons',
+      label: 'My icons',
+      source: 'node_modules/my-icons/svg',
+    };
+    await fs.writeFile(
+      path.join(tmpDir, 'canvas.brand-kit.json'),
+      JSON.stringify({ icons: { libraries: [declared] } }),
+      'utf-8',
+    );
+    const api = mockApiService({
+      libraries: {
+        my_icons: managedLibrary(),
+        fresh: managedLibrary({ id: 'fresh', label: 'Fresh' }),
       },
+      packs: {},
+    });
+
+    const result = await pullIcons(api, tmpDir);
+
+    expect(result).toEqual({
+      libraries: 2,
+      assets: 2,
+      packs: 0,
+      skipped: 0,
+      sourced: [{ id: 'my_icons', source: 'node_modules/my-icons/svg' }],
+    });
+    // Push reads my_icons from its source, so nothing lands in icons/my_icons/.
+    await expect(
+      fs.access(path.join(tmpDir, 'icons', 'my_icons')),
+    ).rejects.toThrow();
+    expect(
+      await fs.readFile(
+        path.join(tmpDir, 'icons', 'fresh', 'star.svg'),
+        'utf-8',
+      ),
+    ).toBe(STAR_SVG);
+    const brandKit = JSON.parse(
+      await fs.readFile(path.join(tmpDir, 'canvas.brand-kit.json'), 'utf-8'),
+    );
+    expect(brandKit.icons.libraries).toEqual([
+      declared,
+      { id: 'fresh', label: 'Fresh', description: 'A managed set' },
     ]);
   });
 
@@ -196,7 +248,13 @@ describe('pullIcons', () => {
 
     const result = await pullIcons(api, tmpDir);
 
-    expect(result).toEqual({ libraries: 1, assets: 0, packs: 1, skipped: 0 });
+    expect(result).toEqual({
+      libraries: 1,
+      assets: 0,
+      packs: 1,
+      skipped: 0,
+      sourced: [],
+    });
 
     const packInfo = JSON.parse(
       await fs.readFile(
@@ -211,7 +269,8 @@ describe('pullIcons', () => {
       iconCount: 1500,
       managed: false,
     });
-    // The managed library gets a manifest.json, not a pack.json.
+    // The managed library is declared in canvas.brand-kit.json and gets no
+    // pack.json.
     await expect(
       fs.access(path.join(tmpDir, 'icons', 'my_icons', 'pack.json')),
     ).rejects.toThrow();
@@ -232,7 +291,13 @@ describe('pullIcons', () => {
     const result = await pullIcons(api, tmpDir, true);
 
     // Existing files stay untouched; missing files are still pulled.
-    expect(result).toEqual({ libraries: 1, assets: 1, packs: 0, skipped: 2 });
+    expect(result).toEqual({
+      libraries: 1,
+      assets: 1,
+      packs: 0,
+      skipped: 2,
+      sourced: [],
+    });
     expect(await fs.readFile(localStar, 'utf-8')).toBe('<svg>local edit</svg>');
     expect(await fs.readFile(localPackJson, 'utf-8')).toBe('{"local": true}');
     expect(
@@ -258,7 +323,13 @@ describe('pullIcons', () => {
 
     const result = await pullIcons(api, tmpDir);
 
-    expect(result).toEqual({ libraries: 1, assets: 2, packs: 0, skipped: 0 });
+    expect(result).toEqual({
+      libraries: 1,
+      assets: 2,
+      packs: 0,
+      skipped: 0,
+      sourced: [],
+    });
     expect(await fs.readFile(localStar, 'utf-8')).toBe(STAR_SVG);
   });
 
@@ -308,7 +379,10 @@ describe('pullIcons', () => {
         ),
     } as unknown as ApiService;
 
-    const result = await pushIcons(pushApi, tmpDir);
+    const result = await pushIcons(
+      pushApi,
+      await prepareIconLibrariesPush(tmpDir),
+    );
 
     expect(result.outcomes).toEqual([
       {

@@ -27,11 +27,9 @@ import {
 import {
   buildIconPushPlannedResults,
   collectIconLibraryResults,
-  discoverIconLibraries,
   hasIconLibraryPushWork,
-  planIconLibraryDeletions,
   prepareIconLibrariesPush,
-  pushIconLibrary,
+  pushIcons,
 } from '../lib/icons/icon-push.js';
 import {
   createApiService,
@@ -87,6 +85,7 @@ import { validatePageTemplates } from '../utils/validate-page-variant';
 import type { DiscoveryWarning } from '@drupal-canvas/discovery';
 import type { Command } from 'commander';
 import type { ColorPushOutcome } from '../lib/colors/color-push.js';
+import type { IconLibrariesPreparation } from '../lib/icons/icon-push.js';
 import type { ApiService } from '../services/api.js';
 import type {
   AssetLibrary,
@@ -432,6 +431,32 @@ export function getBrandKitOnlyPushMessage(
     return undefined;
   }
   return `No components, pages, content templates, or page templates found; syncing ${declarations.join(' and ')} from canvas.brand-kit.json.`;
+}
+
+/**
+ * Validates every icon library declared in canvas.brand-kit.json: the source
+ * directory, the label, icon filenames and SVG safety. Runs before the push
+ * writes anything to the site, so a bad icon fails the push before components
+ * or other resources change. Reports the failed libraries and throws a
+ * ReportedPushError when any library fails.
+ */
+export async function validateIconLibrariesForPush(
+  projectRoot: string,
+): Promise<IconLibrariesPreparation> {
+  const preparation = await prepareIconLibrariesPush(projectRoot);
+  if (preparation.failed.length > 0) {
+    reportResults(
+      collectIconLibraryResults([], preparation.failed, preparation.libraries),
+      'Icon library validation failed',
+      'Icon library',
+      PUSH_REPORT_OPTIONS,
+    );
+    throw new ReportedPushError(
+      'Icon library validation failed',
+      'Icon library validation failed. Nothing was pushed.',
+    );
+  }
+  return preparation;
 }
 
 /**
@@ -800,7 +825,7 @@ export function pushCommand(program: Command): void {
     .addOption(
       new Option(
         '--include-brand-kit [enabled]',
-        'Include brand kit (fonts and colors) in the push operation',
+        'Include brand kit (fonts, colors, and icon libraries) in the push operation',
       )
         .preset('true')
         .argParser(parseBooleanOption)
@@ -808,7 +833,7 @@ export function pushCommand(program: Command): void {
     )
     .option(
       '--no-include-brand-kit',
-      'Exclude brand kit (fonts and colors) from the push operation',
+      'Exclude brand kit (fonts, colors, and icon libraries) from the push operation',
     )
     .option(
       '--prune-colors',
@@ -852,12 +877,13 @@ export function pushCommand(program: Command): void {
         // Icon libraries are part of the brand kit workflow.
         const includesIcons = includesBrandKit;
         const hasBrandKitFontsConfig = config.fonts !== undefined;
-        const {
-          libraries: discoveredIconLibraries,
-          authoritative: iconsAuthoritative,
-        } = includesIcons
-          ? await discoverIconLibraries(process.cwd())
-          : { libraries: [], authoritative: false };
+        // Validate every declared icon library before anything is written to
+        // the site, so a bad icon cannot stop a push halfway.
+        const iconPreparation = includesIcons
+          ? await validateIconLibrariesForPush(process.cwd())
+          : undefined;
+        const discoveredIconLibraries = iconPreparation?.libraries ?? [];
+        const iconsAuthoritative = iconPreparation?.authoritative ?? false;
         const hasBrandKitColorsConfig = config.colors !== undefined;
         const hasBrandKitConfig =
           hasBrandKitFontsConfig || hasBrandKitColorsConfig;
@@ -1530,9 +1556,10 @@ export function pushCommand(program: Command): void {
           }
         }
 
-        // Step 4c: Push icon libraries from icons/ (when enabled).
+        // Step 4c: Push the icon libraries declared in canvas.brand-kit.json
+        // (when enabled). They were validated before the push started.
         if (
-          includesIcons &&
+          iconPreparation &&
           (discoveredIconLibraries.length > 0 ||
             (iconsAuthoritative && Object.keys(remoteIconLibraries).length > 0))
         ) {
@@ -1557,7 +1584,7 @@ export function pushCommand(program: Command): void {
             itemLabel: 'Icon library',
             markStarted: () =>
               removeNotStartedResource(notStartedResources, 'icons'),
-            prepare: () => prepareIconLibrariesPush(process.cwd()),
+            prepare: async () => iconPreparation,
             // An explicitly empty declared list produces no valid libraries
             // but must still reach the push step so its authoritative
             // delete-all semantics run; pending deletions count as push work.
@@ -1568,69 +1595,26 @@ export function pushCommand(program: Command): void {
                 discoveredIconLibraries.map((library) => library.id),
                 iconsAuthoritative,
               ),
-            push: async (validLibraries, context) => {
-              const remoteLibraries = await pushApiService.getIconLibraries();
-              // Uploads are parallelized per library, so libraries themselves
-              // push sequentially to keep the progress message coherent.
-              const results = await processInPool(
-                validLibraries,
-                (entry) =>
-                  pushIconLibrary(
-                    pushApiService,
-                    entry.result,
-                    remoteLibraries[entry.result.id],
-                    {
-                      onProgress: (libraryId, done, total) =>
-                        context?.updateMessage(
-                          `Pushing icon library ${libraryId}: ${done}/${total} files`,
-                        ),
-                    },
-                  ),
-                1,
+            push: async (_valid, context) => {
+              const { outcomes } = await pushIcons(
+                pushApiService,
+                iconPreparation,
+                {
+                  onProgress: (libraryId, done, total) =>
+                    context?.updateMessage(
+                      `Pushing icon library ${libraryId}: ${done}/${total} files`,
+                    ),
+                  onDelete: (libraryId) =>
+                    context?.updateMessage(
+                      `Deleting icon library ${libraryId}`,
+                    ),
+                },
               );
-              const mapped = results.map((result) => ({
-                ...result,
-                success: Boolean(result.success && result.result?.success),
-                index: validLibraries[result.index]?.index ?? result.index,
+              return outcomes.map((outcome, index) => ({
+                success: outcome.success,
+                result: outcome,
+                index,
               }));
-              // A declared library list is authoritative: remove remote
-              // canvas-managed libraries that are no longer listed,
-              // mirroring fonts' replace semantics.
-              const deletions = planIconLibraryDeletions(
-                remoteLibraries,
-                discoveredIconLibraries.map((library) => library.id),
-                iconsAuthoritative,
-              );
-              let deletionIndex = discoveredIconLibraries.length;
-              for (const id of deletions) {
-                context?.updateMessage(`Deleting icon library ${id}`);
-                try {
-                  await pushApiService.deleteIconLibrary(id);
-                  mapped.push({
-                    success: true,
-                    result: {
-                      id,
-                      operation: 'delete',
-                      success: true,
-                      errors: [],
-                    },
-                    index: deletionIndex++,
-                  });
-                } catch (error) {
-                  mapped.push({
-                    success: false,
-                    result: {
-                      id,
-                      success: false,
-                      errors: [
-                        error instanceof Error ? error.message : String(error),
-                      ],
-                    },
-                    index: deletionIndex++,
-                  });
-                }
-              }
-              return mapped;
             },
             collectResults: (pushResults, failedPreps) =>
               collectIconLibraryResults(

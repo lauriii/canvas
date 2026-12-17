@@ -114,8 +114,6 @@ export interface IconLibraryEntry {
   /** Human-readable label; required, mirroring a font family's name. */
   label: string;
   description?: string;
-  /** Twig template override; omit to use the server default. */
-  template?: string;
   /**
    * Directory the SVG files are read from, relative to the project root
    * (e.g. `node_modules/lucide-static/icons`). Defaults to `icons/<id>`.

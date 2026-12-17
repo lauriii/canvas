@@ -1,7 +1,10 @@
 import fs from 'fs/promises';
 import path from 'path';
 
-import { updateBrandKitIconsConfig } from './icon-config.js';
+import {
+  readBrandKitIconsConfig,
+  updateBrandKitIconsConfig,
+} from './icon-config.js';
 import { ICON_FILENAME_PATTERN, ICONS_DIR } from './icon-validate.js';
 
 import type { IconLibraryEntry } from '../../config.js';
@@ -29,6 +32,8 @@ export interface PullIconsResult {
   packs: number;
   /** Files left untouched because they already exist and --skip-overwrite was set. */
   skipped: number;
+  /** Libraries not downloaded because their local entry declares a `source`. */
+  sourced: Array<{ id: string; source: string }>;
 }
 
 /**
@@ -38,6 +43,10 @@ export interface PullIconsResult {
  * into icons/<id>/, ready to push again. Module-provided packs (in the icons
  * listing but not the config API) are written as informational
  * icons/<id>/pack.json files that push skips.
+ *
+ * A library whose existing local entry declares a `source` is not downloaded:
+ * push reads its files from that directory, so files written to icons/<id>/
+ * would never be used.
  *
  * With skipOverwrite, existing local SVG and pack.json files are left
  * untouched (the same semantics the other pull tasks use); missing files are
@@ -50,22 +59,27 @@ export async function pullIcons(
   projectRoot: string,
   skipOverwrite = false,
 ): Promise<PullIconsResult> {
-  const [libraries, packs] = await Promise.all([
+  const [libraries, packs, iconsConfig] = await Promise.all([
     api.getIconLibraries(),
     api.getIconPacks(),
+    readBrandKitIconsConfig(projectRoot),
   ]);
+  const localSourceById = new Map(
+    (iconsConfig?.libraries ?? [])
+      .filter((entry) => typeof entry.source === 'string')
+      .map((entry) => [entry.id, entry.source as string]),
+  );
 
   const iconsDir = path.resolve(projectRoot, ICONS_DIR);
   let libraryCount = 0;
   let assetCount = 0;
   let packCount = 0;
   let skippedCount = 0;
+  const sourced: PullIconsResult['sourced'] = [];
 
   const pulledEntries: IconLibraryEntry[] = [];
   for (const library of Object.values(libraries)) {
     assertSafeDirectoryName(library.id, 'icon library');
-    const libraryDir = path.join(iconsDir, library.id);
-    await fs.mkdir(libraryDir, { recursive: true });
 
     const entry: IconLibraryEntry = {
       id: library.id,
@@ -74,10 +88,17 @@ export async function pullIcons(
     if (library.description != null) {
       entry.description = library.description;
     }
-    if (library.template != null) {
-      entry.template = library.template;
-    }
     pulledEntries.push(entry);
+    libraryCount++;
+
+    const source = localSourceById.get(library.id);
+    if (source !== undefined) {
+      sourced.push({ id: library.id, source });
+      continue;
+    }
+
+    const libraryDir = path.join(iconsDir, library.id);
+    await fs.mkdir(libraryDir, { recursive: true });
 
     for (const asset of library.assets ?? []) {
       if (!ICON_FILENAME_PATTERN.test(asset.name)) {
@@ -94,8 +115,6 @@ export async function pullIcons(
       await fs.writeFile(assetPath, buffer);
       assetCount++;
     }
-
-    libraryCount++;
   }
 
   // Declare the pulled libraries in canvas.brand-kit.json (mirroring how
@@ -138,5 +157,6 @@ export async function pullIcons(
     assets: assetCount,
     packs: packCount,
     skipped: skippedCount,
+    sourced,
   };
 }

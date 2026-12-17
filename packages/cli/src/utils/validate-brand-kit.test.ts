@@ -54,6 +54,16 @@ describe('validateBrandKit', () => {
         exact: { colorSpace: 'srgb', components: [0.1, 0.2, 0.3] },
         accent: { value: '#00cc00', name: 'Accent green' },
       },
+      icons: {
+        libraries: [
+          { id: 'brand_icons', label: 'Brand icons', description: 'Ours' },
+          {
+            id: 'lucide',
+            label: 'Lucide',
+            source: 'node_modules/lucide-static/icons',
+          },
+        ],
+      },
     });
 
     const { results } = await validateBrandKit(tmpDir);
@@ -85,6 +95,30 @@ describe('validateBrandKit', () => {
     expect(results[0].success).toBe(false);
     const contents = (results[0].details ?? []).map((d) => d.content);
     expect(contents.join('\n')).toContain('label');
+  });
+
+  it('reports schema violations in icon library entries', async () => {
+    await writeBrandKit({
+      icons: {
+        libraries: [
+          { id: 'Bad-Id', label: 'Bad' },
+          { id: 'no_label' },
+          { id: 'extra', label: 'Extra', template: '<svg></svg>' },
+        ],
+      },
+    });
+    const { results } = await validateBrandKit(tmpDir);
+    expect(results[0].success).toBe(false);
+    const contents = (results[0].details ?? []).map(
+      (d) => `${d.heading}: ${d.content}`,
+    );
+    expect(contents).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^\/icons\/libraries\/0\/id: must match pattern/),
+        "/icons/libraries/1: must have required property 'label'",
+        "/icons/libraries/2: must NOT have additional properties: 'template'",
+      ]),
+    );
   });
 
   it('reports semantic color errors a schema cannot express', async () => {

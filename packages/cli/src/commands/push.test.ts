@@ -2,12 +2,14 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as p from '@clack/prompts';
 
 import { generateManifest } from '../utils/generate-manifest';
 import {
   prepareGlobalAssetLibraryUpdate,
   pushBuiltComponents,
 } from '../utils/prepare-push';
+import { ReportedPushError } from '../utils/push-resource-pipeline';
 import {
   formatDiscoveryWarning,
   formatDiscoveryWarningReport,
@@ -18,6 +20,7 @@ import {
   syncManifestArtifacts,
   updateGlobalAssetLibraryForPush,
   uploadManifestArtifacts,
+  validateIconLibrariesForPush,
 } from './push';
 
 import type { ApiService } from '../services/api';
@@ -30,6 +33,7 @@ vi.mock('@clack/prompts', () => ({
     message: vi.fn(),
   })),
   note: vi.fn(),
+  log: { message: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }));
 
 vi.mock('@drupal-canvas/ui/features/code-editor/utils/ast-utils', () => ({
@@ -170,6 +174,69 @@ describe('push brand-kit-only message', () => {
 
   it('announces nothing when no brand kit configuration is declared', () => {
     expect(getBrandKitOnlyPushMessage(false, false)).toBeUndefined();
+  });
+});
+
+describe('validateIconLibrariesForPush', () => {
+  let tmpDir: string;
+
+  beforeEach(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'push-icons-'));
+    await fs.writeFile(
+      path.join(tmpDir, 'canvas.brand-kit.json'),
+      JSON.stringify({
+        icons: {
+          libraries: [
+            { id: 'good_icons', label: 'Good icons' },
+            { id: 'bad_icons', label: 'Bad icons' },
+          ],
+        },
+      }),
+      'utf-8',
+    );
+    for (const id of ['good_icons', 'bad_icons']) {
+      await fs.mkdir(path.join(tmpDir, 'icons', id), { recursive: true });
+      await fs.writeFile(
+        path.join(tmpDir, 'icons', id, 'star.svg'),
+        '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h24v24H0z"/></svg>',
+        'utf-8',
+      );
+    }
+  });
+
+  afterEach(async () => {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('returns the validated libraries when every library passes', async () => {
+    const preparation = await validateIconLibrariesForPush(tmpDir);
+
+    expect(preparation.failed).toEqual([]);
+    expect(preparation.valid.map((entry) => entry.result.id)).toEqual([
+      'good_icons',
+      'bad_icons',
+    ]);
+    expect(preparation.authoritative).toBe(true);
+  });
+
+  it('fails the push and reports the library when any library fails', async () => {
+    await fs.writeFile(
+      path.join(tmpDir, 'icons', 'bad_icons', 'styled.svg'),
+      '<svg><style>body { display: none }</style></svg>',
+      'utf-8',
+    );
+    vi.mocked(p.log.message).mockClear();
+
+    await expect(validateIconLibrariesForPush(tmpDir)).rejects.toBeInstanceOf(
+      ReportedPushError,
+    );
+    const report = vi
+      .mocked(p.log.message)
+      .mock.calls.map(([message]) => message)
+      .join('\n');
+    expect(report).toContain('bad_icons');
+    expect(report).toContain('styled.svg: contains a <style> element');
+    expect(report).not.toContain('good_icons');
   });
 });
 
