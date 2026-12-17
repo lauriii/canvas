@@ -30,8 +30,11 @@ test.skip(
 
 test.use({
   // canvas_test_sdc provides the components the page builder agent's
-  // placement fixtures reference by id.
-  modules: ['canvas_ai_test', 'canvas_test_sdc'],
+  // placement fixtures reference by id. canvas_test_styles provides the
+  // teaser, which takes styles, and turns on `experimental.styles` for the
+  // styles test. Modules are a worker-scoped option, which a describe block
+  // cannot set, so every test in this file has these modules.
+  modules: ['canvas_ai_test', 'canvas_test_sdc', 'canvas_test_styles'],
   enableTestExtensions: true,
 });
 
@@ -671,82 +674,72 @@ test.describe('AI chat', () => {
     }
   });
 
-  test.describe('with component styles', () => {
-    // canvas_test_styles provides the teaser, which takes styles, and turns on
-    // `experimental.styles`.
-    test.use({
-      modules: ['canvas_ai_test', 'canvas_test_sdc', 'canvas_test_styles'],
+  test('Page builder agent styles', async ({ page, drupal, canvas, ai }) => {
+    await drupal.loginAsAdmin();
+    await installStylePolyfill(page);
+    await drupal.addPermissions({
+      role: 'ai_editor',
+      permissions: ['use component styles'],
+    });
+    await drupal.logout();
+    await drupal.login({ username: 'ai_editor', password: 'ai_editor' });
+    await canvas.createCanvas();
+    await ai.openPanel();
+    const answer = page
+      .getByTestId('canvas-ai-panel')
+      .locator('deep-chat')
+      .locator('.text-message.ai-message-text');
+    const tab = page.getByTestId('canvas-style-tab');
+    const rootSpacing = tab.getByTestId('canvas-style-spacing');
+    // Without 'use custom style values', Spacing is a segmented control.
+    const rootLarge = rootSpacing.getByRole('radio', { name: 'Large' });
+    const titleSpacing = tab.getByTestId('canvas-style-title.spacing');
+
+    // The placement carries the styles place_components accepted. They
+    // reach the preview and the Style tab of the placed teaser.
+    // @see modules/canvas_ai/tests/modules/canvas_ai_test/fixtures/place_a_styled_teaser-2.json
+    await ai.submitQuery('Place a styled teaser');
+    await expect(answer.last()).toHaveText('The teaser is on the page.');
+    await canvas.testInPreviewFrame(ARTICLE, async (article) => {
+      await expect(article).toHaveClass(/\bp-8\b/);
+    });
+    await canvas.clickPreviewComponent('sdc.canvas_test_styles.teaser');
+    await page.getByTestId('canvas-settings-tab-style').click();
+    await expect(rootLarge).toHaveAttribute('data-state', 'on');
+    await expect(titleSpacing).toHaveAttribute('data-style-set', 'false');
+
+    // An edit returns the teaser's full style selection, which replaces
+    // its selection: the title spacing is set, and the root spacing, left
+    // out of it, is removed.
+    // @see modules/canvas_ai/tests/modules/canvas_ai_test/fixtures/tighten_the_teaser_title-2.json
+    await ai.submitQuery('Tighten the teaser title');
+    await expect(answer.last()).toHaveText(
+      'The teaser title is tighter, and the teaser has no spacing.',
+    );
+    await expect(titleSpacing).toHaveAttribute('data-style-set', 'true');
+    await expect(rootSpacing).toHaveAttribute('data-style-set', 'false');
+    await canvas.testInPreviewFrame(TITLE, async (title) => {
+      await expect(title).toHaveClass(/\bp-2\b/);
+    });
+    await canvas.testInPreviewFrame(ARTICLE, async (article) => {
+      await expect(article).not.toHaveClass(/\bp-8\b/);
     });
 
-    test('Page builder agent styles', async ({ page, drupal, canvas, ai }) => {
-      await drupal.loginAsAdmin();
-      await installStylePolyfill(page);
-      await drupal.addPermissions({
-        role: 'ai_editor',
-        permissions: ['use component styles'],
-      });
-      await drupal.logout();
-      await drupal.login({ username: 'ai_editor', password: 'ai_editor' });
-      await canvas.createCanvas();
-      await ai.openPanel();
-      const answer = page
-        .getByTestId('canvas-ai-panel')
-        .locator('deep-chat')
-        .locator('.text-message.ai-message-text');
-      const tab = page.getByTestId('canvas-style-tab');
-      const rootSpacing = tab.getByTestId('canvas-style-spacing');
-      // Without 'use custom style values', Spacing is a segmented control.
-      const rootLarge = rootSpacing.getByRole('radio', { name: 'Large' });
-      const titleSpacing = tab.getByTestId('canvas-style-title.spacing');
-
-      // The placement carries the styles place_components accepted. They
-      // reach the preview and the Style tab of the placed teaser.
-      // @see modules/canvas_ai/tests/modules/canvas_ai_test/fixtures/place_a_styled_teaser-2.json
-      await ai.submitQuery('Place a styled teaser');
-      await expect(answer.last()).toHaveText('The teaser is on the page.');
-      await canvas.testInPreviewFrame(ARTICLE, async (article) => {
-        await expect(article).toHaveClass(/\bp-8\b/);
-      });
-      await canvas.clickPreviewComponent('sdc.canvas_test_styles.teaser');
-      await page.getByTestId('canvas-settings-tab-style').click();
-      await expect(rootLarge).toHaveAttribute('data-state', 'on');
-      await expect(titleSpacing).toHaveAttribute('data-style-set', 'false');
-
-      // An edit returns the teaser's full style selection, which replaces
-      // its selection: the title spacing is set, and the root spacing, left
-      // out of it, is removed.
-      // @see modules/canvas_ai/tests/modules/canvas_ai_test/fixtures/tighten_the_teaser_title-2.json
-      await ai.submitQuery('Tighten the teaser title');
-      await expect(answer.last()).toHaveText(
-        'The teaser title is tighter, and the teaser has no spacing.',
-      );
-      await expect(titleSpacing).toHaveAttribute('data-style-set', 'true');
-      await expect(rootSpacing).toHaveAttribute('data-style-set', 'false');
-      await canvas.testInPreviewFrame(TITLE, async (title) => {
-        await expect(title).toHaveClass(/\bp-2\b/);
-      });
-      await canvas.testInPreviewFrame(ARTICLE, async (article) => {
-        await expect(article).not.toHaveClass(/\bp-8\b/);
-      });
-
-      // The edit is the turn's undo step. The placement on the empty page is
-      // not undoable, so Undo restores the selection the placement set, and
-      // no step is left.
-      await page
-        .getByRole('button', { name: 'Undo assistant changes' })
-        .click();
-      await expect(titleSpacing).toHaveAttribute('data-style-set', 'false');
-      await expect(rootLarge).toHaveAttribute('data-state', 'on');
-      await canvas.testInPreviewFrame(TITLE, async (title) => {
-        await expect(title).not.toHaveClass(/\bp-2\b/);
-      });
-      await canvas.testInPreviewFrame(ARTICLE, async (article) => {
-        await expect(article).toHaveClass(/\bp-8\b/);
-      });
-      await expect(
-        page.getByRole('button', { name: 'Undo', exact: true }),
-      ).toBeDisabled();
+    // The edit is the turn's undo step. The placement on the empty page is
+    // not undoable, so Undo restores the selection the placement set, and
+    // no step is left.
+    await page.getByRole('button', { name: 'Undo assistant changes' }).click();
+    await expect(titleSpacing).toHaveAttribute('data-style-set', 'false');
+    await expect(rootLarge).toHaveAttribute('data-state', 'on');
+    await canvas.testInPreviewFrame(TITLE, async (title) => {
+      await expect(title).not.toHaveClass(/\bp-2\b/);
     });
+    await canvas.testInPreviewFrame(ARTICLE, async (article) => {
+      await expect(article).toHaveClass(/\bp-8\b/);
+    });
+    await expect(
+      page.getByRole('button', { name: 'Undo', exact: true }),
+    ).toBeDisabled();
   });
 
   test('Stopping a running turn', async ({ page, drupal, canvas, ai }) => {
