@@ -24,6 +24,10 @@ final class IconPropShapeTest extends UnitTestCase {
     $this->assertTrue(IconPropShape::isIconSchema(['type' => 'string', 'pattern' => '^(phosphor|heroicons_2):.+$']));
     // SDC appends `object` to the declared type; the first element counts.
     $this->assertTrue(IconPropShape::isIconSchema(['type' => ['string', 'object'], 'pattern' => '^(phosphor):.+$']));
+    // A resolved `$ref` keeps annotations such as the definition's `title`.
+    $this->assertTrue(IconPropShape::isIconSchema(['type' => 'string', 'title' => 'Icon', 'pattern' => IconPropShape::BASE_PATTERN]));
+    // A resolved `$ref` next to a contrib picker's vendor extension marker.
+    $this->assertTrue(IconPropShape::isIconSchema(['type' => 'string', 'pattern' => IconPropShape::BASE_PATTERN, 'x-canvas-icon' => TRUE]));
 
     // Not icons: other types, other refs, other patterns.
     $this->assertFalse(IconPropShape::isIconSchema(['type' => 'object', '$ref' => IconPropShape::SCHEMA_REF]));
@@ -31,6 +35,11 @@ final class IconPropShapeTest extends UnitTestCase {
     $this->assertFalse(IconPropShape::isIconSchema(['type' => 'string', 'pattern' => '(.|\r?\n)*']));
     $this->assertFalse(IconPropShape::isIconSchema(['type' => 'string', 'pattern' => '^(Not-A-Pack):.+$']));
     $this->assertFalse(IconPropShape::isIconSchema(['type' => 'string']));
+    // Not icons: a scope-like pattern that other keywords also constrain.
+    $this->assertFalse(IconPropShape::isIconSchema(['type' => 'string', 'format' => 'uri', 'pattern' => '^(http|https):.+$']));
+    $this->assertFalse(IconPropShape::isIconSchema(['type' => 'string', 'enum' => ['mailto:a@example.com'], 'pattern' => '^(mailto):.+$']));
+    $this->assertFalse(IconPropShape::isIconSchema(['type' => 'string', 'maxLength' => 20, 'pattern' => '^(tel):.+$']));
+    $this->assertFalse(IconPropShape::isIconSchema(['type' => 'string', '$ref' => 'json-schema-definitions://canvas.module/color', 'pattern' => '^(phosphor):.+$']));
   }
 
   public function testBuildScopePattern(): void {

@@ -20,10 +20,11 @@ final class FieldWidgetSupportTest extends EcosystemSupportTestBase {
 
   use TextWithSummaryModuleTrait;
 
-  public const COMPLETION = 17 / 29;
+  public const COMPLETION = 18 / 30;
   public const SUPPORTED = [
     'boolean_checkbox',
     'canvas_color_picker',
+    'canvas_icon',
     'daterange_default',
     'datetime_default',
     'email_default',

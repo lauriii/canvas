@@ -19,8 +19,52 @@ describe('isIconSchema', () => {
     ).toBe(false);
   });
 
+  it('recognizes a resolved icon $ref, which keeps its title', () => {
+    expect(
+      isIconSchema({
+        type: 'string',
+        title: 'Icon',
+        pattern: '^[a-z0-9_]+:.+$',
+      }),
+    ).toBe(true);
+  });
+
+  it('ignores vendor extension keywords next to an icon pattern', () => {
+    expect(
+      isIconSchema({
+        type: 'string',
+        pattern: '^[a-z0-9_]+:.+$',
+        'x-canvas-icon': true,
+      }),
+    ).toBe(true);
+  });
+
   it('rejects non-icon schemas', () => {
     expect(isIconSchema({ type: 'string' })).toBe(false);
     expect(isIconSchema(null)).toBe(false);
+  });
+
+  it('rejects a scope-like pattern that other keywords constrain', () => {
+    expect(
+      isIconSchema({
+        type: 'string',
+        format: 'uri',
+        pattern: '^(http|https):.+$',
+      }),
+    ).toBe(false);
+    expect(
+      isIconSchema({
+        type: 'string',
+        enum: ['mailto:a@example.com'],
+        pattern: '^(mailto):.+$',
+      }),
+    ).toBe(false);
+    expect(
+      isIconSchema({
+        type: 'string',
+        $ref: 'json-schema-definitions://canvas.module/color',
+        pattern: '^(phosphor):.+$',
+      }),
+    ).toBe(false);
   });
 });

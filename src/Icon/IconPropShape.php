@@ -45,7 +45,38 @@ final class IconPropShape {
   private const string SCOPE_PATTERN_REGEX = '/^\^\(([a-z0-9_]+(\|[a-z0-9_]+)*)\):\.\+\$$/';
 
   /**
+   * Keywords a pattern-only icon shape may have.
+   *
+   * Only `type`, `pattern`, and annotations that do not constrain the value.
+   * Vendor extension keywords (`x-*`, e.g. a contrib picker's `x-canvas-icon`
+   * marker) are allowed as well.
+   *
+   * @see self::isIconSchema()
+   */
+  private const array PATTERN_SHAPE_KEYWORDS = [
+    'type',
+    'pattern',
+    'title',
+    'description',
+    'examples',
+    'default',
+    '$comment',
+    '$id',
+    'id',
+  ];
+
+  /**
    * Checks whether a (resolved, normalized) prop schema is the icon shape.
+   *
+   * The icon `$ref` is the icon shape. Schema resolution replaces that `$ref`
+   * with its `pattern`, so a base or scope `pattern` is the icon shape too,
+   * but only when no other keyword constrains the value. For example,
+   * `{type: string, format: uri, pattern: '^(http|https):.+$'}` is a URL.
+   * Vendor extension keywords (`x-*`) do not count as constraints: the only
+   * value-constraining ones apply next to `format` or `contentMediaType`,
+   * which are not allowed here.
+   *
+   * @todo A bare `{type: string, pattern: '^(tel|mailto):.+$'}` still matches the scope pattern and is treated as an icon; keep a marker through `$ref` resolution (e.g. a self-referential `$ref` in the `icon` definition in schema.json, like `color`) and require it instead of the pattern.
    *
    * @param array<string, mixed> $schema
    *   A JSON schema for a single prop.
@@ -64,6 +95,11 @@ final class IconPropShape {
     $pattern = $schema['pattern'] ?? NULL;
     if (!\is_string($pattern)) {
       return FALSE;
+    }
+    foreach (\array_keys($schema) as $keyword) {
+      if (!\in_array($keyword, self::PATTERN_SHAPE_KEYWORDS, TRUE) && !\str_starts_with((string) $keyword, 'x-')) {
+        return FALSE;
+      }
     }
     return $pattern === self::BASE_PATTERN || \preg_match(self::SCOPE_PATTERN_REGEX, $pattern) === 1;
   }

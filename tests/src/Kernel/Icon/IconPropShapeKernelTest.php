@@ -72,6 +72,15 @@ final class IconPropShapeKernelTest extends CanvasKernelTestBase {
     ]));
     $this->assertNotNull($dereferenced);
     $this->assertSame('canvas_icon', $dereferenced->fieldWidget);
+
+    // A URL restricted to some schemes has a scope-like pattern, but is not an
+    // icon: it keeps the `format`-based link field type.
+    $url = $repository->getStorablePropShape(PropShape::normalize([
+      'type' => 'string',
+      'format' => 'uri',
+      'pattern' => '^(http|https):.+$',
+    ]));
+    $this->assertNotSame('canvas_icon', $url?->fieldWidget);
   }
 
   /**
@@ -123,6 +132,32 @@ final class IconPropShapeKernelTest extends CanvasKernelTestBase {
       'props' => ['icon' => new EvaluationResult('canvas_test:does_not_exist')],
     ], [], 'test-uuid');
     $this->assertNull($island['#props']['icon']);
+
+    // An external (app-owned) component gets the same resolved value in its
+    // render metadata, which headless serializers expose as its props.
+    JavaScriptComponent::create([
+      'machineName' => 'external_icon_test',
+      'name' => 'External icon test',
+      'status' => TRUE,
+      'type' => 'external',
+      'props' => self::createIconPropComponent()->getProps(),
+      'required' => [],
+      'dataDependencies' => [],
+    ])->save();
+    $component = Component::load('js.external_icon_test');
+    $this->assertInstanceOf(Component::class, $component);
+    $source = $component->getComponentSource();
+    $this->assertInstanceOf(JsComponent::class, $source);
+    $build = $source->renderComponent([
+      'props' => ['icon' => new EvaluationResult('canvas_test:star')],
+    ], [], 'test-uuid');
+    $resolved = $build[JsComponent::EXTERNAL_RENDER_METADATA]['props']['icon'];
+    $this->assertIsArray($resolved);
+    $this->assertSame('canvas_test:star', $resolved['id']);
+    $this->assertStringStartsWith('<svg', $resolved['svg']);
+    $this->assertContains('icon_pack_plugin', $build['#cache']['tags']);
+    $this->assertContains('icon_pack_collector', $build['#cache']['tags']);
+    $this->assertContains('config:icon_library_list', $build['#cache']['tags']);
   }
 
   /**

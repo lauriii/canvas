@@ -70,8 +70,9 @@ final class FieldInstanceSupportTest extends EcosystemSupportTestBase {
    * (For example: the `password` field type never makes sense to match.)
    *
    * @see \Drupal\canvas\ShapeMatcher\EntityFieldPropSourceMatcher::IGNORE_FIELD_TYPES
+   * @see \Drupal\canvas\ShapeMatcher\EntityFieldPropSourceMatcher::IGNORE_FIELD_TYPES_BY_ID
    */
-  public const MATCHING_ALL_FIELD_TYPES = 0.8387096774193549;
+  public const MATCHING_ALL_FIELD_TYPES = 26 / 32;
 
   /**
    * Current % of CLAIMED supported field type field properties.
@@ -172,9 +173,9 @@ final class FieldInstanceSupportTest extends EcosystemSupportTestBase {
   /**
    * Intentionally unsupported field instances' field types.
    *
-   * @var array<lowercase-string, array{class: class-string, allowed: array<array>}>
+   * @var array<lowercase-string, array{class?: class-string, allowed: array<array>}>
    */
-  public const INTENTIONALLY_UNSUPPORTED = EntityFieldPropSourceMatcher::IGNORE_FIELD_TYPES;
+  public const INTENTIONALLY_UNSUPPORTED = EntityFieldPropSourceMatcher::IGNORE_FIELD_TYPES + EntityFieldPropSourceMatcher::IGNORE_FIELD_TYPES_BY_ID;
 
   private const CANVAS_TEST_FIELD_PREFIX = 'test_';
 

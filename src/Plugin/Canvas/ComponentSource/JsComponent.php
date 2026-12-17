@@ -576,6 +576,9 @@ final class JsComponent extends JsonSchemaPropsComponentSourceBase implements Ur
           ),
           $prop_schemas,
         );
+        // Resolve icon ids to `{id, svg|url}` like Drupal-rendered code
+        // components do, so the external `<Icon>` gets the same value.
+        $props = $this->resolveIconProps($props, $props_bubbleable_metadata);
         $build = [
           '#markup' => '',
           self::EXTERNAL_RENDER_METADATA => [

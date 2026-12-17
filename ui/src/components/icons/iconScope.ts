@@ -63,23 +63,58 @@ export function parseIconScopePattern(
 }
 
 /**
- * Checks whether a code component prop's JSON Schema is an icon prop.
+ * Keywords a pattern-only icon shape may have: `type`, `pattern`, and
+ * annotations that do not constrain the value. Vendor extension keywords
+ * (`x-*`, e.g. a contrib picker's `x-canvas-icon` marker) are allowed too.
+ */
+const PATTERN_SHAPE_KEYWORDS = [
+  'type',
+  'pattern',
+  'title',
+  'description',
+  'examples',
+  'default',
+  '$comment',
+  '$id',
+  'id',
+];
+
+/**
+ * Checks whether a prop's JSON Schema is an icon prop.
  *
- * True for the icon `$ref` and for an icon-shape `pattern` (base or a
- * generated pack-scope pattern, e.g. `^(lucide|phosphor):.+$`), since
- * server-side normalization may dereference the `$ref` into a `pattern`.
+ * True for the icon `$ref`. Also true for an icon-shape `pattern` (base or a
+ * generated pack-scope pattern, e.g. `^(lucide|phosphor):.+$`) when no other
+ * keyword constrains the value, since server-side schema resolution
+ * dereferences the `$ref` into a `pattern`. A pattern next to `format`,
+ * `enum` and so on (e.g. a URL restricted to `^(http|https):.+$`) is not an
+ * icon. Vendor extension keywords (`x-*`) do not count as constraints.
  * Mirrors \Drupal\canvas\Icon\IconPropShape::isIconSchema().
  */
-export function isIconSchema(
-  schema?: { type?: unknown; $ref?: string; pattern?: string } | null,
-): boolean {
-  // SDC metadata appends `object` to the declared type (e.g.
-  // `['string', 'object']`); the first element counts, as on the server.
-  const type = Array.isArray(schema?.type) ? schema.type[0] : schema?.type;
-  if (!schema || type !== 'string') {
+export function isIconSchema(schema?: object | null): boolean {
+  if (!schema) {
     return false;
   }
-  return schema.$ref === ICON_SCHEMA_REF || isIconPattern(schema.pattern);
+  const {
+    type: declaredType,
+    $ref,
+    pattern,
+  } = schema as Record<string, unknown>;
+  // SDC metadata appends `object` to the declared type (e.g.
+  // `['string', 'object']`); the first element counts, as on the server.
+  const type = Array.isArray(declaredType) ? declaredType[0] : declaredType;
+  if (type !== 'string') {
+    return false;
+  }
+  if ($ref === ICON_SCHEMA_REF) {
+    return true;
+  }
+  return (
+    typeof pattern === 'string' &&
+    isIconPattern(pattern) &&
+    Object.keys(schema).every(
+      (key) => PATTERN_SHAPE_KEYWORDS.includes(key) || key.startsWith('x-'),
+    )
+  );
 }
 
 /**

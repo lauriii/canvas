@@ -335,7 +335,8 @@ enum JsonSchemaType: string {
         // Icons: the core Icon API's full icon id (`pack_id:icon_id`) stored
         // as a plain string in the dedicated `canvas_icon` field type.
         // Recognized either by the well-known `$ref` or by its (potentially
-        // pack-scoped) `pattern` after `$ref` resolution. The dedicated field
+        // pack-scoped) `pattern` after `$ref` resolution, when no other keyword
+        // (`format`, `enum` …) constrains the value. The dedicated field
         // type is what lets any component source — SDC or code component —
         // recognize the prop as an icon and resolve it at render time.
         // @see \Drupal\canvas\Icon\IconPropShape

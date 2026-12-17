@@ -170,6 +170,10 @@ final class EntityFieldPropSourceMatcher {
    * @see \Drupal\Core\Field\FieldDefinitionInterface::getType()
    */
   public const IGNORE_FIELD_TYPES_BY_ID = [
+    // The `canvas_icon` field type only stores static icon prop values. Its
+    // `pack_id:icon_id` value is never a meaningful match for another prop.
+    // @see \Drupal\canvas\Plugin\Field\FieldType\IconItem
+    'canvas_icon' => ['allowed' => []],
     // The `list_string` field type lets each field instance define its own set
     // of allowed values. A component prop's `enum` is defined independently by
     // the component author — the two enumerations have no relationship, so a
