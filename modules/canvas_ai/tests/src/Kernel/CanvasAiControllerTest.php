@@ -568,7 +568,7 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
     $this->installEntitySchema('entity_test_mul');
     $this->installConfig(['language']);
     ConfigurableLanguage::createFromLangcode('fr')->save();
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
 
     $edits_translation = [];
     $agent = $this->createMock(AiAgentEntityWrapper::class);
@@ -603,7 +603,7 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
    * @see \Drupal\canvas_ai\Controller\CanvasBuilder::buildSolvableResponse()
    */
   public function testHopCombinesTheUpdatesOfEveryEditComponentsCall(): void {
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
     $this->generateComponentConfig();
     $second_hero_uuid = '00000000-0000-4000-8000-000000000002';
 

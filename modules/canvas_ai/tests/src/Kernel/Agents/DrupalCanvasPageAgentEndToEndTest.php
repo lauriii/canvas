@@ -300,7 +300,7 @@ final class DrupalCanvasPageAgentEndToEndTest extends CanvasKernelTestBase {
     $this->setUpCurrentUser(permissions: [CanvasAiPermissions::USE_CANVAS_AI, ContentTemplate::ADMIN_PERMISSION, ComponentStyles::USE_PERMISSION]);
     // Enabling modules rebuilt the container, which lost the session state
     // set up for the hops.
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
     $teaser_uuid = '00000000-0000-4000-8000-000000000003';
     $layout = self::emptyLayout();
     $layout['regions']['content']['components'] = [
