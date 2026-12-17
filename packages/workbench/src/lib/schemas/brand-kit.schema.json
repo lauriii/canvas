@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Canvas brand kit",
-  "description": "canvas.brand-kit.json: fonts and colors synchronized by the Canvas CLI and rendered by Workbench previews. Covers structure and value forms; `canvas validate` additionally checks what a schema cannot express.",
+  "description": "canvas.brand-kit.json: fonts, colors, and icon libraries synchronized by the Canvas CLI. Workbench previews render the fonts and colors. Covers structure and value forms; `canvas validate` additionally checks what a schema cannot express.",
   "type": "object",
   "properties": {
     "$schema": {
@@ -63,10 +63,46 @@
         }
       },
       "additionalProperties": false
+    },
+    "icons": {
+      "type": "object",
+      "description": "Brand kit icon libraries: SVG icon sets synchronized to the site as canvas-managed icon libraries. A declared list is authoritative: push deletes remote libraries that are not listed.",
+      "required": ["libraries"],
+      "properties": {
+        "libraries": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/iconLibrary" }
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false,
   "$defs": {
+    "iconLibrary": {
+      "type": "object",
+      "description": "An icon library. Each .svg file in its directory becomes an icon, and the filename without .svg becomes the icon id.",
+      "required": ["id", "label"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$",
+          "description": "Machine name: lowercase letters, digits, and underscores."
+        },
+        "label": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Human-readable name shown in the editor."
+        },
+        "description": { "type": "string" },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Directory the SVG files are read from, relative to the project root, such as node_modules/lucide-static/icons. Defaults to icons/<id>."
+        }
+      },
+      "additionalProperties": false
+    },
     "cssColorString": {
       "type": "string",
       "description": "A CSS color string: #rrggbb, #rrggbbaa, rgb(), rgba(), hsl(), or hsla(), in comma or space syntax.",

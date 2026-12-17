@@ -26,6 +26,21 @@ vi.mock('@/utils/drupal-globals', async () => ({
   getDrupalSettings: () => ({}),
 }));
 
+vi.mock('@/services/icons', async () => ({
+  ...(await vi.importActual('@/services/icons')),
+  useIconPacksForResolution: () => [
+    {
+      id: 'pack_a',
+      label: 'Pack A',
+      description: '',
+      iconCount: 1,
+      icons: [
+        { id: 'pack_a:star', name: 'star', label: 'Star', svg: '<svg/>' },
+      ],
+    },
+  ],
+}));
+
 const mockCodeComponents = (codeComponents: Record<string, unknown>) => {
   (useGetCodeComponentsQuery as ReturnType<typeof vi.fn>).mockReturnValue({
     data: codeComponents,
@@ -142,6 +157,48 @@ describe('Preview', () => {
     expect(codeComponent.dataDependencies).toBe(dataDependencies);
     expect(codeComponent.importedJsComponents).toBe(importedJsComponents);
     expect(status.needsAutoSave).toBe(false);
+  });
+
+  it('resolves single and multi-value icon props for the preview', () => {
+    const store = makeStore({
+      codeEditor: {
+        ...initialState,
+        codeComponent: {
+          ...initialState.codeComponent,
+          machineName: 'test_component',
+          sourceCodeJs: 'export default function Test() { return null; }',
+          compiledJs: '// compiled JS',
+          props: [
+            {
+              id: 'one',
+              name: 'Icon',
+              type: 'string',
+              derivedType: 'icon',
+              example: 'pack_a:star',
+            },
+            {
+              id: 'many',
+              name: 'Icons',
+              type: 'string',
+              derivedType: 'icon',
+              allowMultiple: true,
+              example: ['pack_a:star', 'gone:icon'],
+            },
+          ],
+        },
+      },
+    });
+    renderPreview(store);
+    const srcDoc =
+      screen.getByTitle('Canvas Code Editor Preview').getAttribute('srcdoc') ??
+      '';
+    const propValues = JSON.parse(
+      srcDoc.match(
+        /id="canvas-code-editor-preview-data"[^>]*>(.*?)<\/script>/s,
+      )?.[1] ?? '{}',
+    ).propValues;
+    const star = { id: 'pack_a:star', svg: '<svg/>' };
+    expect(propValues).toEqual({ icon: star, icons: [star, null] });
   });
 
   it('updates the import error when the list of code components changes', () => {

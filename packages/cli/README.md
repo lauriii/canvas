@@ -68,19 +68,19 @@ properties:
 
 **Properties:**
 
-| Property                | Default               | Description                                                                                                                 |
-| ----------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `componentDir`          | `"src/components"`    | Directory where Code Components are stored in the filesystem. It must be inside `aliasBaseDir` for local builds.            |
-| `pagesDir`              | `"pages"`             | Directory where pages are stored in the filesystem.                                                                         |
-| `contentTemplatesDir`   | `"content-templates"` | Directory where content templates are stored in the filesystem.                                                             |
-| `aliasBaseDir`          | `"src"`               | Base directory for module resolution when using path aliases in your components. Tied to your project's import structure.   |
-| `outputDir`             | `"dist"`              | Build output directory (similar to Vite's `build.outDir`). Defines where compiled assets are generated.                     |
-| `globalCssPath`         | `"src/global.css"`    | Path to the global CSS file.                                                                                                |
-| `sync.pages`            | `true`                | Include pages in `pull`, `push`, and `reconcile-media`. Set to `false` to exclude pages by default.                         |
-| `sync.contentTemplates` | `true`                | Include content templates in `pull`, `push`, and `reconcile-media`. Set to `false` to exclude content templates by default. |
-| `pageTemplatesDir`      | `"page-templates"`    | Directory where page templates (page variants) are stored in the filesystem.                                                |
-| `sync.pageTemplates`    | `true`                | Include page templates in `pull`, `push`, and `reconcile-media`. Set to `false` to exclude page templates by default.       |
-| `sync.brandKit`         | `true`                | Include brand kit (fonts and colors) in `pull` and `push`. Set to `false` to exclude the brand kit by default.              |
+| Property                | Default               | Description                                                                                                                     |
+| ----------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `componentDir`          | `"src/components"`    | Directory where Code Components are stored in the filesystem. It must be inside `aliasBaseDir` for local builds.                |
+| `pagesDir`              | `"pages"`             | Directory where pages are stored in the filesystem.                                                                             |
+| `contentTemplatesDir`   | `"content-templates"` | Directory where content templates are stored in the filesystem.                                                                 |
+| `aliasBaseDir`          | `"src"`               | Base directory for module resolution when using path aliases in your components. Tied to your project's import structure.       |
+| `outputDir`             | `"dist"`              | Build output directory (similar to Vite's `build.outDir`). Defines where compiled assets are generated.                         |
+| `globalCssPath`         | `"src/global.css"`    | Path to the global CSS file.                                                                                                    |
+| `sync.pages`            | `true`                | Include pages in `pull`, `push`, and `reconcile-media`. Set to `false` to exclude pages by default.                             |
+| `sync.contentTemplates` | `true`                | Include content templates in `pull`, `push`, and `reconcile-media`. Set to `false` to exclude content templates by default.     |
+| `pageTemplatesDir`      | `"page-templates"`    | Directory where page templates (page variants) are stored in the filesystem.                                                    |
+| `sync.pageTemplates`    | `true`                | Include page templates in `pull`, `push`, and `reconcile-media`. Set to `false` to exclude page templates by default.           |
+| `sync.brandKit`         | `true`                | Include brand kit (fonts, colors, and icon libraries) in `pull` and `push`. Set to `false` to exclude the brand kit by default. |
 
 If `canvas.config.json` is not present, the CLI will use the default values
 shown above. For existing projects, if `globalCssPath` is not set and
@@ -90,9 +90,10 @@ shown above. For existing projects, if `globalCssPath` is not set and
 
 #### canvas.brand-kit.json (Optional)
 
-Brand Kit configuration — fonts and colors — lives in `canvas.brand-kit.json` in
-the project root. When Brand Kit sync is enabled, `canvas push` and
-`canvas pull` use it to sync both with the global Brand Kit. Example:
+Brand Kit configuration — fonts, colors, and icon libraries — lives in
+`canvas.brand-kit.json` in the project root. When Brand Kit sync is enabled,
+`canvas push` and `canvas pull` use it to sync both with the global Brand Kit.
+Example:
 
 ```json
 {
@@ -199,9 +200,10 @@ uses [unifont](https://github.com/unjs/unifont) for provider-based families.
 For user-facing Brand Kit docs, see
 [Code Components - Brand Kit](../../docs/user/src/content/docs/code-components/brand-kit.mdx).
 
-**canvas.brand-kit.json shape:** The file has top-level **`fonts`** and
-**`colors`** keys; for `colors`, see [Colors (Brand Kit)](#colors-brand-kit).
-Under `fonts`:
+**canvas.brand-kit.json shape:** The file has top-level **`fonts`**,
+**`colors`**, and **`icons`** keys; for `colors`, see
+[Colors (Brand Kit)](#colors-brand-kit), and for `icons`, see
+[Icon libraries](#icon-libraries). Under `fonts`:
 
 - **`defaults`** (optional): Default `weights`, `styles`, and `subsets` applied
   to provider-based families when not overridden per family.
@@ -229,6 +231,121 @@ when possible (e.g. from the font file) and stored on the Brand Kit. The CLI
 adds human-readable axis names (e.g. "Weight", "Optical size") for common
 OpenType axis tags so the Brand Kit UI shows the same CSS axes sliders and
 labels as for fonts uploaded via the UI.
+
+#### Icon libraries
+
+Icon libraries are part of the brand kit workflow: icon sync follows brand kit
+sync, which is on by default (disable it with `--no-include-brand-kit` or
+`CANVAS_INCLUDE_BRAND_KIT=false`). Like fonts, icon libraries are declared in
+`canvas.brand-kit.json` — under a top-level `icons` key with a `libraries` array
+mirroring `fonts.families`:
+
+```json
+{
+  "fonts": { "families": [] },
+  "icons": {
+    "libraries": [
+      {
+        "id": "lucide",
+        "label": "Lucide",
+        "source": "node_modules/lucide-static/icons"
+      },
+      { "id": "my_icons", "label": "My icons" }
+    ]
+  }
+}
+```
+
+Each entry declares one canvas-managed icon library:
+
+- `id` (required): the library id; lowercase letters, digits, and underscores.
+- `label` (required): human-readable label. Every library must be declared with
+  at least a label, just as every font family requires a `name`.
+- `description`: optional description.
+- `source`: directory the SVG files are read from, relative to the project root;
+  defaults to `icons/<id>`. Point it at an npm package directory (e.g.
+  `node_modules/lucide-static/icons`) to keep vendored icon sets out of the
+  repository.
+
+The SVG files themselves live in the `source` directory; the filename (minus
+`.svg`) becomes the icon id. A bare `icons/<id>/` directory is never pushed on
+its own — every library must be declared in `canvas.brand-kit.json` with a
+label.
+
+```
+icons/
+  my_icons/
+    star.svg           # icons; the filename (minus .svg) is the icon id
+  lucide/
+    pack.json          # module-provided pack info written by pull; not pushed
+```
+
+**Replace semantics (like fonts):** when the `icons` key is present in
+`canvas.brand-kit.json`, the declared set is authoritative — pushing deletes
+canvas-managed libraries on the site that are no longer in it, and an empty
+`libraries` array deletes them all. Without an `icons` key, push only adds and
+updates. `pull` writes each canvas-managed library's entry into
+`canvas.brand-kit.json` (preserving existing entries) and downloads its SVG
+files into `icons/<id>/`, so a pulled project pushes back unchanged. A library
+whose existing entry declares a `source` is not downloaded: its files come from
+that directory, so pull leaves them alone. Module-provided packs are pulled as
+informational `icons/<id>/pack.json` files that push skips.
+
+**Importing an existing icon set from npm:** declare the package directory as
+the library's `source` — no copying required:
+
+```json
+{
+  "icons": {
+    "libraries": [
+      {
+        "id": "lucide",
+        "label": "Lucide",
+        "source": "node_modules/lucide-static/icons"
+      }
+    ]
+  }
+}
+```
+
+Or copy the SVG files into `icons/<id>/` and declare the library with a label:
+
+```json
+{
+  "icons": {
+    "libraries": [{ "id": "lucide_icons", "label": "Lucide icons" }]
+  }
+}
+```
+
+```bash
+mkdir -p icons/lucide_icons
+cp node_modules/lucide-static/icons/*.svg icons/lucide_icons/
+npx canvas push --include-brand-kit
+```
+
+Every SVG becomes an icon named after its filename, available in the Canvas icon
+picker and the Brand Kit, and rendered through the core Icon API.
+
+**Incremental pushes:** every uploaded file's SHA-256 is stored on the icon
+library, so a re-push uploads only new or changed files — unchanged icons never
+leave your machine, and an unchanged library skips its update entirely. Uploads
+run concurrently with live per-library progress.
+
+**SVG sanitization:** The server only accepts plain SVG: elements outside its
+list of SVG elements (such as `<script>`, `<style>`, `<foreignObject>`, or HTML
+elements), CDATA sections or comments starting with `>` or `->` inside the
+`<svg>` element, markup inside `<desc>` or `<title>`, event handler attributes,
+`javascript:` URLs, DOCTYPE declarations, and references (`href`, `src`,
+`url()`) to anything but a local `#fragment` are rejected with a per-file error.
+Icon sets exported from design tools usually pass after running them through
+[SVGO](https://svgo.dev/); move `<style>` rules into presentation attributes on
+the SVG elements. The CLI checks the same rules locally before uploading for
+fast feedback (it does not parse the XML, so the server stays authoritative),
+and reports server-side rejections with the file path and the server's error
+message. A file that fails the local checks stops the push before anything is
+written to the site. A file the server rejects fails its library, but other
+libraries continue to push.
 
 If you still have `CANVAS_COMPONENT_DIR` set in your shell, `.env`, or
 `.canvasrc`, the CLI will warn you and offer to create or update
@@ -267,7 +384,7 @@ custom login consumer, set `CANVAS_CLIENT_ID` to its client ID or pass
 | _(none)_                 | _(none)_                           | User tokens from `canvas auth login` are stored in `~/.config/drupal-canvas/oauth.json` (keyed by site URL) and used automatically. No environment variable is needed.                                |
 | `--no-pages`             | `CANVAS_INCLUDE_PAGES`             | (Optional) Exclude pages from `pull`, `push`, and `reconcile-media`. `CANVAS_INCLUDE_PAGES` is deprecated; use `sync.pages` in `canvas.config.json` instead.                                          |
 | `--no-content-templates` | `CANVAS_INCLUDE_CONTENT_TEMPLATES` | (Optional) Exclude content templates from `pull`, `push`, and `reconcile-media`. `CANVAS_INCLUDE_CONTENT_TEMPLATES` is deprecated; use `sync.contentTemplates` in `canvas.config.json` instead.       |
-| `--include-brand-kit`    | `CANVAS_INCLUDE_BRAND_KIT`         | (Optional) Include brand kit (fonts and colors) in `pull` and `push`. Defaults to `true`. Use `--no-include-brand-kit` to disable. Accepts `true`/`false`, `1`/`0`, or `yes`/`no`.                    |
+| `--include-brand-kit`    | `CANVAS_INCLUDE_BRAND_KIT`         | (Optional) Include brand kit (fonts, colors, and icon libraries) in `pull` and `push`. Defaults to `true`. Use `--no-include-brand-kit` to disable. Accepts `true`/`false`, `1`/`0`, or `yes`/`no`.   |
 | `--no-page-templates`    | _(none)_                           | (Optional) Exclude page templates from `pull`, `push`, and `reconcile-media`. Use `sync.pageTemplates` in `canvas.config.json` for a project default.                                                 |
 
 **Note:** When `CANVAS_SCOPE` is unset, the CLI uses the `canvas_oauth`
@@ -403,9 +520,9 @@ stay managed in the Canvas editor instead of the authored codebase.
 ### `pull`
 
 Pull code components, global CSS, package.json, local modules imported by
-components, pages, content templates, page templates, and brand kit (fonts and
-colors) from Drupal to your local filesystem. Brand kit sync is on by default
-and does not require an existing `canvas.brand-kit.json`; use
+components, pages, content templates, page templates, and brand kit (fonts,
+colors, and icon libraries) from Drupal to your local filesystem. Brand kit sync
+is on by default and does not require an existing `canvas.brand-kit.json`; use
 `--no-include-brand-kit` to skip it.
 
 If the project's `package.json` was stored on a previous `push`, it is
@@ -429,8 +546,9 @@ npx canvas pull [options]
   `canvas.config.json` or `src/components`)
 - `--no-pages`: Exclude pages from the pull operation
 - `--no-content-templates`: Exclude content templates from the pull operation
-- `--include-brand-kit [enabled]`: Include brand kit (fonts and colors) in the
-  pull operation. Defaults to `true`; use `--no-include-brand-kit` to disable.
+- `--include-brand-kit [enabled]`: Include brand kit (fonts, colors, and icon
+  libraries) in the pull operation. Defaults to `true`; use
+  `--no-include-brand-kit` to disable.
 - `--no-page-templates`: Exclude page templates from the pull operation
 - `-y, --yes`: Skip all confirmation prompts (non-interactive mode)
 - `--skip-overwrite`: Skip items that already exist locally (the getter
@@ -464,6 +582,12 @@ Skip brand kit sync:
 npx canvas pull --no-include-brand-kit
 ```
 
+Pull icon libraries:
+
+```bash
+npx canvas pull --include-brand-kit
+```
+
 Pull only new items (skip existing):
 
 ```bash
@@ -477,11 +601,11 @@ npx canvas pull --yes --skip-overwrite
 ```
 
 Pulls Code Components, global CSS, pages, content templates, page templates, and
-brand kit (fonts and colors) from your site by default. Use `--no-pages`,
-`--no-content-templates`, `--no-page-templates`, or `--no-include-brand-kit` to
-exclude those resources for a single run, or set `sync.*` in
-`canvas.config.json` to change project defaults. Use `--skip-overwrite` to skip
-items that already exist locally.
+brand kit (fonts, colors, and icon libraries) from your site by default. Use
+`--no-pages`, `--no-content-templates`, `--no-page-templates`, or
+`--no-include-brand-kit` to exclude those resources for a single run, or set
+`sync.*` in `canvas.config.json` to change project defaults. Use
+`--skip-overwrite` to skip items that already exist locally.
 
 **Fonts:** The pull command fetches fonts from the global Brand Kit, downloads
 font files into a `fonts/` directory, and adds local `src` entries to
@@ -496,6 +620,13 @@ Canvas UI for a family you already have in config are downloaded and appended to
 are kept byte-for-byte. Local-only entries (not on the site) are preserved at
 the end of the map and reported. `--skip-overwrite` only appends new colors and
 leaves existing entries untouched.
+
+**Icons:** When brand kit sync is on, the pull command declares every
+canvas-managed icon library in `canvas.brand-kit.json`, downloads its SVG files
+to `icons/<id>/`, and writes an informational `icons/<id>/pack.json` for every
+module-provided icon pack. Existing local SVG and `pack.json` files are
+overwritten by default, or left untouched with `--skip-overwrite`. See
+[Icon libraries](#icon-libraries).
 
 ---
 
@@ -645,9 +776,9 @@ Non-headless push converts external components back to Canvas-managed React; a
 later headless sync makes them external again.
 
 Build and push local components, global CSS, build artifacts, pages, content
-templates, page templates, and brand kit (fonts and colors) to Drupal. Brand kit
-sync is on by default when `canvas.brand-kit.json` is present; use
-`--no-include-brand-kit` to skip it.
+templates, page templates, and brand kit (fonts, colors, and icon libraries) to
+Drupal. Brand kit sync is on by default when `canvas.brand-kit.json` is present;
+use `--no-include-brand-kit` to skip it.
 
 **Usage:**
 
@@ -661,8 +792,8 @@ npx canvas push [options]
   `componentDir` from `canvas.config.json` or `src/components`)
 - `--no-pages`: Exclude pages from the push operation
 - `--no-content-templates`: Exclude content templates from the push operation
-- `--include-brand-kit [enabled]`: Include brand kit (fonts and colors) in the
-  push operation. Defaults to `true`.
+- `--include-brand-kit [enabled]`: Include brand kit (fonts, colors, and icon
+  libraries) in the push operation. Defaults to `true`.
 - `--no-include-brand-kit`: Exclude brand kit from the push operation.
 - `--no-page-templates`: Exclude page templates from the push operation
 - `--prune-colors`: Delete colors from the site that are absent from
@@ -687,6 +818,12 @@ Skip brand kit sync:
 
 ```bash
 npx canvas push --no-include-brand-kit
+```
+
+Push icon libraries:
+
+```bash
+npx canvas push --include-brand-kit
 ```
 
 Push components in a specific directory:
@@ -717,21 +854,27 @@ component assets. Push can include:
    Brand Kit. Colors are created or updated on the site matched by CSS variable
    name. Colors on the site but not in the file are reported and left untouched
    unless `--prune-colors` is passed.
-4. **Vendor artifacts** - Bundled third-party dependencies
-5. **Local artifacts** - Bundled local imports (e.g., `@/utils`)
-6. **Shared chunks** - Common code shared between vendor bundles
-7. **Pages** - Canvas pages built from components, unless excluded with
+4. **Icon libraries** - When brand kit sync is on, each icon library declared in
+   `canvas.brand-kit.json` is validated, its SVG files are uploaded, and the
+   icon library is created, updated, reported unchanged, or deleted per the
+   replace semantics. Files rejected by the server's SVG sanitizer fail that
+   library with the file path and server error; other libraries continue. See
+   [Icon libraries](#icon-libraries).
+5. **Vendor artifacts** - Bundled third-party dependencies
+6. **Local artifacts** - Bundled local imports (e.g., `@/utils`)
+7. **Shared chunks** - Common code shared between vendor bundles
+8. **Pages** - Canvas pages built from components, unless excluded with
    `--no-pages` or `sync.pages: false`.
-8. **Content Templates** - Content templates that define component layouts for
+9. **Content Templates** - Content templates that define component layouts for
    entity view modes, unless excluded with `--no-content-templates` or
    `sync.contentTemplates: false`.
-9. **Page templates** - Page variants that render the full page around the
-   content, unless excluded with `--no-page-templates` or
-   `sync.pageTemplates: false`. A page template file can set `"default": true`
-   to become the site default page variant (written through
-   `/canvas/api/v0/settings/default-page-variant` with the `canvas:page_variant`
-   scope); at most one file may claim it. The current site default is never
-   deleted by a push.
+10. **Page templates** - Page variants that render the full page around the
+    content, unless excluded with `--no-page-templates` or
+    `sync.pageTemplates: false`. A page template file can set `"default": true`
+    to become the site default page variant (written through
+    `/canvas/api/v0/settings/default-page-variant` with the
+    `canvas:page_variant` scope); at most one file may claim it. The current
+    site default is never deleted by a push.
 
 ---
 

@@ -2,20 +2,25 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as p from '@clack/prompts';
 
 import { generateManifest } from '../utils/generate-manifest';
 import {
   prepareGlobalAssetLibraryUpdate,
   pushBuiltComponents,
 } from '../utils/prepare-push';
+import { ReportedPushError } from '../utils/push-resource-pipeline';
 import {
   formatDiscoveryWarning,
   formatDiscoveryWarningReport,
+  getBrandKitOnlyPushMessage,
   getSyncExclusionMessage,
   getSyncExclusionSource,
+  hasPushableResources,
   syncManifestArtifacts,
   updateGlobalAssetLibraryForPush,
   uploadManifestArtifacts,
+  validateIconLibrariesForPush,
 } from './push';
 
 import type { ApiService } from '../services/api';
@@ -28,6 +33,7 @@ vi.mock('@clack/prompts', () => ({
     message: vi.fn(),
   })),
   note: vi.fn(),
+  log: { message: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }));
 
 vi.mock('@drupal-canvas/ui/features/code-editor/utils/ast-utils', () => ({
@@ -100,6 +106,137 @@ describe('push sync exclusion messages', () => {
     expect(getSyncExclusionSource(undefined, false, 'false')).toBe(
       'deprecated-flag',
     );
+  });
+});
+
+describe('push nothing-to-push guard', () => {
+  const nothing = {
+    componentCount: 0,
+    pageCount: 0,
+    contentTemplateCount: 0,
+    pageTemplateCount: 0,
+    iconLibraryCount: 0,
+    pushesBrandKit: false,
+    pushesIconLibraries: false,
+  };
+
+  it('reports no work when nothing is discovered and no brand kit is declared', () => {
+    expect(hasPushableResources(nothing)).toBe(false);
+  });
+
+  it('treats an authoritative icons declaration as work even with no libraries', () => {
+    // An explicitly empty `icons.libraries` list deletes every remote
+    // canvas-managed library, so the push must not return early.
+    expect(
+      hasPushableResources({ ...nothing, pushesIconLibraries: true }),
+    ).toBe(true);
+  });
+
+  it('treats a declared brand kit (fonts or colors) config as work on its own', () => {
+    expect(hasPushableResources({ ...nothing, pushesBrandKit: true })).toBe(
+      true,
+    );
+  });
+
+  it('treats any discovered local resource as work', () => {
+    expect(hasPushableResources({ ...nothing, componentCount: 1 })).toBe(true);
+    expect(hasPushableResources({ ...nothing, pageCount: 1 })).toBe(true);
+    expect(hasPushableResources({ ...nothing, contentTemplateCount: 1 })).toBe(
+      true,
+    );
+    expect(hasPushableResources({ ...nothing, pageTemplateCount: 1 })).toBe(
+      true,
+    );
+    expect(hasPushableResources({ ...nothing, iconLibraryCount: 1 })).toBe(
+      true,
+    );
+  });
+});
+
+describe('push brand-kit-only message', () => {
+  it('announces a brand-kit-only push', () => {
+    expect(getBrandKitOnlyPushMessage(true, false)).toBe(
+      'No components, pages, content templates, or page templates found; syncing brand kit from canvas.brand-kit.json.',
+    );
+  });
+
+  it('announces an icons-only push', () => {
+    expect(getBrandKitOnlyPushMessage(false, true)).toBe(
+      'No components, pages, content templates, or page templates found; syncing icon libraries from canvas.brand-kit.json.',
+    );
+  });
+
+  it('announces brand kit and icons together', () => {
+    expect(getBrandKitOnlyPushMessage(true, true)).toBe(
+      'No components, pages, content templates, or page templates found; syncing brand kit and icon libraries from canvas.brand-kit.json.',
+    );
+  });
+
+  it('announces nothing when no brand kit configuration is declared', () => {
+    expect(getBrandKitOnlyPushMessage(false, false)).toBeUndefined();
+  });
+});
+
+describe('validateIconLibrariesForPush', () => {
+  let tmpDir: string;
+
+  beforeEach(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'push-icons-'));
+    await fs.writeFile(
+      path.join(tmpDir, 'canvas.brand-kit.json'),
+      JSON.stringify({
+        icons: {
+          libraries: [
+            { id: 'good_icons', label: 'Good icons' },
+            { id: 'bad_icons', label: 'Bad icons' },
+          ],
+        },
+      }),
+      'utf-8',
+    );
+    for (const id of ['good_icons', 'bad_icons']) {
+      await fs.mkdir(path.join(tmpDir, 'icons', id), { recursive: true });
+      await fs.writeFile(
+        path.join(tmpDir, 'icons', id, 'star.svg'),
+        '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h24v24H0z"/></svg>',
+        'utf-8',
+      );
+    }
+  });
+
+  afterEach(async () => {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('returns the validated libraries when every library passes', async () => {
+    const preparation = await validateIconLibrariesForPush(tmpDir);
+
+    expect(preparation.failed).toEqual([]);
+    expect(preparation.valid.map((entry) => entry.result.id)).toEqual([
+      'good_icons',
+      'bad_icons',
+    ]);
+    expect(preparation.authoritative).toBe(true);
+  });
+
+  it('fails the push and reports the library when any library fails', async () => {
+    await fs.writeFile(
+      path.join(tmpDir, 'icons', 'bad_icons', 'styled.svg'),
+      '<svg><style>body { display: none }</style></svg>',
+      'utf-8',
+    );
+    vi.mocked(p.log.message).mockClear();
+
+    await expect(validateIconLibrariesForPush(tmpDir)).rejects.toBeInstanceOf(
+      ReportedPushError,
+    );
+    const report = vi
+      .mocked(p.log.message)
+      .mock.calls.map(([message]) => message)
+      .join('\n');
+    expect(report).toContain('bad_icons');
+    expect(report).toContain('styled.svg: contains a <style> element');
+    expect(report).not.toContain('good_icons');
   });
 });
 

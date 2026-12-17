@@ -36,6 +36,11 @@ import type {
   ContentTemplateListItem,
   ExposedSlots,
 } from '../types/ContentTemplate';
+import type {
+  IconLibrary,
+  IconLibraryAssetInput,
+  IconPack,
+} from '../types/IconLibrary';
 import type { Page, PageListItem } from '../types/Page';
 import type { PageVariant } from '../types/PageVariant';
 import type { ConfigComponentTreePayload } from '../utils/component-tree-payload';
@@ -76,27 +81,32 @@ export class CodeComponentMetadataOperationUnsupportedError extends Error {}
 
 export class CodeComponentMetadataValidationUnavailableError extends Error {}
 
-const pageVariantSupportCache = new Map<string, Promise<boolean>>();
+const configEntityTypeSupportCache = new Map<string, Promise<boolean>>();
 
 /**
- * Check for the page-variant route without authenticating.
+ * Check for a config entity type's API route without authenticating.
  *
- * An older site rejects `page_variant` during routing with a 404. A site that
- * supports page variants reaches authentication and responds with 401 or 403,
- * unless it permits the request. Ignore all non-404 failures so the normal API
- * request can report authentication, permission, network, and server errors.
+ * An older site rejects an unknown config entity type during routing with a
+ * 404. A site that supports it reaches authentication and responds with 401 or
+ * 403, unless it permits the request. Ignore all non-404 failures so the
+ * normal API request can report authentication, permission, network, and
+ * server errors.
  */
-export async function supportsPageVariants(siteUrl?: string): Promise<boolean> {
+async function supportsConfigEntityType(
+  entityTypeId: string,
+  siteUrl?: string,
+): Promise<boolean> {
   if (!siteUrl) {
     return false;
   }
   const normalizedSiteUrl = siteUrl.replace(/\/+$/, '');
-  let support = pageVariantSupportCache.get(normalizedSiteUrl);
+  const cacheKey = `${normalizedSiteUrl} ${entityTypeId}`;
+  let support = configEntityTypeSupportCache.get(cacheKey);
   if (!support) {
     support = (async () => {
       try {
         await axios.get(
-          `${normalizedSiteUrl}/canvas/api/v0/config/page_variant`,
+          `${normalizedSiteUrl}/canvas/api/v0/config/${entityTypeId}`,
           {
             headers: {
               Accept: 'application/json',
@@ -113,9 +123,28 @@ export async function supportsPageVariants(siteUrl?: string): Promise<boolean> {
         return true;
       }
     })();
-    pageVariantSupportCache.set(normalizedSiteUrl, support);
+    configEntityTypeSupportCache.set(cacheKey, support);
   }
   return support;
+}
+
+/**
+ * Check whether the site serves page variants (Canvas 1.11 or later).
+ */
+export async function supportsPageVariants(siteUrl?: string): Promise<boolean> {
+  return supportsConfigEntityType('page_variant', siteUrl);
+}
+
+/**
+ * Check whether the site serves canvas-managed icon libraries.
+ *
+ * The icon library config route and the icons listing route ship together,
+ * so a site without the `icon_library` route serves neither.
+ */
+export async function supportsIconLibraries(
+  siteUrl?: string,
+): Promise<boolean> {
+  return supportsConfigEntityType('icon_library', siteUrl);
 }
 
 /**
@@ -1371,6 +1400,120 @@ export class ApiService {
       const response = await this.client.get('/canvas/api/v0/config/folder');
       const data = response.data as Record<string, ColorFolderEntry>;
       return Object.values(data);
+    } catch (error) {
+      this.handleApiError(error);
+    }
+  }
+
+  /**
+   * List all installed icon packs (module-provided and canvas-managed).
+   *
+   * The listing includes packs the site's allow-list does not offer to
+   * content authors, so pulls see the complete catalog.
+   */
+  async getIconPacks(): Promise<Record<string, IconPack>> {
+    try {
+      const response = await this.client.get('/canvas/api/v0/icons');
+      return response.data.packs;
+    } catch (error) {
+      this.handleApiError(error);
+    }
+  }
+
+  /**
+   * List all canvas-managed icon library config entities.
+   */
+  async getIconLibraries(): Promise<Record<string, IconLibrary>> {
+    try {
+      const response = await this.client.get(
+        '/canvas/api/v0/config/icon_library',
+      );
+      return response.data;
+    } catch (error) {
+      this.handleApiError(error);
+    }
+  }
+
+  /**
+   * Create a new icon library.
+   */
+  async createIconLibrary(data: {
+    id: string;
+    label: string;
+    description?: string | null;
+    assets: IconLibraryAssetInput[] | null;
+  }): Promise<IconLibrary> {
+    try {
+      const response = await this.client.post(
+        '/canvas/api/v0/config/icon_library',
+        data,
+      );
+      return response.data;
+    } catch (error) {
+      this.handleApiError(error);
+    }
+  }
+
+  /**
+   * Deletes a canvas-managed icon library.
+   */
+  async deleteIconLibrary(id: string): Promise<void> {
+    try {
+      await this.client.delete(
+        `/canvas/api/v0/config/icon_library/${encodeURIComponent(id)}`,
+      );
+    } catch (error) {
+      this.handleApiError(error);
+    }
+  }
+
+  /**
+   * Update an existing icon library.
+   */
+  async updateIconLibrary(
+    id: string,
+    data: {
+      label?: string;
+      description?: string | null;
+      assets?: IconLibraryAssetInput[];
+    },
+  ): Promise<IconLibrary> {
+    try {
+      const response = await this.client.patch(
+        `/canvas/api/v0/config/icon_library/${encodeURIComponent(id)}`,
+        data,
+      );
+      return response.data;
+    } catch (error) {
+      this.handleApiError(error);
+    }
+  }
+
+  /**
+   * Upload a single icon SVG asset to an icon library.
+   * Returns uri, fid, and url for building the library assets list. Server-side
+   * SVG sanitization failures (422) surface their error strings in the thrown
+   * error message.
+   */
+  async uploadIconAsset(
+    libraryId: string,
+    filename: string,
+    fileBuffer: Buffer,
+  ): Promise<UploadedArtifactResult & { hash?: string }> {
+    try {
+      const response = await this.client.post(
+        `/canvas/api/v0/icon-libraries/${encodeURIComponent(libraryId)}/assets`,
+        fileBuffer,
+        {
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'Content-Disposition': `file; filename="${filename}"`,
+          },
+          maxBodyLength: Infinity,
+          maxContentLength: Infinity,
+        },
+      );
+      return response.data;
     } catch (error) {
       this.handleApiError(error);
     }

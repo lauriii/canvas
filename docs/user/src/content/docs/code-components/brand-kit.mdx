@@ -2,9 +2,9 @@
 title: Code Components - Brand Kit
 ---
 
-Brand Kit fonts and colors can be managed from a local codebase with the Canvas
-CLI. This lets you keep the fonts and colors used by Canvas in source control
-alongside Code Components and pages.
+Brand Kit fonts, colors, and icon libraries can be managed from a local
+codebase with the Canvas CLI. This lets you keep the fonts, colors, and icons
+used by Canvas in source control alongside Code Components and pages.
 
 `canvas pull` and `canvas push` include the Brand Kit by default. Use
 `--no-include-brand-kit`, or set `CANVAS_INCLUDE_BRAND_KIT=false`, to skip it
@@ -21,8 +21,11 @@ To copy the Brand Kit into a headless frontend app, see
 
 ## Pull the Brand Kit
 
-`canvas pull` writes the Brand Kit fonts and colors to `canvas.brand-kit.json`
-and downloads font files into a local `fonts/` directory.
+`canvas pull` writes the Brand Kit fonts, colors, and Canvas-managed icon
+libraries to `canvas.brand-kit.json`. It downloads font files into a local
+`fonts/` directory and icon files into `icons/<id>/`. It skips downloading the
+icons of a library whose entry declares a `source`. See
+[Icons](/code-components/icons).
 
 ## Push the Brand Kit
 
@@ -34,6 +37,10 @@ and replaces the remote Brand Kit font set.
 For colors, the command creates and updates colors on the site. Colors that are
 on the site but not in the file are kept unless you pass `--prune-colors`.
 Colors in use by a component instance or template can't be deleted.
+
+For icon libraries, the command uploads the SVG files of each library declared
+under `icons.libraries`. See
+[Push a local icon library](/code-components/icons#push-a-local-icon-library).
 
 ## Configure fonts
 

@@ -155,7 +155,9 @@ placehold
 Postel
 preflight
 preflights
+pushable
 quasis
+recents
 replayable
 rerooted
 rtbc
@@ -206,6 +208,7 @@ slnt
 sonner
 sparkline
 STACKLIMIT
+starpack
 Starshot
 stime
 subcontent
@@ -251,6 +254,7 @@ unparseable
 unrenderable
 unpartitioned
 unrooted
+unstarred
 unstorable
 unstub
 untampered

@@ -4,6 +4,7 @@ import { Flex, ScrollArea, Spinner } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import ErrorCard from '@/components/error/ErrorCard';
+import { resolveIconValue } from '@/components/icons/iconScope';
 import { buildColorStyles } from '@/features/brandKit/colorCss';
 import {
   buildFontFaceStyles,
@@ -23,11 +24,13 @@ import {
   getImportsFromAst,
 } from '@/features/code-editor/utils/ast-utils';
 import {
+  getPropMachineName,
   getPropValuesForPreview,
   getSlotNamesForPreview,
   getTranslatableStrings,
 } from '@/features/code-editor/utils/utils';
 import { useGetCodeComponentsQuery } from '@/services/componentAndLayout';
+import { useIconPacksForResolution } from '@/services/icons';
 import {
   getCanvasSettings,
   getDrupal,
@@ -40,7 +43,10 @@ import MissingDefaultExportMessage, {
 } from './errors/MissingDefaultExportMessage';
 
 import type { File } from '@babel/types';
-import type { BrandKit } from '@/types/CodeComponent';
+import type {
+  BrandKit,
+  CodeComponentPropPreviewValue,
+} from '@/types/CodeComponent';
 
 import styles from './Preview.module.css';
 
@@ -86,6 +92,10 @@ const Preview = ({ isLoading = false }: { isLoading?: boolean }) => {
     (importName) => !codeComponents?.[importName],
   );
   const isJsImportError = jsImportNameWithError !== undefined;
+  // Only fetch the installed icon packs when an icon prop needs resolving.
+  const iconPacks = useIconPacksForResolution({
+    skip: !props.some((prop) => prop.derivedType === 'icon'),
+  });
 
   const [iframeSrcDoc, setIframeSrcDoc] = useState('');
   const translatableStrings = getTranslatableStrings(sourceCodeJs);
@@ -252,6 +262,24 @@ const Preview = ({ isLoading = false }: { isLoading?: boolean }) => {
     // restrictions.
     // @see ui/lib/code-editor-preview.js
     const propValues = getPropValuesForPreview(props, brandKitColors ?? null);
+    // Resolve icon props into renderable values (inline SVG or URL) using the
+    // installed icon packs, mirroring the server-side resolution at render
+    // time. An empty or unresolvable value becomes null; a multi-value prop
+    // resolves item by item.
+    // @see \Drupal\canvas\Icon\IconResolver
+    // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::resolveIconProps()
+    props
+      .filter((prop) => prop.name && prop.derivedType === 'icon')
+      .forEach((prop) => {
+        const machineName = getPropMachineName(prop.name);
+        const value = propValues[machineName];
+        propValues[machineName] = Array.isArray(value)
+          ? // @todo Add `(CodeComponentPropIconPreviewValue | null)[]` to CodeComponentPropPreviewValue and drop this cast.
+            (value.map((id) =>
+              resolveIconValue(id, iconPacks),
+            ) as unknown as CodeComponentPropPreviewValue)
+          : resolveIconValue(value, iconPacks);
+      });
     const slotNames = getSlotNamesForPreview(slots);
     const previewGlobalColorCss = buildColorStyles(brandKitColors ?? []);
     const previewGlobalFontCss = buildFontFaceStyles(brandKitFonts ?? []);
@@ -295,6 +323,7 @@ const Preview = ({ isLoading = false }: { isLoading?: boolean }) => {
     getIframeSrc,
     brandKitFonts,
     brandKitColors,
+    iconPacks,
     previewCompiledJsForSlots,
     props,
     slots,

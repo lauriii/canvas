@@ -36,6 +36,7 @@ import FormPropTypeDate from '@/features/code-editor/component-data/forms/FormPr
 import FormPropTypeDocument from '@/features/code-editor/component-data/forms/FormPropTypeDocument';
 import FormPropTypeEnum from '@/features/code-editor/component-data/forms/FormPropTypeEnum';
 import FormPropTypeFormattedText from '@/features/code-editor/component-data/forms/FormPropTypeFormattedText';
+import FormPropTypeIcon from '@/features/code-editor/component-data/forms/FormPropTypeIcon';
 import FormPropTypeImage from '@/features/code-editor/component-data/forms/FormPropTypeImage';
 import FormPropTypeLink, {
   DEFAULT_LINK_EXAMPLES,
@@ -220,6 +221,9 @@ export default function Props() {
                       'image',
                       'video',
                       'document',
+                      // The icon example depends on the installed icon packs.
+                      // @see FormPropTypeIcon
+                      'icon',
                     ].includes(value);
                     const isContentEntityReference =
                       value === 'contentEntityReference';
@@ -236,6 +240,7 @@ export default function Props() {
                           derivedType: value,
                           $ref: undefined,
                           format: undefined,
+                          pattern: undefined,
                           // Explicitly clear type-specific fields so they are not
                           // carried over from a previously selected prop type.
                           // When adding a new prop type with type-specific fields,
@@ -348,6 +353,17 @@ export default function Props() {
                   limitedCount={prop.limitedCount}
                 />
               );
+            case 'icon':
+              return (
+                <FormPropTypeIcon
+                  id={prop.id}
+                  example={prop.example as string | string[]}
+                  pattern={prop.pattern}
+                  required={required.includes(prop.id)}
+                  allowMultiple={prop.allowMultiple}
+                  isDisabled={disabledPropIds.has(prop.id)}
+                />
+              );
             case 'image':
               return (
                 <FormPropTypeImage
@@ -456,7 +472,9 @@ export default function Props() {
           }
         })()}
 
-        {/* Allow multiple values checkbox - shown for all supported types */}
+        {/* Allow multiple values checkbox - shown for all supported types.
+            Not for icon: FormPropTypeIcon shows a multi-value icon prop
+            authored elsewhere read-only. */}
         {[
           'text',
           'link',

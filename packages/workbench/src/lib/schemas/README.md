@@ -13,8 +13,8 @@ validation should continue to come from discovered component metadata and
 runtime catalog validation, rather than from these generic authored-format
 schemas.
 
-`brand-kit.schema.json` defines `canvas.brand-kit.json` (fonts and colors). The
-CLI writes a `$schema` reference pointing at the published copy —
+`brand-kit.schema.json` defines `canvas.brand-kit.json` (fonts, colors, and icon
+libraries). The CLI writes a `$schema` reference to the published copy —
 `https://unpkg.com/@drupal-canvas/workbench/dist/client/src/lib/schemas/brand-kit.schema.json`
 — into files it creates, so editors validate and autocomplete them; add the same
 line to a hand-created file to get the same. `canvas validate` checks the file

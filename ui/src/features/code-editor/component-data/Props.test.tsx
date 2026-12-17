@@ -1,6 +1,6 @@
 // @todo: Port tests from code-editor-component-data-props.cy.jsx to this file since we want to move away from
 //    Cypress unit tests toward vitest. https://www.drupal.org/i/3523490.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { arrayMove } from '@dnd-kit/sortable';
 import {
   act,
@@ -33,6 +33,34 @@ import {
 import Props, { REQUIRED_EXAMPLE_ERROR_MESSAGE } from './Props';
 
 import type { AppStore } from '@/app/store';
+import type { IconPack } from '@/types/Icons';
+
+// The icon prop form reads the installed icon packs; tests set them here.
+const iconPacksMock = vi.hoisted(() => ({ packs: [] as IconPack[] }));
+vi.mock('@/services/icons', async () => ({
+  ...(await vi.importActual('@/services/icons')),
+  useOfferedIconPacks: () => iconPacksMock.packs,
+  useIconPacksForResolution: () => iconPacksMock.packs,
+}));
+
+const ICON_PACKS: IconPack[] = [
+  {
+    id: 'pack_a',
+    label: 'Pack A',
+    description: '',
+    iconCount: 1,
+    offered: true,
+    icons: [{ id: 'pack_a:star', name: 'star', label: 'Star', svg: '<svg/>' }],
+  },
+  {
+    id: 'pack_b',
+    label: 'Pack B',
+    description: '',
+    iconCount: 1,
+    offered: true,
+    icons: [{ id: 'pack_b:moon', name: 'moon', label: 'Moon', svg: '<svg/>' }],
+  },
+];
 
 let store: AppStore;
 
@@ -82,6 +110,7 @@ const addProp = async (typeDisplayName: string, propName: string) => {
 
 describe('props in code editor', () => {
   beforeEach(() => {
+    iconPacksMock.packs = [];
     store = makeStore({}); // Create a fresh store for each test
     render(<Wrapper store={store} />);
   });
@@ -398,6 +427,104 @@ describe('props in code editor', () => {
   });
 
   describe('prop types', () => {
+    it('creates a new icon prop', async () => {
+      await addProp('Icon', 'My Icon');
+      // The icon form renders the pack scope and example icon selectors.
+      expect(screen.getByText('Icon packs')).toBeInTheDocument();
+      expect(screen.getByText('Example icon')).toBeInTheDocument();
+      await waitFor(() => {
+        const prop = selectCodeComponentProperty('props')(store.getState())[0];
+        expect(prop).toMatchObject({
+          name: 'My Icon',
+          type: 'string',
+          derivedType: 'icon',
+          $ref: 'json-schema-definitions://canvas.module/icon',
+        });
+      });
+      // The serialized prop keeps the icon `$ref` (and would keep a scope
+      // `pattern`, set through the pack multi-select, when scoped).
+      const serialized = serializeProps(
+        selectCodeComponentProperty('props')(store.getState()),
+      );
+      expect(serialized.myIcon).toEqual({
+        title: 'My Icon',
+        type: 'string',
+        $ref: 'json-schema-definitions://canvas.module/icon',
+      });
+    });
+
+    it('prefills a required icon prop and keeps it filled when the scope narrows', async () => {
+      iconPacksMock.packs = ICON_PACKS;
+      await addProp('Icon', 'My Icon');
+      const getProp = () =>
+        selectCodeComponentProperty('props')(store.getState())[0];
+      expect(getProp().example).toBe('');
+
+      await userEvent.click(screen.getByRole('switch', { name: 'Required' }));
+      await waitFor(() => expect(getProp().example).toBe('pack_a:star'));
+      expect(
+        screen.queryByText(REQUIRED_EXAMPLE_ERROR_MESSAGE),
+      ).not.toBeInTheDocument();
+
+      // Dropping the example's pack picks the first icon of the packs left.
+      await userEvent.click(screen.getByRole('button', { name: 'Icon packs' }));
+      await userEvent.click(screen.getByRole('checkbox', { name: /Pack A/ }));
+      await waitFor(() => {
+        expect(getProp()).toMatchObject({
+          pattern: '^(pack_b):.+$',
+          example: 'pack_b:moon',
+        });
+      });
+    });
+
+    it('shows the required error for an icon prop with no icon to prefill', async () => {
+      await addProp('Icon', 'My Icon');
+      await userEvent.click(screen.getByRole('switch', { name: 'Required' }));
+      expect(
+        screen.getByText(REQUIRED_EXAMPLE_ERROR_MESSAGE),
+      ).toBeInTheDocument();
+    });
+
+    it('shows a multi-value icon prop read-only and saves its schema unchanged', async () => {
+      iconPacksMock.packs = ICON_PACKS;
+      const serializedProps = {
+        myIcons: {
+          title: 'My icons',
+          type: 'array',
+          items: {
+            type: 'string',
+            $ref: 'json-schema-definitions://canvas.module/icon',
+            pattern: '^(pack_a):.+$',
+          },
+          examples: [['pack_a:star', 'gone:icon']],
+        },
+      };
+      const { props } = deserializeCodeComponent({
+        props: serializedProps,
+      } as unknown as CodeComponentSerialized);
+      cleanup();
+      const storeWithProp = makeStore({
+        codeEditor: {
+          ...initialState,
+          codeComponent: { ...initialState.codeComponent, props },
+        },
+      });
+      render(<Wrapper store={storeWithProp} />);
+
+      expect(screen.getByText('Example icons')).toBeInTheDocument();
+      expect(screen.getByText('Star')).toBeInTheDocument();
+      expect(screen.getByText('gone:icon')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Icon packs' })).toBeDisabled();
+      expect(
+        screen.queryByRole('checkbox', { name: 'Allow multiple values' }),
+      ).not.toBeInTheDocument();
+      expect(
+        serializeProps(
+          selectCodeComponentProperty('props')(storeWithProp.getState()),
+        ),
+      ).toEqual(serializedProps);
+    });
+
     it('creates a new integer prop', async () => {
       await addProp('Integer', 'Count');
       expect(screen.getByLabelText('Example value')).toHaveAttribute(

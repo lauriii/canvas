@@ -17,6 +17,7 @@ import {
   ApiService,
   applyPageVariantCompatibility,
   createApiService,
+  supportsIconLibraries,
   supportsPageVariants,
 } from './api';
 
@@ -288,6 +289,21 @@ describe('api service', () => {
       );
 
       await expect(supportsPageVariants(siteUrl)).resolves.toBe(true);
+    });
+
+    it('checks icon library support separately from page variants', async () => {
+      const siteUrl = `${mockConfig.siteUrl}/no-icons`;
+      server.use(
+        http.get(`${siteUrl}/canvas/api/v0/config/page_variant`, () =>
+          HttpResponse.json({}, { status: 401 }),
+        ),
+        http.get(`${siteUrl}/canvas/api/v0/config/icon_library`, () =>
+          HttpResponse.json({}, { status: 404 }),
+        ),
+      );
+
+      await expect(supportsPageVariants(siteUrl)).resolves.toBe(true);
+      await expect(supportsIconLibraries(siteUrl)).resolves.toBe(false);
     });
 
     it('caches page variant support by normalized site URL', async () => {

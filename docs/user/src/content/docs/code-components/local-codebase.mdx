@@ -106,9 +106,11 @@ global regions by default, set `sync.pages`, `sync.contentTemplates`, or
 `sync.regions` to `false` in `canvas.config.json`. To exclude them for a single
 run, use `--no-pages`, `--no-content-templates`, or `--no-regions`.
 
-The Brand Kit is included by default: the command writes its fonts and colors
-to `canvas.brand-kit.json` and downloads font files into the local codebase. To
-skip it, use `--no-include-brand-kit` or set `CANVAS_INCLUDE_BRAND_KIT=false`.
+The Brand Kit is included by default: the command writes its fonts, colors, and
+icon libraries to `canvas.brand-kit.json` and downloads font and icon files into
+the local codebase. It skips downloading the icons of a library whose entry
+declares a `source`. To skip the Brand Kit, use `--no-include-brand-kit` or set
+`CANVAS_INCLUDE_BRAND_KIT=false`.
 See [Brand Kit](/code-components/brand-kit).
 
 ## Push to Canvas
@@ -127,9 +129,9 @@ To exclude pages, content templates, or global regions by default, set
 `canvas.config.json`. To exclude them for a single run, use `--no-pages`,
 `--no-content-templates`, or `--no-regions`.
 
-When `canvas.brand-kit.json` is present, its fonts and colors are pushed to the
-Brand Kit by default. To skip them, use `--no-include-brand-kit` or set
-`CANVAS_INCLUDE_BRAND_KIT=false`.
+When `canvas.brand-kit.json` is present, its fonts, colors, and icon libraries
+are pushed to the Brand Kit by default. To skip them, use
+`--no-include-brand-kit` or set `CANVAS_INCLUDE_BRAND_KIT=false`.
 
 After Code Components are pushed, they can still be opened and edited in the
 in-browser code editor. New source files, static assets, SVGs, and package

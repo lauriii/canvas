@@ -25,6 +25,13 @@ import {
   pushFonts,
 } from '../lib/fonts/font-push.js';
 import {
+  buildIconPushPlannedResults,
+  collectIconLibraryResults,
+  hasIconLibraryPushWork,
+  prepareIconLibrariesPush,
+  pushIcons,
+} from '../lib/icons/icon-push.js';
+import {
   createApiService,
   ensureAuthConfig,
   supportsPageVariants,
@@ -78,6 +85,7 @@ import { validatePageTemplates } from '../utils/validate-page-variant';
 import type { DiscoveryWarning } from '@drupal-canvas/discovery';
 import type { Command } from 'commander';
 import type { ColorPushOutcome } from '../lib/colors/color-push.js';
+import type { IconLibrariesPreparation } from '../lib/icons/icon-push.js';
 import type { ApiService } from '../services/api.js';
 import type {
   AssetLibrary,
@@ -88,6 +96,7 @@ import type {
   UploadedArtifactResult,
 } from '../types/Component.js';
 import type { ContentTemplateListItem } from '../types/ContentTemplate.js';
+import type { IconLibrary } from '../types/IconLibrary.js';
 import type { PageListItem } from '../types/Page.js';
 import type { Result } from '../types/Result.js';
 import type { CommandSummaryResource } from '../utils/command-summary';
@@ -114,7 +123,8 @@ type PlannedPushResourceKey =
   | 'content-templates'
   | 'page-templates'
   | 'brand-kit'
-  | 'brand-kit-colors';
+  | 'brand-kit-colors'
+  | 'icons';
 
 interface NotStartedPushResource {
   key: PlannedPushResourceKey;
@@ -197,6 +207,7 @@ function buildNotStartedResources(
       label: 'brand kit colors',
       itemType: 'Color',
     },
+    { key: 'icons', label: 'Icon libraries', itemType: 'Icon library' },
   ];
 
   return resourceDefinitions
@@ -368,6 +379,84 @@ export function getSyncExclusionMessage(
     case 'config':
       return `Local ${label} were found but excluded by "${options.configPath}": false in canvas.config.json. Set it to true to push them.`;
   }
+}
+
+export interface PushableResources {
+  componentCount: number;
+  pageCount: number;
+  contentTemplateCount: number;
+  pageTemplateCount: number;
+  iconLibraryCount: number;
+  /** True when the brand kit is included and canvas.brand-kit.json declares fonts. */
+  pushesBrandKit: boolean;
+  /** True when the brand kit is included and canvas.brand-kit.json declares icon libraries. */
+  pushesIconLibraries: boolean;
+}
+
+/**
+ * Returns true when the push has something to send: local resources for the
+ * enabled sync settings, or a declared brand kit configuration. A declared
+ * configuration is work even when it declares an empty list, because the push
+ * replaces the remote set with it: an empty `icons.libraries` list deletes
+ * every remote canvas-managed icon library, the same way an empty
+ * `fonts.families` list clears the remote fonts.
+ */
+export function hasPushableResources(resources: PushableResources): boolean {
+  return (
+    resources.componentCount > 0 ||
+    resources.pageCount > 0 ||
+    resources.contentTemplateCount > 0 ||
+    resources.pageTemplateCount > 0 ||
+    resources.iconLibraryCount > 0 ||
+    resources.pushesBrandKit ||
+    resources.pushesIconLibraries
+  );
+}
+
+/**
+ * Returns the message announcing a brand-kit-only push: no local components,
+ * pages, content templates or page templates were found, but
+ * canvas.brand-kit.json declares configuration that still has to be synced.
+ * Returns undefined when there is no such declaration to announce.
+ */
+export function getBrandKitOnlyPushMessage(
+  pushesBrandKit: boolean,
+  pushesIconLibraries: boolean,
+): string | undefined {
+  const declarations = [
+    ...(pushesBrandKit ? ['brand kit'] : []),
+    ...(pushesIconLibraries ? ['icon libraries'] : []),
+  ];
+  if (declarations.length === 0) {
+    return undefined;
+  }
+  return `No components, pages, content templates, or page templates found; syncing ${declarations.join(' and ')} from canvas.brand-kit.json.`;
+}
+
+/**
+ * Validates every icon library declared in canvas.brand-kit.json: the source
+ * directory, the label, icon filenames and SVG safety. Runs before the push
+ * writes anything to the site, so a bad icon fails the push before components
+ * or other resources change. Reports the failed libraries and throws a
+ * ReportedPushError when any library fails.
+ */
+export async function validateIconLibrariesForPush(
+  projectRoot: string,
+): Promise<IconLibrariesPreparation> {
+  const preparation = await prepareIconLibrariesPush(projectRoot);
+  if (preparation.failed.length > 0) {
+    reportResults(
+      collectIconLibraryResults([], preparation.failed, preparation.libraries),
+      'Icon library validation failed',
+      'Icon library',
+      PUSH_REPORT_OPTIONS,
+    );
+    throw new ReportedPushError(
+      'Icon library validation failed',
+      'Icon library validation failed. Nothing was pushed.',
+    );
+  }
+  return preparation;
 }
 
 /**
@@ -700,7 +789,7 @@ export function pushCommand(program: Command): void {
   program
     .command('push')
     .description(
-      'build and push local components, global CSS, component dependencies, and optional fonts and content to Drupal',
+      'build and push local components, global CSS, component dependencies, and optional fonts, icons, and content to Drupal',
     )
     .option('--client-id <id>', 'Client ID')
     .option('--client-secret <secret>', 'Client Secret')
@@ -736,7 +825,7 @@ export function pushCommand(program: Command): void {
     .addOption(
       new Option(
         '--include-brand-kit [enabled]',
-        'Include brand kit (fonts and colors) in the push operation',
+        'Include brand kit (fonts, colors, and icon libraries) in the push operation',
       )
         .preset('true')
         .argParser(parseBooleanOption)
@@ -744,7 +833,7 @@ export function pushCommand(program: Command): void {
     )
     .option(
       '--no-include-brand-kit',
-      'Exclude brand kit (fonts and colors) from the push operation',
+      'Exclude brand kit (fonts, colors, and icon libraries) from the push operation',
     )
     .option(
       '--prune-colors',
@@ -785,7 +874,17 @@ export function pushCommand(program: Command): void {
         const includesContentTemplates = config.includeContentTemplates;
         const includesPageTemplates = config.includePageTemplates;
         const includesBrandKit = config.includeBrandKit;
+        // Icon libraries are part of the brand kit workflow.
+        const includesIcons = includesBrandKit;
         const hasBrandKitFontsConfig = config.fonts !== undefined;
+        // Validate every declared icon library before anything is written to
+        // the site. The local check does not parse XML, so the site can still
+        // reject a malformed file during the icon step.
+        const iconPreparation = includesIcons
+          ? await validateIconLibrariesForPush(process.cwd())
+          : undefined;
+        const discoveredIconLibraries = iconPreparation?.libraries ?? [];
+        const iconsAuthoritative = iconPreparation?.authoritative ?? false;
         const hasBrandKitColorsConfig = config.colors !== undefined;
         const hasBrandKitConfig =
           hasBrandKitFontsConfig || hasBrandKitColorsConfig;
@@ -883,16 +982,26 @@ export function pushCommand(program: Command): void {
           }
         };
 
+        // A declared brand kit list is authoritative, so both a fonts and an
+        // icons declaration are push work even when they declare nothing: the
+        // push replaces the remote set with the declared one.
+        const pushesBrandKit = includesBrandKit && hasBrandKitConfig;
+        const pushesIconLibraries = includesIcons && iconsAuthoritative;
+
         if (
-          components.length === 0 &&
-          discoveredPages.length === 0 &&
-          discoveredContentTemplates.length === 0 &&
-          discoveredPageTemplates.length === 0 &&
-          !(includesBrandKit && hasBrandKitConfig)
+          !hasPushableResources({
+            componentCount: components.length,
+            pageCount: discoveredPages.length,
+            contentTemplateCount: discoveredContentTemplates.length,
+            pageTemplateCount: discoveredPageTemplates.length,
+            iconLibraryCount: discoveredIconLibraries.length,
+            pushesBrandKit,
+            pushesIconLibraries,
+          })
         ) {
           logIgnoredLocalResources();
           p.log.warn(
-            'No components, pages, content templates, or page templates found for the enabled sync settings.',
+            'No components, pages, content templates, page templates, or icon libraries found for the enabled sync settings.',
           );
           p.outro('Nothing to push');
           return;
@@ -902,13 +1011,15 @@ export function pushCommand(program: Command): void {
           components.length === 0 &&
           discoveredPages.length === 0 &&
           discoveredContentTemplates.length === 0 &&
-          discoveredPageTemplates.length === 0 &&
-          includesBrandKit &&
-          hasBrandKitConfig
+          discoveredPageTemplates.length === 0
         ) {
-          p.log.info(
-            'No components, pages, content templates, or page templates found; syncing brand kit from canvas.brand-kit.json.',
+          const brandKitOnlyMessage = getBrandKitOnlyPushMessage(
+            pushesBrandKit,
+            pushesIconLibraries,
           );
+          if (brandKitOnlyMessage !== undefined) {
+            p.log.info(brandKitOnlyMessage);
+          }
         }
 
         if (components.length === 0) {
@@ -972,6 +1083,18 @@ export function pushCommand(program: Command): void {
             }
           }
         }
+
+        // Fetch remote icon libraries early for the planned operations
+        // summary. This lookup is required rather than best-effort: it also
+        // decides which remote libraries an authoritative declaration
+        // deletes, so treating a failure as "no remote libraries" would skip
+        // every deletion and still report a successful push. Let the failure
+        // stop the push, like the other required remote lookups below.
+        const remoteIconLibraries: Record<string, IconLibrary> =
+          includesIcons &&
+          (discoveredIconLibraries.length > 0 || iconsAuthoritative)
+            ? await apiService.getIconLibraries()
+            : {};
 
         // Fetch remote pages early for the planned operations summary.
         const remotePages =
@@ -1114,6 +1237,16 @@ export function pushCommand(program: Command): void {
                 delete: operationLabels.delete,
               })
             : []),
+          ...buildIconPushPlannedResults(
+            discoveredIconLibraries.map((library) => library.id),
+            remoteIconLibraries,
+            {
+              create: operationLabels.create,
+              update: operationLabels.update,
+              delete: operationLabels.delete,
+            },
+            iconsAuthoritative,
+          ),
           ...(includesBrandKit && config.colors !== undefined
             ? buildColorPushPlannedResults(
                 config.colors,
@@ -1169,6 +1302,11 @@ export function pushCommand(program: Command): void {
             ];
             parts.push(
               `brand kit ${brandKitParts.join(' and ')} (canvas.brand-kit.json)`,
+            );
+          }
+          if (discoveredIconLibraries.length > 0) {
+            parts.push(
+              `${discoveredIconLibraries.length} icon ${pluralize(discoveredIconLibraries.length, 'library', 'libraries')}`,
             );
           }
           const confirmed = await p.confirm({
@@ -1419,7 +1557,85 @@ export function pushCommand(program: Command): void {
           }
         }
 
-        // Step 4c: Push colors from canvas.brand-kit.json (when the file has
+        // Step 4c: Push the icon libraries declared in canvas.brand-kit.json
+        // (when enabled). They were validated before the push started.
+        if (
+          iconPreparation &&
+          (discoveredIconLibraries.length > 0 ||
+            (iconsAuthoritative && Object.keys(remoteIconLibraries).length > 0))
+        ) {
+          const iconSummary = await runPushResourcePipeline({
+            labels: {
+              start: 'Pushing icon libraries',
+              validating: 'Validating icon libraries',
+              preparing: 'Preparing icon libraries',
+              pushing: 'Pushing icon libraries',
+              done: 'Pushed icon libraries',
+            },
+            phases: {
+              validation: 'Icon library validation failed',
+              preparation: 'Icon library preparation failed',
+              push: 'Icon library push failed',
+            },
+            messages: {
+              validation: 'Icon library validation failed.',
+              noValidItems: 'No valid icon libraries to push.',
+              push: 'Some icon libraries failed to push.',
+            },
+            itemLabel: 'Icon library',
+            markStarted: () =>
+              removeNotStartedResource(notStartedResources, 'icons'),
+            prepare: async () => iconPreparation,
+            // An explicitly empty declared list produces no valid libraries
+            // but must still reach the push step so its authoritative
+            // delete-all semantics run; pending deletions count as push work.
+            hasPushWork: (valid) =>
+              hasIconLibraryPushWork(
+                valid.length,
+                remoteIconLibraries,
+                discoveredIconLibraries.map((library) => library.id),
+                iconsAuthoritative,
+              ),
+            push: async (_valid, context) => {
+              const { outcomes } = await pushIcons(
+                pushApiService,
+                iconPreparation,
+                {
+                  onProgress: (libraryId, done, total) =>
+                    context?.updateMessage(
+                      `Pushing icon library ${libraryId}: ${done}/${total} files`,
+                    ),
+                  onDelete: (libraryId) =>
+                    context?.updateMessage(
+                      `Deleting icon library ${libraryId}`,
+                    ),
+                },
+              );
+              return outcomes.map((outcome, index) => ({
+                success: outcome.success,
+                result: outcome,
+                index,
+              }));
+            },
+            collectResults: (pushResults, failedPreps) =>
+              collectIconLibraryResults(
+                pushResults,
+                failedPreps,
+                discoveredIconLibraries,
+              ),
+            reportOptions: PUSH_REPORT_OPTIONS,
+            summary: {
+              label: 'Icon libraries',
+              unit: 'icon library',
+              unitPlural: 'icon libraries',
+            },
+          });
+          if (iconSummary) {
+            completedResources.push(iconSummary);
+          }
+        }
+
+        // Step 4d: Push colors from canvas.brand-kit.json (when the file has
         // a colors key; an absent key leaves the site's colors unmanaged).
         if (includesBrandKit && config.colors !== undefined) {
           removeNotStartedResource(notStartedResources, 'brand-kit-colors');
