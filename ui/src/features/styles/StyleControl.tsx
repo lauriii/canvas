@@ -573,7 +573,12 @@ const StyleControl = ({
   }
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const canReset = isSet && !readOnly;
+  // An extension may measure the row against a baseline (a variant) instead
+  // of the component's own design: the chip and Reset then follow it.
+  const baseline = decoration?.baseline;
+  const changed = baseline ? baseline.differs : isSet;
+  const reset = baseline ? baseline.onReset : () => onChange(undefined);
+  const canReset = changed && !readOnly && Boolean(reset);
 
   // Dragging a number's label sideways changes it.
   // A click without movement still opens the label's menu.
@@ -610,8 +615,10 @@ const StyleControl = ({
   };
   // Nothing to show without a description, origin or action: a plain label.
   const hasMenu =
-    canReset || Boolean(definition.description || origin || override);
-  const labelClass = !isSet
+    canReset ||
+    Boolean(definition.description || origin || override) ||
+    (changed && !!baseline);
+  const labelClass = !changed
     ? styles.label
     : scoped
       ? styles.labelScoped
@@ -622,6 +629,7 @@ const StyleControl = ({
       className={styles.row}
       data-testid={`canvas-style-${selectionKey}`}
       data-style-set={isSet ? 'true' : 'false'}
+      data-style-changed={changed ? 'true' : 'false'}
     >
       <Flex align="center" gap="1" minWidth="0">
         {/* The label's color says whether the value is set, and set for
@@ -629,7 +637,7 @@ const StyleControl = ({
             Reset; Option-click resets. */}
         {!hasMenu ? (
           <span
-            className={`${isSet ? styles.labelSet : styles.labelStatic}${scrubbable ? ` ${styles.scrub}` : ''}`}
+            className={`${changed ? styles.labelSet : styles.labelStatic}${scrubbable ? ` ${styles.scrub}` : ''}`}
             title={definition.label}
             onPointerDown={startScrub}
           >
@@ -652,7 +660,7 @@ const StyleControl = ({
                   }
                   if (event.altKey && canReset) {
                     event.preventDefault();
-                    onChange(undefined);
+                    reset!();
                   }
                 }}
               >
@@ -683,6 +691,11 @@ const StyleControl = ({
                   {definition.description}
                 </Text>
               )}
+              {changed && baseline && !canReset && (
+                <Text as="p" size="1" className={styles.menuDescription}>
+                  {baseline.description}
+                </Text>
+              )}
               {override && !readOnly && (
                 <button
                   type="button"
@@ -707,14 +720,16 @@ const StyleControl = ({
                   type="button"
                   className={styles.menuItem}
                   onClick={() => {
-                    onChange(undefined);
+                    reset!();
                     setMenuOpen(false);
                   }}
                 >
                   <ResetIcon aria-hidden="true" className={styles.menuIcon} />
                   <span className={styles.menuItemText}>
                     <span>Reset</span>
-                    <span className={styles.menuItemHint}>{resetHint}</span>
+                    <span className={styles.menuItemHint}>
+                      {baseline ? baseline.description : resetHint}
+                    </span>
                   </span>
                   <span className={styles.menuShortcut} aria-hidden="true">
                     ⌥ click
@@ -724,27 +739,9 @@ const StyleControl = ({
             </Popover.Content>
           </Popover.Root>
         )}
-        {decoration?.marker && (
-          <Tooltip
-            content={decoration.marker.tooltip ?? decoration.marker.label}
-          >
-            <Text size="1" color="amber" className={styles.marker}>
-              {decoration.marker.label}
-            </Text>
-          </Tooltip>
-        )}
       </Flex>
       <Flex align="center" gap="2" minWidth="0" className={styles.control}>
         {input}
-        {decoration?.action && !readOnly && (
-          <button
-            type="button"
-            className={styles.linkButton}
-            onClick={decoration.action.onSelect}
-          >
-            {decoration.action.label}
-          </button>
-        )}
       </Flex>
       {origin && (
         <span id={originId} hidden>
