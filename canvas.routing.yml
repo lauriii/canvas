@@ -571,6 +571,34 @@ canvas.api.form.content_entity:
     # Used by Drupal's AJAX system.
     - POST
 
+canvas.api.icons.list:
+  path: '/canvas/api/v0/icons'
+  defaults:
+    _controller: 'Drupal\canvas\Controller\ApiIconsController::list'
+  requirements:
+    _canvas_authentication_required: TRUE
+    _canvas_icons_access: 'TRUE'
+  methods: [GET]
+  options:
+    _format: 'json'
+    # Also reachable by the Canvas CLI (icon library pull).
+    canvas_external_api: true
+
+canvas.api.icons.upload:
+  path: '/canvas/api/v0/icon-libraries/{icon_library}/assets'
+  defaults:
+    _controller: 'Drupal\canvas\Controller\ApiIconsController::upload'
+  requirements:
+    _canvas_authentication_required: TRUE
+    _entity_access: 'icon_library.update'
+  methods: [POST]
+  options:
+    _format: 'json'
+    canvas_external_api: true
+    parameters:
+      icon_library:
+        type: entity:icon_library
+
 canvas.api.interface_translation.languages:
   path: '/canvas/api/v0/interface-translation'
   defaults:
@@ -599,34 +627,6 @@ canvas.api.interface_translation.lookup:
   options:
     # Indicate that external applications may use this route. For authentication, see `modules/canvas_oauth/README.md`.
     canvas_external_api: true
-
-canvas.api.icons.list:
-  path: '/canvas/api/v0/icons'
-  defaults:
-    _controller: 'Drupal\canvas\Controller\ApiIconsController::list'
-  requirements:
-    _canvas_authentication_required: TRUE
-    _canvas_icons_access: 'TRUE'
-  methods: [GET]
-  options:
-    _format: 'json'
-    # Also reachable by the Canvas CLI (icon library pull).
-    canvas_external_api: true
-
-canvas.api.icons.upload:
-  path: '/canvas/api/v0/icon-libraries/{icon_library}/assets'
-  defaults:
-    _controller: 'Drupal\canvas\Controller\ApiIconsController::upload'
-  requirements:
-    _canvas_authentication_required: TRUE
-    _entity_access: 'icon_library.update'
-  methods: [POST]
-  options:
-    _format: 'json'
-    canvas_external_api: true
-    parameters:
-      icon_library:
-        type: entity:icon_library
 
 canvas.api.layout.content_template_draft:
   path: '/canvas/api/v0/layout-content-template-draft/{entity_type}/{preview_entity}'

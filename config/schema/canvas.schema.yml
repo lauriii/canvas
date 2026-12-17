@@ -1278,7 +1278,8 @@ canvas.icon_library_asset_entry:
       label: 'Managed file URI'
       constraints:
         NotBlank: []
-        UriScheme: ['public']
+        UriScheme:
+          allowedSchemes: ['public']
     hash:
       # SHA-256 of the file contents, returned by the upload endpoint. Lets
       # the CLI skip re-uploading unchanged files on incremental pushes.

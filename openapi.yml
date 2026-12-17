@@ -2594,60 +2594,6 @@ paths:
               schema:
                 type: object
                 description: A Drupal AJAX response.
-  /canvas/api/v0/interface-translation:
-    description: The languages that interface text can be translated into, for tools that preview code components, such as Canvas Workbench.
-    get:
-      summary: Lists the languages that interface text can be translated into.
-      responses:
-        '200':
-          description: The languages, without locked languages such as "Not specified".
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InterfaceTranslationLanguages'
-        '403':
-          $ref: '#/components/responses/ClientErrorResponse'
-  /canvas/api/v0/interface-translation/{langcode}:
-    description: >-
-      Looks up the interface translations of strings, for tools that preview
-      code components, such as Canvas Workbench. Lookups never register the
-      strings with Locale.
-    parameters:
-      - name: langcode
-        in: path
-        required: true
-        schema:
-          type: string
-    post:
-      summary: Looks up the translations of strings in a language.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [strings]
-              properties:
-                strings:
-                  type: array
-                  maxItems: 1000
-                  items:
-                    $ref: '#/components/schemas/TranslatableString'
-      responses:
-        '200':
-          description: The translations of the strings that are translated.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InterfaceTranslations'
-        '403':
-          $ref: '#/components/responses/ClientErrorResponse'
-        '404':
-          description: The language does not exist.
-          $ref: '#/components/responses/ClientErrorResponse'
-        '422':
-          description: The strings are invalid.
-          $ref: '#/components/responses/ClientErrorResponse'
   '/canvas/api/v0/icon-libraries/{configEntityId}/assets':
     description: Upload an SVG file to an icon library
     post:
@@ -2766,6 +2712,60 @@ paths:
                               url:
                                 type: string
                                 description: URL to the icon asset, when the icon resolves to a file instead of inline SVG
+  /canvas/api/v0/interface-translation:
+    description: The languages that interface text can be translated into, for tools that preview code components, such as Canvas Workbench.
+    get:
+      summary: Lists the languages that interface text can be translated into.
+      responses:
+        '200':
+          description: The languages, without locked languages such as "Not specified".
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InterfaceTranslationLanguages'
+        '403':
+          $ref: '#/components/responses/ClientErrorResponse'
+  /canvas/api/v0/interface-translation/{langcode}:
+    description: >-
+      Looks up the interface translations of strings, for tools that preview
+      code components, such as Canvas Workbench. Lookups never register the
+      strings with Locale.
+    parameters:
+      - name: langcode
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      summary: Looks up the translations of strings in a language.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [strings]
+              properties:
+                strings:
+                  type: array
+                  maxItems: 1000
+                  items:
+                    $ref: '#/components/schemas/TranslatableString'
+      responses:
+        '200':
+          description: The translations of the strings that are translated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InterfaceTranslations'
+        '403':
+          $ref: '#/components/responses/ClientErrorResponse'
+        '404':
+          description: The language does not exist.
+          $ref: '#/components/responses/ClientErrorResponse'
+        '422':
+          description: The strings are invalid.
+          $ref: '#/components/responses/ClientErrorResponse'
   '/canvas/api/v0/layout-content-template-draft/{entityTypeId}/{entityId}':
     description: >
       Resolves a content template draft (provided in the request body) against

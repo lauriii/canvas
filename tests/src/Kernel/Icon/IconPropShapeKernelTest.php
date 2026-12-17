@@ -19,6 +19,7 @@ use Drupal\Core\Theme\Component\ComponentValidator;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Tests the icon prop shape: matching, scope enforcement, and resolution.
@@ -27,6 +28,7 @@ use PHPUnit\Framework\Attributes\Group;
  * @legacy-covers \Drupal\canvas\Icon\IconResolver
  */
 #[Group('canvas')]
+#[RunTestsInSeparateProcesses]
 final class IconPropShapeKernelTest extends CanvasKernelTestBase {
 
   use GenerateComponentConfigTrait;
