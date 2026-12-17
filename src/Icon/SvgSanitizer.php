@@ -9,29 +9,67 @@ namespace Drupal\canvas\Icon;
 /**
  * Validates uploaded SVG files before they are stored as icon assets.
  *
- * This is a trust boundary: icon SVGs are later inlined into pages, so
- * anything that could execute script, reference external resources, or abuse
- * the XML parser must be rejected. Rejection (rather than stripping) keeps the
- * stored file byte-identical to what was reviewed.
+ * This is a trust boundary. The file is parsed here as XML, but core's `svg`
+ * icon extractor re-serializes the root element's children verbatim, and that
+ * markup is inlined into HTML pages without escaping (through an icon pack
+ * template, `IconResolver`, and the editor's previews). The HTML parser does
+ * not read it the way the XML parser does: some element names (`img`, `p`,
+ * `meta`, `font` …) break out of the `<svg>` into real HTML elements, `<desc>`
+ * and `<title>` contents are parsed as HTML, and comments and CDATA sections
+ * are tokenized differently. So the file must only contain what is provably
+ * inert in both parsers:
+ * - only allow-listed SVG elements, in the SVG namespace and without a prefix;
+ * - no comments, CDATA sections, or processing instructions in the content;
+ * - text only inside `<desc>` and `<title>`;
+ * - no script (event handlers, `javascript:` and `data:text/html` URLs);
+ * - references (`href`, `src`, `url()`) only to local fragments;
+ * - no DOCTYPE, which enables XML entity attacks.
+ *
+ * Rejection (rather than stripping) keeps the stored file byte-identical to
+ * what was reviewed.
  *
  * @internal
  */
 final class SvgSanitizer {
 
+  private const string SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
   /**
-   * Element names that are never allowed in an icon SVG.
+   * Suggestion appended to rejections that an SVG optimizer resolves.
    */
-  private const array FORBIDDEN_ELEMENTS = [
-    'script',
-    'foreignobject',
-    'iframe',
-    'embed',
-    'object',
-    // Resolved icons are inlined into the page, and CSS in an inline SVG is
-    // not scoped to it: a stylesheet inside an icon styles the whole
-    // document. Rejected rather than scoped or stripped, because rewriting
-    // selectors would mean altering the stored file.
-    'style',
+  private const string EXPORT_HINT = 'Export the icon as plain SVG, for example by running it through SVGO.';
+
+  /**
+   * SVG element names (case-sensitive local names) allowed in an icon SVG.
+   *
+   * None of these is an HTML element that breaks out of SVG content when the
+   * markup is parsed as HTML. Notably absent: `script`, `style`,
+   * `foreignObject`, `font`, and `font-face`.
+   */
+  private const array ALLOWED_ELEMENTS = [
+    'svg', 'g', 'defs', 'symbol', 'use', 'switch', 'view', 'a', 'image',
+    'title', 'desc', 'metadata',
+    'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
+    'text', 'tspan', 'textPath',
+    'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'pattern',
+    'marker',
+    'filter', 'feBlend', 'feColorMatrix', 'feComponentTransfer',
+    'feComposite', 'feConvolveMatrix', 'feDiffuseLighting',
+    'feDisplacementMap', 'feDistantLight', 'feDropShadow', 'feFlood',
+    'feFuncA', 'feFuncB', 'feFuncG', 'feFuncR', 'feGaussianBlur', 'feImage',
+    'feMerge', 'feMergeNode', 'feMorphology', 'feOffset', 'fePointLight',
+    'feSpecularLighting', 'feSpotLight', 'feTile', 'feTurbulence',
+    'animate', 'animateTransform', 'animateMotion', 'set', 'mpath',
+  ];
+
+  /**
+   * Elements whose contents an HTML parser parses as HTML, not SVG.
+   *
+   * @see https://html.spec.whatwg.org/multipage/parsing.html#html-integration-point
+   */
+  private const array HTML_INTEGRATION_POINTS = [
+    'desc',
+    'title',
   ];
 
   /**
@@ -78,8 +116,9 @@ final class SvgSanitizer {
       return ['The file is not well-formed XML.'];
     }
 
-    if (\strtolower($document->documentElement->localName ?? '') !== 'svg') {
-      $reasons[] = 'The root element must be <svg>.';
+    $root = $document->documentElement;
+    if ($root->localName !== 'svg' || $root->namespaceURI !== self::SVG_NAMESPACE) {
+      $reasons[] = \sprintf('The root element must be <svg> with xmlns="%s".', self::SVG_NAMESPACE);
     }
 
     // Any DOCTYPE (including an internal DTD subset) enables entity tricks
@@ -97,19 +136,49 @@ final class SvgSanitizer {
       $reasons[] = 'The file must not contain processing instructions.';
     }
 
+    // Comments and CDATA sections inside the root element are serialized
+    // verbatim into the page, where the HTML parser tokenizes them differently
+    // than XML does: `<!-->` is a complete HTML comment, and `<![CDATA[` in
+    // HTML content is a bogus comment ending at the first `>`. Either can turn
+    // text the XML parser saw as inert into live markup. Comments outside the
+    // root element (such as license headers) are never rendered.
+    $nodes = $xpath->query('/*//node()');
+    foreach ($nodes === FALSE ? [] : $nodes as $node) {
+      if ($node->nodeType === \XML_COMMENT_NODE) {
+        $reasons[] = 'The file must not contain comments inside the <svg> element. ' . self::EXPORT_HINT;
+      }
+      elseif ($node->nodeType === \XML_CDATA_SECTION_NODE) {
+        $reasons[] = 'The file must not contain CDATA sections. ' . self::EXPORT_HINT;
+      }
+    }
+
     $elements = $xpath->query('//*');
     foreach ($elements === FALSE ? [] : $elements as $element) {
       \assert($element instanceof \DOMElement);
-      $tag = \strtolower($element->localName ?? '');
+      $tag = $element->localName ?? '';
 
-      if ($tag === 'style') {
-        // A dedicated message: unlike the other forbidden elements, a
-        // stylesheet looks harmless, so say why it is refused and what to do
-        // instead.
+      if ($element->namespaceURI !== self::SVG_NAMESPACE || $element->prefix !== '') {
+        $reasons[] = \sprintf('The file must only contain elements in the SVG namespace ("%s") without a namespace prefix, but contains <%s>. %s', self::SVG_NAMESPACE, $element->tagName, self::EXPORT_HINT);
+      }
+      elseif ($tag === 'style') {
+        // A dedicated message: unlike other disallowed elements, a stylesheet
+        // looks harmless, so say why it is refused and what to do instead.
         $reasons[] = 'The file must not contain <style> elements: an inline SVG stylesheet is not scoped to the icon and would style the whole page. Move the styles into presentation attributes on the SVG elements.';
       }
-      elseif (\in_array($tag, self::FORBIDDEN_ELEMENTS, TRUE)) {
-        $reasons[] = \sprintf('The file must not contain <%s> elements.', $tag);
+      elseif (!\in_array($tag, self::ALLOWED_ELEMENTS, TRUE)) {
+        $reasons[] = \sprintf('The file must not contain <%s> elements: only SVG shape, structure, paint, filter, and animation elements are allowed. %s', $tag, self::EXPORT_HINT);
+      }
+
+      // An HTML parser parses the contents of these elements as HTML, so an
+      // SVG element name there could become an HTML element (`<image>` turns
+      // into `<img>`, for example). Only text is allowed.
+      if (\in_array($tag, self::HTML_INTEGRATION_POINTS, TRUE)) {
+        foreach ($element->childNodes as $child) {
+          if ($child instanceof \DOMElement) {
+            $reasons[] = \sprintf('The <%s> element must only contain text: an HTML page parses elements inside it as HTML.', $tag);
+            break;
+          }
+        }
       }
 
       // Animation elements are allowed, unless they retarget a reference

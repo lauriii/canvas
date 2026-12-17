@@ -133,4 +133,34 @@ final class IconLibraryPackRegistrationTest extends CanvasKernelTestBase {
     self::assertNull($icon_pack_manager->getIcon('demo:star'));
   }
 
+  /**
+   * Tests that the `size` setting replaces the source SVG's own size.
+   */
+  public function testDefaultTemplateSize(): void {
+    $file_system = $this->container->get(FileSystemInterface::class);
+    \assert($file_system instanceof FileSystemInterface);
+    $directory = IconLibrary::ASSETS_DIRECTORY . 'sized/';
+    self::assertTrue($file_system->prepareDirectory($directory, FileSystemInterface::CREATE_DIRECTORY | FileSystemInterface::MODIFY_PERMISSIONS));
+    self::assertNotFalse(\file_put_contents($directory . 'box.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>'));
+    IconLibrary::create([
+      'id' => 'sized',
+      'label' => 'Sized icons',
+      'assets' => [
+        ['name' => 'box.svg', 'uri' => $directory . 'box.svg'],
+      ],
+    ])->save();
+
+    $renderer = $this->container->get(RendererInterface::class);
+    \assert($renderer instanceof RendererInterface);
+    foreach ([48 => ['size' => 48], 24 => []] as $expected_size => $settings) {
+      $build = IconDefinition::getRenderable('sized:box', $settings);
+      self::assertIsArray($build);
+      $html = (string) $renderer->renderInIsolation($build);
+      self::assertSame(1, \substr_count($html, ' width="'), $html);
+      self::assertSame(1, \substr_count($html, ' height="'), $html);
+      self::assertStringContainsString(\sprintf('width="%d" height="%d"', $expected_size, $expected_size), $html);
+      self::assertStringContainsString('viewBox="0 0 24 24"', $html);
+    }
+  }
+
 }

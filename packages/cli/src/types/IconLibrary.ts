@@ -19,8 +19,6 @@ export interface IconLibrary {
   id: string;
   label: string;
   description: string | null;
-  /** Twig template override; null means the server default template. */
-  template: string | null;
   assets: IconLibraryAsset[] | null;
 }
 

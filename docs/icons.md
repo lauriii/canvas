@@ -92,14 +92,24 @@ it; search happens client-side. The response honors the `icons.allowed_packs` al
 ## Canvas-managed icon libraries (CLI push)
 
 Core only discovers packs from installed extensions, so the CLI push target is the `icon_library` config entity: id,
-label, optional description and Twig template, and references to SVG assets uploaded to
-`public://canvas/icons/<library>/`. Canvas registers each library with the core Icon API in
-`hook_icon_pack_alter()` (`\Drupal\canvas\Hook\IconPackHooks`), so downstream consumers see no difference from
-module-provided packs.
+label, optional description, and references to SVG assets uploaded to `public://canvas/icons/<library>/`. Canvas
+registers each library with the core Icon API in `hook_icon_pack_alter()` (`\Drupal\canvas\Hook\IconPackHooks`), so
+downstream consumers see no difference from module-provided packs.
 
-Uploaded SVGs pass through `\Drupal\canvas\Icon\SvgSanitizer`, which rejects scripts, event handler attributes,
-external references, and `<style>` elements — this is a trust boundary. Managing icon libraries requires the
-`administer brand kit` permission (OAuth scope `canvas:brand_kit`).
+Every library renders with the fixed `\Drupal\canvas\Entity\IconLibrary::DEFAULT_TEMPLATE`, which applies the `size`
+setting (default 24) as the SVG's width and height, replacing any size the source file declares. The template is not
+configurable: a pack template is Twig rendered without escaping, so it is trusted code. A custom template belongs in
+a module's `*.icons.yml`, not in config that API clients can write.
+
+Uploaded SVGs pass through `\Drupal\canvas\Icon\SvgSanitizer` — this is a trust boundary. The file is checked as XML,
+but core's `svg` extractor copies its markup into the page, where an HTML parser reads it differently. So the
+sanitizer only accepts what is inert in both: allow-listed SVG elements in the SVG namespace (no `<script>`,
+`<style>`, `<foreignObject>`, or HTML elements, which would break out of the `<svg>`), text only inside `<desc>` and
+`<title>` (the HTML parser reads their content as HTML), no comments or CDATA sections inside the root element (the
+two parsers tokenize them differently), no event handler attributes or `javascript:` URLs, and `href`, `src`, and
+`url()` references only to local fragments. It rejects rather than rewrites files, and its messages point at
+[SVGO](https://svgo.dev/) for exported icon sets. Managing icon libraries requires the `administer brand kit`
+permission (OAuth scope `canvas:brand_kit`).
 
 `<style>` elements are refused because a resolved icon is inlined into the page and CSS in an inline SVG is not
 scoped to it, so an icon's stylesheet would style the whole document. Icon sets exported with a stylesheet (for
@@ -108,7 +118,7 @@ example `.cls-1 { fill: … }`) need those declarations moved into presentation 
 
 Icon libraries are part of the CLI's brand kit workflow and mirror the fonts DX: the same `--include-brand-kit` flag
 governs both, and libraries are declared in `canvas.brand-kit.json` under `icons.libraries` (mirroring
-`fonts.families`) — each entry naming an id, a required human-readable `label`, and optionally a description, Twig template, and a `source`
+`fonts.families`) — each entry naming an id, a required human-readable `label`, and optionally a description and a `source`
 directory such as `node_modules/lucide-static/icons` so npm-managed icon sets stay out of the repository. A declared
 list is authoritative like the fonts list: pushing removes canvas-managed libraries that are no longer in it. Every
 library must be declared with at least a human-readable `label` (mirroring how fonts require `name`); undeclared

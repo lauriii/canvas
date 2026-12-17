@@ -17,53 +17,262 @@ export interface ValidatedIconLibrary {
   id: string;
   label: string;
   description?: string;
-  template?: string;
   /** Directory the SVG files are read from. */
   filesDir: string;
   /** Sorted icon filenames relative to `filesDir`. */
   svgFiles: string[];
 }
 
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
+/** Suggestion appended to issues that an SVG optimizer resolves. */
+const EXPORT_HINT =
+  'export the icon as plain SVG, for example by running it through SVGO';
+
 /**
- * Client-side SVG safety pre-checks that mirror the server sanitizer for fast
- * feedback: scripts, `<style>` elements, event handler attributes,
- * javascript: URLs, DOCTYPE declarations, and external href/src references. The server remains
- * authoritative; these are best-effort early errors.
+ * SVG element names allowed in an icon, mirroring the server's allow-list in
+ * `\Drupal\canvas\Icon\SvgSanitizer`.
+ */
+const ALLOWED_ELEMENTS = new Set([
+  'svg',
+  'g',
+  'defs',
+  'symbol',
+  'use',
+  'switch',
+  'view',
+  'a',
+  'image',
+  'title',
+  'desc',
+  'metadata',
+  'path',
+  'rect',
+  'circle',
+  'ellipse',
+  'line',
+  'polyline',
+  'polygon',
+  'text',
+  'tspan',
+  'textPath',
+  'linearGradient',
+  'radialGradient',
+  'stop',
+  'clipPath',
+  'mask',
+  'pattern',
+  'marker',
+  'filter',
+  'feBlend',
+  'feColorMatrix',
+  'feComponentTransfer',
+  'feComposite',
+  'feConvolveMatrix',
+  'feDiffuseLighting',
+  'feDisplacementMap',
+  'feDistantLight',
+  'feDropShadow',
+  'feFlood',
+  'feFuncA',
+  'feFuncB',
+  'feFuncG',
+  'feFuncR',
+  'feGaussianBlur',
+  'feImage',
+  'feMerge',
+  'feMergeNode',
+  'feMorphology',
+  'feOffset',
+  'fePointLight',
+  'feSpecularLighting',
+  'feSpotLight',
+  'feTile',
+  'feTurbulence',
+  'animate',
+  'animateTransform',
+  'animateMotion',
+  'set',
+  'mpath',
+]);
+
+/** Decodes XML character references, as the server's XML parser does. */
+function decodeXmlReferences(value: string): string {
+  const named: Record<string, string> = {
+    amp: '&',
+    lt: '<',
+    gt: '>',
+    quot: '"',
+    apos: "'",
+  };
+  return value.replace(
+    /&(?:#x([0-9a-f]+)|#([0-9]+)|(amp|lt|gt|quot|apos));/gi,
+    (reference, hex?: string, decimal?: string, name?: string) => {
+      if (name !== undefined) return named[name.toLowerCase()] ?? reference;
+      const codePoint = parseInt(hex ?? decimal ?? '', hex ? 16 : 10);
+      return codePoint <= 0x10ffff
+        ? String.fromCodePoint(codePoint)
+        : reference;
+    },
+  );
+}
+
+/**
+ * Client-side SVG safety pre-checks that mirror the server sanitizer
+ * (`\Drupal\canvas\Icon\SvgSanitizer`) for fast feedback: only allow-listed
+ * SVG elements in the SVG namespace, no comments or CDATA sections inside the
+ * root element, no element children of `<desc>` and `<title>`, no event
+ * handler attributes, `javascript:` or `data:text/html` URLs, or DOCTYPE
+ * declarations, and `href`, `src`, and `url()` references only to local
+ * fragments. These are text-based, best-effort early errors; the server
+ * parses the file and remains authoritative.
  * Returns human-readable issue descriptions (empty array means no issues).
  */
 export function validateSvgSafety(content: string): string[] {
-  const issues: string[] = [];
+  const issues = new Set<string>();
 
-  if (/<script/i.test(content)) {
-    issues.push('contains a <script> element');
-  }
-  // The server rejects `<style>` elements outright: inlined into the page,
-  // their rules would apply to the whole document.
-  if (/<style[\s>/]/i.test(content)) {
-    issues.push('contains a <style> element');
-  }
-  if (/\son[a-z]+\s*=/i.test(content)) {
-    issues.push('contains an event handler attribute (on*)');
-  }
-  if (/javascript:/i.test(content)) {
-    issues.push('contains a "javascript:" URL');
-  }
   if (/<!DOCTYPE/i.test(content)) {
-    issues.push('contains a DOCTYPE declaration');
+    issues.add('contains a DOCTYPE declaration');
   }
 
-  // Reject href/src attributes with absolute or protocol-relative URLs.
-  // Fragment references (#id) and relative paths are allowed.
-  const urlAttributePattern =
-    /\s(?:xlink:)?(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>'"]+))/gi;
-  for (const match of content.matchAll(urlAttributePattern)) {
-    const value = (match[1] ?? match[2] ?? match[3] ?? '').trim();
-    if (/^\/\//.test(value) || /^[a-z][a-z0-9+.-]*:/i.test(value)) {
-      issues.push(`references an external URL ("${value}")`);
+  // Comments and the XML declaration before the root element are never
+  // rendered; everything after them is the root element and its content.
+  // Other processing instructions are rejected wherever they are.
+  const prolog =
+    /^(?:\s|<\?xml\s[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>)*/i.exec(
+      content,
+    );
+  const body = content.slice(prolog?.[0].length ?? 0);
+
+  if (body.includes('<!--')) {
+    issues.add(`contains a comment inside the <svg> element (${EXPORT_HINT})`);
+  }
+  if (body.includes('<![CDATA[')) {
+    issues.add(`contains a CDATA section (${EXPORT_HINT})`);
+  }
+  if (/<\?(?!xml\s)/.test(content)) {
+    issues.add('contains a processing instruction');
+  }
+
+  const rootTag = /^<([^\s/>]+)([^>]*)>/.exec(body);
+  const rootNamespace = /\sxmlns\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(
+    rootTag?.[2] ?? '',
+  );
+  if (
+    rootTag?.[1] !== 'svg' ||
+    (rootNamespace?.[1] ?? rootNamespace?.[2]) !== SVG_NAMESPACE
+  ) {
+    issues.add(`the root element must be <svg> with xmlns="${SVG_NAMESPACE}"`);
+  }
+  // Child elements must not switch to another default namespace.
+  for (const match of body.matchAll(/\sxmlns\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    if ((match[1] ?? match[2]) !== SVG_NAMESPACE) {
+      issues.add(
+        `contains an element outside the SVG namespace (${EXPORT_HINT})`,
+      );
     }
   }
 
-  return issues;
+  // HTML parses the contents of <desc> and <title> as HTML, so the server
+  // only allows text in them.
+  for (const match of body.matchAll(
+    /<(desc|title)(?:\s[^>]*)?(?<!\/)>[^<]*<(?!\/)/g,
+  )) {
+    issues.add(
+      `the <${match[1]}> element must only contain text (an HTML page parses elements inside it as HTML)`,
+    );
+  }
+
+  for (const [, tag, attributeSource] of body.matchAll(
+    /<([A-Za-z_][^\s/>]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g,
+  )) {
+    if (tag === 'style') {
+      // The server rejects `<style>` elements outright: inlined into the
+      // page, their rules would apply to the whole document.
+      issues.add(
+        'contains a <style> element (move the styles into presentation attributes)',
+      );
+    } else if (tag.includes(':')) {
+      issues.add(
+        `contains a namespace-prefixed <${tag}> element (${EXPORT_HINT})`,
+      );
+    } else if (!ALLOWED_ELEMENTS.has(tag)) {
+      issues.add(`contains a <${tag}> element (${EXPORT_HINT})`);
+    }
+    const attributes = [
+      ...attributeSource.matchAll(/([^\s=/]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g),
+    ].map((match) => ({
+      name: match[1],
+      value: decodeXmlReferences(match[2] ?? match[3] ?? ''),
+    }));
+    for (const { name, value } of attributes) {
+      const localName = name.replace(/^[^:]*:/, '').toLowerCase();
+      if (localName.startsWith('on')) {
+        issues.add('contains an event handler attribute (on*)');
+      }
+      // Like the server, drop whitespace and control characters (U+0000 to
+      // U+0020), which browsers ignore inside URL schemes.
+      const normalized = [...value]
+        .filter((character) => character > ' ')
+        .join('')
+        .toLowerCase();
+      if (normalized.includes('javascript:')) {
+        issues.add('contains a "javascript:" URL');
+      }
+      if (normalized.includes('data:text/html')) {
+        issues.add('contains a "data:text/html" URL');
+      }
+      // Like the server, only allow local fragment references (`#id`).
+      const trimmed = value.trim();
+      if (
+        (localName === 'href' || localName === 'src') &&
+        trimmed !== '' &&
+        !trimmed.startsWith('#')
+      ) {
+        issues.add(
+          `references "${trimmed}"; href and src may only reference local fragments (starting with "#")`,
+        );
+      }
+      // Attribute values are parsed with CSS syntax (presentation attributes,
+      // `style`), so decode CSS escapes as browsers do before checking them.
+      const css = value
+        .replace(/\\([0-9a-f]{1,6})\s?/gi, (_, hex: string) =>
+          String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)),
+        )
+        .replace(/\\(.)/gs, '$1');
+      if (css.includes('/*')) {
+        issues.add('contains a CSS comment in an attribute');
+      }
+      if (/@import/i.test(css)) {
+        issues.add('contains "@import"');
+      }
+      if (/expression\s*\(/i.test(css)) {
+        issues.add('contains a CSS "expression("');
+      }
+      for (const url of css.matchAll(/url\s*\(([^)]*)\)/gi)) {
+        const target = url[1]
+          .trim()
+          .replace(/^["']|["']$/g, '')
+          .trim();
+        if (!target.startsWith('#')) {
+          issues.add(
+            `references "url(${target})"; url() may only reference local fragments (starting with "#")`,
+          );
+        }
+      }
+      if (
+        (tag === 'animate' || tag === 'set') &&
+        name === 'attributeName' &&
+        /href/i.test(value)
+      ) {
+        issues.add(
+          `contains an <${tag}> element that targets an href attribute`,
+        );
+      }
+    }
+  }
+
+  return [...issues];
 }
 
 /**
@@ -97,8 +306,11 @@ export async function validateIconLibraryEntry(
   ) {
     errors.push('"description" must be a string.');
   }
-  if (entry.template !== undefined && typeof entry.template !== 'string') {
-    errors.push('"template" must be a string.');
+  // Pack templates are trusted code, so the server does not accept them.
+  if ('template' in entry) {
+    errors.push(
+      '"template" is not supported: Canvas-managed icon libraries render with a fixed template. A custom template belongs in a Drupal module\'s *.icons.yml.',
+    );
   }
   if (entry.source !== undefined && typeof entry.source !== 'string') {
     errors.push('"source" must be a string.');
@@ -157,7 +369,6 @@ export async function validateIconLibraryEntry(
     id,
     label,
     ...(entry.description !== undefined && { description: entry.description }),
-    ...(entry.template !== undefined && { template: entry.template }),
     filesDir,
     svgFiles,
   };

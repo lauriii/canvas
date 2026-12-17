@@ -7,73 +7,183 @@ import { validateIconLibraryEntry, validateSvgSafety } from './icon-validate';
 
 import type { IconLibraryEntry } from '../../config';
 
+// cspell:ignore avascript xpression
+
 const BENIGN_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z"/></svg>';
+
+/** Wraps SVG content in a root element in the SVG namespace. */
+const svg = (content: string, rootAttributes = ''): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg"${rootAttributes}>${content}</svg>`;
 
 describe('validateSvgSafety', () => {
   it('accepts a benign SVG', () => {
     expect(validateSvgSafety(BENIGN_SVG)).toEqual([]);
   });
 
-  it('accepts fragment and relative href references', () => {
+  it('accepts a license comment and XML declaration before the root', () => {
     expect(
       validateSvgSafety(
-        '<svg><use href="#icon"/><use xlink:href="sprites.svg#star"/></svg>',
+        `<?xml version="1.0"?>\n<!-- @license ISC -->\n${BENIGN_SVG}`,
       ),
     ).toEqual([]);
   });
 
+  it('accepts fragment references, gradients, filters, and text', () => {
+    expect(
+      validateSvgSafety(
+        svg(
+          '<title>Star</title><defs><linearGradient id="g"><stop offset="0"/></linearGradient><filter id="f"><feGaussianBlur stdDeviation="1"/></filter></defs><use href="#icon"/><use xlink:href="#g"/><rect fill="url(#g)" filter="url(\'#f\')"/>',
+          ' xmlns:xlink="http://www.w3.org/1999/xlink"',
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it('rejects relative href references', () => {
+    const issues = validateSvgSafety(
+      svg('<use xlink:href="sprites.svg#star"/>'),
+    );
+    expect(issues.join('\n')).toContain('sprites.svg#star');
+  });
+
+  it('rejects non-fragment url() references', () => {
+    const issues = validateSvgSafety(svg('<rect fill="url(other.svg#g)"/>'));
+    expect(issues.join('\n')).toContain('url(other.svg#g)');
+  });
+
   it('rejects script elements', () => {
-    const issues = validateSvgSafety('<svg><script>alert(1)</script></svg>');
+    const issues = validateSvgSafety(svg('<script>alert(1)</script>'));
     expect(issues.join('\n')).toContain('<script>');
   });
 
   it('rejects event handler attributes', () => {
     const issues = validateSvgSafety(
-      '<svg onload="alert(1)"><path d="M0 0"/></svg>',
+      svg('<path d="M0 0"/>', ' onload="alert(1)"'),
     );
     expect(issues.join('\n')).toContain('event handler');
   });
 
   it('rejects style elements', () => {
     const issues = validateSvgSafety(
-      '<svg><style>body { display: none }</style><rect/></svg>',
+      svg('<style>body { display: none }</style><rect/>'),
     );
     expect(issues.join('\n')).toContain('<style>');
   });
 
   it('allows style attributes', () => {
     expect(
-      validateSvgSafety('<svg><rect style="fill: currentColor"/></svg>'),
+      validateSvgSafety(svg('<rect style="fill: currentColor"/>')),
     ).toEqual([]);
   });
 
-  it('rejects javascript: URLs', () => {
-    const issues = validateSvgSafety(
-      '<svg><a href="javascript:alert(1)">x</a></svg>',
-    );
-    expect(issues.join('\n')).toContain('javascript:');
+  it('rejects javascript: URLs, including encoded ones', () => {
+    expect(
+      validateSvgSafety(svg('<a href="javascript:alert(1)">x</a>')).join('\n'),
+    ).toContain('javascript:');
+    expect(
+      validateSvgSafety(svg('<a href="&#106;avascript:alert(1)">x</a>')).join(
+        '\n',
+      ),
+    ).toContain('javascript:');
   });
 
   it('rejects DOCTYPE declarations', () => {
     const issues = validateSvgSafety(
-      '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "svg11.dtd"><svg/>',
+      `<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "svg11.dtd">${svg('')}`,
     );
     expect(issues.join('\n')).toContain('DOCTYPE');
   });
 
   it('rejects absolute href/src URLs', () => {
     const issues = validateSvgSafety(
-      '<svg><image href="https://evil.example.com/x.png"/></svg>',
+      svg('<image href="https://evil.example.com/x.png"/>'),
     );
     expect(issues.join('\n')).toContain('https://evil.example.com/x.png');
   });
 
   it('rejects protocol-relative href/src URLs', () => {
     const issues = validateSvgSafety(
-      '<svg><image src="//evil.example.com/x.png"/></svg>',
+      svg('<image src="//evil.example.com/x.png"/>'),
     );
     expect(issues.join('\n')).toContain('//evil.example.com/x.png');
+  });
+
+  it('rejects a root element outside the SVG namespace', () => {
+    const issues = validateSvgSafety('<svg><path d="M0 0"/></svg>');
+    expect(issues.join('\n')).toContain('root element must be <svg>');
+  });
+
+  it.each([
+    [
+      'comment breakout',
+      '<g><!--><img src=x onerror=alert(1)>--></g>',
+      'comment',
+    ],
+    [
+      'CDATA after a breakout element',
+      '<g><p/><![CDATA[><img src=x>]]></g>',
+      'CDATA',
+    ],
+    [
+      'XHTML meta refresh inside desc',
+      '<desc><meta xmlns="http://www.w3.org/1999/xhtml" http-equiv="refresh" content="0;url=https://evil.example/"/></desc>',
+      'outside the SVG namespace',
+    ],
+    [
+      'element inside title',
+      '<title><image/></title>',
+      '<title> element must only contain text',
+    ],
+    [
+      'meta breakout element',
+      '<meta http-equiv="refresh" content="0;url=https://evil.example/"/>',
+      '<meta>',
+    ],
+    [
+      'img srcset breakout element',
+      '<img srcset="https://evil.example/t.png"/>',
+      '<img>',
+    ],
+    [
+      'form breakout element',
+      '<form action="https://evil.example/c"/>',
+      '<form>',
+    ],
+    ['font breakout element', '<font color="red"/>', '<font>'],
+    [
+      'prefixed element',
+      '<x:path xmlns:x="http://www.w3.org/2000/svg"/>',
+      'namespace-prefixed',
+    ],
+    [
+      'CSS-escaped url()',
+      '<rect fill="\\75rl(https://evil.example/f.svg#a)"/>',
+      'url(https://evil.example/f.svg#a)',
+    ],
+    [
+      'CSS expression()',
+      '<rect style="width: e\\xpression(1)"/>',
+      'expression(',
+    ],
+  ])('rejects %s', (_label, content, expected) => {
+    const issues = validateSvgSafety(svg(content));
+    expect(issues.join('\n')).toContain(expected);
+  });
+
+  it('rejects processing instructions before the root element', () => {
+    const issues = validateSvgSafety(
+      `<?xml-stylesheet href="https://evil.example/x.css"?>${BENIGN_SVG}`,
+    );
+    expect(issues.join('\n')).toContain('processing instruction');
+  });
+
+  it('says how to fix content that an SVG optimizer removes', () => {
+    const issues = validateSvgSafety(svg('<!-- x --><p/>'));
+    expect(issues).toHaveLength(2);
+    for (const issue of issues) {
+      expect(issue).toContain('SVGO');
+    }
   });
 });
 
@@ -194,11 +304,26 @@ describe('validateIconLibraryEntry', () => {
     ).rejects.toThrow(/bad name\.svg: invalid icon filename/);
   });
 
+  it('rejects a declared template', async () => {
+    await writeSvgDir('icons/my_icons', { 'a.svg': BENIGN_SVG });
+
+    await expect(
+      validateIconLibraryEntry(
+        {
+          id: 'my_icons',
+          label: 'My icons',
+          template: '<svg>{{ content }}</svg>',
+        } as IconLibraryEntry,
+        tmpDir,
+      ),
+    ).rejects.toThrow(/"template" is not supported/);
+  });
+
   it('rejects unsafe SVG content and lists every issue', async () => {
     await writeSvgDir('icons/my_icons', {
-      'evil.svg': '<svg><script>alert(1)</script></svg>',
-      'sneaky.svg': '<svg onload="x()"><path d="M0 0"/></svg>',
-      'styled.svg': '<svg><style>body { display: none }</style><rect/></svg>',
+      'evil.svg': svg('<script>alert(1)</script>'),
+      'sneaky.svg': svg('<path d="M0 0"/>', ' onload="x()"'),
+      'styled.svg': svg('<style>body { display: none }</style><rect/>'),
     });
 
     const error = await validateIconLibraryEntry(

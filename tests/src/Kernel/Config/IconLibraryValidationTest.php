@@ -37,7 +37,6 @@ final class IconLibraryValidationTest extends BetterConfigEntityValidationTestBa
    */
   protected static array $propertiesWithOptionalValues = [
     'description',
-    'template',
     'assets',
   ];
 
@@ -57,6 +56,22 @@ final class IconLibraryValidationTest extends BetterConfigEntityValidationTestBa
     $this->entity->save();
   }
 
+  /**
+   * Tests that clients cannot set the Twig template icons render with.
+   */
+  public function testTemplateIsNotClientWritable(): void {
+    \assert($this->entity instanceof IconLibrary);
+    $this->entity->updateFromClientSide([
+      'label' => 'Updated',
+      'template' => '<script>alert(1)</script><svg {{ attributes }}>{{ content }}</svg>',
+    ]);
+    $this->entity->save();
+    $saved = $this->config('canvas.icon_library.test_library')->getRawData();
+    self::assertSame('Updated', $saved['label']);
+    self::assertArrayNotHasKey('template', $saved);
+    self::assertArrayNotHasKey('template', $this->entity->normalizeForClientSide()->values);
+  }
+
   #[DataProvider('providerTestEntityShapes')]
   public function testEntityShapes(array $shape, array $expected_errors): void {
     $this->entity = IconLibrary::create($shape);
@@ -73,12 +88,11 @@ final class IconLibraryValidationTest extends BetterConfigEntityValidationTestBa
         ],
         [],
       ],
-      'Valid: assets, description, and template' => [
+      'Valid: assets and description' => [
         [
           'id' => 'test_library',
           'label' => 'Test',
           'description' => 'A library of icons.',
-          'template' => '<svg {{ attributes }}>{{ content }}</svg>',
           'assets' => [
             [
               'name' => 'star.svg',

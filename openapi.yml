@@ -1277,7 +1277,6 @@ paths:
                   id: "demo_icons"
                   label: "Demo icons"
                   description: null
-                  template: null
                   assets: null
       responses:
         '201':
@@ -5835,9 +5834,6 @@ components:
         description:
           type: [string, "null"]
           description: Human-readable description
-        template:
-          type: [string, "null"]
-          description: Twig template used to render icons in this library; null means the default template
         assets:
           description: Uploaded SVG files that make up this icon library
           oneOf:

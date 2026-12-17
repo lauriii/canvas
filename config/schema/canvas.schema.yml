@@ -1237,11 +1237,6 @@ canvas.icon_library.*:
       label: 'Human-readable description'
       nullable: true
       requiredKey: false
-    template:
-      type: string
-      label: 'Twig template used to render icons in this library'
-      nullable: true
-      requiredKey: false
     assets:
       type: sequence
       label: 'Uploaded SVG files'

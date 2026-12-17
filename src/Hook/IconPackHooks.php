@@ -74,7 +74,9 @@ final class IconPackHooks {
         'provider' => 'canvas',
         'enabled' => TRUE,
         'extractor' => 'svg',
-        'template' => $library->getTemplate(),
+        // Always the fixed template: pack templates are trusted code, so they
+        // are never taken from client-writable config.
+        'template' => IconLibrary::DEFAULT_TEMPLATE,
         'config' => [
           // A leading slash makes the source path relative to the app root.
           // @see \Drupal\Core\Theme\Icon\IconFinder::getFilesFromPath()

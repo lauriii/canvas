@@ -49,7 +49,6 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
     'id',
     'label',
     'description',
-    'template',
     'assets',
   ],
 )]
@@ -62,12 +61,19 @@ final class IconLibrary extends ConfigEntityBase implements CanvasHttpApiEligibl
   public const string ASSETS_DIRECTORY = 'public://canvas/icons/';
 
   /**
-   * The Twig template used when an icon library does not define its own.
+   * The Twig template every icon library renders its icons with.
    *
    * The `attributes` variable carries the original `<svg>` element attributes
-   * (viewBox, xmlns, fill, …) as provided by core's `svg` extractor.
+   * (viewBox, xmlns, fill, …) as provided by core's `svg` extractor. Their
+   * `width` and `height` are replaced by the `size` setting, so that setting
+   * applies even when the source SVG declares its own size. The `without`
+   * filter works on a copy: the extractor's attributes are shared by every
+   * render of the icon.
+   *
+   * Templates are not configurable: a pack template is trusted code, which
+   * belongs in an extension's `*.icons.yml`, not in client-writable config.
    */
-  public const string DEFAULT_TEMPLATE = '<svg {{ attributes }} width="{{ size|default(24) }}" height="{{ size|default(24) }}">{{ content }}</svg>';
+  public const string DEFAULT_TEMPLATE = '<svg{{ attributes|without("width", "height") }} width="{{ size|default(24) }}" height="{{ size|default(24) }}">{{ content }}</svg>';
 
   protected string $id;
 
@@ -82,23 +88,11 @@ final class IconLibrary extends ConfigEntityBase implements CanvasHttpApiEligibl
   protected ?string $description = NULL;
 
   /**
-   * The Twig template used to render icons, NULL means DEFAULT_TEMPLATE.
-   */
-  protected ?string $template = NULL;
-
-  /**
    * The uploaded SVG files that make up this icon library.
    *
    * @var list<IconAssetEntry>|null
    */
   protected ?array $assets = NULL;
-
-  /**
-   * Returns the Twig template used to render icons in this library.
-   */
-  public function getTemplate(): string {
-    return $this->template ?? self::DEFAULT_TEMPLATE;
-  }
 
   /**
    * Returns the directory that must contain all of this library's SVG files.
@@ -149,7 +143,6 @@ final class IconLibrary extends ConfigEntityBase implements CanvasHttpApiEligibl
         'id' => $this->id,
         'label' => $this->label,
         'description' => $this->description,
-        'template' => $this->template,
         'assets' => $this->assets === NULL
           ? NULL
           : \array_map(
@@ -188,6 +181,10 @@ final class IconLibrary extends ConfigEntityBase implements CanvasHttpApiEligibl
     foreach ($data as $key => $value) {
       match ($key) {
         'assets' => $this->setAssets(\is_array($value) ? \array_values($value) : NULL),
+        // Not client-writable: a pack template is trusted code. Ignored rather
+        // than stored, so clients that still send it keep working.
+        // @see self::DEFAULT_TEMPLATE
+        'template' => NULL,
         default => $this->set($key, $value),
       };
     }
@@ -347,9 +344,9 @@ final class IconLibrary extends ConfigEntityBase implements CanvasHttpApiEligibl
   public function toArray(): array {
     $properties = parent::toArray();
     // Omit NULL properties entirely: `assets` must satisfy its NotBlank
-    // constraint, and omitting NULL `description` and `template` keeps config
-    // exports minimal.
-    foreach (['description', 'template', 'assets'] as $key) {
+    // constraint, and omitting a NULL `description` keeps config exports
+    // minimal.
+    foreach (['description', 'assets'] as $key) {
       if ($properties[$key] === NULL) {
         unset($properties[$key]);
       }
