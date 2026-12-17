@@ -1,5 +1,13 @@
 # @drupal-canvas/cli
 
+## 0.30.1
+
+### Patch Changes
+
+- 9b7f5f0: Remove the unused legacy CLI build pipeline and its `@swc/wasm`
+  dependency, and avoid installing a second copy of the already bundled
+  `tailwindcss-in-browser` to reduce the CLI's install size.
+
 ## 0.30.0
 
 ### Minor Changes
