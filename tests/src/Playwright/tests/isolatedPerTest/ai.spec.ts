@@ -363,11 +363,11 @@ test.describe('AI chat', () => {
       },
     );
 
-    // The turn's placements, across both of its hops, are one undo step. The
-    // hero stays: the first component placed on an empty page is not
-    // undoable. Undo restores the route of the step, where the hero was
-    // selected, and Redo puts the placements back. Both buttons name the
-    // step.
+    // The turn's placements, across both of its hops, are one undo step, the
+    // hero placed on the empty page included. Undo removes all of them and
+    // restores the route of the step: nothing was selected when the turn
+    // began. Redo puts the placements back on that same route. Both buttons
+    // name the step.
     const undoButton = page.getByRole('button', { name: 'Undo' });
     await expect(undoButton).toHaveAccessibleName('Undo assistant changes');
     await undoButton.hover();
@@ -378,16 +378,10 @@ test.describe('AI chat', () => {
     await canvas.testInPreviewFrame(
       '[data-component-id^="canvas_test_sdc:"]',
       async (components) => {
-        await expect(components).toHaveCount(1);
-        await expect(components.nth(0)).toHaveAttribute(
-          'data-component-id',
-          'canvas_test_sdc:my-hero',
-        );
+        await expect(components).toHaveCount(0);
       },
     );
-    await expect(page).toHaveURL(
-      /\/component\/00000000-0000-4000-8000-000000000001/,
-    );
+    await expect(page).not.toHaveURL(/\/component\//);
     // The turn was the only undo step.
     await expect(
       page.getByRole('button', { name: 'Undo', exact: true }),
@@ -399,8 +393,7 @@ test.describe('AI chat', () => {
         await expect(components).toHaveCount(5);
       },
     );
-    await chip.getByRole('button', { name: 'Deselect Hero' }).click();
-    await expect(chip).toBeHidden();
+    await expect(page).not.toHaveURL(/\/component\//);
 
     // The same order shows in the layers panel, by component name.
     await canvas.openLayersPanel();
