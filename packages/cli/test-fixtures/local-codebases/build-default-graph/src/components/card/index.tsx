@@ -1,11 +1,11 @@
 import { getSiteData } from 'drupal-canvas';
 
 import Button from '@/components/button';
-import bannerImage from '@/lib/banner.jpg';
+import bannerImage from '@/lib/banner.jpg#banner';
 import { formatTitle } from '@/lib/format';
 import { useCardLabel } from '@/lib/labels';
 
-import heroImage from './hero.webp';
+import heroImage from './hero.webp?url';
 
 interface CardProps {
   title?: string;

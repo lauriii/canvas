@@ -58,6 +58,8 @@ async function withWorkingDirectory<T>(
 }
 
 async function buildFixtureProject(fixtureName: string) {
+  // Match the CLI's production JSX runtime when building under Vitest.
+  vi.stubEnv('NODE_ENV', 'production');
   const projectRoot = await copyFixtureProject(fixtureName);
   const config = resolveCanvasConfig({ hostRoot: projectRoot });
   const componentRoot = path.resolve(projectRoot, config.componentDir);
@@ -101,6 +103,7 @@ async function expectManifestFilesExist(
 }
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await Promise.all(
     temporaryDirectories.map((directory) =>
       fs.rm(directory, { recursive: true, force: true }),
@@ -142,6 +145,7 @@ describe('buildCanvasProject fixture projects', () => {
     ]);
 
     const cardJs = await readDistFile(projectRoot, 'components/card/index.js');
+    expect(cardJs).toContain('react/jsx-runtime');
     expect(cardJs).toContain(
       'import.meta.resolve("@/components/card/hero.webp")',
     );
@@ -390,11 +394,12 @@ describe('buildCanvasProject fixture projects', () => {
         /^\.\/local\/ReactNodeLabel-[\w-]+\.js$/,
       ),
     });
-    expect(
-      Object.keys(buildResult.manifest.local).filter(
-        (specifier) => specifier === '@/lib/ExampleLabel',
-      ),
-    ).toHaveLength(1);
+    const exampleLabelJs = await readDistFile(
+      projectRoot,
+      buildResult.manifest.local['@/lib/ExampleLabel'],
+    );
+    expect(exampleLabelJs).toContain('react/jsx-runtime');
+    expect(exampleLabelJs).not.toContain('React.createElement');
     await expect(
       fs.readdir(path.join(projectRoot, 'dist/local')),
     ).resolves.toEqual(

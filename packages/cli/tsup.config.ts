@@ -23,7 +23,4 @@ export default defineConfig({
   banner: {
     js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);",
   },
-  loader: {
-    '.wasm': 'file',
-  },
 });

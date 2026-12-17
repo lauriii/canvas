@@ -836,14 +836,18 @@ describe('vite-compat', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('records local module meta with the original disk path and verbatim source', async () => {
-    const hostRoot = await makeTempDir();
+  it('preserves distinct artifacts and sources for local modules with the same filename', async () => {
+    const hostRoot = await fs.realpath(await makeTempDir());
     const outputDir = path.join(hostRoot, 'dist');
     // A text module reachable via the `@/…` alias.
     const helperPath = path.join(hostRoot, 'src/lib/helper.ts');
     await fs.mkdir(path.dirname(helperPath), { recursive: true });
     const helperSource = 'export const greet = (n: string) => `hi ${n}`;\n';
     await fs.writeFile(helperPath, helperSource, 'utf-8');
+    const otherPath = path.join(hostRoot, 'src/other/helper.ts');
+    const otherSource = 'export const greeting = "hello";\n';
+    await fs.mkdir(path.dirname(otherPath), { recursive: true });
+    await fs.writeFile(otherPath, otherSource, 'utf-8');
     // A binary asset reached via a relative import — its specifier is synthetic
     // but the recorded path must still reflect the true disk location.
     const posterPath = path.join(hostRoot, 'src/components/card/poster.webp');
@@ -854,14 +858,29 @@ describe('vite-compat', () => {
       projectRoot: hostRoot,
       aliasBaseDir: 'src',
       outputDir,
-      localImports: new Map([['@/lib/helper', helperPath]]),
+      localImports: new Map([
+        ['@/lib/helper', helperPath],
+        ['@/other/helper', otherPath],
+      ]),
       assetImports: new Map([['@/components/card/poster.webp', posterPath]]),
     });
 
-    // Text module: path derived from the resolved path, plus verbatim source.
+    const helper = result.localImportMap['@/lib/helper'];
+    const other = result.localImportMap['@/other/helper'];
+    expect(helper).not.toBe(other);
+    await expect(
+      fs.readFile(path.join(outputDir, helper), 'utf-8'),
+    ).resolves.toContain('greet');
+    await expect(
+      fs.readFile(path.join(outputDir, other), 'utf-8'),
+    ).resolves.toContain('hello');
     expect(result.localSources['@/lib/helper']).toEqual({
       path: 'src/lib/helper.ts',
       source: helperSource,
+    });
+    expect(result.localSources['@/other/helper']).toEqual({
+      path: 'src/other/helper.ts',
+      source: otherSource,
     });
     // Binary asset resolved from a relative import: path is the true disk
     // location, never the synthetic specifier; no source.
