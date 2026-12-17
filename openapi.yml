@@ -2645,14 +2645,6 @@ paths:
     description: Lists the icon packs installed on the site
     get:
       summary: Lists the icon packs installed on the site
-      parameters:
-        - in: query
-          name: scope
-          required: false
-          description: Pass `all` (requires the `administer brand kit` permission) to bypass the site's `icons.allowed_packs` allow-list, which otherwise filters the listed packs; used by sync clients such as the Canvas CLI.
-          schema:
-            type: string
-            enum: [all]
       responses:
         '200':
           description: All icon packs with their icons
@@ -2674,6 +2666,7 @@ paths:
                         - description
                         - iconCount
                         - icons
+                        - offered
                       properties:
                         id:
                           type: string
@@ -2687,6 +2680,9 @@ paths:
                         iconCount:
                           type: integer
                           description: The number of icons in this pack
+                        offered:
+                          type: boolean
+                          description: Whether the icon picker offers this pack to content authors. FALSE when the site's `icons.allowed_packs` allow-list leaves the pack out; stored icon ids from the pack still resolve.
                         icons:
                           type: array
                           items:

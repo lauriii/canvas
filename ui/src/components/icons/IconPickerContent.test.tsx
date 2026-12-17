@@ -15,6 +15,7 @@ const packs: IconPack[] = [
     label: 'Canvas test icons',
     description: 'Test pack',
     iconCount: 2,
+    offered: true,
     icons: [
       {
         id: 'canvas_test:arrow-up',
@@ -35,6 +36,7 @@ const packs: IconPack[] = [
     label: 'Other pack',
     description: '',
     iconCount: 1,
+    offered: true,
     icons: [
       {
         id: 'other_pack:arrow-down',
@@ -99,6 +101,7 @@ describe('IconPickerContent', () => {
       label: 'Rank pack',
       description: '',
       iconCount: 3,
+      offered: true,
       icons: [
         {
           id: 'rank:unstarred',

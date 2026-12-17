@@ -3,7 +3,8 @@
 Canvas sources icons from Drupal core's Icon API: any icon pack discovered by `plugin.manager.icon_pack` — defined in
 a module's or theme's `*.icons.yml` file, or pushed with the Canvas CLI — is available to Canvas components. Canvas
 introduces no parallel icon storage format. See
-[ADR 0017](adr/0017-icon-libraries-on-core-icon-api.md) for the decision record.
+[ADR 27](adr/0027-icon-props-on-the-core-icon-api.md) and
+[ADR 28](adr/0028-canvas-managed-icon-libraries.md) for the decision records.
 
 ## The `icon` prop type
 
@@ -43,13 +44,13 @@ and picker.
 ## Restricting the packs a site offers
 
 The `icons.allowed_packs` list in the `canvas.settings` config restricts which installed packs the Canvas editor
-offers to content authors — the icon picker, the Brand Kit "Icon libraries" section, and the code editor. An empty
-list (the default) offers every installed pack. A prop scoped to a pack outside the allow-list offers no icons: the
-intersection fails closed.
+offers to content authors in the icon picker and the code editor. An empty list (the default) offers every installed
+pack. A prop scoped to a pack outside the allow-list offers no icons: the intersection fails closed.
 
-This is authoring policy, not validation. Already-stored values keep rendering, and the per-prop `pattern` remains
-the validation boundary. Sync clients (the Canvas CLI) request the listing endpoint with `scope=all` and are
-unaffected.
+This is authoring policy, not validation. The listing endpoint still returns every installed pack and flags each one
+with `offered`, so already-stored values keep rendering and previewing, and the Brand Kit "Icon libraries" section
+lists every pack, marking the ones not offered. The per-prop `pattern` remains the validation boundary. Sync clients
+(the Canvas CLI) ignore the flag.
 
 ## Rendering contract
 
@@ -84,10 +85,10 @@ exists (an unresolvable id logs a warning).
 
 ## Listing endpoint
 
-`GET /canvas/api/v0/icons` returns the offered packs and their icons (id, name, label, and an inline `svg` preview
-or asset `url`), with cacheable responses. The icon picker and the Brand Kit "Icon libraries" section both consume
-it; search happens client-side. The response honors the `icons.allowed_packs` allow-list unless the caller passes
-`scope=all` (see above).
+`GET /canvas/api/v0/icons` returns every installed pack and its icons (id, name, label, and an inline `svg` preview
+or asset `url`), with cacheable responses. Each pack carries an `offered` flag, FALSE when the `icons.allowed_packs`
+allow-list leaves it out (see above). The icon picker and the Brand Kit "Icon libraries" section both consume it;
+search happens client-side.
 
 ## Canvas-managed icon libraries (CLI push)
 

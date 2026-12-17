@@ -25,9 +25,9 @@ const IconPreview = ({
       <span
         className={clsx(styles.iconPreview, className)}
         style={{ width: size, height: size }}
-        // The SVG markup is produced and sanitized server-side: it comes from
-        // installed extensions (trusted code) or CLI-pushed libraries that
-        // are sanitized at upload.
+        // The SVG markup is produced server-side. Canvas-managed icon
+        // libraries are sanitized at upload; packs provided by modules and
+        // themes are trusted code and are not sanitized.
         dangerouslySetInnerHTML={{ __html: icon.svg }}
       />
     );

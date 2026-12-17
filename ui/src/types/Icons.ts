@@ -31,7 +31,7 @@ export interface IconPack {
   /**
    * FALSE when the site-wide `icons.allowed_packs` allow-list leaves the pack
    * out. The picker does not offer such a pack, but stored values from it
-   * still resolve. Absent means offered.
+   * still resolve.
    */
-  offered?: boolean;
+  offered: boolean;
 }

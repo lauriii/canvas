@@ -29,11 +29,8 @@ export const { useGetIconPacksQuery } = iconsApi;
 
 /**
  * Whether the icon picker offers the given pack to authors.
- *
- * A pack without the `offered` flag is offered.
  */
-export const isOfferedPack = (pack: IconPack): boolean =>
-  pack.offered !== false;
+export const isOfferedPack = (pack: IconPack): boolean => pack.offered;
 
 // The catalog only changes on deploy or CLI push, but a push can happen
 // mid-session: refetch when the cached catalog is over a minute old.

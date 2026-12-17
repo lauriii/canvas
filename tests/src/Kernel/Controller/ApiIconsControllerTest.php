@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel\Controller;
 
 use Drupal\canvas\Entity\IconLibrary;
-use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\Core\Cache\CacheableJsonResponse;
 use Drupal\Core\Theme\Icon\Plugin\IconPackManagerInterface;
 use Drupal\file\Entity\File;
@@ -18,7 +17,6 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 /**
  * Tests the icons listing and icon library upload HTTP API.
@@ -71,6 +69,7 @@ final class ApiIconsControllerTest extends CanvasKernelTestBase {
     self::assertSame('Canvas test icons', $pack['label']);
     self::assertSame(14, $pack['iconCount']);
     self::assertCount(14, $pack['icons']);
+    self::assertTrue($pack['offered']);
     foreach ($pack['icons'] as $icon) {
       self::assertArrayHasKey('id', $icon);
       self::assertArrayHasKey('name', $icon);
@@ -85,11 +84,10 @@ final class ApiIconsControllerTest extends CanvasKernelTestBase {
     self::assertContains('icon_pack_collector', $cache_tags);
     self::assertContains('config:icon_library_list', $cache_tags);
     self::assertContains('config:canvas.settings', $cache_tags);
-    self::assertContains('url.query_args:scope', $response->getCacheableMetadata()->getCacheContexts());
   }
 
   /**
-   * Tests that the site-wide allow-list filters the default listing.
+   * Tests that the site-wide allow-list flags, not filters, the listing.
    */
   public function testListRespectsAllowedPacks(): void {
     // A second pack, provided by a Canvas-managed icon library.
@@ -106,46 +104,16 @@ final class ApiIconsControllerTest extends CanvasKernelTestBase {
 
     // With the default empty allow-list, every installed pack is offered.
     $data = self::decodeResponse($this->request(Request::create('/canvas/api/v0/icons')));
-    self::assertArrayHasKey('canvas_test', $data['packs']);
-    self::assertArrayHasKey('demo', $data['packs']);
+    self::assertTrue($data['packs']['canvas_test']['offered']);
+    self::assertTrue($data['packs']['demo']['offered']);
 
-    // A non-empty allow-list restricts the default listing to those packs.
+    // A non-empty allow-list flags the packs it leaves out as not offered, but
+    // still lists them: stored values from any installed pack must resolve.
     $this->config('canvas.settings')->set('icons.allowed_packs', ['canvas_test'])->save();
     $data = self::decodeResponse($this->request(Request::create('/canvas/api/v0/icons')));
-    self::assertArrayHasKey('canvas_test', $data['packs']);
-    self::assertArrayNotHasKey('demo', $data['packs']);
-
-    // scope=all bypasses the allow-list for brand kit administrators, so CLI
-    // pulls always see the complete catalog.
-    $data = self::decodeResponse($this->request(Request::create('/canvas/api/v0/icons', 'GET', ['scope' => 'all'])));
-    self::assertArrayHasKey('canvas_test', $data['packs']);
-    self::assertArrayHasKey('demo', $data['packs']);
-  }
-
-  /**
-   * Tests that scope=all requires the brand kit administration permission.
-   */
-  public function testListScopeAllRequiresAdminPermission(): void {
-    // A user who passes the route's access check but does not hold the brand
-    // kit administration permission.
-    $user = $this->createUser([JavaScriptComponent::ADMIN_PERMISSION]);
-    self::assertNotFalse($user);
-    $this->setCurrentUser($user);
-
-    $this->expectException(AccessDeniedHttpException::class);
-    $this->request(Request::create('/canvas/api/v0/icons', 'GET', ['scope' => 'all']));
-  }
-
-  /**
-   * Tests that an unknown scope value is rejected.
-   */
-  public function testListRejectsUnknownScope(): void {
-    $request = Request::create('/canvas/api/v0/icons', 'GET', ['scope' => 'bogus']);
-    // In non-production environments the OpenAPI request validator rejects the
-    // unknown value first; bypass it to exercise the controller's own guard.
-    $request->headers->set('X-NO-OPENAPI-VALIDATION', '1');
-    $this->expectException(BadRequestHttpException::class);
-    $this->request($request);
+    self::assertTrue($data['packs']['canvas_test']['offered']);
+    self::assertFalse($data['packs']['demo']['offered']);
+    self::assertSame(1, $data['packs']['demo']['iconCount']);
   }
 
   /**
@@ -227,6 +195,22 @@ final class ApiIconsControllerTest extends CanvasKernelTestBase {
       'javascript href' => [
         'js-href.svg',
         '<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript:alert(1)"><text>x</text></a></svg>',
+      ],
+      'comment breakout' => [
+        'comment.svg',
+        '<svg xmlns="http://www.w3.org/2000/svg"><g><!--><img src=x onerror=alert(1)>--></g></svg>',
+      ],
+      'XHTML meta refresh inside desc' => [
+        'desc-meta.svg',
+        '<svg xmlns="http://www.w3.org/2000/svg"><desc><meta xmlns="http://www.w3.org/1999/xhtml" http-equiv="refresh" content="0;url=https://example.com/"/></desc></svg>',
+      ],
+      'meta refresh' => [
+        'meta.svg',
+        '<svg xmlns="http://www.w3.org/2000/svg"><meta http-equiv="refresh" content="0;url=https://example.com/"/></svg>',
+      ],
+      'img srcset' => [
+        'srcset.svg',
+        '<svg xmlns="http://www.w3.org/2000/svg"><img srcset="https://example.com/t.png"/></svg>',
       ],
     ];
   }

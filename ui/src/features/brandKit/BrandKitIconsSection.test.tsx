@@ -18,6 +18,7 @@ const packs: IconPack[] = [
     label: 'Canvas test icons',
     description: 'Test pack',
     iconCount: 2,
+    offered: true,
     icons: [
       {
         id: 'canvas_test:arrow-up',
@@ -38,6 +39,8 @@ const packs: IconPack[] = [
     label: 'Other pack',
     description: '',
     iconCount: 1,
+    // The site-wide allow-list leaves this pack out.
+    offered: false,
     icons: [
       {
         id: 'other_pack:arrow-down',
@@ -61,6 +64,10 @@ describe('BrandKitIconsSection', () => {
       screen.getByRole('button', { name: 'Browse Canvas test icons' }),
     ).toBeInTheDocument();
     expect(screen.getByText('2 icons')).toBeInTheDocument();
+    // Packs outside the allow-list are listed, marked as not offered.
+    expect(
+      screen.getByText('1 icon · Not offered to authors'),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('textbox', { name: 'Search icons' }),
     ).toBeInTheDocument();

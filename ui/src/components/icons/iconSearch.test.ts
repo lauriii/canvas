@@ -10,6 +10,7 @@ const packs: IconPack[] = [
     label: 'Star pack',
     description: '',
     iconCount: 4,
+    offered: true,
     icons: [
       { id: 'starpack:unstarred', name: 'unstarred', label: 'Unstarred' },
       { id: 'starpack:star-half', name: 'star-half', label: 'Star Half' },
@@ -22,6 +23,7 @@ const packs: IconPack[] = [
     label: 'Arrows',
     description: '',
     iconCount: 1,
+    offered: true,
     icons: [{ id: 'arrows:up', name: 'up', label: 'Up' }],
   },
 ];

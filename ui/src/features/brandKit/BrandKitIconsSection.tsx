@@ -21,7 +21,10 @@ import styles from '@/features/brandKit/BrandKitIconsSection.module.css';
  * Read-only "Icon libraries" section of the Brand Kit panel.
  *
  * Lists every installed icon pack as a row; a row opens the icon browser
- * popover for that library (the same browser the icon prop widget uses). The
+ * popover for that library (the same browser the icon prop widget uses). Packs
+ * the site-wide `icons.allowed_packs` allow-list leaves out are listed too,
+ * marked as not offered: stored values from them still render, but the icon
+ * picker does not offer them to content authors. The
  * section-level search bar filters icons across all installed packs at once,
  * showing matches inline. Icon libraries are site-level facts derived from
  * installed packs, so nothing here mutates the BrandKit entity, and no
@@ -142,6 +145,7 @@ const BrandKitIconsSection = () => {
                       <Text size="1" color="gray">
                         {pack.iconCount}{' '}
                         {pack.iconCount === 1 ? 'icon' : 'icons'}
+                        {!pack.offered && ' · Not offered to authors'}
                       </Text>
                     </Flex>
                     <ChevronRightIcon

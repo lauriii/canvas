@@ -9,24 +9,23 @@ import {
   useOfferedIconPacks,
 } from '@/services/icons';
 
-const pack = (id: string, offered?: boolean) => ({
+const pack = (id: string, offered: boolean) => ({
   id,
   label: id,
   description: '',
   iconCount: 0,
   icons: [],
-  ...(offered === undefined ? {} : { offered }),
+  offered,
 });
 
-// The listing includes every installed pack: `unflagged` has no `offered`
-// flag, and the allow-list leaves `disallowed` out.
+// The listing includes every installed pack; the allow-list leaves
+// `disallowed` out.
 const stubFetch = () => {
   const fetchMock = vi.fn(async () =>
     Response.json({
       packs: {
         allowed: pack('allowed', true),
         disallowed: pack('disallowed', false),
-        unflagged: pack('unflagged'),
       },
     }),
   );
@@ -65,10 +64,9 @@ describe('icon pack hooks', () => {
       expect(packIds(result.current.resolution)).toEqual([
         'allowed',
         'disallowed',
-        'unflagged',
       ]),
     );
-    expect(packIds(result.current.offered)).toEqual(['allowed', 'unflagged']);
+    expect(packIds(result.current.offered)).toEqual(['allowed']);
     // Both hooks share one cached request.
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

@@ -49,6 +49,7 @@ const ICON_PACKS: IconPack[] = [
     label: 'Pack A',
     description: '',
     iconCount: 1,
+    offered: true,
     icons: [{ id: 'pack_a:star', name: 'star', label: 'Star', svg: '<svg/>' }],
   },
   {
@@ -56,6 +57,7 @@ const ICON_PACKS: IconPack[] = [
     label: 'Pack B',
     description: '',
     iconCount: 1,
+    offered: true,
     icons: [{ id: 'pack_b:moon', name: 'moon', label: 'Moon', svg: '<svg/>' }],
   },
 ];
