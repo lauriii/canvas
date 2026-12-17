@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas_ai\Kernel\Agents;
 
 use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
+use Drupal\ai_agents\Event\BuildSystemPromptEvent;
 use Drupal\Component\Serialization\Yaml;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Config\TypedConfigManagerInterface;
@@ -12,6 +13,7 @@ use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Tests the drupal_canvas_page_agent config entity and its tools.
@@ -119,6 +121,24 @@ final class DrupalCanvasPageAgentConfigTest extends CanvasKernelTestBase {
       ->createFromNameAndData(self::AGENT_CONFIG_NAME, $data)
       ->validate();
     $this->assertCount(0, $violations, (string) $violations);
+  }
+
+  /**
+   * Tests that the loop-count line is stripped for Canvas AI agents only.
+   *
+   * @see \Drupal\canvas_ai\EventSubscriber\PageAgentRunCounterSubscriber
+   */
+  public function testLoopCountLineIsStrippedForCanvasAgentsOnly(): void {
+    $prompt = "Agent instructions.\n\nThis is the 4th time that this agent has been run. \nThe component catalog.";
+    $dispatcher = $this->container->get(EventDispatcherInterface::class);
+
+    $event = new BuildSystemPromptEvent($prompt, self::AGENT_ID, []);
+    $dispatcher->dispatch($event, BuildSystemPromptEvent::EVENT_NAME);
+    $this->assertSame("Agent instructions.\n\nThe component catalog.", $event->getSystemPrompt());
+
+    $event = new BuildSystemPromptEvent($prompt, 'some_other_agent', []);
+    $dispatcher->dispatch($event, BuildSystemPromptEvent::EVENT_NAME);
+    $this->assertSame($prompt, $event->getSystemPrompt());
   }
 
 }

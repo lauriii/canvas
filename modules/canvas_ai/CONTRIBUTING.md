@@ -27,6 +27,9 @@ npm run build
 npm run drupaldev
 ```
 
+## Stable system prompt
+Keep per-hop state out of an agent's system prompt, and put per-turn state after the component catalog. Providers cache a prompt prefix only while it stays the same, so anything that changes between requests ends the cached part of the prompt. For the same reason, `PageAgentRunCounterSubscriber` removes the loop-count line ("This is the first time that this agent has been run.") that the AI Agents module adds to the system prompts of the agents this module ships.
+
 ## Managing AI Components via the UI
 The AI Agents framework provides a powerful user interface for managing and testing your AI components directly within Drupal.
 

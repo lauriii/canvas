@@ -12,7 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Tests the run counter is removed from the page agent's system prompt only.
+ * Tests the run counter is removed from the Canvas AI agents' system prompts.
  */
 #[CoversClass(PageAgentRunCounterSubscriber::class)]
 #[Group('canvas_ai')]
@@ -29,12 +29,35 @@ final class PageAgentRunCounterSubscriberTest extends UnitTestCase {
   }
 
   /**
-   * Tests other agents keep the run counter.
+   * Tests the other Canvas AI agents' system prompts lose the run counter too.
+   */
+  #[DataProvider('providerCanvasAgents')]
+  public function testRunCounterIsRemovedForCanvasAgents(string $agent_id): void {
+    $event = self::dispatch($agent_id, '4th');
+
+    self::assertSame("Agent instructions\n\nComponent catalog", $event->getSystemPrompt());
+  }
+
+  /**
+   * Tests agents that this module does not ship keep the run counter.
    */
   public function testOtherAgentIsLeftAlone(): void {
-    $event = self::dispatch('canvas_agent', 'second');
+    $event = self::dispatch('some_other_agent', 'second');
 
     self::assertSame("Agent instructions\n\nThis is the second time that this agent has been run. \nComponent catalog", $event->getSystemPrompt());
+  }
+
+  /**
+   * Provides the IDs of the agents this module ships, besides the page agent.
+   *
+   * @return array<string, array{string}>
+   *   Test cases, keyed by agent ID.
+   */
+  public static function providerCanvasAgents(): array {
+    return [
+      'canvas_agent' => ['canvas_agent'],
+      'canvas_component_agent' => ['canvas_component_agent'],
+    ];
   }
 
   /**

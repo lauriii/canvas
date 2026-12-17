@@ -470,6 +470,21 @@ final class DrupalCanvasPageAgentEndToEndTest extends CanvasKernelTestBase {
     foreach ($tags as $request_tags) {
       self::assertContains('canvas_ai_conversation_conversation-1', $request_tags);
     }
+
+    // The ai_agents loop-count line is stripped from the system prompt of
+    // every hop, so the prompt up to the current layout, which holds the
+    // catalog, is the same on every hop and can be cached.
+    // @see \Drupal\canvas_ai\EventSubscriber\PageAgentRunCounterSubscriber
+    $prefixes = [];
+    foreach ($inputs as $input) {
+      self::assertInstanceOf(ChatInput::class, $input);
+      $system_prompt = (string) $input->getSystemPrompt();
+      self::assertStringNotContainsString('time that this agent has been run', $system_prompt);
+      self::assertStringContainsString('The following is the catalog of components available on this site', $system_prompt);
+      self::assertStringContainsString('The page currently contains the components below', $system_prompt);
+      $prefixes[] = \explode('The page currently contains the components below', $system_prompt)[0];
+    }
+    self::assertCount(1, \array_unique($prefixes));
   }
 
 }
