@@ -552,6 +552,7 @@ function canvas_ai_post_update_0020_history_token_budget(): void {
  */
 function canvas_ai_post_update_0021_stable_component_agent_prompt(): void {
   $module_path = \Drupal::service(ModuleExtensionList::class)->getPath('canvas_ai');
+  // @phpstan-ignore canvas.noShippedConfigInUpdateFunctions (This update re-imports the shipped system prompt on purpose: a site that skips releases must get the latest prompt.)
   $source = new FileStorage($module_path . '/config/install');
   $data = $source->read('ai_agents.ai_agent.canvas_component_agent');
   $config = \Drupal::configFactory()->getEditable('ai_agents.ai_agent.canvas_component_agent');
