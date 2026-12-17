@@ -828,7 +828,7 @@ XML;
       YAML;
     $printed = $this->canvasAiPageBuilderHelper->printLayoutForAgent($input);
     $this->assertSame($expected, $printed);
-    $this->assertSame('2233-03-03', Yaml::parse($printed)['content'][1]['sdc.canvas_test_sdc.my-cta']['props']['text']);
+    $this->assertSame('2233-03-03', Yaml::decode($printed)['content'][1]['sdc.canvas_test_sdc.my-cta']['props']['text']);
 
     // A layout without regions prints an empty mapping.
     $this->assertStringEndsWith("\n{}\n", $this->canvasAiPageBuilderHelper->printLayoutForAgent([]));

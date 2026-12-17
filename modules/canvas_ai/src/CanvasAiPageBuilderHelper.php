@@ -1790,7 +1790,7 @@ class CanvasAiPageBuilderHelper {
     if ($regions === []) {
       return $header . "{}\n";
     }
-    return $header . Yaml::dump($regions, \PHP_INT_MAX, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE | Yaml::DUMP_COMPACT_NESTED_MAPPING);
+    return $header . SymfonyYaml::dump($regions, \PHP_INT_MAX, 2, SymfonyYaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE | SymfonyYaml::DUMP_COMPACT_NESTED_MAPPING);
   }
 
   /**
