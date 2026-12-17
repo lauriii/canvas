@@ -725,10 +725,12 @@ test.describe('AI chat', () => {
       await expect(article).not.toHaveClass(/\bp-8\b/);
     });
 
-    // The edit is the turn's undo step. The placement on the empty page is
-    // not undoable, so Undo restores the selection the placement set, and
-    // no step is left.
-    await page.getByRole('button', { name: 'Undo assistant changes' }).click();
+    // Each turn is an undo step of its own. Undo reverts the edit turn and
+    // restores the selection the placement set.
+    const undoTurn = page.getByRole('button', {
+      name: 'Undo assistant changes',
+    });
+    await undoTurn.click();
     await expect(titleSpacing).toHaveAttribute('data-style-set', 'false');
     await expect(rootLarge).toHaveAttribute('data-state', 'on');
     await canvas.testInPreviewFrame(TITLE, async (title) => {
@@ -736,6 +738,12 @@ test.describe('AI chat', () => {
     });
     await canvas.testInPreviewFrame(ARTICLE, async (article) => {
       await expect(article).toHaveClass(/\bp-8\b/);
+    });
+    // The placement on the empty page is the other step. Undo removes the
+    // teaser, and no step is left.
+    await undoTurn.click();
+    await canvas.testInPreviewFrame(ARTICLE, async (article) => {
+      await expect(article).toHaveCount(0);
     });
     await expect(
       page.getByRole('button', { name: 'Undo', exact: true }),
