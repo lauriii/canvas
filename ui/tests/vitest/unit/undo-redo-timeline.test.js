@@ -824,6 +824,31 @@ describe('Undo groups', () => {
     expect(undoSlices()).to.deep.equal([]);
   });
 
+  it('makes a group on an empty page one undo step, its first change included', () => {
+    store = makeStore({
+      pageData: { present: pageData, past: [], future: [] },
+      layoutModel: {
+        present: {
+          ...layout,
+          layout: [{ ...layout.layout[0], components: [] }],
+          model: {},
+        },
+        past: [],
+        future: [],
+      },
+    });
+    runInUndoGroup('ai:5', () => store.dispatch(insert('one', [0, 0])));
+    expect(undoSlices()).to.deep.equal(['layoutModel']);
+    runInUndoGroup('ai:5', () => store.dispatch(insert('two', [0, 1])));
+    runInUndoGroup('ai:5', () => store.dispatch(insert('three', [0, 2])));
+    expect(undoSlices()).to.deep.equal(['layoutModel']);
+    expect(selectLayoutHistory(store.getState()).past).to.have.lengthOf(1);
+
+    undo();
+    expect(modelKeys()).to.deep.equal([]);
+    expect(undoSlices()).to.deep.equal([]);
+  });
+
   it('starts a new undo step after a change outside the group', () => {
     runInUndoGroup('ai:2', () => store.dispatch(insert('one', [0, 1])));
     // A user change between two hops of the same turn.

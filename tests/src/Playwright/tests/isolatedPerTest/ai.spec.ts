@@ -388,6 +388,10 @@ test.describe('AI chat', () => {
     await expect(page).toHaveURL(
       /\/component\/00000000-0000-4000-8000-000000000001/,
     );
+    // The turn was the only undo step.
+    await expect(
+      page.getByRole('button', { name: 'Undo', exact: true }),
+    ).toBeDisabled();
     await page.getByRole('button', { name: 'Redo assistant changes' }).click();
     await canvas.testInPreviewFrame(
       '[data-component-id^="canvas_test_sdc:"]',
