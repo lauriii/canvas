@@ -24,7 +24,7 @@ let lastTab: 'content' | 'style' = 'content';
 const ComponentSettings = () => {
   const { componentId: uuid } = useParams();
   const { active, selection, component } = useComponentStyles(uuid);
-  const { header, rows } = useStyleDecorations(uuid);
+  const { header } = useStyleDecorations(uuid);
   const [tab, setTab] = useState(lastTab);
   // A part chosen from the preview opens on Style.
   useStylePartFocus(
@@ -39,13 +39,7 @@ const ComponentSettings = () => {
     return <ComponentInstanceForm />;
   }
 
-  // A style counts when it is set, or, when an extension gave it a baseline
-  // (a variant), when it differs from that, as its label's chip does.
-  const changedCount = [
-    ...new Set([...Object.keys(selection), ...Object.keys(rows)]),
-  ].filter((key) =>
-    rows[key]?.baseline ? rows[key].baseline.differs : key in selection,
-  ).length;
+  const setCount = Object.keys(selection).length;
 
   return (
     <Flex direction="column" data-testid="canvas-component-settings">
@@ -89,14 +83,14 @@ const ComponentSettings = () => {
           </Tabs.Trigger>
           <Tabs.Trigger value="style" data-testid="canvas-settings-tab-style">
             Style
-            {changedCount > 0 && (
+            {setCount > 0 && (
               <Badge
                 size="1"
                 radius="full"
                 className={styles.tabBadge}
-                aria-label={`${changedCount} changed`}
+                aria-label={`${setCount} set`}
               >
-                {changedCount}
+                {setCount}
               </Badge>
             )}
           </Tabs.Trigger>

@@ -3,9 +3,8 @@
  * The style decorations extension point.
  *
  * Lets an extension (for example canvas_presets) add a header above the
- * settings tabs, measure each style row against its own baseline (a variant)
- * instead of the component's design, and receive style changes, without
- * reading Canvas' DOM or replacing the tab badge.
+ * settings tabs, a marker and an action to each style row, and receive style
+ * changes, without reading Canvas' DOM or replacing the tab badge.
  *
  * Exposed as `drupalSettings.canvas.styleExtensions`.
  *
@@ -17,14 +16,10 @@ import { useSyncExternalStore } from 'react';
 import type { StyleSelection } from '@/types/Styles';
 
 export interface StyleRowDecoration {
-  /**
-   * What the row is measured against instead of the component's own design,
-   * for example a variant: the label is a chip while the row `differs` from
-   * it, and the label's Reset calls `onReset`. `description` says what Reset
-   * puts back, for example "Back to Dark, as in Spotlight", and is shown
-   * alone when there is no `onReset`.
-   */
-  baseline?: { differs: boolean; description: string; onReset?: () => void };
+  /** A short marker shown next to the row, for example "Changed". */
+  marker?: { label: string; tooltip?: string };
+  /** An action in the row, for example "Reset to Dark". */
+  action?: { label: string; onSelect: () => void };
 }
 
 export interface StyleHeaderDecoration {
