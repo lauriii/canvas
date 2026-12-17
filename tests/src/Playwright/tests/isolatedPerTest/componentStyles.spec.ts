@@ -26,9 +26,9 @@ async function pickSpacing(page: Page, option: string): Promise<void> {
   await page.getByRole('menuitemcheckbox', { name: option }).click();
 }
 
-test.describe('Component styles', () => {
-  test.use({ modules: ['canvas_test_styles'] });
+test.use({ modules: ['canvas_test_styles'] });
 
+test.describe('Component styles', () => {
   test('Style tab: set, remove, and undo', async ({ page, drupal, canvas }) => {
     await drupal.loginAsAdmin();
     await installStylePolyfill(page);

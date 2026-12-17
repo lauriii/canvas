@@ -37,9 +37,9 @@ async function previewAt(page: Page, name: string): Promise<void> {
 const ARTICLE = 'article.teaser';
 const TITLE = 'article.teaser h2.teaser__title';
 
-test.describe('Style tab', () => {
-  test.use({ modules: ['canvas_test_styles'] });
+test.use({ modules: ['canvas_test_styles'] });
 
+test.describe('Style tab', () => {
   test('Root and part styles land on their own elements', async ({
     page,
     drupal,
