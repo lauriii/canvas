@@ -97,41 +97,6 @@ const apply = (
 };
 
 /**
- * The elements a root's styles land on. A code component is rendered inside
- * its island, which is `display: contents` and receives the component's
- * styles as props: they land on the elements it renders, not on the island.
- * Touching the island's own attributes would render it again.
- */
-export function styledElements(root: HTMLElement): HTMLElement[] {
-  if (root.localName !== 'canvas-island') return [root];
-  // Not `instanceof HTMLElement`: the preview is another window.
-  return [...root.children].filter(
-    (child): child is HTMLElement =>
-      !['template', 'astro-slot', 'astro-static-slot'].includes(
-        child.localName,
-      ),
-  );
-}
-
-/**
- * Gives an element back the attributes it had, changing only those that
- * differ, so an attribute the preview didn't touch is never written.
- */
-export function restoreAttributes(
-  element: HTMLElement,
-  attributes: Array<[string, string]>,
-): void {
-  const before = new Map(attributes);
-  element
-    .getAttributeNames()
-    .filter((name) => !before.has(name))
-    .forEach((name) => element.removeAttribute(name));
-  before.forEach((value, name) => {
-    if (element.getAttribute(name) !== value) element.setAttribute(name, value);
-  });
-}
-
-/**
  * A component's root elements in the active preview, between its
  * `canvas-start-{uuid}` and `canvas-end-{uuid}` markers. Works from anywhere
  * in the editor, not only inside the preview.
@@ -145,11 +110,9 @@ function rootElements(uuid: string): HTMLElement[] {
     const data = (node as Comment).data.trim();
     if (data === `canvas-start-${uuid}`) start = node;
     else if (start && data === `canvas-end-${uuid}`) {
-      return siblingsBetween(start, node)
-        .filter(
-          (candidate): candidate is HTMLElement => candidate.nodeType === 1,
-        )
-        .flatMap(styledElements);
+      return siblingsBetween(start, node).filter(
+        (candidate): candidate is HTMLElement => candidate.nodeType === 1,
+      );
     }
   }
   return [];
@@ -214,9 +177,12 @@ export function useStyleHoverPreview(
   const saved = useRef(new Map<HTMLElement, Array<[string, string]>>());
 
   const end = useCallback(() => {
-    saved.current.forEach((attributes, element) =>
-      restoreAttributes(element, attributes),
-    );
+    saved.current.forEach((attributes, element) => {
+      element
+        .getAttributeNames()
+        .forEach((name) => element.removeAttribute(name));
+      attributes.forEach(([name, value]) => element.setAttribute(name, value));
+    });
     saved.current.clear();
   }, []);
 
