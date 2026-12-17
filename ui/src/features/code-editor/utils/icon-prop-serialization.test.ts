@@ -84,6 +84,29 @@ describe('icon prop serialization', () => {
     expect(roundTripped).toEqual(serialized);
   });
 
+  it('round-trips a multi-value icon prop with its items pattern', () => {
+    const serialized = {
+      myIcons: {
+        title: 'My icons',
+        type: 'array' as const,
+        items: {
+          type: 'string' as const,
+          $ref: ICON_REF,
+          pattern: '^(canvas_test):.+$',
+        },
+        examples: [['canvas_test:star', 'canvas_test:arrow-up']],
+      },
+    };
+    const [prop] = deserializeProps(
+      serialized as unknown as Parameters<typeof deserializeProps>[0],
+    );
+    expect(prop.derivedType).toBe('icon');
+    expect(prop.allowMultiple).toBe(true);
+    expect(prop.pattern).toBe('^(canvas_test):.+$');
+    expect(prop.example).toEqual(['canvas_test:star', 'canvas_test:arrow-up']);
+    expect(serializeProps([prop])).toEqual(serialized);
+  });
+
   it('does not derive a plain text prop as icon', () => {
     const [prop] = deserializeProps({
       myText: {

@@ -357,8 +357,10 @@ export default function Props() {
               return (
                 <FormPropTypeIcon
                   id={prop.id}
-                  example={prop.example as string}
+                  example={prop.example as string | string[]}
                   pattern={prop.pattern}
+                  required={required.includes(prop.id)}
+                  allowMultiple={prop.allowMultiple}
                   isDisabled={disabledPropIds.has(prop.id)}
                 />
               );
@@ -470,7 +472,9 @@ export default function Props() {
           }
         })()}
 
-        {/* Allow multiple values checkbox - shown for all supported types */}
+        {/* Allow multiple values checkbox - shown for all supported types.
+            Not for icon: FormPropTypeIcon shows a multi-value icon prop
+            authored elsewhere read-only. */}
         {[
           'text',
           'link',

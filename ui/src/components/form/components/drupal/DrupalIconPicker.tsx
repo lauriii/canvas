@@ -7,7 +7,10 @@ import { useFieldContext } from '@/components/form/contexts/FieldContext';
 import { withRHF } from '@/components/form/react-hook-form/withRHF';
 import IconPickerContent from '@/components/icons/IconPickerContent';
 import IconPreview from '@/components/icons/IconPreview';
-import { useGetIconPacksQuery } from '@/services/icons';
+import {
+  useIconPacksForResolution,
+  useOfferedIconPacks,
+} from '@/services/icons';
 
 import type { Attributes } from '@/types/DrupalAttribute';
 
@@ -20,7 +23,10 @@ import styles from '@/components/form/components/drupal/DrupalIconPicker.module.
  * the full icon id (`pack_id:icon_id`); this component replaces it in the
  * Canvas editor. The packs the prop is scoped to arrive in the
  * `data-canvas-icon-packs` attribute (space-separated pack ids; absent means
- * all installed packs).
+ * all offered packs).
+ *
+ * The trigger takes the field's `id`, so the Drupal form label targets it;
+ * its accessible name is that label followed by the current value.
  *
  * @see \Drupal\canvas\Plugin\Field\FieldWidget\IconWidget
  */
@@ -34,11 +40,12 @@ export const DrupalIconPicker = ({
   const [value, setValue] = useState<string>(externalValue);
   const [isOpen, setIsOpen] = useState(false);
   const fieldContext = useFieldContext();
-  // The catalog only changes on deploy or CLI push, but a push can happen
-  // mid-session: refetch when the cached catalog is over a minute old.
-  const { data: packs } = useGetIconPacksQuery(undefined, {
-    refetchOnMountOrArgChange: 60,
-  });
+  const packs = useOfferedIconPacks();
+  // Stored values resolve against every installed pack, like on render; the
+  // site's pack allow-list only limits what the picker offers.
+  const resolutionPacks = useIconPacksForResolution();
+  const triggerId = attributes?.id ? String(attributes.id) : undefined;
+  const valueTextId = triggerId ? `${triggerId}-value` : undefined;
 
   // The form can re-render this widget with a different incoming value
   // (undo/redo, server-side form rebuilds); follow it.
@@ -61,19 +68,20 @@ export const DrupalIconPicker = ({
 
   // Look the stored value up across every pack, not just the allowed ones,
   // matching resolveIconValue(): a value whose pack fell out of the prop's
-  // scope still renders, so the control should still show it.
+  // scope (or the site's allow-list) still renders, so the control should
+  // still show it.
   const selectedIcon = useMemo(() => {
     if (!value) {
       return null;
     }
-    for (const pack of packs ?? []) {
+    for (const pack of resolutionPacks ?? packs ?? []) {
       const icon = pack.icons.find((icon) => icon.id === value);
       if (icon) {
         return icon;
       }
     }
     return null;
-  }, [packs, value]);
+  }, [packs, resolutionPacks, value]);
 
   const updateValue = (newValue: string) => {
     fieldContext?.triggerChange(newValue);
@@ -88,13 +96,22 @@ export const DrupalIconPicker = ({
         <Popover.Trigger>
           <button
             type="button"
+            id={triggerId}
             className={styles.trigger}
+            // With the field's id, the name is the Drupal label (which
+            // targets this id) followed by the visible value text. A
+            // self-reference in aria-labelledby resolves to the label.
+            aria-labelledby={
+              triggerId ? `${triggerId} ${valueTextId}` : undefined
+            }
             aria-label={
-              // A set but unresolvable value still announces as an icon (by
-              // its raw id), matching what the control visibly shows.
-              value
-                ? `Icon: ${selectedIcon ? selectedIcon.label : value}`
-                : 'Choose icon'
+              triggerId
+                ? undefined
+                : // A set but unresolvable value still announces as an icon
+                  // (by its raw id), matching what the control visibly shows.
+                  value
+                  ? `Icon: ${selectedIcon ? selectedIcon.label : value}`
+                  : 'Choose icon'
             }
           >
             {value ? (
@@ -105,6 +122,7 @@ export const DrupalIconPicker = ({
                   )}
                 </span>
                 <Text
+                  id={valueTextId}
                   size="2"
                   className={clsx(styles.label, {
                     [styles.labelBroken]: !selectedIcon,
@@ -119,7 +137,12 @@ export const DrupalIconPicker = ({
               </>
             ) : (
               <>
-                <Text size="2" className={styles.placeholder} truncate>
+                <Text
+                  id={valueTextId}
+                  size="2"
+                  className={styles.placeholder}
+                  truncate
+                >
                   Choose icon
                 </Text>
                 <ChevronDownIcon

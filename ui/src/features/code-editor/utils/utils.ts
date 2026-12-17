@@ -533,6 +533,8 @@ export function serializeProps(props: CodeComponentProp[]) {
             type: items.type,
             ...($ref && { $ref }),
             ...(format && { format }),
+            // The icon pack-scope pattern of a multi-value icon prop.
+            ...(pattern && { pattern }),
             ...(contentMediaType && { contentMediaType }),
             ...(xFormattingContext && {
               'x-formatting-context': xFormattingContext,
@@ -596,8 +598,7 @@ export function deserializeProps(
       'meta:enum': metaEnum,
       $ref,
       format,
-      // Only used by single-value icon props (the pack-scope pattern), so it
-      // is not lifted from `items` for array props.
+      // Only used by icon props (the pack-scope pattern).
       pattern,
       contentMediaType,
       'x-canvas-color-picker': xCanvasColorPicker,
@@ -620,6 +621,9 @@ export function deserializeProps(
     // When it's an array, metadata is inside items; otherwise at top level
     const actualRef = allowMultiple ? items?.$ref : $ref;
     const actualFormat = allowMultiple ? items?.format : format;
+    const actualPattern = allowMultiple
+      ? (items as { pattern?: string }).pattern
+      : pattern;
     const actualContentMediaType = allowMultiple
       ? items?.contentMediaType
       : contentMediaType;
@@ -645,6 +649,7 @@ export function deserializeProps(
             type: items.type,
             $ref: items.$ref,
             format: items.format,
+            pattern: actualPattern,
             contentMediaType: items.contentMediaType,
             'x-formatting-context': items['x-formatting-context'],
             'x-allowed-entity-type-id': items['x-allowed-entity-type-id'],
@@ -714,7 +719,7 @@ export function deserializeProps(
       }),
       ...(actualRef && { $ref: actualRef }),
       ...(actualFormat && { format: actualFormat }),
-      ...(pattern && !allowMultiple && { pattern }),
+      ...(actualPattern && { pattern: actualPattern }),
       ...(actualContentMediaType && {
         contentMediaType: actualContentMediaType,
       }),

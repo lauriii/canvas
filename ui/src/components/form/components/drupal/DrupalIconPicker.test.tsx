@@ -19,11 +19,13 @@ vi.mock('@/components/form/react-hook-form/withRHF', () => ({
   withRHF: (component: unknown) => component,
 }));
 
-const useGetIconPacksQueryMock = vi.fn();
+const useOfferedIconPacksMock = vi.fn();
+const useIconPacksForResolutionMock = vi.fn();
 
 vi.mock('@/services/icons', () => ({
-  useGetIconPacksQuery: (...args: unknown[]) =>
-    useGetIconPacksQueryMock(...args),
+  useOfferedIconPacks: (...args: unknown[]) => useOfferedIconPacksMock(...args),
+  useIconPacksForResolution: (...args: unknown[]) =>
+    useIconPacksForResolutionMock(...args),
 }));
 
 const packs: IconPack[] = [
@@ -67,7 +69,8 @@ describe('DrupalIconPicker', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
-    useGetIconPacksQueryMock.mockReturnValue({ data: packs });
+    useOfferedIconPacksMock.mockReturnValue(packs);
+    useIconPacksForResolutionMock.mockReturnValue(packs);
   });
 
   it('shows the placeholder when no icon is set', () => {
@@ -101,6 +104,52 @@ describe('DrupalIconPicker', () => {
     );
     expect(
       screen.getByRole('button', { name: 'Icon: Star' }),
+    ).toBeInTheDocument();
+  });
+
+  it('resolves the stored value against packs the site does not offer', async () => {
+    // The site's allow-list leaves `other_pack` out of the offered packs, but
+    // a stored value from it still renders, so the control still shows it.
+    useOfferedIconPacksMock.mockReturnValue([packs[0]]);
+    render(
+      <DrupalIconPicker attributes={{ value: 'other_pack:arrow-down' }} />,
+    );
+    expect(
+      screen.getByRole('button', { name: 'Icon: Arrow Down' }),
+    ).toBeInTheDocument();
+    // The picker offers only the allowed packs.
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Icon: Arrow Down' }),
+    );
+    expect(screen.getByTitle('star')).toBeInTheDocument();
+    expect(screen.queryByTitle('arrow-down')).not.toBeInTheDocument();
+  });
+
+  it('is labelled by the field label and the current value', async () => {
+    render(
+      <>
+        <label htmlFor="edit-leading-icon">Leading icon</label>
+        <DrupalIconPicker
+          attributes={{ id: 'edit-leading-icon', value: 'canvas_test:star' }}
+        />
+      </>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Leading icon Star' });
+    expect(trigger).toHaveAttribute('id', 'edit-leading-icon');
+    // Clicking the label opens the picker.
+    await userEvent.click(screen.getByText('Leading icon'));
+    expect(screen.getByTitle('arrow-up')).toBeInTheDocument();
+  });
+
+  it('is labelled by the field label and the placeholder when empty', () => {
+    render(
+      <>
+        <label htmlFor="edit-leading-icon">Leading icon</label>
+        <DrupalIconPicker attributes={{ id: 'edit-leading-icon' }} />
+      </>,
+    );
+    expect(
+      screen.getByRole('button', { name: 'Leading icon Choose icon' }),
     ).toBeInTheDocument();
   });
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronDownIcon } from '@radix-ui/react-icons';
 import { Box, Button, Checkbox, Flex, Popover, Text } from '@radix-ui/themes';
 
@@ -13,35 +13,72 @@ import {
   FormElement,
   Label,
 } from '@/features/code-editor/component-data/FormElement';
+import { REQUIRED_EXAMPLE_ERROR_MESSAGE } from '@/features/code-editor/component-data/Props';
 import { dispatchUpdateProp } from '@/features/code-editor/utils/arrayPropUtils';
-import { useGetIconPacksQuery } from '@/services/icons';
+import {
+  useIconPacksForResolution,
+  useOfferedIconPacks,
+} from '@/services/icons';
 
 import type { CodeComponentProp } from '@/types/CodeComponent';
+import type { IconPack, PackIcon } from '@/types/Icons';
+
+const NO_PACKS: IconPack[] = [];
+
+/**
+ * The first icon of the given packs: the default example of a required prop.
+ */
+const firstIconId = (packs: IconPack[]): string =>
+  packs.find((pack) => pack.icons.length > 0)?.icons[0].id ?? '';
+
+const findIcon = (packs: IconPack[], iconId: string): PackIcon | null => {
+  for (const pack of packs) {
+    const icon = pack.icons.find((icon) => icon.id === iconId);
+    if (icon) {
+      return icon;
+    }
+  }
+  return null;
+};
 
 /**
  * Form for the `icon` prop type in the code editor.
  *
  * Lets the component author scope the prop to one or more installed icon
  * packs (written into the prop schema as a generated `pattern`), and pick an
- * example icon from the allowed packs.
+ * example icon from the allowed packs. A required prop always gets an example:
+ * the first icon of the allowed packs, until the author picks another one.
+ *
+ * The code editor does not offer multi-value icon props. One authored
+ * elsewhere (e.g. pushed with the Canvas CLI) is shown read-only, so its
+ * schema and examples are saved back unchanged.
  */
 export default function FormPropTypeIcon({
   id,
   example,
   pattern,
+  required = false,
+  allowMultiple = false,
   isDisabled = false,
 }: Pick<CodeComponentProp, 'id'> & {
-  example: string;
+  example: string | string[];
   pattern?: string;
+  required?: boolean;
+  allowMultiple?: boolean;
   isDisabled?: boolean;
 }) {
   const dispatch = useAppDispatch();
-  // The catalog only changes on deploy or CLI push, but a push can happen
-  // mid-session: refetch when the cached catalog is over a minute old.
-  const { data: packs = [] } = useGetIconPacksQuery(undefined, {
-    refetchOnMountOrArgChange: 60,
-  });
+  const packs = useOfferedIconPacks() ?? NO_PACKS;
+  // Examples resolve against every installed pack, like on render.
+  const resolutionPacks = useIconPacksForResolution() ?? packs;
   const [isExamplePickerOpen, setIsExamplePickerOpen] = useState(false);
+  const isReadOnly = isDisabled || allowMultiple;
+  const singleExample = typeof example === 'string' ? example : '';
+  const exampleIds = Array.isArray(example)
+    ? example.filter(Boolean)
+    : example
+      ? [example]
+      : [];
 
   // NULL means all installed packs are allowed.
   const selectedPackIds = parseIconScopePattern(pattern);
@@ -53,18 +90,24 @@ export default function FormPropTypeIcon({
     [packs, selectedPackIds],
   );
 
-  const exampleIcon = useMemo(() => {
-    if (!example) {
-      return null;
+  const exampleIcon = useMemo(
+    () => (singleExample ? findIcon(resolutionPacks, singleExample) : null),
+    [resolutionPacks, singleExample],
+  );
+
+  // Prefill a required single-value prop without an example: after Required
+  // is toggled on, after switching a required prop to this type, or once the
+  // icon packs have loaded.
+  const defaultExample = firstIconId(allowedPacks);
+  useEffect(() => {
+    if (required && !allowMultiple && !singleExample && defaultExample) {
+      dispatchUpdateProp(dispatch, id, { example: defaultExample });
     }
-    for (const pack of allowedPacks) {
-      const icon = pack.icons.find((icon) => icon.id === example);
-      if (icon) {
-        return icon;
-      }
-    }
-    return null;
-  }, [allowedPacks, example]);
+  }, [required, allowMultiple, singleExample, defaultExample, dispatch, id]);
+  // With no icon to prefill (e.g. no packs installed), say why the component
+  // cannot be saved.
+  const showRequiredError =
+    required && exampleIds.length === 0 && (allowMultiple || !defaultExample);
 
   const togglePack = (packId: string, checked: boolean) => {
     const current =
@@ -82,11 +125,14 @@ export default function FormPropTypeIcon({
     const updates: Partial<CodeComponentProp> = {
       pattern: allSelected ? undefined : buildIconScopePattern(next.sort()),
     };
-    // Clear the example if it no longer matches the narrowed scope.
-    if (example && !allSelected) {
-      const examplePackId = example.split(':')[0];
+    // Replace the example if it no longer matches the narrowed scope: with
+    // the first allowed icon for a required prop, otherwise with nothing.
+    if (singleExample && !allSelected) {
+      const examplePackId = singleExample.split(':')[0];
       if (!next.includes(examplePackId)) {
-        updates.example = '';
+        updates.example = required
+          ? firstIconId(packs.filter((pack) => next.includes(pack.id)))
+          : '';
       }
     }
     dispatchUpdateProp(dispatch, id, updates);
@@ -110,7 +156,7 @@ export default function FormPropTypeIcon({
                 variant="surface"
                 color="gray"
                 size="1"
-                disabled={isDisabled || packs.length === 0}
+                disabled={isReadOnly || packs.length === 0}
                 style={{ width: '100%', justifyContent: 'space-between' }}
               >
                 <Text truncate>
@@ -164,52 +210,87 @@ export default function FormPropTypeIcon({
         </FormElement>
       </Box>
       <Box mt="3">
-        <FormElement>
-          <Label htmlFor={`prop-icon-example-${id}`}>Example icon</Label>
-          <Popover.Root
-            open={isExamplePickerOpen}
-            onOpenChange={setIsExamplePickerOpen}
-          >
-            <Popover.Trigger>
-              <Button
-                id={`prop-icon-example-${id}`}
-                variant="surface"
-                color="gray"
-                size="1"
-                disabled={isDisabled || packs.length === 0}
-                style={{ width: '100%', justifyContent: 'space-between' }}
-              >
-                <Flex align="center" gap="2" minWidth="0">
-                  {exampleIcon && <IconPreview icon={exampleIcon} size={16} />}
-                  <Text truncate>
-                    {exampleIcon
-                      ? exampleIcon.label
-                      : example || 'Choose example icon'}
-                  </Text>
-                </Flex>
-                <ChevronDownIcon />
-              </Button>
-            </Popover.Trigger>
-            <Popover.Content
-              side="bottom"
-              align="start"
-              style={{ padding: 0 }}
-              // The picker focuses its own search field on open; without
-              // this, Radix would focus the first tabbable element instead.
-              onOpenAutoFocus={(e) => e.preventDefault()}
+        {allowMultiple ? (
+          <FormElement>
+            <Label>Example icons</Label>
+            <Flex direction="column" gap="1">
+              {exampleIds.map((iconId, index) => {
+                const icon = findIcon(resolutionPacks, iconId);
+                return (
+                  <Flex key={`${iconId}-${index}`} align="center" gap="2">
+                    {icon && <IconPreview icon={icon} size={16} />}
+                    <Text size="1">{icon ? icon.label : iconId}</Text>
+                  </Flex>
+                );
+              })}
+            </Flex>
+            <Text size="1" color="gray">
+              Multi-value icon props can only be edited with the Canvas CLI.
+            </Text>
+            {showRequiredError && (
+              <Text color="red" size="1">
+                {REQUIRED_EXAMPLE_ERROR_MESSAGE}
+              </Text>
+            )}
+          </FormElement>
+        ) : (
+          <FormElement>
+            <Label htmlFor={`prop-icon-example-${id}`}>Example icon</Label>
+            <Popover.Root
+              open={isExamplePickerOpen}
+              onOpenChange={setIsExamplePickerOpen}
             >
-              <IconPickerContent
-                packs={allowedPacks}
-                selectedId={example}
-                onSelect={(icon) => {
-                  dispatchUpdateProp(dispatch, id, { example: icon.id });
-                  setIsExamplePickerOpen(false);
-                }}
-                onClose={() => setIsExamplePickerOpen(false)}
-              />
-            </Popover.Content>
-          </Popover.Root>
-        </FormElement>
+              <Popover.Trigger>
+                <Button
+                  id={`prop-icon-example-${id}`}
+                  variant="surface"
+                  color={showRequiredError ? 'red' : 'gray'}
+                  size="1"
+                  disabled={isDisabled || packs.length === 0}
+                  style={{ width: '100%', justifyContent: 'space-between' }}
+                  {...(showRequiredError
+                    ? { 'data-invalid-prop-value': true }
+                    : {})}
+                >
+                  <Flex align="center" gap="2" minWidth="0">
+                    {exampleIcon && (
+                      <IconPreview icon={exampleIcon} size={16} />
+                    )}
+                    <Text truncate>
+                      {exampleIcon
+                        ? exampleIcon.label
+                        : singleExample || 'Choose example icon'}
+                    </Text>
+                  </Flex>
+                  <ChevronDownIcon />
+                </Button>
+              </Popover.Trigger>
+              <Popover.Content
+                side="bottom"
+                align="start"
+                style={{ padding: 0 }}
+                // The picker focuses its own search field on open; without
+                // this, Radix would focus the first tabbable element instead.
+                onOpenAutoFocus={(e) => e.preventDefault()}
+              >
+                <IconPickerContent
+                  packs={allowedPacks}
+                  selectedId={singleExample}
+                  onSelect={(icon) => {
+                    dispatchUpdateProp(dispatch, id, { example: icon.id });
+                    setIsExamplePickerOpen(false);
+                  }}
+                  onClose={() => setIsExamplePickerOpen(false)}
+                />
+              </Popover.Content>
+            </Popover.Root>
+            {showRequiredError && (
+              <Text color="red" size="1">
+                {REQUIRED_EXAMPLE_ERROR_MESSAGE}
+              </Text>
+            )}
+          </FormElement>
+        )}
       </Box>
     </>
   );
