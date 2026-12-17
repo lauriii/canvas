@@ -2,7 +2,15 @@ import { expect } from '@playwright/test';
 
 import { isolatedPerTest as test } from '../../fixtures/test.js';
 
-test.use({ modules: ['canvas_test_extension_page', 'canvas_test_extension'] });
+// Modules are a worker-scoped option, which a describe block cannot set.
+// canvas_test_sdc provides the components the Canvas extensions test places.
+test.use({
+  modules: [
+    'canvas_test_extension_page',
+    'canvas_test_extension',
+    'canvas_test_sdc',
+  ],
+});
 
 test.describe('Page extensions', () => {
   test('sidebar navigation, extensions panel filtering, and iframe rendering', async ({
@@ -119,8 +127,6 @@ test.describe('Page extensions', () => {
 });
 
 test.describe('Canvas extensions', () => {
-  test.use({ modules: ['canvas_test_extension', 'canvas_test_sdc'] });
-
   test('contribute a layer fact and a component action, and select a component', async ({
     page,
     drupal,
