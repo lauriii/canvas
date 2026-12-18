@@ -2,7 +2,9 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as p from '@clack/prompts';
 
+import { PushPublishStatusUnknownError } from '../services/api';
 import { generateManifest } from '../utils/generate-manifest';
 import {
   prepareGlobalAssetLibraryUpdate,
@@ -13,6 +15,7 @@ import {
   formatDiscoveryWarningReport,
   getSyncExclusionMessage,
   getSyncExclusionSource,
+  reportFailedPushToCanvas,
   syncManifestArtifacts,
   updateGlobalAssetLibraryForPush,
   uploadManifestArtifacts,
@@ -28,6 +31,7 @@ vi.mock('@clack/prompts', () => ({
     message: vi.fn(),
   })),
   note: vi.fn(),
+  log: { warn: vi.fn() },
 }));
 
 vi.mock('@drupal-canvas/ui/features/code-editor/utils/ast-utils', () => ({
@@ -52,6 +56,55 @@ function mockApiService(): ApiService {
     deleteComponent: vi.fn(),
   } as unknown as ApiService;
 }
+
+describe('push failure signal', () => {
+  afterEach(() => {
+    vi.mocked(p.log.warn).mockClear();
+  });
+
+  function mockSignalApiService(signalPushFail = vi.fn()): ApiService {
+    return { signalPushFail } as unknown as ApiService;
+  }
+
+  it('does not signal failure before the push started', async () => {
+    const apiService = mockSignalApiService();
+    await reportFailedPushToCanvas(apiService, false, new Error('Auth failed'));
+    expect(apiService.signalPushFail).not.toHaveBeenCalled();
+  });
+
+  it('does not signal failure when the completion outcome is unknown', async () => {
+    const apiService = mockSignalApiService();
+    await reportFailedPushToCanvas(
+      apiService,
+      true,
+      new PushPublishStatusUnknownError('Publish status unknown (HTTP 502)'),
+    );
+    expect(apiService.signalPushFail).not.toHaveBeenCalled();
+  });
+
+  it('signals failure with the error message after the push started', async () => {
+    const apiService = mockSignalApiService();
+    await reportFailedPushToCanvas(
+      apiService,
+      true,
+      new Error('Upload failed'),
+    );
+    expect(apiService.signalPushFail).toHaveBeenCalledWith('Upload failed');
+    expect(p.log.warn).not.toHaveBeenCalled();
+  });
+
+  it('warns without throwing when the failure signal fails', async () => {
+    const apiService = mockSignalApiService(
+      vi.fn().mockRejectedValue(new Error('Workspace cleanup failed')),
+    );
+    await expect(
+      reportFailedPushToCanvas(apiService, true, new Error('Upload failed')),
+    ).resolves.toBeUndefined();
+    expect(p.log.warn).toHaveBeenCalledWith(
+      'Push cleanup failed: Workspace cleanup failed',
+    );
+  });
+});
 
 describe('push sync exclusion messages', () => {
   const pageOptions = {

@@ -76,6 +76,8 @@ export class CodeComponentMetadataOperationUnsupportedError extends Error {}
 
 export class CodeComponentMetadataValidationUnavailableError extends Error {}
 
+export class PushPublishStatusUnknownError extends Error {}
+
 const pageVariantSupportCache = new Map<string, Promise<boolean>>();
 
 /**
@@ -1227,29 +1229,51 @@ export class ApiService {
   }
 
   /**
-   * Signals that a CLI push has started (best-effort).
+   * Signals that a CLI push has started.
    */
   async signalPushStart(): Promise<void> {
     try {
       await this.client.post('/canvas/api/v0/push/start');
-    } catch {
-      // Best-effort: signal errors are safe to ignore since they don't affect the push data.
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 404) {
+        throw new Error(
+          `Push start endpoint not found. Check the target site URL (${this.siteUrl}) and verify it runs Canvas 1.3.3 or later.`,
+          { cause: error },
+        );
+      }
+      this.handleApiError(error);
     }
   }
 
   /**
-   * Signals that a CLI push completed successfully (best-effort).
+   * Signals that a CLI push completed successfully.
    */
   async signalPushComplete(): Promise<void> {
     try {
       await this.client.post('/canvas/api/v0/push/complete');
-    } catch {
-      // Best-effort: signal errors are safe to ignore since they don't affect the push data.
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        const status = error.response?.status;
+        // A proxy can return an error after forwarding the request, so this
+        // response does not tell us whether the server completed it.
+        if (status === 502 || status === 503 || status === 504) {
+          throw new PushPublishStatusUnknownError(
+            `Publish status unknown (HTTP ${status}). Check the target site before retrying.`,
+          );
+        }
+        // Not receiving a response does not tell us whether the server handled the request.
+        if (error.request && !error.response) {
+          throw new PushPublishStatusUnknownError(
+            'Publish status unknown: no response from the server. Check the target site before retrying.',
+          );
+        }
+      }
+      this.handleApiError(error);
     }
   }
 
   /**
-   * Signals that a CLI push failed (best-effort).
+   * Signals that a CLI push failed.
    */
   async signalPushFail(message?: string): Promise<void> {
     try {
@@ -1257,8 +1281,8 @@ export class ApiService {
         '/canvas/api/v0/push/fail',
         message ? { message } : undefined,
       );
-    } catch {
-      // Best-effort: signal errors are safe to ignore since they don't affect the push data.
+    } catch (error) {
+      this.handleApiError(error);
     }
   }
 

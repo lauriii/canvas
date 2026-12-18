@@ -27,6 +27,7 @@ import {
 import {
   createApiService,
   ensureAuthConfig,
+  PushPublishStatusUnknownError,
   supportsPageVariants,
 } from '../services/api.js';
 import { buildCanvasProject } from '../utils/build-project';
@@ -258,6 +259,34 @@ function reportDiscoveryWarnings(warnings: DiscoveryWarning[]): void {
 function formatArtifactUploadFailureMessage(result: Result): string {
   const message = result.details?.[0]?.content ?? 'Unknown error';
   return `Failed to upload ${result.itemName}: ${message}`;
+}
+
+/**
+ * Reports a failed push to Canvas by sending the push failure signal.
+ *
+ * Skips the signal before the push started, and when the outcome of the
+ * completion request is unknown. A failed signal is logged as a warning so it
+ * does not hide the original error.
+ */
+export async function reportFailedPushToCanvas(
+  apiService: ApiService | undefined,
+  pushStarted: boolean,
+  error: unknown,
+): Promise<void> {
+  if (
+    !apiService ||
+    !pushStarted ||
+    error instanceof PushPublishStatusUnknownError
+  ) {
+    return;
+  }
+  try {
+    await apiService.signalPushFail(
+      error instanceof Error ? error.message : undefined,
+    );
+  } catch (cleanupError) {
+    p.log.warn(`Push cleanup failed: ${formatErrorMessage(cleanupError)}`);
+  }
 }
 
 function reportPushFailure(
@@ -754,6 +783,7 @@ export function pushCommand(program: Command): void {
     .option('-y, --yes', 'Skip confirmation prompts')
     .action(async (options: PushOptions) => {
       let apiService: ApiService | undefined;
+      let pushStarted = false;
       const completedResources: CommandSummaryResource[] = [];
       const notStartedResources: NotStartedPushResource[] = [];
       try {
@@ -1182,6 +1212,7 @@ export function pushCommand(program: Command): void {
         }
 
         await apiService.signalPushStart();
+        pushStarted = true;
 
         let componentResults: Result[] = [];
         let globalCssResult: Result | undefined;
@@ -1785,9 +1816,7 @@ export function pushCommand(program: Command): void {
         await apiService.signalPushComplete();
         p.outro(`${chalk.green('✓')} Push completed`);
       } catch (error) {
-        await apiService?.signalPushFail(
-          error instanceof Error ? error.message : undefined,
-        );
+        await reportFailedPushToCanvas(apiService, pushStarted, error);
         reportPushFailure(error, completedResources, notStartedResources);
         process.exit(1);
       }
