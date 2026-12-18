@@ -17,6 +17,7 @@ import {
   ApiService,
   applyPageVariantCompatibility,
   createApiService,
+  PushPublishStatusUnknownError,
   supportsPageVariants,
 } from './api';
 
@@ -38,6 +39,123 @@ describe('api service', () => {
 
   afterAll(() => {
     server.close();
+  });
+
+  describe('push lifecycle', () => {
+    const endpoint = `${mockConfig.siteUrl}/canvas/api/v0/push`;
+
+    it('reports the minimum Canvas version when the push start endpoint returns 404', async () => {
+      server.use(
+        http.post(
+          `${endpoint}/start`,
+          () => new HttpResponse(null, { status: 404 }),
+        ),
+      );
+      const client = await ApiService.create(mockConfig);
+      await expect(client.signalPushStart()).rejects.toThrow(
+        `Push start endpoint not found. Check the target site URL (${mockConfig.siteUrl}) and verify it runs Canvas 1.3.3 or later.`,
+      );
+    });
+
+    it('reports the server error when push start fails', async () => {
+      server.use(
+        http.post(`${endpoint}/start`, () =>
+          HttpResponse.json(
+            { message: 'Workspace reset failed' },
+            { status: 500 },
+          ),
+        ),
+      );
+      const client = await ApiService.create(mockConfig);
+      await expect(client.signalPushStart()).rejects.toThrow(
+        'Workspace reset failed',
+      );
+    });
+
+    it('reports the server error when publishing is rejected', async () => {
+      server.use(
+        http.post(`${endpoint}/complete`, () =>
+          HttpResponse.json(
+            { errors: ['Workspace publish conflict'] },
+            { status: 409 },
+          ),
+        ),
+      );
+      const client = await ApiService.create(mockConfig);
+      const completion = client.signalPushComplete();
+      await expect(completion).rejects.toThrow('Workspace publish conflict');
+      await expect(completion).rejects.not.toBeInstanceOf(
+        PushPublishStatusUnknownError,
+      );
+    });
+
+    it('reports an unknown publish outcome when no response arrives', async () => {
+      server.use(http.post(`${endpoint}/complete`, () => HttpResponse.error()));
+      const client = await ApiService.create(mockConfig);
+      const completion = client.signalPushComplete();
+      await expect(completion).rejects.toBeInstanceOf(
+        PushPublishStatusUnknownError,
+      );
+      await expect(completion).rejects.toThrow(
+        'Publish status unknown: no response from the server',
+      );
+    });
+
+    it.each([502, 503, 504])(
+      'reports HTTP %i at completion as an unknown publish outcome',
+      async (status) => {
+        server.use(
+          http.post(
+            `${endpoint}/complete`,
+            () => new HttpResponse('Gateway error', { status }),
+          ),
+        );
+        const client = await ApiService.create(mockConfig);
+        const completion = client.signalPushComplete();
+        await expect(completion).rejects.toBeInstanceOf(
+          PushPublishStatusUnknownError,
+        );
+        await expect(completion).rejects.toThrow(
+          `Publish status unknown (HTTP ${status})`,
+        );
+      },
+    );
+
+    it('reports cleanup failures while forwarding the original failure message', async () => {
+      server.use(
+        http.post(`${endpoint}/fail`, async ({ request }) => {
+          expect(await request.json()).toEqual({ message: 'Upload failed' });
+          return HttpResponse.json(
+            { message: 'Workspace cleanup failed' },
+            { status: 500 },
+          );
+        }),
+      );
+      const client = await ApiService.create(mockConfig);
+      await expect(client.signalPushFail('Upload failed')).rejects.toThrow(
+        'Workspace cleanup failed',
+      );
+    });
+
+    it('accepts successful lifecycle responses with no body', async () => {
+      const post = vi.fn(
+        (_url: string) => new HttpResponse(null, { status: 204 }),
+      );
+      server.use(
+        http.post(`${endpoint}/start`, ({ request }) => post(request.url)),
+        http.post(`${endpoint}/complete`, ({ request }) => post(request.url)),
+        http.post(`${endpoint}/fail`, ({ request }) => post(request.url)),
+      );
+      const client = await ApiService.create(mockConfig);
+      await expect(client.signalPushStart()).resolves.toBeUndefined();
+      await expect(client.signalPushComplete()).resolves.toBeUndefined();
+      await expect(client.signalPushFail()).resolves.toBeUndefined();
+      expect(post.mock.calls).toEqual([
+        [`${endpoint}/start`],
+        [`${endpoint}/complete`],
+        [`${endpoint}/fail`],
+      ]);
+    });
   });
 
   describe('create', () => {
