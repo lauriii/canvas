@@ -29,7 +29,7 @@
         "drupal/tmgmt": "^1.18",
         "jangregor/phpstan-prophecy": "2.3.0",
         "league/openapi-psr7-validator": "^0.22.0",
-        "mglaman/composer-drupal-lenient": "^2.0",
+        "mglaman/composer-drupal-lenient": "^2.0.2",
         "mglaman/phpstan-drupal": "2.5.0",
         "phpat/phpat": "0.12.5",
         "phpstan/phpstan": "2.3.7",
