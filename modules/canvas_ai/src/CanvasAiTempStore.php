@@ -11,11 +11,6 @@ use Drupal\Core\TempStore\PrivateTempStoreFactory;
 class CanvasAiTempStore {
 
   /**
-   * Storage key for current layout data of the page.
-   */
-  public const CURRENT_LAYOUT_KEY = 'current_layout';
-
-  /**
    * Key prefix for the serialized agent state, keyed by job ID.
    *
    * Keeps the client-supplied job IDs in a key space of their own, so they
@@ -50,45 +45,6 @@ class CanvasAiTempStore {
     PrivateTempStoreFactory $tempStoreFactory,
   ) {
     $this->tempStore = $tempStoreFactory->get('canvas_ai');
-  }
-
-  /**
-   * Sets the data in the tempstore.
-   *
-   * @param string $key
-   *   The key for storing data.
-   * @param string $data
-   *   The data to store in the tempstore.
-   *
-   * @throws \Drupal\Core\TempStore\TempStoreException
-   */
-  public function setData(string $key, string $data): void {
-    $this->tempStore->set($key, $data);
-  }
-
-  /**
-   * Gets the data from the tempstore.
-   *
-   * @param string $key
-   *   The key to retrieve data for.
-   *
-   * @return string|null
-   *   The data, or NULL if not set.
-   */
-  public function getData(string $key): ?string {
-    return $this->tempStore->get($key);
-  }
-
-  /**
-   * Removes specific data from the tempstore.
-   *
-   * @param string $key
-   *   The key to remove data for.
-   *
-   * @throws \Drupal\Core\TempStore\TempStoreException
-   */
-  public function deleteData(string $key): void {
-    $this->tempStore->delete($key);
   }
 
   /**

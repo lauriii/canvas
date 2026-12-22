@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas_ai\Kernel;
 
+use Drupal\canvas_ai\CanvasAiCurrentLayout;
 use Drupal\canvas_ai\CanvasAiPermissions;
-use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\canvas_ai_legacy\Controller\CanvasAiLegacyBuilder;
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\Access\CsrfTokenGenerator;
@@ -69,9 +69,9 @@ final class CanvasAiBuilderControllerTest extends CanvasKernelTestBase {
 
     $this->assertNotSame('Unable to read the page layout. Please reload the page and try again.', static::decodeResponse($response)['message'] ?? NULL);
 
-    // Only a layout with regions is stored for the agents.
-    $stored = $this->container->get(CanvasAiTempStore::class)->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY);
-    $this->assertSame($expected_stored_layout === NULL ? NULL : Json::encode($expected_stored_layout), $stored);
+    // Only a layout with regions is set for the agents.
+    $current_layout = $this->container->get(CanvasAiCurrentLayout::class)->getCurrentLayout();
+    $this->assertSame($expected_stored_layout === NULL ? '' : Json::encode($expected_stored_layout), $current_layout);
   }
 
   /**
@@ -90,6 +90,33 @@ final class CanvasAiBuilderControllerTest extends CanvasKernelTestBase {
       ],
       'selected component' => [['messages' => $message('Change the heading to blue.'), 'selected_component' => 'some-uuid'], NULL],
     ];
+  }
+
+  /**
+   * Tests that a request without layout regions does not read an earlier layout.
+   *
+   * @see \Drupal\canvas_ai\CanvasAiCurrentLayout
+   */
+  public function testRequestWithoutLayoutDoesNotReadEarlierLayout(): void {
+    $current_layout = $this->container->get(CanvasAiCurrentLayout::class);
+    $layout = ['regions' => ['content' => ['components' => []]]];
+
+    // Send a request with a layout.
+    $this->postToBuilder([
+      'request_id' => 'tab-a',
+      'messages' => [['role' => 'user', 'text' => 'Add a hero section.']],
+      'current_layout' => $layout,
+    ]);
+    // The layout of the first request is the current layout.
+    $this->assertSame(Json::encode($layout), $current_layout->getCurrentLayout());
+
+    // Send a second request without a layout.
+    $this->postToBuilder([
+      'request_id' => 'tab-b',
+      'messages' => [['role' => 'user', 'text' => 'Create a code component.']],
+    ]);
+    // The layout of the first request did not persist into the second request.
+    $this->assertSame('', $current_layout->getCurrentLayout());
   }
 
   /**

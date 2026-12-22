@@ -11,8 +11,8 @@ use Drupal\ai_agents\PluginInterfaces\AiAgentInterface;
 use Drupal\ai_agents\Service\AgentStatus\Interfaces\AiAgentStatusPollerServiceInterface;
 use Drupal\ai_agents\Service\AgentStatus\UpdateItems\TextGenerated;
 use Drupal\canvas_ai\CanvasAiChatHelper;
+use Drupal\canvas_ai\CanvasAiCurrentLayout;
 use Drupal\canvas_ai\CanvasAiPageBuilderHelper;
-use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\canvas_ai\Plugin\AiFunctionCall\BuilderResponseFunctionCallInterface;
 use Drupal\Component\Plugin\PluginManagerInterface;
 use Drupal\Component\Serialization\Json;
@@ -41,10 +41,10 @@ final class CanvasAiLegacyBuilder extends ControllerBase {
     protected PluginManagerInterface $agentManager,
     protected CsrfTokenGenerator $csrfTokenGenerator,
     protected CanvasAiPageBuilderHelper $canvasAiPageBuilderHelper,
-    protected CanvasAiTempStore $canvasAiTempStore,
     protected FileUploadHandlerInterface $fileUploadHandler,
     protected AiAgentStatusPollerServiceInterface $poller,
     protected CanvasAiChatHelper $canvasAiChatHelper,
+    protected CanvasAiCurrentLayout $currentLayout,
   ) {}
 
   /**
@@ -56,10 +56,10 @@ final class CanvasAiLegacyBuilder extends ControllerBase {
       $container->get('plugin.manager.ai_agents'),
       $container->get(CsrfTokenGenerator::class),
       $container->get('canvas_ai.page_builder_helper'),
-      $container->get(CanvasAiTempStore::class),
       $container->get(FileUploadHandlerInterface::class),
       $container->get('ai_agents.agent_status_poller'),
       $container->get('canvas_ai.chat_helper'),
+      $container->get(CanvasAiCurrentLayout::class),
     );
   }
 
@@ -176,17 +176,10 @@ final class CanvasAiLegacyBuilder extends ControllerBase {
       new ChatMessage($task_message['role'], $message_xml, $image_files),
     ]));
 
-    // Store the current layout in the temp store. This will be later used by
-    // the ai agents.
-    // @see \Drupal\canvas_ai\Plugin\AiFunctionCall\GetCurrentLayout.
-    // Without regions (e.g. code component requests) nothing is stored, so
-    // a layout from an earlier request cannot leak in.
-    if (!empty($prompt['current_layout']['regions'])) {
-      $this->canvasAiTempStore->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, Json::encode($prompt['current_layout']));
-    }
-    else {
-      $this->canvasAiTempStore->deleteData(CanvasAiTempStore::CURRENT_LAYOUT_KEY);
-    }
+    // Set the layout the client sent, for the sub-agents' tools. A layout
+    // without regions (e.g. on code component requests) is set as empty.
+    // @see \Drupal\canvas_ai\CanvasAiCurrentLayout
+    $this->currentLayout->setCurrentLayout(empty($prompt['current_layout']['regions']) ? '' : Json::encode($prompt['current_layout']));
 
     $chat_history = $this->canvasAiChatHelper->getFilteredChatHistory($prompt['messages']);
     $agent->setChatHistory($chat_history);
@@ -272,12 +265,6 @@ final class CanvasAiLegacyBuilder extends ControllerBase {
         foreach ($tools as $tool) {
           if ($tool instanceof BuilderResponseFunctionCallInterface) {
             $response = array_merge($response, $tool->getStructuredOutput());
-          }
-          if (\in_array($tool->getPluginId(), [
-            'ai_agents::ai_agent::canvas_page_builder_agent',
-            'ai_agents::ai_agent::canvas_template_builder_agent',
-          ], TRUE)) {
-            $this->canvasAiTempStore->deleteData(CanvasAiTempStore::CURRENT_LAYOUT_KEY);
           }
         }
       }

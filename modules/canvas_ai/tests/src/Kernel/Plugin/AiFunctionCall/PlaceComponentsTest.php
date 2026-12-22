@@ -7,8 +7,8 @@ namespace Drupal\Tests\canvas_ai\Kernel\Plugin\AiFunctionCall;
 use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\Page;
+use Drupal\canvas_ai\CanvasAiCurrentLayout;
 use Drupal\canvas_ai\CanvasAiPermissions;
-use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\canvas_ai\Plugin\AiFunctionCall\PlaceComponents;
 use Drupal\Component\Uuid\Uuid;
 use Drupal\Core\Config\ConfigFactoryInterface;
@@ -109,7 +109,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
   public function testPlaceComponentsWithPermissionsAndValidData(string $layout_type, array $operations, array $expected_output): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
     // Set the current layout to a valid layout.
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout($layout_type));
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($this->getCurrentLayout($layout_type));
 
     $tool = $this->functionCallManager->createInstance('canvas_ai:place_components');
     $this->assertInstanceOf(PlaceComponents::class, $tool);
@@ -200,7 +200,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
    */
   public function testInvalidPrimitiveTypeValueReportsError(): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout('multi_region_empty'));
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($this->getCurrentLayout('multi_region_empty'));
 
     $result = $this->getComponentToolOutput([
       self::buildOperation(<<<YAML
@@ -235,7 +235,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
   public function testPlaceComponentsWithInvalidYaml(string $layout_type, array $operations, string $expected_error): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
     // Set the current layout to a valid layout.
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout($layout_type));
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($this->getCurrentLayout($layout_type));
 
     $result = $this->getComponentToolOutput($operations);
     $this->assertSame($expected_error, self::normalizeErrorString($result));
@@ -248,7 +248,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
   public function testPlacementValidationErrors(string $layout_type, array $operations, string $expected_error): void {
     $this->createTestCodeComponent();
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout($layout_type));
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($this->getCurrentLayout($layout_type));
 
     // A component list entry that is not a mapping of component ID to data
     // must fail instead of being silently skipped.
@@ -306,7 +306,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
     // Code components (JS source) resolve props the same way as SDCs, so a
     // prop the component does not define must fail for them too.
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout($layout_type));
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($this->getCurrentLayout($layout_type));
 
     $tool = $this->functionCallManager->createInstance('canvas_ai:place_components');
     $this->assertInstanceOf(PlaceComponents::class, $tool);
@@ -322,7 +322,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
    */
   public function testPredictedLayoutSentBackToAgent(): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout('multi_region_empty'));
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($this->getCurrentLayout('multi_region_empty'));
 
     $tool = $this->functionCallManager->createInstance('canvas_ai:place_components');
     $this->assertInstanceOf(PlaceComponents::class, $tool);
@@ -375,7 +375,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
    */
   public function testPlaceComponentsWithUnknownReferenceUuid(): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout('multi_region_non_empty'));
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($this->getCurrentLayout('multi_region_non_empty'));
 
     $result = $this->getComponentToolOutput([
       self::buildOperation(<<<YAML
@@ -393,7 +393,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
    */
   public function testPlaceComponentsAccumulatesUnknownReferenceErrors(): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout('multi_region_non_empty'));
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($this->getCurrentLayout('multi_region_non_empty'));
 
     $tool = $this->functionCallManager->createInstance('canvas_ai:place_components');
     $this->assertInstanceOf(PlaceComponents::class, $tool);
@@ -426,7 +426,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
     // checks: the very same media item raises no validation error for it.
     $this->assertSame(1, (int) $this->privilegedUser->id());
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout('multi_region_empty'));
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($this->getCurrentLayout('multi_region_empty'));
     $result = $this->getComponentToolOutput([self::buildOperation($components_yaml)]);
     $this->assertStringStartsWith('Components placed successfully.', $result);
 
@@ -434,7 +434,7 @@ final class PlaceComponentsTest extends CanvasKernelTestBase {
     $user_a = $this->createUserWithoutMediaAccess();
     $this->assertFalse($media->access('view', $user_a));
     $this->container->get(AccountProxyInterface::class)->setAccount($user_a);
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout('multi_region_empty'));
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($this->getCurrentLayout('multi_region_empty'));
     $result = $this->getComponentToolOutput([self::buildOperation($components_yaml)]);
     $this->assertSame(\sprintf('Nothing was applied. Fix every error listed below and call the tool again. ## Operation 0 - %s', self::MEDIA_ACCESS_DENIED_MESSAGE), self::normalizeErrorString($result));
   }

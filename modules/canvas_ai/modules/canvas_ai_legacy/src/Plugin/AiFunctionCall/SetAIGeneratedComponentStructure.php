@@ -8,9 +8,9 @@ use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
 use Drupal\ai\Service\FunctionCalling\FunctionCallInterface;
 use Drupal\ai_agents\PluginInterfaces\AiAgentContextInterface;
 use Drupal\canvas_ai\AiResponseValidator;
+use Drupal\canvas_ai\CanvasAiCurrentLayout;
 use Drupal\canvas_ai\CanvasAiPageBuilderHelper;
 use Drupal\canvas_ai\CanvasAiPermissions;
-use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\canvas_ai\Plugin\AiFunctionCall\BuilderResponseFunctionCallInterface;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Drupal\Core\Plugin\Context\ContextDefinition;
@@ -73,11 +73,11 @@ final class SetAIGeneratedComponentStructure extends FunctionCallBase implements
   protected AiResponseValidator $responseValidator;
 
   /**
-   * The Canvas AI tempstore.
+   * The current layout the client sent with the request.
    *
-   * @var \Drupal\canvas_ai\CanvasAiTempStore
+   * @var \Drupal\canvas_ai\CanvasAiCurrentLayout
    */
-  protected CanvasAiTempStore $tempStore;
+  protected CanvasAiCurrentLayout $currentLayout;
 
   /**
    * Load from dependency injection container.
@@ -93,7 +93,7 @@ final class SetAIGeneratedComponentStructure extends FunctionCallBase implements
     $instance->loggerFactory = $container->get(LoggerChannelFactoryInterface::class);
     $instance->currentUser = $container->get(AccountProxyInterface::class);
     $instance->responseValidator = $container->get('canvas_ai.response_validator');
-    $instance->tempStore = $container->get(CanvasAiTempStore::class);
+    $instance->currentLayout = $container->get(CanvasAiCurrentLayout::class);
     return $instance;
   }
 
@@ -115,7 +115,7 @@ final class SetAIGeneratedComponentStructure extends FunctionCallBase implements
         throw new \Exception('The operations key is missing in the component structure.');
       }
       $allErrors = [];
-      $current_layout = $this->tempStore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY) ?? '';
+      $current_layout = $this->currentLayout->getCurrentLayout();
 
       foreach ($component_structure_array['operations'] as $index => $operation) {
         $allErrors = array_merge($allErrors, $this->validatePlacementParams($operation, $index, $current_layout));

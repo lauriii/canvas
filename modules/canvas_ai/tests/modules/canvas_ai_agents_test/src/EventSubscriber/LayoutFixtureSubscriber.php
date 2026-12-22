@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Drupal\canvas_ai_agents_test\EventSubscriber;
 
-use Drupal\canvas_ai\CanvasAiTempStore;
+use Drupal\canvas_ai\CanvasAiCurrentLayout;
 use Drupal\Component\Serialization\Yaml;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
-use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
@@ -19,8 +18,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * Both agents need the page's current layout to work. The Canvas UI normally
  * sends it from the client, which is not possible under test, so each test
  * targeting either agent must set a canvas_layout_fixture token naming a JSON
- * file in fixtures/page_layout/. This subscriber loads that file into
- * CanvasAiTempStore for the get_current_layout tool and clears it afterwards.
+ * file in fixtures/page_layout/. This subscriber sets that file as the current
+ * layout of the request, for the get_current_layout tool.
  */
 class LayoutFixtureSubscriber implements EventSubscriberInterface {
 
@@ -52,15 +51,15 @@ class LayoutFixtureSubscriber implements EventSubscriberInterface {
   /**
    * Constructs a LayoutFixtureSubscriber.
    *
-   * @param \Drupal\canvas_ai\CanvasAiTempStore $tempStore
-   *   The Canvas AI tempstore service.
+   * @param \Drupal\canvas_ai\CanvasAiCurrentLayout $currentLayout
+   *   The current layout of the request.
    * @param \Drupal\Core\Entity\EntityTypeManagerInterface $entityTypeManager
    *   The entity type manager.
    * @param \Drupal\Core\Extension\ModuleHandlerInterface $moduleHandler
    *   The module handler.
    */
   public function __construct(
-    private readonly CanvasAiTempStore $tempStore,
+    private readonly CanvasAiCurrentLayout $currentLayout,
     private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly ModuleHandlerInterface $moduleHandler,
   ) {}
@@ -70,8 +69,7 @@ class LayoutFixtureSubscriber implements EventSubscriberInterface {
    */
   public static function getSubscribedEvents(): array {
     return [
-      KernelEvents::REQUEST  => ['onRequest'],
-      KernelEvents::RESPONSE => ['onResponse'],
+      KernelEvents::REQUEST => ['onRequest'],
     ];
   }
 
@@ -114,26 +112,7 @@ class LayoutFixtureSubscriber implements EventSubscriberInterface {
     $tokens = Yaml::decode($test->tokens->value ?? '');
     $fixtureName = \is_array($tokens) ? (string) ($tokens[self::FIXTURE_TOKEN] ?? '') : '';
 
-    $this->tempStore->setData(
-      CanvasAiTempStore::CURRENT_LAYOUT_KEY,
-      $this->loadFixture($fixtureName),
-    );
-  }
-
-  /**
-   * Clears the layout fixture from tempstore after the test response is built.
-   */
-  public function onResponse(ResponseEvent $event): void {
-    if (!$event->isMainRequest()) {
-      return;
-    }
-
-    $request = $event->getRequest();
-    if (!\in_array($request->attributes->get('_route'), self::TEST_ROUTES, TRUE)) {
-      return;
-    }
-
-    $this->tempStore->deleteData(CanvasAiTempStore::CURRENT_LAYOUT_KEY);
+    $this->currentLayout->setCurrentLayout($this->loadFixture($fixtureName));
   }
 
   /**
@@ -144,7 +123,7 @@ class LayoutFixtureSubscriber implements EventSubscriberInterface {
    *   the .json extension.
    *
    * @return string
-   *   The fixture JSON, stored verbatim for the get_current_layout tool.
+   *   The fixture JSON, set verbatim for the get_current_layout tool.
    *
    * @throws \InvalidArgumentException
    *   When the token is empty, names a file that does not exist, or names a

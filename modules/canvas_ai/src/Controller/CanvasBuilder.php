@@ -17,6 +17,7 @@ use Drupal\ai_agents\Service\AgentStatus\UpdateItems\TextGenerated;
 use Drupal\ai_agents\Service\AgentStatus\UpdateItems\ToolSelected;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas_ai\CanvasAiChatHelper;
+use Drupal\canvas_ai\CanvasAiCurrentLayout;
 use Drupal\canvas_ai\CanvasAiPageBuilderHelper;
 use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\canvas_ai\Plugin\AiFunctionCall\BuilderResponseFunctionCallInterface;
@@ -84,6 +85,7 @@ final class CanvasBuilder extends ControllerBase {
     protected FileUploadHandlerInterface $fileUploadHandler,
     protected AiAgentStatusPollerServiceInterface $poller,
     protected CanvasAiChatHelper $canvasAiChatHelper,
+    protected CanvasAiCurrentLayout $currentLayout,
   ) {}
 
   /**
@@ -99,6 +101,7 @@ final class CanvasBuilder extends ControllerBase {
       $container->get(FileUploadHandlerInterface::class),
       $container->get('ai_agents.agent_status_poller'),
       $container->get('canvas_ai.chat_helper'),
+      $container->get(CanvasAiCurrentLayout::class),
     );
   }
 
@@ -136,6 +139,11 @@ final class CanvasBuilder extends ControllerBase {
         'progress' => '',
       ], Response::HTTP_BAD_REQUEST);
     }
+    // The agent's tools and the progress lines read the layout the client
+    // sent, error responses included. Multipart requests send it as a JSON
+    // string, which normalizePrompt() has decoded.
+    // @see \Drupal\canvas_ai\CanvasAiCurrentLayout
+    $this->currentLayout->setCurrentLayout(empty($prompt['current_layout']) ? '' : Json::encode($prompt['current_layout']));
     $job_id = $prompt['request_id'];
     // The state a previous hop of this turn parked, if any.
     $stored = $this->canvasAiTempStore->getStoredAgentState($job_id);
@@ -156,16 +164,6 @@ final class CanvasBuilder extends ControllerBase {
     $agent = $this->agentManager->createInstance($agent_to_call);
     \assert($agent instanceof AiAgentEntityWrapper);
     $this->prepareAgent($agent, $prompt, $image_files, $stored === NULL ? NULL : $stored['state'], $agent_to_call);
-
-    // Store the current layout in the temp store. This will be later used by
-    // the ai agents.
-    // @see \Drupal\canvas_ai\Plugin\AiFunctionCall\GetCurrentLayout.
-    // Both request branches carry the layout; multipart requests send it as a
-    // JSON string, which normalizePrompt() decodes before this point.
-    $current_layout = Json::encode($prompt['current_layout'] ?? '');
-    if (!empty($prompt['current_layout'])) {
-      $this->canvasAiTempStore->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $current_layout);
-    }
 
     $default = $this->providerService->getDefaultProviderForOperationType('chat');
     if (!\is_array($default) || empty($default['provider_id']) || empty($default['model_id'])) {
@@ -1014,7 +1012,7 @@ final class CanvasBuilder extends ControllerBase {
     if (!\is_array($edits)) {
       return NULL;
     }
-    $layout = Json::decode($this->canvasAiTempStore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY) ?? '');
+    $layout = Json::decode($this->currentLayout->getCurrentLayout());
     $components_by_uuid = $this->canvasAiPageBuilderHelper->getComponentsByUuid(\is_array($layout) ? $layout : []);
     $component_ids = [];
     foreach ($edits as $edit) {
