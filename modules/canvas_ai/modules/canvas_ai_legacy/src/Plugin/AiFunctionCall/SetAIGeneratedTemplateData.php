@@ -8,9 +8,9 @@ use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
 use Drupal\ai\Service\FunctionCalling\FunctionCallInterface;
 use Drupal\ai_agents\PluginInterfaces\AiAgentContextInterface;
 use Drupal\canvas_ai\AiResponseValidator;
+use Drupal\canvas_ai\CanvasAiCurrentLayout;
 use Drupal\canvas_ai\CanvasAiPageBuilderHelper;
 use Drupal\canvas_ai\CanvasAiPermissions;
-use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\canvas_ai\Plugin\AiFunctionCall\BuilderResponseFunctionCallInterface;
 use Drupal\Component\Serialization\Yaml;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
@@ -61,11 +61,11 @@ final class SetAIGeneratedTemplateData extends FunctionCallBase implements Execu
   protected AccountProxyInterface $currentUser;
 
   /**
-   * The Canvas AI temp store service.
+   * The current layout the client sent with the request.
    *
-   * @var \Drupal\canvas_ai\CanvasAiTempStore
+   * @var \Drupal\canvas_ai\CanvasAiCurrentLayout
    */
-  protected CanvasAiTempStore $tempStore;
+  protected CanvasAiCurrentLayout $currentLayout;
 
   /**
    * The AI response validator service.
@@ -87,7 +87,7 @@ final class SetAIGeneratedTemplateData extends FunctionCallBase implements Execu
     $instance->pageBuilderHelper = $container->get('canvas_ai.page_builder_helper');
     $instance->loggerFactory = $container->get(LoggerChannelFactoryInterface::class);
     $instance->currentUser = $container->get(AccountProxyInterface::class);
-    $instance->tempStore = $container->get(CanvasAiTempStore::class);
+    $instance->currentLayout = $container->get(CanvasAiCurrentLayout::class);
     $instance->responseValidator = $container->get('canvas_ai.response_validator');
     return $instance;
   }
@@ -111,7 +111,7 @@ final class SetAIGeneratedTemplateData extends FunctionCallBase implements Execu
       }
 
       // Validate if regions are correct.
-      $current_layout = $this->tempStore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY) ?? '';
+      $current_layout = $this->currentLayout->getCurrentLayout();
       foreach (\array_keys($component_structure_array) as $region) {
         $region_error = $this->pageBuilderHelper->validateRegionExists((string) $region, $current_layout);
         if ($region_error !== NULL) {

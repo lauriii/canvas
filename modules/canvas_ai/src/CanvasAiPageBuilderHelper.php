@@ -49,8 +49,8 @@ class CanvasAiPageBuilderHelper {
    *   The config factory.
    * @param \Drupal\Component\Uuid\UuidInterface $uuidService
    *   The UUID service.
-   * @param \Drupal\canvas_ai\CanvasAiTempStore $canvasAiTempstore
-   *   The Canvas AI tempstore.
+   * @param \Drupal\canvas_ai\CanvasAiCurrentLayout $currentLayout
+   *   The current layout the client sent with the request.
    * @param \Drupal\Core\Cache\VariationCacheInterface $variationCache
    *   The persistent variation cache.
    * @param \Drupal\Core\Cache\VariationCacheInterface $memoryVariationCache
@@ -70,7 +70,7 @@ class CanvasAiPageBuilderHelper {
     private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly ConfigFactoryInterface $configFactory,
     private readonly UuidInterface $uuidService,
-    private readonly CanvasAiTempStore $canvasAiTempstore,
+    private readonly CanvasAiCurrentLayout $currentLayout,
     #[Autowire(service: 'cache.variation.canvas_ai')]
     private readonly VariationCacheInterface $variationCache,
     #[Autowire(service: 'cache.variation.canvas_ai_memory')]
@@ -211,8 +211,7 @@ class CanvasAiPageBuilderHelper {
     // nodePaths can be extracted later from the expected layout.
     $data_to_process = $this->addUuidToAllComponents($data);
 
-    $current_layout = $this->canvasAiTempstore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY) ?? '';
-    $current_layout = Json::decode($current_layout);
+    $current_layout = Json::decode($this->currentLayout->getCurrentLayout());
     $current_layout = \is_array($current_layout) ? $current_layout : [];
 
     // Create the final layout structure by adding the components at the expected
@@ -1448,8 +1447,7 @@ class CanvasAiPageBuilderHelper {
    *   TRUE if the target has child components, FALSE otherwise.
    */
   public function hasChildComponents(string $target): bool {
-    $current_layout = $this->canvasAiTempstore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY) ?? '';
-    $current_layout = Json::decode($current_layout);
+    $current_layout = Json::decode($this->currentLayout->getCurrentLayout());
     $current_layout = \is_array($current_layout) ? $current_layout : [];
 
     // Region case: no slash means region name.
@@ -1736,8 +1734,8 @@ class CanvasAiPageBuilderHelper {
    * resolved prop values.
    *
    * @param array $current_layout
-   *   The decoded current layout, as stored under
-   *   \Drupal\canvas_ai\CanvasAiTempStore::CURRENT_LAYOUT_KEY.
+   *   The decoded current layout, as returned by
+   *   \Drupal\canvas_ai\CanvasAiCurrentLayout::getCurrentLayout().
    *
    * @return array
    *   An array keyed by component UUID, each value being

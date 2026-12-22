@@ -7,9 +7,10 @@ namespace Drupal\Tests\canvas_ai\Kernel\Plugin\AiFunctionCall;
 use Drupal\ai\Service\FunctionCalling\FunctionCallPluginManager;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas_ai\CanvasAiCurrentLayout;
 use Drupal\canvas_ai\CanvasAiPermissions;
-use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\canvas_ai_legacy\Plugin\AiFunctionCall\SetAIGeneratedTemplateData;
+use Drupal\Component\Serialization\Json;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Session\AccountProxyInterface;
@@ -22,7 +23,6 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -43,8 +43,6 @@ final class SetAIGeneratedTemplateDataTest extends CanvasKernelTestBase {
   protected AccountInterface $privilegedUser;
 
   protected AccountInterface $unprivilegedUser;
-
-  protected MockObject $mockTempStore;
 
   /**
    * {@inheritdoc}
@@ -79,8 +77,6 @@ final class SetAIGeneratedTemplateDataTest extends CanvasKernelTestBase {
       ->getEditable('system.theme')
       ->set('default', 'stark')
       ->save();
-    $this->mockTempStore = $this->createMock(CanvasAiTempStore::class);
-    $this->container->set('canvas_ai.tempstore', $this->mockTempStore);
   }
 
   /**
@@ -90,12 +86,9 @@ final class SetAIGeneratedTemplateDataTest extends CanvasKernelTestBase {
   public function testSetTemplateDataTool(string $component_structure_yaml, array $current_layout, array $expected_output): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
 
-    $layout_json = \json_encode($current_layout);
+    $layout_json = Json::encode($current_layout);
 
-    $this->mockTempStore->expects($this->once())
-      ->method('getData')
-      ->with(CanvasAiTempStore::CURRENT_LAYOUT_KEY)
-      ->willReturn($layout_json);
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($layout_json);
 
     $tool = $this->functionCallManager->createInstance('canvas_ai:set_template_data');
     $this->assertInstanceOf(SetAIGeneratedTemplateData::class, $tool);
@@ -139,12 +132,9 @@ YAML;
         ],
       ],
     ];
-    $layout_json = \json_encode($mock_layout);
+    $layout_json = Json::encode($mock_layout);
 
-    $this->mockTempStore->expects($this->once())
-      ->method('getData')
-      ->with(CanvasAiTempStore::CURRENT_LAYOUT_KEY)
-      ->willReturn($layout_json);
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($layout_json);
 
     $result = $this->getTemplateToolOutput($invalid_nested_yaml);
     $this->assertSame('Failed to save: Component validation errors: components.0.[sdc.canvas_test_sdc.two_column].slots.column_one.0.[sdc.canvas_test_sdc.my-hero].props.cta1href: The property cta1href is required.', self::normalizeErrorString($result));
@@ -179,12 +169,9 @@ YAML;
         ],
       ],
     ];
-    $layout_json = \json_encode($mock_layout);
+    $layout_json = Json::encode($mock_layout);
 
-    $this->mockTempStore->expects($this->once())
-      ->method('getData')
-      ->with(CanvasAiTempStore::CURRENT_LAYOUT_KEY)
-      ->willReturn($layout_json);
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($layout_json);
 
     $result = $this->getTemplateToolOutput($bogus_prop_yaml);
     $this->assertSame('Failed to save: Component validation errors: components.0.[sdc.canvas_test_sdc.props-no-slots].props.nonexistent_prop: Component `sdc.canvas_test_sdc.props-no-slots`: the `nonexistent_prop` prop is not defined. (code garbage) components.1.[js.test-code-component].props.nonexistent_prop: Component `js.test-code-component`: the `nonexistent_prop` prop is not defined. (code garbage)', self::normalizeErrorString($result));
@@ -216,12 +203,9 @@ YAML;
         ],
       ],
     ];
-    $layout_json = \json_encode($mock_layout);
+    $layout_json = Json::encode($mock_layout);
 
-    $this->mockTempStore->expects($this->once())
-      ->method('getData')
-      ->with(CanvasAiTempStore::CURRENT_LAYOUT_KEY)
-      ->willReturn($layout_json);
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($layout_json);
 
     $result = $this->getTemplateToolOutput($invalid_region_yaml);
     $this->assertSame('Failed to save: Region "invalid_region" does not exist. Available regions are: content, sidebar.', self::normalizeErrorString($result));
@@ -276,10 +260,7 @@ YAML;
       ],
     ];
 
-    $this->mockTempStore->expects($this->once())
-      ->method('getData')
-      ->with(CanvasAiTempStore::CURRENT_LAYOUT_KEY)
-      ->willReturn(\json_encode($mock_layout));
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout(Json::encode($mock_layout));
 
     $expected_output = [
       'operations' => [
@@ -332,7 +313,7 @@ YAML;
               image: {$media->id()}
       YAML;
 
-    $layout_json = \json_encode([
+    $layout_json = Json::encode([
       'regions' => [
         'content' => [
           'nodePathPrefix' => [0],
@@ -340,10 +321,7 @@ YAML;
         ],
       ],
     ]);
-    $this->mockTempStore->expects($this->exactly(2))
-      ->method('getData')
-      ->with(CanvasAiTempStore::CURRENT_LAYOUT_KEY)
-      ->willReturn($layout_json);
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($layout_json);
 
     // The first account ::setUp() creates is user 1, which bypasses access
     // checks: the very same media item raises no validation error for it.

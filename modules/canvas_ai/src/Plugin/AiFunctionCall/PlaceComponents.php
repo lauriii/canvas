@@ -8,9 +8,9 @@ use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
 use Drupal\ai\Service\FunctionCalling\FunctionCallInterface;
 use Drupal\ai_agents\PluginInterfaces\AiAgentContextInterface;
 use Drupal\canvas_ai\AiResponseValidator;
+use Drupal\canvas_ai\CanvasAiCurrentLayout;
 use Drupal\canvas_ai\CanvasAiPageBuilderHelper;
 use Drupal\canvas_ai\CanvasAiPermissions;
-use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Drupal\Core\Plugin\Context\ContextDefinition;
@@ -90,11 +90,11 @@ final class PlaceComponents extends FunctionCallBase implements ExecutableFuncti
   protected AiResponseValidator $responseValidator;
 
   /**
-   * The Canvas AI tempstore.
+   * The current layout the client sent with the request.
    *
-   * @var \Drupal\canvas_ai\CanvasAiTempStore
+   * @var \Drupal\canvas_ai\CanvasAiCurrentLayout
    */
-  protected CanvasAiTempStore $tempStore;
+  protected CanvasAiCurrentLayout $currentLayout;
 
   /**
    * Load from dependency injection container.
@@ -110,7 +110,7 @@ final class PlaceComponents extends FunctionCallBase implements ExecutableFuncti
     $instance->loggerFactory = $container->get(LoggerChannelFactoryInterface::class);
     $instance->currentUser = $container->get(AccountProxyInterface::class);
     $instance->responseValidator = $container->get('canvas_ai.response_validator');
-    $instance->tempStore = $container->get(CanvasAiTempStore::class);
+    $instance->currentLayout = $container->get(CanvasAiCurrentLayout::class);
     return $instance;
   }
 
@@ -125,7 +125,7 @@ final class PlaceComponents extends FunctionCallBase implements ExecutableFuncti
     try {
       $operations = [];
       $all_errors = [];
-      $current_layout = $this->tempStore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY) ?? '';
+      $current_layout = $this->currentLayout->getCurrentLayout();
       $layout_data = Json::decode($current_layout);
       $components_by_uuid = $this->pageBuilderHelper->getComponentsByUuid(
         \is_array($layout_data) ? $layout_data : [],

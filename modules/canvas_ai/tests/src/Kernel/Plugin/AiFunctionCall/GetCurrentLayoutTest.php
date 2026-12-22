@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas_ai\Kernel\Plugin\AiFunctionCall;
 
 use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
+use Drupal\canvas_ai\CanvasAiCurrentLayout;
 use Drupal\canvas_ai\CanvasAiPermissions;
-use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
@@ -77,17 +77,9 @@ final class GetCurrentLayoutTest extends CanvasKernelTestBase {
    */
   public function testGetCurrentLayoutWithPermissionsAndData(): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
-    $tool = $this->functionCallManager->createInstance('canvas_ai:get_current_layout');
-    $this->assertInstanceOf(ExecutableFunctionCallInterface::class, $tool);
-
-    $mock_tempstore = $this->createMock(CanvasAiTempStore::class);
     $test_layout = '{ "layout": { "content": { "nodePathPrefix": [ 0 ], "components": [ { "name": "sdc.example.button", "uuid": "f35215d4-d9ff-45e9-a604-d3cd7d0328ea", "nodePath": [ 0, 0 ] }, { "name": "block.system_breadcrumb_block", "uuid": "6a3307f8-4c40-40f7-a26d-7b3098e2ab5b", "nodePath": [ 0, 1 ] }, { "name": "js.banner", "uuid": "f94bd8e6-c37e-4f34-a0f0-2968c0e7b871", "nodePath": [ 0, 2 ], "slots": { "f94bd8e6-c37e-4f34-a0f0-2968c0e7b871/slotA": { "components": [] } } } ] } } }';
-    $mock_tempstore->expects($this->once())
-      ->method('getData')
-      ->with(CanvasAiTempStore::CURRENT_LAYOUT_KEY)
-      ->willReturn($test_layout);
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($test_layout);
 
-    $this->container->set('canvas_ai.tempstore', $mock_tempstore);
     $tool = $this->functionCallManager->createInstance('canvas_ai:get_current_layout');
     $this->assertInstanceOf(ExecutableFunctionCallInterface::class, $tool);
     $tool->execute();
@@ -101,16 +93,6 @@ final class GetCurrentLayoutTest extends CanvasKernelTestBase {
    */
   public function testGetCurrentLayoutWithPermissionsNoData(): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
-    $tool = $this->functionCallManager->createInstance('canvas_ai:get_current_layout');
-    $this->assertInstanceOf(ExecutableFunctionCallInterface::class, $tool);
-
-    $mock_tempstore = $this->createMock(CanvasAiTempStore::class);
-    $mock_tempstore->expects($this->once())
-      ->method('getData')
-      ->with(CanvasAiTempStore::CURRENT_LAYOUT_KEY)
-      ->willReturn(NULL);
-
-    $this->container->set('canvas_ai.tempstore', $mock_tempstore);
     $tool = $this->functionCallManager->createInstance('canvas_ai:get_current_layout');
     $this->assertInstanceOf(ExecutableFunctionCallInterface::class, $tool);
     $tool->execute();
@@ -130,26 +112,6 @@ final class GetCurrentLayoutTest extends CanvasKernelTestBase {
     // Expect an exception to be thrown.
     $this->expectException(\Exception::class);
     $this->expectExceptionMessage('The current user does not have the right permissions to run this tool.');
-    $tool->execute();
-  }
-
-  /**
-   * Tests that the tool calls the tempstore service with correct key.
-   */
-  public function testTempstoreServiceCall(): void {
-    $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
-
-    // The expectation is verified by the mock - if getData
-    // wasn't called exactly once with the correct key, the test would fail.
-    $mock_tempstore = $this->createMock(CanvasAiTempStore::class);
-    $mock_tempstore->expects($this->once())
-      ->method('getData')
-      ->with(CanvasAiTempStore::CURRENT_LAYOUT_KEY)
-      ->willReturn('test layout data');
-
-    $this->container->set('canvas_ai.tempstore', $mock_tempstore);
-    $tool = $this->functionCallManager->createInstance('canvas_ai:get_current_layout');
-    $this->assertInstanceOf(ExecutableFunctionCallInterface::class, $tool);
     $tool->execute();
   }
 

@@ -7,8 +7,8 @@ namespace Drupal\Tests\canvas_ai\Kernel\Plugin\AiFunctionCall;
 use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\Page;
+use Drupal\canvas_ai\CanvasAiCurrentLayout;
 use Drupal\canvas_ai\CanvasAiPermissions;
-use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\canvas_ai_legacy\Plugin\AiFunctionCall\SetAIGeneratedComponentStructure;
 use Drupal\Component\Serialization\Yaml;
 use Drupal\Core\Config\ConfigFactoryInterface;
@@ -111,7 +111,7 @@ final class SetAIGeneratedComponentStructureTest extends CanvasKernelTestBase {
   public function testSetComponentStructureWithPermissionsAndValidData(string $layout_type, string $yaml_input, array $expected_output): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
     // Set the current layout to a valid layout.
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout($layout_type));
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($this->getCurrentLayout($layout_type));
 
     $tool = $this->functionCallManager->createInstance('canvas_ai:set_component_structure');
     $this->assertInstanceOf(SetAIGeneratedComponentStructure::class, $tool);
@@ -144,7 +144,7 @@ final class SetAIGeneratedComponentStructureTest extends CanvasKernelTestBase {
   public function testSetComponentStructureWithInvalidYaml(string $layout_type, string $yaml_input, array $expected_error): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
     // Set the current layout to a valid layout.
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout($layout_type));
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($this->getCurrentLayout($layout_type));
 
     $result = $this->getComponentToolOutput($yaml_input);
     $expected_error = 'Failed to process layout data: ' . SymfonyYaml::dump($expected_error);
@@ -157,7 +157,7 @@ final class SetAIGeneratedComponentStructureTest extends CanvasKernelTestBase {
   public function testSetComponentStructureWithInvalidComponents(): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
     // Set the current layout to a valid layout.
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout('multi_region_empty'));
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($this->getCurrentLayout('multi_region_empty'));
 
     $valid_yaml = <<<YAML
       operations:
@@ -277,7 +277,7 @@ YAML;
     // checks: the very same media item raises no validation error for it.
     $this->assertSame(1, (int) $this->privilegedUser->id());
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout('multi_region_empty'));
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($this->getCurrentLayout('multi_region_empty'));
     $result = $this->getComponentToolOutput($yaml);
     $this->assertSame('Component structure processed successfully.', $result);
 
@@ -285,7 +285,7 @@ YAML;
     $user_a = $this->createUserWithoutMediaAccess();
     $this->assertFalse($media->access('view', $user_a));
     $this->container->get(AccountProxyInterface::class)->setAccount($user_a);
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout('multi_region_empty'));
+    $this->container->get(CanvasAiCurrentLayout::class)->setCurrentLayout($this->getCurrentLayout('multi_region_empty'));
     $result = $this->getComponentToolOutput($yaml);
     $this->assertSame(\sprintf('Failed to process layout data: %s', self::MEDIA_ACCESS_DENIED_MESSAGE), self::normalizeErrorString($result));
   }

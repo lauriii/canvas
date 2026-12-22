@@ -15,6 +15,7 @@ use Drupal\ai_agents\Service\AgentStatus\AiAgentStatusUpdate;
 use Drupal\ai_agents\Service\AgentStatus\Interfaces\AiAgentStatusPollerServiceInterface;
 use Drupal\ai_agents\Service\AgentStatus\UpdateItems\TextGenerated;
 use Drupal\ai_agents\Service\AgentStatus\UpdateItems\ToolSelected;
+use Drupal\canvas_ai\CanvasAiCurrentLayout;
 use Drupal\canvas_ai\CanvasAiPermissions;
 use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\canvas_ai\Controller\CanvasBuilder;
@@ -690,6 +691,34 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
     self::assertNotNull($temp_store->getStoredConversationState('test-conversation', 'turn-3'));
     $stored_turn = $temp_store->getStoredConversationState('test-conversation', 'turn-3');
     self::assertSame(10, $stored_turn['message_count']);
+  }
+
+  /**
+   * Tests that a hop without a layout does not read an earlier hop's layout.
+   *
+   * @see \Drupal\canvas_ai\CanvasAiCurrentLayout
+   */
+  public function testHopWithoutLayoutDoesNotReadEarlierLayout(): void {
+    $this->setUpAiHops();
+    $current_layout = $this->container->get(CanvasAiCurrentLayout::class);
+    $layout = ['regions' => ['content' => ['nodePathPrefix' => [0], 'components' => []]]];
+
+    // Send a request with a layout.
+    $this->hop([
+      'request_id' => 'tab-a',
+      'messages' => [['role' => 'user', 'text' => 'Add a hero']],
+      'current_layout' => $layout,
+    ]);
+    // The layout of the first request is the current layout.
+    self::assertSame(Json::encode($layout), $current_layout->getCurrentLayout());
+
+    // Send a second request without a layout.
+    $this->hop([
+      'request_id' => 'tab-b',
+      'messages' => [['role' => 'user', 'text' => 'Make a red button']],
+    ]);
+    // The layout of the first request did not persist into the second request.
+    self::assertSame('', $current_layout->getCurrentLayout());
   }
 
   /**
