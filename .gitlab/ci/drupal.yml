@@ -37,6 +37,11 @@
       composer global config --no-plugins allow-plugins.mglaman/composer-drupal-lenient true
       composer global require mglaman/composer-drupal-lenient
       composer config --json extra.drupal-lenient.allow-all true
+      # Only loosen Composer constraints. At runtime, Drupal must still report
+      # the real core compatibility, so checkIncompatibility() keeps working.
+      # Requires --json: a string "false" doesn't turn the runtime hook off.
+      # @see https://github.com/mglaman/composer-drupal-lenient/issues/53
+      composer config --json extra.drupal-lenient.runtime-compatibility false
       # Keep drupal/core at $DRUPAL_CORE. Without this requirement, Composer
       # upgrades drupal/core to the newest release in the jobs that set
       # DRUPAL_LENIENT.
