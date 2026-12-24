@@ -64,6 +64,18 @@ final class CanvasBuilder extends ControllerBase {
   private const NOT_PLACEABLE = ' Components cannot be placed or edited here, because this is not a Canvas page.';
 
   /**
+   * The agent whose context also carries the page layout.
+   *
+   * @see self::getAgentExtraContext()
+   */
+  private const PAGE_AGENT_ID = 'drupal_canvas_page_agent';
+
+  /**
+   * Introduces the page layout in the page agent's context.
+   */
+  private const LAYOUT_LEAD_IN = 'The page contains the components below, as of when the user sent this message. Components placed after that are not listed. Every UUID listed here is real and safe to reference:';
+
+  /**
    * The prompt keys the client must send on every request.
    */
   private const REQUIRED_PROMPT_KEYS = [
@@ -443,7 +455,7 @@ final class CanvasBuilder extends ControllerBase {
 
     $messages = $prompt['messages'];
     $task_message = array_pop($messages);
-    $context = self::getAgentExtraContext($prompt);
+    $context = self::getAgentExtraContext($prompt, $agent_id);
     $message_xml = $this->canvasAiPageBuilderHelper->formatMessageWithContext($context, $task_message['text']);
     $agent->setChatInput(new ChatInput([
       new ChatMessage($task_message['role'], $message_xml, $image_files),
@@ -711,6 +723,8 @@ final class CanvasBuilder extends ControllerBase {
    *
    * @param array $prompt
    *   The decoded prompt.
+   * @param string $agent_id
+   *   The ID of the agent the context is for.
    *
    * @return string
    *   The context string; the caller wraps it into the user message.
@@ -718,7 +732,7 @@ final class CanvasBuilder extends ControllerBase {
    * @see \Drupal\canvas_ai\CanvasAiPageBuilderHelper::generateVerboseContextForOrchestrator()
    * @see \Drupal\canvas_ai\CanvasAiPageBuilderHelper::formatMessageWithContext()
    */
-  private static function getAgentExtraContext(array $prompt): string {
+  private static function getAgentExtraContext(array $prompt, string $agent_id): string {
     if (!empty($prompt['selected_component'])) {
       return 'User is now in the code component editor, viewing a code component with id ' . $prompt['selected_component'] . '.' . self::NOT_PLACEABLE;
     }
@@ -747,6 +761,16 @@ final class CanvasBuilder extends ControllerBase {
     $base_message .= !empty($prompt['page_description'])
       ? 'Page description: ' . $prompt['page_description']
       : 'Page description is empty.';
+
+    // For the Drupal Canvas Page Agent, append the current page layout to the
+    // context of the user message.
+    if ($agent_id === self::PAGE_AGENT_ID) {
+      // Encoded as the client sent it, which is also what the
+      // get_current_layout tool returns.
+      $base_message .= !empty($prompt['current_layout'])
+        ? "\n\n" . self::LAYOUT_LEAD_IN . "\n" . Json::encode($prompt['current_layout'])
+        : "\n\nThe page layout was not sent with this message.";
+    }
 
     return $base_message;
   }

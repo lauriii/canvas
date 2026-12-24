@@ -464,3 +464,35 @@ function canvas_ai_post_update_0017_component_agent_color_props(): void {
     \Drupal::logger('canvas_ai')->warning($message);
   }
 }
+
+/**
+ * Move the page agent's changing values out of its system prompt.
+ *
+ * The page layout, the selected component and the page title and description
+ * changed the system prompt on every request, so providers could not cache
+ * it. They now reach the agent in the user message's context block, and the
+ * agent reads later layouts with the get_current_layout tool. Sites that ran
+ * 0016 before this change still have the previous system prompt, tools and
+ * default information tools.
+ *
+ * @see https://git.drupalcode.org/project/canvas/-/work_items/3592247
+ */
+function canvas_ai_post_update_0018_page_agent_prompt_caching(): void {
+  $module_path = \Drupal::service(ModuleExtensionList::class)->getPath('canvas_ai');
+  // @phpstan-ignore canvas.noShippedConfigInUpdateFunctions (Sets values on the existing page agent and creates no config, as 0017 does for the component agent.)
+  $source = new FileStorage($module_path . '/config/install');
+  $name = 'ai_agents.ai_agent.drupal_canvas_page_agent';
+  $data = $source->read($name);
+  $config = \Drupal::configFactory()->getEditable($name);
+  if (!$data || $config->isNew()) {
+    return;
+  }
+  // Set only the changed keys so the per-site uuid, _core hash, and any other
+  // fields stay intact.
+  foreach (['system_prompt', 'tools', 'tool_settings', 'tool_usage_limits', 'default_information_tools'] as $key) {
+    $config->set($key, $data[$key]);
+  }
+  $config->save(TRUE);
+  $message = 'The Drupal Canvas Page Agent system prompt, tools and default information tools have been updated. If you had customized them directly, those changes have been overwritten. The recommended way to extend or alter agent behavior is through the Context Control Center or custom event subscribers.';
+  \Drupal::logger('canvas_ai')->warning($message);
+}

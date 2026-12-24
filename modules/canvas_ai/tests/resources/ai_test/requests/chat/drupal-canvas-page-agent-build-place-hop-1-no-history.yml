@@ -21,6 +21,9 @@ request:
       text: |-
         <context>
         The user is currently working on a canvas_page entity. User has not selected any particular component from the page. Page title is empty. Page description is empty.
+
+        The page contains the components below, as of when the user sent this message. Components placed after that are not listed. Every UUID listed here is real and safe to reference:
+        {"regions":{"content":{"nodePathPrefix":[0],"components":[]}}}
         </context>
 
         <user_message>
@@ -120,6 +123,13 @@ request:
                 name: component_ids_list
                 type: string
                 description: 'Component IDs The ids of the components to fetch details for, e.g. sdc.canvas_test_sdc.my-hero.'
+    -
+      type: function
+      function:
+        name: get_current_layout
+        description: 'Gets the current layout stored in the system.'
+        parameters:
+          type: object
     -
       type: function
       function:
