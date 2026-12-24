@@ -13,6 +13,7 @@ use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\canvas_ai\Controller\CanvasBuilder;
 use Drupal\canvas_ai\Plugin\AiFunctionCall\EditComponents;
 use Drupal\canvas_ai\Plugin\AiFunctionCall\PlaceComponents;
+use Drupal\Component\Serialization\Json;
 use Drupal\Component\Uuid\Php;
 use Drupal\Component\Uuid\UuidInterface;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
@@ -35,8 +36,10 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
  * each hop's request against a recorded fixture under
  * tests/resources/ai_test/requests/chat. The fixtures also pin the agent's
  * request shape: the component catalog is not among the messages, since the
- * agent's default information tools feed the system prompt, and each later hop
- * carries the parked place_components call and its tool result.
+ * agent's default information tools feed the system prompt; the page layout
+ * is in the context of the user message that opened each turn, as it changes
+ * with every placement; and each later hop carries the parked
+ * place_components call and its tool result.
  *
  * @see \Drupal\ai_test\Plugin\AiProvider\EchoProvider::getMatchingRequest()
  */
@@ -369,6 +372,11 @@ final class DrupalCanvasPageAgentEndToEndTest extends CanvasKernelTestBase {
     foreach ($messages as $message) {
       self::assertStringNotContainsString('sdc.canvas_test_sdc.banner', (string) $message->getText());
     }
+    // The page layout is in the context of the user message that opened the
+    // turn, not in the system prompt, so the system prompt stays cacheable.
+    $layout = Json::encode(self::emptyLayout());
+    self::assertStringContainsString($layout, (string) \end($messages)->getText());
+    self::assertStringNotContainsString($layout, $turn2_first_input->getSystemPrompt());
 
     // Turn 3: the user asks for a change. The first edit names a UUID that is
     // not on the page.
@@ -420,6 +428,11 @@ final class DrupalCanvasPageAgentEndToEndTest extends CanvasKernelTestBase {
     $roles = \array_map(static fn (ChatMessage $message): string => $message->getRole(), $messages);
     $conversation = $this->container->get(CanvasAiTempStore::class)
       ->getStoredConversationState('conversation-1', 'turn-3');
+    // The turn's user message carries the layout the turn started from, with
+    // the components turn 2 placed; the system prompt does not.
+    $layout = Json::encode($turn3_layout);
+    self::assertStringContainsString($layout, (string) \end($messages)->getText());
+    self::assertStringNotContainsString($layout, $turn3_first_input->getSystemPrompt());
     if ($keep_tool_calls_in_history) {
       // The request that opened turn 3 carries both earlier turns. The failed
       // placement keeps its error text; the successful ones are cut to their

@@ -31,6 +31,7 @@ final class DrupalCanvasPageAgentConfigTest extends CanvasKernelTestBase {
     'canvas_ai:place_components',
     'canvas_ai:edit_components',
     'canvas_ai:get_component_details',
+    'canvas_ai:get_current_layout',
     'canvas_ai:set_page_value',
   ];
 
@@ -75,21 +76,30 @@ final class DrupalCanvasPageAgentConfigTest extends CanvasKernelTestBase {
     $place_settings = $agent->get('tool_settings')['canvas_ai:place_components'];
     $this->assertNotEmpty($place_settings['restrict_multiple_calls']);
     $this->assertSame('This tool can only be called once to place multiple components at multiple places, provide different operation lists.', $place_settings['multiple_call_error_message']);
-    foreach (['canvas_ai:edit_components', 'canvas_ai:get_component_details', 'canvas_ai:set_page_value'] as $tool_id) {
+    foreach (['canvas_ai:edit_components', 'canvas_ai:get_component_details', 'canvas_ai:get_current_layout', 'canvas_ai:set_page_value'] as $tool_id) {
       $this->assertEmpty($agent->get('tool_settings')[$tool_id]['restrict_multiple_calls']);
     }
 
-    // Both `get_component_context` and `get_current_layout` tools are marked as
-    // default information tools, and neither has `available_on_loop`
-    // configured.
+    // The component catalog is the only default information tool, without
+    // `available_on_loop` configured. It does not change between requests, so
+    // the system prompt it is rendered into stays cacheable. The page layout
+    // changes with every placement, so it reaches the agent in the user
+    // message's context instead, and through the get_current_layout tool.
+    // @see \Drupal\canvas_ai\Controller\CanvasBuilder::getAgentExtraContext()
     $information_tools = Yaml::decode($agent->get('default_information_tools'));
+    $this->assertSame(['available_components'], \array_keys($information_tools));
     $catalog = $information_tools['available_components'];
     $this->assertSame('canvas_ai:get_component_context', $catalog['tool']);
     $this->assertSame(['catalog_only' => TRUE], $catalog['parameters']);
     $this->assertArrayNotHasKey('available_on_loop', $catalog);
-    $layout = $information_tools['current_layout'];
-    $this->assertSame('canvas_ai:get_current_layout', $layout['tool']);
-    $this->assertArrayNotHasKey('available_on_loop', $layout);
+
+    // The system prompt carries no value that changes between requests: the
+    // selected component and the page title and description are in the user
+    // message's context.
+    $system_prompt = $agent->get('system_prompt');
+    foreach (['[canvas_ai:active_component_uuid]', '[canvas_ai:page_title]', '[canvas_ai:page_description]'] as $token) {
+      $this->assertStringNotContainsString($token, $system_prompt);
+    }
   }
 
   /**
@@ -97,7 +107,7 @@ final class DrupalCanvasPageAgentConfigTest extends CanvasKernelTestBase {
    */
   public function testToolPluginsAreRegistered(): void {
     $manager = $this->container->get('plugin.manager.ai.function_calls');
-    $information_tools = ['canvas_ai:get_component_context', 'canvas_ai:get_current_layout'];
+    $information_tools = ['canvas_ai:get_component_context'];
     foreach ([...self::AGENT_TOOLS, ...$information_tools] as $plugin_id) {
       $tool = $manager->createInstance($plugin_id);
       $this->assertInstanceOf(ExecutableFunctionCallInterface::class, $tool, "Tool $plugin_id resolves.");
