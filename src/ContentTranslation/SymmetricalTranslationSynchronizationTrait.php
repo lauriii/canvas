@@ -54,6 +54,12 @@ trait SymmetricalTranslationSynchronizationTrait {
       // is itself a synchronization target, and converging it would silently
       // overwrite the very edit that is about to be validated.
       && $entity->isDefaultTranslation()
+      // Core synchronizes on save only for a bundle that has Content
+      // Translation enabled. This is that condition: Content Translation makes
+      // a bundle translatable when it is enabled for that bundle.
+      // @see \Drupal\content_translation\Hook\ContentTranslationHooks::entityPresave()
+      // @see \Drupal\content_translation\Hook\ContentTranslationHooks::entityBundleInfoAlter()
+      // @see \Drupal\Core\Entity\ContentEntityBase::isTranslatable()
       && $entity->isTranslatable()
       && \count($entity->getTranslationLanguages()) > 1;
   }

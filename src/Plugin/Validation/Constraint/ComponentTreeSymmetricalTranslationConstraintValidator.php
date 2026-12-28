@@ -8,9 +8,12 @@ use Drupal\canvas\ContentTranslation\ComponentTreeFieldSymmetricalTranslationSyn
 use Drupal\canvas\Plugin\DataType\ComponentInputs;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
+use Drupal\content_translation\ContentTranslationManagerInterface;
 use Drupal\content_translation\FieldTranslationSynchronizerInterface;
 use Drupal\Core\DependencyInjection\ContainerInjectionInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
+use Drupal\Core\Entity\EntityTypeBundleInfoInterface;
+use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
@@ -24,6 +27,8 @@ final class ComponentTreeSymmetricalTranslationConstraintValidator extends Const
 
   public function __construct(
     private readonly FieldTranslationSynchronizerInterface $synchronizer,
+    private readonly ContentTranslationManagerInterface $contentTranslationManager,
+    private readonly EntityTypeBundleInfoInterface $entityTypeBundleInfo,
   ) {}
 
   /**
@@ -32,6 +37,8 @@ final class ComponentTreeSymmetricalTranslationConstraintValidator extends Const
   public static function create(ContainerInterface $container): self {
     return new static(
       $container->get(FieldTranslationSynchronizerInterface::class),
+      $container->get(ContentTranslationManagerInterface::class),
+      $container->get(EntityTypeBundleInfoInterface::class),
     );
   }
 
@@ -59,6 +66,32 @@ final class ComponentTreeSymmetricalTranslationConstraintValidator extends Const
       }
       if (!ComponentTreeFieldSymmetricalTranslationSynchronizer::isSymmetricallyTranslated($this->synchronizer, $field_definition)) {
         continue;
+      }
+      // The `translation_sync` setting of the field has no effect by itself:
+      // core synchronizes field translations on save only for a bundle that
+      // has Content Translation enabled, and symmetric synchronization runs
+      // only when core's does. Without it, nothing keeps the translations'
+      // component trees symmetric, so there is nothing to compare either.
+      // This differs from core on purpose. Core's constraint for synchronized
+      // fields validates nothing for such a bundle: there, synchronization is
+      // a choice per field. In Canvas, a symmetric translation is required, so
+      // an entity that cannot be synchronized must not validate.
+      // @see \Drupal\content_translation\Plugin\Validation\Constraint\ContentTranslationSynchronizedFieldsConstraintValidator::validate()
+      // @see \Drupal\content_translation\Hook\ContentTranslationHooks::entityPresave()
+      // @see \Drupal\canvas\ContentTranslation\ComponentTreeFieldSymmetricalTranslationSynchronizer::synchronizeFields()
+      if (!$this->contentTranslationManager->isEnabled($value->getEntityTypeId(), $value->bundle())) {
+        $entity_type = $value->getEntityType();
+        // An entity type without bundles has a single bundle with the entity
+        // type's ID and label: naming it twice would only repeat its label.
+        $violation = $entity_type->hasKey('bundle')
+          ? $this->context->buildViolation($constraint->contentTranslationNotEnabledMessage)
+            ->setParameter('%bundle', (string) ($this->entityTypeBundleInfo->getBundleInfo($value->getEntityTypeId())[$value->bundle()]['label'] ?? $value->bundle()))
+          : $this->context->buildViolation($constraint->contentTranslationNotEnabledForEntityTypeMessage);
+        $violation
+          ->setParameter('%entity_type', (string) $entity_type->getLabel())
+          ->setParameter(':url', Url::fromRoute('language.content_settings_page')->toString())
+          ->addViolation();
+        return;
       }
 
       $default_tree = $default_entity->get($field_name);
