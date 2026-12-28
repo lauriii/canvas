@@ -103,11 +103,24 @@ abstract class ContentComponentTreeSymmetricalTranslationTestBase extends Canvas
    * For base fields (canvas_page): uses BaseFieldOverride third-party settings.
    * BaseFieldOverride implements ThirdPartySettingsInterface, which is what
    * FieldTranslationSynchronizer::getFieldSynchronizationSettings() checks.
+   *
+   * @param string $entity_type_id
+   *   The entity type.
+   * @param string $bundle
+   *   The bundle.
+   * @param string $field_name
+   *   The component tree field.
+   * @param bool $enable_content_translation
+   *   Whether to enable Content Translation for the bundle. Without it, the
+   *   field has the symmetric `translation_sync` setting, but core does not
+   *   synchronize on save.
    */
-  protected function setUpSymmetricalContentTranslation(string $entity_type_id, string $bundle, string $field_name): void {
+  protected function setUpSymmetricalContentTranslation(string $entity_type_id, string $bundle, string $field_name, bool $enable_content_translation = TRUE): void {
     if ($entity_type_id === 'node') {
       $this->createComponentTreeField('node', 'article', $field_name);
-      $this->enableContentTranslation('node', 'article');
+      if ($enable_content_translation) {
+        $this->enableContentTranslation('node', 'article');
+      }
       $field_config = FieldConfig::loadByName('node', 'article', $field_name);
       \assert($field_config instanceof FieldConfig);
       $field_config->setTranslatable(TRUE);
@@ -124,7 +137,9 @@ abstract class ContentComponentTreeSymmetricalTranslationTestBase extends Canvas
       // it exists already), or create it.
       // BaseFieldOverride implements ThirdPartySettingsInterface, which is what
       // FieldTranslationSynchronizer::getFieldSynchronizationSettings() checks.
-      $this->enableContentTranslation($entity_type_id, $bundle);
+      if ($enable_content_translation) {
+        $this->enableContentTranslation($entity_type_id, $bundle);
+      }
       $override = BaseFieldOverride::loadByName($entity_type_id, $bundle, $field_name)
         ?? BaseFieldOverride::createFromBaseFieldDefinition(
           // @todo Remove this ignore once core's getBaseFieldDefinitions() return type is fixed.

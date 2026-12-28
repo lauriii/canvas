@@ -634,4 +634,59 @@ final class ComponentTreeFieldSymmetricalTranslationSynchronizerTest extends Con
     );
   }
 
+  /**
+   * Tests a translation without Content Translation enabled for its bundle.
+   *
+   * The component tree field has the symmetric `translation_sync` setting:
+   * Canvas forces it on the `components` field of a page when the Content
+   * Translation module is installed, and a site builder sets it for a field
+   * of another entity type. That setting has no effect by itself: core
+   * synchronizes on save only for a bundle that has Content Translation
+   * enabled, and Canvas' symmetric synchronization runs only when core's does.
+   * Until a site builder enables it for the bundle, a save would store a
+   * translation's component tree as it is. So such an entity must not
+   * validate.
+   *
+   * @param string $entity_type_id
+   *   The entity type.
+   * @param string $bundle
+   *   The bundle.
+   * @param string $field_name
+   *   The component tree field.
+   * @param string $expected_bundle_in_message
+   *   How the message names the bundle: the labels of the bundle and the
+   *   entity type, or only the entity type's for an entity type without
+   *   bundles.
+   *
+   * @see \Drupal\canvas\ContentTranslation\ComponentTreeFieldSymmetricalTranslationSynchronizer::ensureSymmetricalCanvasPageComponents()
+   * @see \Drupal\content_translation\Hook\ContentTranslationHooks::entityPresave()
+   */
+  #[TestWith(['node', 'article', 'field_canvas_test', '<em class="placeholder">Article</em> (<em class="placeholder">Content</em>)'], 'bundle field (FieldConfig)')]
+  #[TestWith([Page::ENTITY_TYPE_ID, Page::ENTITY_TYPE_ID, 'components', '<em class="placeholder">Page</em>'], 'base field (BaseFieldOverride)')]
+  public function testTranslationWithoutContentTranslationEnabledForBundle(string $entity_type_id, string $bundle, string $field_name, string $expected_bundle_in_message): void {
+    $this->setUpSymmetricalContentTranslation($entity_type_id, $bundle, $field_name, enable_content_translation: FALSE);
+    $entity_storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage($entity_type_id);
+    $entity = $this->createEntityWithDefaultTranslation($entity_type_id, $bundle, $field_name, $entity_storage);
+    $entity->save();
+    // Without a translation, there is nothing to synchronize.
+    self::assertEntityIsValid($entity);
+
+    $translation = $entity->addTranslation('fr');
+    $translation->set('title', 'French title')->set($field_name, $entity->get($field_name)->getValue());
+    self::assertSame(
+      ['' => "Content Translation must be enabled for $expected_bundle_in_message to translate this entity: without it, the Canvas component tree of a translation diverges from the default translation's. Enable it at <a href=\"/admin/config/regional/content-language\">Content language and translation</a>."],
+      self::violationsToArray($translation->validate()),
+    );
+    // The constraint is about the whole entity, so the default translation
+    // does not validate either: its changes would not reach the translation.
+    self::assertSame(
+      self::violationsToArray($translation->validate()),
+      self::violationsToArray($entity->validate()),
+    );
+
+    $this->enableContentTranslation($entity_type_id, $bundle);
+    self::assertEntityIsValid($translation);
+    self::assertEntityIsValid($entity);
+  }
+
 }
