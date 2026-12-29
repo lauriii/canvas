@@ -135,6 +135,90 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
   }
 
   /**
+   * Tests the fixed reply to a new page agent turn outside a Canvas page.
+   *
+   * @param array $prompt
+   *   The prompt keys that select the page agent and the open entity.
+   * @param string|null $main_agent
+   *   The main agent to configure, or NULL to keep the installed one.
+   */
+  #[DataProvider('providerPageAgentOutsideCanvasPage')]
+  public function testPageAgentOutsideCanvasPageGetsFixedReply(array $prompt, ?string $main_agent): void {
+    $this->setUpAiHops();
+    if ($main_agent !== NULL) {
+      // The main agent cannot also be a Tool.
+      $this->config('canvas_ai.settings')
+        ->set('main_agent', $main_agent)
+        ->set('tools', ['canvas_component_agent'])
+        ->save();
+    }
+    $agent_manager = $this->createMock(AiAgentManager::class);
+    $agent_manager->method('hasDefinition')->willReturn(TRUE);
+    $agent_manager->expects(self::never())->method('createInstance');
+    $this->container->set('plugin.manager.ai_agents', $agent_manager);
+
+    $response = $this->hop($prompt + [
+      'messages' => [['role' => 'user', 'text' => 'Build a pricing page']],
+    ]);
+
+    self::assertSame([
+      'status' => TRUE,
+      'message' => CanvasBuilder::PAGE_AGENT_FIXED_RESPONSE,
+      'should_continue' => FALSE,
+      'progress' => '',
+    ], $response);
+  }
+
+  /**
+   * Provides the page agent turns sent outside a Canvas page.
+   *
+   * @return array<string, array{array<string, string>, string|null}>
+   *   The prompt keys and the main agent, keyed by case.
+   */
+  public static function providerPageAgentOutsideCanvasPage(): array {
+    return [
+      'Tool, no entity' => [
+        ['selected_tool' => 'drupal_canvas_page_agent', 'entity_type' => ''],
+        NULL,
+      ],
+      'Tool, node' => [
+        ['selected_tool' => 'drupal_canvas_page_agent', 'entity_type' => 'node'],
+        NULL,
+      ],
+      'Main agent, no entity' => [
+        ['entity_type' => ''],
+        'drupal_canvas_page_agent',
+      ],
+    ];
+  }
+
+  /**
+   * Tests that a running page agent turn resumes outside a Canvas page.
+   */
+  public function testRunningPageAgentTurnOutsideCanvasPageResumes(): void {
+    $this->setUpAiHops();
+    $temp_store = $this->container->get(CanvasAiTempStore::class);
+    $temp_store->setStoredAgentState('test-request', 'drupal_canvas_page_agent', ['looped' => 1]);
+
+    $agent = $this->createMock(AiAgentEntityWrapper::class);
+    $agent->expects(self::once())->method('fromArray');
+    $agent->method('determineSolvability')->willReturn(AiAgentInterface::JOB_SOLVABLE);
+    $agent->method('isFinished')->willReturn(TRUE);
+    $agent->method('toArray')->willReturn(['looped' => 2]);
+    $agent->method('solve')->willReturn('The page is built.');
+    $this->useMockedAgent($agent);
+
+    $response = $this->hop([
+      'messages' => [['role' => 'user', 'text' => 'Build a pricing page']],
+      'selected_tool' => 'drupal_canvas_page_agent',
+      'entity_type' => '',
+    ]);
+
+    self::assertTrue($response['status']);
+    self::assertNull($temp_store->getStoredAgentState('test-request'));
+  }
+
+  /**
    * A determineSolvability() failure clears the stored agent state.
    *
    * Both the turn's state and the conversation's checkpoints go: the next turn

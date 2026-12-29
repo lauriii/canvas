@@ -48,6 +48,11 @@ class CanvasAiRequestInterceptor implements EventSubscriberInterface {
     $request = $event->getRequest();
     $path = $request->getPathInfo();
     if (str_starts_with($path, '/admin/api/canvas/ai')) {
+      // Leave page agent requests sent outside a Canvas page to the controller.
+      $prompt = self::decodePrompt($request);
+      if (($prompt['selected_tool'] ?? '') === 'drupal_canvas_page_agent' && ($prompt['entity_type'] ?? '') !== 'canvas_page') {
+        return;
+      }
       $response = $this->getFixtureResponse($request);
       $event->setResponse($response);
     }

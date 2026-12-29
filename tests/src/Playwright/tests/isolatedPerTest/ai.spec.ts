@@ -928,6 +928,70 @@ test.describe('AI chat', () => {
     expect(bodies[4]).not.toHaveProperty('selected_tool');
   });
 
+  test('Page agent outside a Canvas page', async ({
+    page,
+    drupal,
+    canvas,
+    ai,
+  }) => {
+    // The content template route needs a content type.
+    await drupal.loginAsAdmin();
+    await page.goto('/admin/structure/types/add');
+    await page.getByRole('textbox', { name: 'name' }).fill('Page');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await drupal.addPermissions({
+      role: 'ai_editor',
+      permissions: ['administer content templates', 'administer page template'],
+    });
+    await drupal.logout();
+
+    await drupal.login({ username: 'ai_editor', password: 'ai_editor' });
+    await canvas.openCanvasRoot();
+    await canvas.openTemplatesPanel();
+    await canvas.addTemplate('Page', 'Full content');
+    await page.getByTestId('canvas-page-variant-new-button').click();
+    await page.getByTestId('canvas-page-variant-label-input').fill('Marketing');
+    await page.getByRole('button', { name: 'Create template' }).click();
+    await expect(
+      page.getByTestId('canvas-page-variant-marketing'),
+    ).toBeVisible();
+
+    const chat = page.getByTestId('canvas-ai-panel').locator('deep-chat');
+    const answer = chat.locator('.text-message.ai-message-text');
+    const pill = page.getByTestId('canvas-ai-active-tool');
+
+    // The page agent's turn gets a fixed reply on every route that is not a
+    // Canvas page. The reply comes from the controller, not from a fixture.
+    // @see \Drupal\canvas_ai\Controller\CanvasBuilder::PAGE_AGENT_FIXED_RESPONSE
+    for (const path of [
+      '/canvas',
+      '/canvas/template/node/page/full',
+      '/canvas/editor/page_variant/marketing',
+      '/canvas/code-editor/component',
+    ]) {
+      await test.step(path, async () => {
+        await page.goto(path);
+        await ai.openPanel();
+        await chat.locator('.custom-button.inside-start').click();
+        await page
+          .getByTestId('canvas-ai-tool-selector')
+          .getByRole('button', { name: /Drupal Canvas Page Agent/ })
+          .click();
+        await expect(pill).toContainText('Drupal Canvas Page Agent');
+
+        // The chat keeps the replies of the earlier routes.
+        const earlierAnswers = await answer.count();
+        await ai.submitQuery('Build me a landing page');
+        await expect(answer).toHaveCount(earlierAnswers + 1);
+        await expect(answer.last()).toHaveText(
+          'The page agent works only on a Canvas page. Open or create one, then try again. Your last message was not sent to the AI model.',
+        );
+        await expect(page).toHaveURL(path);
+        await expect(pill).toContainText('Drupal Canvas Page Agent');
+      });
+    }
+  });
+
   test('No Tools configured', async ({ page, drupal, canvas, ai }) => {
     const bodies: Record<string, unknown>[] = [];
     await page.route('**/admin/api/canvas/ai', async (route) => {
