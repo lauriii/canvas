@@ -5,6 +5,9 @@ tests can drive the AI chat without an AI provider. The response is picked from
 the last user message, slugified: "What is a CMS?" is answered from
 `fixtures/what_is_a_cms.json`.
 
+A message sent to the page agent Tool outside a Canvas page is not answered from
+a fixture. It reaches `\Drupal\canvas_ai\Controller\CanvasBuilder`.
+
 ## Fixtures for a turn that hops
 
 The client-side orchestrated chat runs one turn as several requests: the agent

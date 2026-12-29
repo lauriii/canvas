@@ -64,11 +64,18 @@ final class CanvasBuilder extends ControllerBase {
   private const NOT_PLACEABLE = ' Components cannot be placed or edited here, because this is not a Canvas page.';
 
   /**
-   * The agent whose context also carries the page layout.
+   * The agent that works only on a Canvas page.
+   *
+   * Its context also carries the page layout.
    *
    * @see self::getAgentExtraContext()
    */
   private const PAGE_AGENT_ID = 'drupal_canvas_page_agent';
+
+  /**
+   * The reply to a new page agent turn outside a Canvas page.
+   */
+  public const PAGE_AGENT_FIXED_RESPONSE = 'The page agent works only on a Canvas page. Open or create one, then try again. Your last message was not sent to the AI model.';
 
   /**
    * Introduces the page layout in the page agent's context.
@@ -165,6 +172,16 @@ final class CanvasBuilder extends ControllerBase {
     }
     catch (\RuntimeException $e) {
       return $this->buildErrorResponse($e->getMessage(), $job_id);
+    }
+    // The page agent works only on a Canvas page. Elsewhere, a new turn gets a
+    // fixed reply without calling the agent.
+    if ($stored === NULL && $agent_to_call === self::PAGE_AGENT_ID && ($prompt['entity_type'] ?? '') !== 'canvas_page') {
+      return new JsonResponse([
+        'status' => TRUE,
+        'message' => self::PAGE_AGENT_FIXED_RESPONSE,
+        'should_continue' => FALSE,
+        'progress' => '',
+      ]);
     }
     // The Tool is fixed for the turn: resuming the state in another agent
     // would hand it a chat history it did not write. Clearing the Tool
