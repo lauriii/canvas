@@ -47,14 +47,18 @@ final class ContentTemplateLayoutTaskAnonymousTest extends BrowserTestBase {
 
     $this->drupalGet($node->toUrl());
     $this->assertSession()->statusCodeEquals(200);
-    $this->assertSession()->responseHeaderDoesNotExist('WWW-Authenticate');
+    // Header names can arrive in any letter case, such as over HTTP/2. Core's
+    // responseHeaderExists() and responseHeaderDoesNotExist() are case
+    // sensitive, but Mink's getResponseHeader() is not.
+    // @see \Behat\Mink\Session::getResponseHeader()
+    $this->assertNull($this->getSession()->getResponseHeader('WWW-Authenticate'));
     $this->assertSession()->linkByHrefNotExists('/canvas/editor/node/' . $node->id());
 
     // Requesting a route that requires authentication directly still
     // challenges for credentials.
     $this->drupalGet('/canvas/api/v0/layout/node/' . $node->id());
     $this->assertSession()->statusCodeEquals(401);
-    $this->assertSession()->responseHeaderExists('WWW-Authenticate');
+    $this->assertSession()->responseHeaderEquals('WWW-Authenticate', 'Basic realm="Drupal"');
   }
 
 }
