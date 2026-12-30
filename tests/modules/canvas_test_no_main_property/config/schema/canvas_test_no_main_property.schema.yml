@@ -1,0 +1,13 @@
+# Reuse the entity_reference field type's schema; this field type extends
+# EntityReferenceItem.
+field.storage_settings.canvas_test_no_main_property:
+  type: field.storage_settings.entity_reference
+  label: 'Canvas test: no main property storage settings'
+
+field.field_settings.canvas_test_no_main_property:
+  type: field.field_settings.entity_reference
+  label: 'Canvas test: no main property field settings'
+
+field.value.canvas_test_no_main_property:
+  type: field.value.entity_reference
+  label: 'Default value'

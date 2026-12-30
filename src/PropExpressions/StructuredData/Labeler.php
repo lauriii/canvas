@@ -68,17 +68,6 @@ final class Labeler {
     \assert($field_definition instanceof FieldDefinitionInterface);
     \assert($field_definition->getItemDefinition() instanceof FieldItemDataDefinitionInterface);
 
-    // To correctly represent this, this must take into account what
-    // EntityFieldPropSourceMatcher may or may not match. It will
-    // never match:
-    // - DataReferenceTargetDefinition field props: it considers these
-    //   irrelevant; it's only the twin DataReferenceDefinition that
-    //   is relevant
-    // - props explicitly marked as internal
-    // @see \Drupal\Core\TypedData\DataDefinition::isInternal
-    $main_property = $field_definition->getItemDefinition()->getMainPropertyName();
-    \assert(\is_string($main_property));
-
     // When an expression targets a specific field item, generate an ordinal
     // suffix for the label.
     $delta = $expr->getDelta();
@@ -284,23 +273,26 @@ final class Labeler {
 
     $field_item_definition = $field_definition->getItemDefinition();
     \assert($field_item_definition instanceof FieldItemDataDefinitionInterface);
-    $main_property = $field_item_definition->getMainPropertyName();
-    \assert(\is_string($main_property));
-
     $used_props = (array) self::getUsedFieldProps($expr, $actual_entity_type_and_bundle);
     \assert(count($used_props) >= 1);
 
-    // Easy case: if the main property is used directly.
-    if (\in_array($main_property, $used_props, TRUE)) {
-      return TRUE;
-    }
+    // A field type can have no main property. Then only the checks below that
+    // do not need the main property apply.
+    // @see \Drupal\Core\Field\FieldItemInterface::mainPropertyName()
+    $main_property = $field_item_definition->getMainPropertyName();
+    if ($main_property !== NULL) {
+      // Easy case: if the main property is used directly.
+      if (\in_array($main_property, $used_props, TRUE)) {
+        return TRUE;
+      }
 
-    // Otherwise, check if one of the used field properties is a computed one
-    // that depends on the main one.
-    $main_property_definition = $field_item_definition->getPropertyDefinition($main_property);
-    \assert($main_property_definition instanceof DataDefinitionInterface);
-    if (\in_array($main_property_definition->getSetting('is source for'), $used_props, TRUE)) {
-      return TRUE;
+      // Otherwise, check if one of the used field properties is a computed one
+      // that depends on the main one.
+      $main_property_definition = $field_item_definition->getPropertyDefinition($main_property);
+      \assert($main_property_definition instanceof DataDefinitionInterface);
+      if (\in_array($main_property_definition->getSetting('is source for'), $used_props, TRUE)) {
+        return TRUE;
+      }
     }
 
     // Drupal core does not have native support for this; Canvas adds additional
