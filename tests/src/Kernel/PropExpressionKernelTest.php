@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel;
 
 use Drupal\canvas\PropExpressions\StructuredData\EntityFieldBasedPropExpressionInterface;
 use Drupal\canvas\PropExpressions\StructuredData\Evaluator;
+use Drupal\canvas\PropExpressions\StructuredData\FieldObjectPropsExpression;
 use Drupal\canvas\PropExpressions\StructuredData\FieldPropExpression;
 use Drupal\canvas\PropExpressions\StructuredData\FieldTypeBasedPropExpressionInterface;
 use Drupal\canvas\PropExpressions\StructuredData\FieldTypePropExpression;
@@ -18,9 +19,12 @@ use Drupal\canvas\PropExpressions\StructuredData\ReferenceFieldTypePropExpressio
 use Drupal\canvas\PropExpressions\StructuredData\ReferencePropExpressionInterface;
 use Drupal\canvas\PropSource\StaticPropSource;
 use Drupal\canvas\TypedData\BetterEntityDataDefinition;
+use Drupal\canvas_test_no_main_property\Plugin\Field\FieldType\NoMainPropertyTestItem;
+use Drupal\Core\Entity\EntityFieldManagerInterface;
 use Drupal\Core\Entity\TypedData\EntityDataDefinition;
 use Drupal\Core\Field\FieldItemInterface;
 use Drupal\Core\Field\FieldStorageDefinitionInterface;
+use Drupal\Core\Field\TypedData\FieldItemDataDefinitionInterface;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\file\Entity\File;
@@ -351,6 +355,66 @@ class PropExpressionKernelTest extends CanvasKernelTestBase {
       }
       self::assertSame($expected_expression_label, (string) $label, $test_case_precise_label);
     }
+  }
+
+  /**
+   * Tests label for a field type without a main property.
+   *
+   * @legacy-covers \Drupal\canvas\PropExpressions\StructuredData\Labeler
+   */
+  public function testLabelFieldTypeWithoutMainProperty(): void {
+    $this->enableModules(['canvas_test_no_main_property']);
+    FieldStorageConfig::create([
+      'field_name' => 'field_speaker',
+      'entity_type' => 'node',
+      'type' => NoMainPropertyTestItem::PLUGIN_ID,
+      'settings' => [
+        'target_type' => 'user',
+      ],
+    ])->save();
+    FieldConfig::create([
+      'field_name' => 'field_speaker',
+      'entity_type' => 'node',
+      'bundle' => 'article',
+      'label' => 'Keynote speaker',
+    ])->save();
+
+    $article = BetterEntityDataDefinition::create('node', 'article');
+    $field_item_definition = $this->container->get(EntityFieldManagerInterface::class)
+      ->getFieldDefinitions('node', 'article')['field_speaker']
+      ->getItemDefinition();
+    \assert($field_item_definition instanceof FieldItemDataDefinitionInterface);
+    self::assertNull($field_item_definition->getMainPropertyName());
+
+    $labeler = $this->container->get(Labeler::class);
+
+    // A reference expression: follows the computed `entity` property.
+    $reference_expression = new ReferenceFieldPropExpression(
+      referencer: new FieldPropExpression($article, 'field_speaker', NULL, 'entity'),
+      referenced: new FieldPropExpression(BetterEntityDataDefinition::create('user'), 'name', NULL, 'value'),
+    );
+    self::assertSame('Keynote speaker␜User␝Name', (string) $labeler->label($reference_expression, $article));
+
+    // A non-reference expression: uses the `enabled` property directly.
+    $property_expression = new FieldPropExpression($article, 'field_speaker', NULL, 'enabled');
+    self::assertSame('Keynote speaker␟Enabled', (string) $labeler->label($property_expression, $article));
+
+    // A non-reference expression: uses the computed `entity` property. This
+    // gets the same label as for an `entity_reference` field.
+    $entity_expression = new FieldPropExpression($article, 'field_speaker', NULL, 'entity');
+    self::assertSame('Keynote speaker', (string) $labeler->label($entity_expression, $article));
+
+    // An object expression: uses the `target_id` and `enabled` properties.
+    $object_expression = new FieldObjectPropsExpression($article, 'field_speaker', NULL, [
+      'speaker_id' => new FieldPropExpression($article, 'field_speaker', NULL, 'target_id'),
+      'is_enabled' => new FieldPropExpression($article, 'field_speaker', NULL, 'enabled'),
+    ]);
+    self::assertSame('Keynote speaker␟User ID, Enabled', (string) $labeler->label($object_expression, $article));
+
+    // A property that does not exist on the field type.
+    $this->expectException(\LogicException::class);
+    $this->expectExceptionMessage('Property `does_not_exist` does not exist on field type `canvas_test_no_main_property`.');
+    $labeler->label(new FieldPropExpression($article, 'field_speaker', NULL, 'does_not_exist'), $article);
   }
 
   /**

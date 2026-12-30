@@ -1,0 +1,5 @@
+name: 'Canvas test: field type without a main property'
+type: module
+package: Testing
+dependencies:
+  - drupal:field
