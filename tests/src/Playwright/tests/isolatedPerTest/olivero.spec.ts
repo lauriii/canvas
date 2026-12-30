@@ -24,9 +24,10 @@ test.describe('Theming', () => {
       ),
     ).toHaveCount(1);
     // But we do not expect the base CSS of the active theme to be loaded.
+    // Olivero may come from core or contrib, so do not match the full path.
     await expect(
       page.locator(
-        'link[rel="stylesheet"][href^="/core/themes/olivero/css/base/base.css"]',
+        'link[rel="stylesheet"][href*="/olivero/css/base/base.css"]',
       ),
     ).toHaveCount(0);
   });

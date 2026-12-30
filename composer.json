@@ -23,6 +23,7 @@
         "drupal/custom_elements": "^3.5.0",
         "drupal/jsonapi_menu_items": "^1.2.8",
         "drupal/metatag": "^2.1",
+        "drupal/olivero": "^2",
         "drupal/pathauto": "^1.13",
         "drupal/search_api": "^1.44",
         "drupal/simple_oauth": "^6.1.0",

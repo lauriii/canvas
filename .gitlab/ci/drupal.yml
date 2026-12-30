@@ -52,11 +52,13 @@
     if [ "${DRUPAL_CORE#11.4.}" != "$DRUPAL_CORE" ]; then composer require twig/twig:3.29.0 --no-update; fi
   # Drupal 12 moved these modules and themes to contrib. Canvas's tests use the
   # text_with_summary and telephone field types, the contact and toolbar modules,
-  # and the Claro and Olivero themes.
+  # and the Claro theme. Olivero is in Canvas's require-dev instead, because its
+  # contrib release supports Drupal 11.4. Claro's needs 11.5 or later.
   # @see https://www.drupal.org/node/3223395
   # @todo Stop installing the text_with_summary and telephone modules once Canvas requires Drupal 12.
+  # @todo Move drupal/claro to Canvas's require-dev once Canvas requires Drupal 11.5.
   - |
-    if [ "${DRUPAL_CORE%%.*}" -ge 12 ]; then composer require drupal/text_with_summary drupal/telephone drupal/contact drupal/toolbar drupal/claro drupal/olivero --dev --no-update; fi
+    if [ "${DRUPAL_CORE%%.*}" -ge 12 ]; then composer require drupal/text_with_summary drupal/telephone drupal/contact drupal/toolbar drupal/claro --dev --no-update; fi
   # Drupal 12 release packages leave out core's tests directories. These hold the
   # test base classes and the helper classes run-tests.sh needs. Installing core
   # from git keeps them. Drupal 11 release packages still contain them, and are

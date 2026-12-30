@@ -32,6 +32,7 @@ use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Controller\TitleResolverInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
+use Drupal\Core\Extension\ThemeExtensionList;
 use Drupal\Core\Extension\ThemeHandlerInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
 use Drupal\Core\Extension\ThemeSettingsProvider;
@@ -588,7 +589,9 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
     $response = $this->renderContentPath('/user/login');
     $assets = self::responseData($response)['context']['site']['themeAssets'];
     self::assertSame('https://admin.example/logo.svg', $assets['logo']['url']);
-    self::assertSame('http://localhost/core/themes/olivero/favicon.ico', $assets['favicon']['url']);
+    // Olivero may come from core or contrib, depending on the Drupal version.
+    $olivero_path = $this->container->get(ThemeExtensionList::class)->getPath('olivero');
+    self::assertSame('http://localhost/' . $olivero_path . '/favicon.ico', $assets['favicon']['url']);
     self::assertContains('config:olivero.settings', $response->getCacheableMetadata()->getCacheTags());
     self::assertNotContains('config:stark.settings', $response->getCacheableMetadata()->getCacheTags());
 
